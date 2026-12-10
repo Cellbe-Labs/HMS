@@ -1,0 +1,341 @@
+// patients: the patient record and everything recorded against it
+// Owned by the patients module. Only its repository queries these tables.
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  // Not known yet: an unconscious or unidentified patient brought to emergency.
+  UNKNOWN
+
+  @@map("patients_gender")
+  @@schema("patients")
+}
+
+enum BloodGroup {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  AB_POS
+  AB_NEG
+  O_POS
+  O_NEG
+
+  @@map("patients_blood_group")
+  @@schema("patients")
+}
+
+enum IdProofType {
+  AADHAAR
+  PAN
+  VOTER_ID
+  PASSPORT
+  DRIVING_LICENCE
+  ABHA
+  OTHER
+
+  @@map("patients_id_proof_type")
+  @@schema("patients")
+}
+
+// Who pays and how the patient is treated at the desk. Corporate and scheme patients carry a
+// scheme or employer card number.
+enum PatientCategory {
+  GENERAL
+  VIP
+  STAFF
+  CORPORATE
+  PMJAY
+  CGHS
+  ECHS
+  OTHER_SCHEME
+
+  @@map("patients_category")
+  @@schema("patients")
+}
+
+model Patient {
+  id                       String          @id @default(uuid(7)) @db.Uuid
+  hospitalId               String          @map("hospital_id") @db.Uuid
+  branchId                 String          @map("branch_id") @db.Uuid
+  mrn                      String
+  firstName                String          @map("first_name")
+  middleName               String?         @map("middle_name")
+  lastName                 String?         @map("last_name")
+  // First, middle and last name, kept for search and display.
+  fullName                 String          @map("full_name")
+  gender                   Gender
+  dateOfBirth              DateTime        @map("date_of_birth") @db.Date
+  // True when only the age was known; the date is then estimated from it.
+  dobIsEstimated           Boolean         @default(false) @map("dob_is_estimated")
+  phone                    String
+  alternatePhone           String?         @map("alternate_phone")
+  email                    String?
+  addressLine1             String?         @map("address_line1")
+  addressLine2             String?         @map("address_line2")
+  city                     String?
+  state                    String?
+  postalCode               String?         @map("postal_code")
+  idProofType              IdProofType?    @map("id_proof_type")
+  // AES-256-GCM ciphertext of the ID number. Never returned by the API.
+  idProofNumberEncrypted   String?         @map("id_proof_number_encrypted")
+  idProofLast4             String?         @map("id_proof_last4")
+  // Keyed hash of type + number, to find duplicates without decrypting.
+  idProofHash              String?         @map("id_proof_hash")
+  emergencyContactName     String?         @map("emergency_contact_name")
+  emergencyContactRelation String?         @map("emergency_contact_relation")
+  emergencyContactPhone    String?         @map("emergency_contact_phone")
+  bloodGroup               BloodGroup?     @map("blood_group")
+  // True only when someone checked and found no allergies. False with no allergy rows means
+  // allergies have not been recorded yet.
+  noKnownAllergies         Boolean         @default(false) @map("no_known_allergies")
+  category                 PatientCategory @default(GENERAL)
+  // Scheme beneficiary ID (PMJAY, CGHS, ECHS) or corporate employee ID.
+  categoryCardNumber       String?         @map("category_card_number")
+  // Corporate patients: the employer, matched against corporate tariffs in billing.
+  corporateName            String?         @map("corporate_name")
+  // ABDM: entered by hand until the ABDM gateway is connected (ABDM_ENABLED).
+  abhaNumber               String?         @map("abha_number")
+  abhaAddress              String?         @map("abha_address")
+  abhaVerifiedAt           DateTime?       @map("abha_verified_at") @db.Timestamptz(3)
+  // Photo in file storage (JPEG/PNG), shown on the banner, card and wristband.
+  photoKey                 String?         @map("photo_key")
+  // Insurance card details; the card scans are documents of kind INSURANCE_CARD.
+  insurerName              String?         @map("insurer_name")
+  insurancePolicyNumber    String?         @map("insurance_policy_number")
+  insuranceValidUntil      DateTime?       @map("insurance_valid_until") @db.Date
+  // A duplicate merged into another record: kept, read-only, pointing at the record kept.
+  mergedIntoId             String?         @map("merged_into_id") @db.Uuid
+  mergedAt                 DateTime?       @map("merged_at") @db.Timestamptz(3)
+  mergeReason              String?         @map("merge_reason")
+  // Deceased patients: set by IPD death summary, emergency or mortuary.
+  deceasedAt               DateTime?       @map("deceased_at") @db.Timestamptz(3)
+  createdAt                DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // Optimistic locking: every edit sends the version it loaded; see common/optimistic-lock.ts.
+  version                  Int             @default(1)
+  createdBy                String?         @map("created_by") @db.Uuid
+  updatedBy                String?         @map("updated_by") @db.Uuid
+  deletedAt                DateTime?       @map("deleted_at") @db.Timestamptz(3)
+
+  allergies    PatientAllergy[]
+  historyItems PatientHistoryItem[]
+  vitals       PatientVitals[]
+  documents    PatientDocument[]
+  consents     PatientConsent[]
+
+  @@unique([hospitalId, mrn])
+  @@index([hospitalId, phone])
+  @@index([hospitalId, idProofHash])
+  @@index([hospitalId, abhaNumber])
+  @@index([mergedIntoId])
+  @@index([fullName(ops: raw("gin_trgm_ops"))], type: Gin, map: "patients_patient_full_name_trgm_idx")
+  @@map("patients_patient")
+  @@schema("patients")
+}
+
+// Drug allergies drive prescribing alerts, so they are told apart from food and others.
+enum AllergyKind {
+  DRUG
+  FOOD
+  OTHER
+
+  @@map("patients_allergy_kind")
+  @@schema("patients")
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+
+  @@map("patients_allergy_severity")
+  @@schema("patients")
+}
+
+model PatientAllergy {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  hospitalId String          @map("hospital_id") @db.Uuid
+  branchId   String          @map("branch_id") @db.Uuid
+  patientId  String          @map("patient_id") @db.Uuid
+  kind       AllergyKind     @default(OTHER)
+  allergen   String
+  reaction   String?
+  severity   AllergySeverity
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?         @map("created_by") @db.Uuid
+  updatedBy  String?         @map("updated_by") @db.Uuid
+  deletedAt  DateTime?       @map("deleted_at") @db.Timestamptz(3)
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId])
+  @@map("patients_allergy")
+  @@schema("patients")
+}
+
+enum HistoryItemKind {
+  CHRONIC_CONDITION
+  PAST_SURGERY
+
+  @@map("patients_history_item_kind")
+  @@schema("patients")
+}
+
+model PatientHistoryItem {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  hospitalId  String          @map("hospital_id") @db.Uuid
+  branchId    String          @map("branch_id") @db.Uuid
+  patientId   String          @map("patient_id") @db.Uuid
+  kind        HistoryItemKind
+  description String
+  // ICD-10 code of a chronic condition, e.g. E11.9 for type 2 diabetes. Optional.
+  icd10Code   String?         @map("icd10_code")
+  year        Int?
+  notes       String?
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?         @map("created_by") @db.Uuid
+  updatedBy   String?         @map("updated_by") @db.Uuid
+  deletedAt   DateTime?       @map("deleted_at") @db.Timestamptz(3)
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId])
+  @@map("patients_history_item")
+  @@schema("patients")
+}
+
+model PatientVitals {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  hospitalId      String    @map("hospital_id") @db.Uuid
+  branchId        String    @map("branch_id") @db.Uuid
+  patientId       String    @map("patient_id") @db.Uuid
+  recordedAt      DateTime  @map("recorded_at") @db.Timestamptz(3)
+  systolic        Int?
+  diastolic       Int?
+  pulse           Int?
+  respiratoryRate Int?      @map("respiratory_rate")
+  temperatureC    Decimal?  @map("temperature_c") @db.Decimal(4, 1)
+  spo2            Int?
+  weightKg        Decimal?  @map("weight_kg") @db.Decimal(5, 2)
+  heightCm        Decimal?  @map("height_cm") @db.Decimal(5, 1)
+  notes           String?
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy       String?   @map("created_by") @db.Uuid
+  updatedBy       String?   @map("updated_by") @db.Uuid
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId, recordedAt])
+  @@map("patients_vitals")
+  @@schema("patients")
+}
+
+enum DocumentKind {
+  PREVIOUS_REPORT
+  SCAN
+  CONSENT_FORM
+  ID_PROOF
+  INSURANCE_CARD
+  OTHER
+
+  @@map("patients_document_kind")
+  @@schema("patients")
+}
+
+model PatientDocument {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  hospitalId String       @map("hospital_id") @db.Uuid
+  branchId   String       @map("branch_id") @db.Uuid
+  patientId  String       @map("patient_id") @db.Uuid
+  kind       DocumentKind
+  title      String
+  fileName   String       @map("file_name")
+  mimeType   String       @map("mime_type")
+  sizeBytes  Int          @map("size_bytes")
+  // Where the file lives in file storage (local folder now, S3/R2 later).
+  storageKey String       @map("storage_key")
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?      @map("created_by") @db.Uuid
+  updatedBy  String?      @map("updated_by") @db.Uuid
+  deletedAt  DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId])
+  @@map("patients_document")
+  @@schema("patients")
+}
+
+enum ConsentType {
+  GENERAL_TREATMENT
+  PROCEDURE
+  ANAESTHESIA
+  BLOOD_TRANSFUSION
+  HIGH_RISK
+  HIV_TEST
+  PHOTO_VIDEO
+  // Sharing records (insurance, referral, ABDM): consent under the DPDP Act.
+  DATA_SHARING
+  OTHER
+
+  @@map("patients_consent_type")
+  @@schema("patients")
+}
+
+enum ConsentGivenBy {
+  PATIENT
+  GUARDIAN
+
+  @@map("patients_consent_given_by")
+  @@schema("patients")
+}
+
+enum ConsentStatus {
+  GIVEN
+  WITHDRAWN
+
+  @@map("patients_consent_status")
+  @@schema("patients")
+}
+
+// A consent the patient (or their guardian) gave, signed on screen or on a paper form that was
+// scanned. Never deleted: a withdrawal is recorded on the same row, with the reason.
+model PatientConsent {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  hospitalId      String         @map("hospital_id") @db.Uuid
+  branchId        String         @map("branch_id") @db.Uuid
+  patientId       String         @map("patient_id") @db.Uuid
+  type            ConsentType
+  details         String?
+  givenBy         ConsentGivenBy @map("given_by")
+  signerName      String         @map("signer_name")
+  signerRelation  String?        @map("signer_relation")
+  witnessName     String?        @map("witness_name")
+  language        String?
+  // The signature drawn on screen (PNG in file storage), and/or the scanned form.
+  signatureKey    String?        @map("signature_key")
+  documentId      String?        @map("document_id") @db.Uuid
+  status          ConsentStatus  @default(GIVEN)
+  givenAt         DateTime       @default(now()) @map("given_at") @db.Timestamptz(3)
+  withdrawnAt     DateTime?      @map("withdrawn_at") @db.Timestamptz(3)
+  withdrawnBy     String?        @map("withdrawn_by") @db.Uuid
+  withdrawnReason String?        @map("withdrawn_reason")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version         Int            @default(1)
+  createdBy       String?        @map("created_by") @db.Uuid
+  updatedBy       String?        @map("updated_by") @db.Uuid
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId, givenAt])
+  @@map("patients_consent")
+  @@schema("patients")
+}
