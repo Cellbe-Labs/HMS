@@ -1,10 +1,13 @@
+import type { paths } from '@/shared/api/openapi';
 import type { components } from '@/shared/api/openapi';
 import type {
   BedDetail,
   BedOccupantSummary,
+  BedReservation,
   BedSummary,
   BedTariffSummary,
   CreateBedInput,
+  CreateBedReservationInput,
   CreateBedTariffInput,
   CreateRoomInput,
   CreateWardInput,
@@ -34,3 +37,10 @@ export type _CheckCreateBed = AssertSubtype<CreateBedInput, ApiSchemas['CreateBe
 export type _CheckUpdateBed = AssertSubtype<UpdateBedInput, ApiSchemas['UpdateBedInput']>;
 export type _CheckCreateTariff = AssertSubtype<CreateBedTariffInput, ApiSchemas['CreateBedTariffInput']>;
 
+
+// Reservations: the list, create and release responses and the create body.
+type ReservationsList = paths['/beds/reservations']['get']['responses']['200']['content']['application/json'];
+export type _CheckReservationsList = AssertSubtype<BedReservation[], NonNullable<ReservationsList['data']>>;
+export type _CheckReserve = AssertSubtype<BedReservation, paths['/beds/reservations']['post']['responses']['201']['content']['application/json']['data']>;
+export type _CheckRelease = AssertSubtype<BedReservation, paths['/beds/reservations/{id}/release']['post']['responses']['200']['content']['application/json']['data']>;
+export type _CheckReserveBody = AssertSubtype<CreateBedReservationInput, paths['/beds/reservations']['post']['requestBody']['content']['application/json']>;

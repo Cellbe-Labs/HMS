@@ -16,7 +16,16 @@ export type IpdRunningBillDetail = components['schemas']['IpdRunningBillDetail']
 export type IpdDischargeSummaryDetail = components['schemas']['IpdDischargeSummaryDetail'];
 export type CreateIpdDischargeSummaryInput = components['schemas']['CreateIpdDischargeSummaryInput'];
 export type DischargeIpdAdmissionInput = components['schemas']['DischargeIpdAdmissionInput'];
+export type IpdAdmissionEstimate = components['schemas']['IpdAdmissionEstimate'];
+export interface AdmissionEstimateQuery {
+  bedType: 'GENERAL' | 'SEMI_PRIVATE' | 'PRIVATE' | 'ICU';
+  days: number;
+  packageId?: string;
+}
 
 export type IpdAdmissionStatus = 'ADMITTED' | 'DISCHARGED';
 export type IpdNoteKind = 'ROUND' | 'PROGRESS' | 'NURSING';
 export type IpdDoseStatus = 'GIVEN' | 'HELD' | 'MISSED';
+
+// The few package fields the estimate screen shows.
+export type EstimatePackageOption = Pick<components['schemas']['BillingPackage'], 'id' | 'code' | 'name' | 'priceMinor'>;

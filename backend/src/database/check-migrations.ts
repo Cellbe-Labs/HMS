@@ -39,7 +39,7 @@ try {
 
 // 3. Schema and migrations agree. Exit code 0 = same, 2 = they differ, 1 = error.
 if (!process.env['SHADOW_DATABASE_URL']) {
-  problems.push('SHADOW_DATABASE_URL is not set (see .env.example), so the schema could not be compared with the migrations.');
+  problems.push('SHADOW_DATABASE_URL is not set (see src/config/env.ts), so the schema could not be compared with the migrations.');
 } else {
   const diff = spawnSync(
     'npx',

@@ -195,6 +195,19 @@ export const billingRepository = {
       GROUP BY mode`;
   },
 
+  // One user's payments in a time range, by mode (for closing a desk shift).
+  async shiftCashByMode(branchId: string, userId: string, range: Required<DateRange>) {
+    return prisma.$queryRaw<{ mode: string; received: bigint | null; refunded: bigint | null; count: bigint }[]>`
+      SELECT mode::text AS mode,
+             SUM(amount_minor) FILTER (WHERE kind <> 'REFUND') AS received,
+             SUM(amount_minor) FILTER (WHERE kind = 'REFUND') AS refunded,
+             COUNT(*) AS count
+      FROM billing.billing_payment
+      WHERE branch_id = ${branchId}::uuid AND created_by = ${userId}::uuid
+        AND received_at >= ${range.start} AND received_at < ${range.end}
+      GROUP BY mode`;
+  },
+
   // ---- For reports (read-only aggregates) ----
 
   // Live lines of bills finalised in the range, summed per bill and service.

@@ -20,7 +20,7 @@ You need Node 24+ and PostgreSQL 16+ (see the [root README](../README.md#getting
 
 ```bash
 npm ci                 # exact versions from package-lock.json; also generates the Prisma client
-cp .env.example .env   # fill in the database URLs, APP_DB_PASSWORD, secrets, SEED_ADMIN_* (see below)
+# create .env here: database URLs, APP_DB_PASSWORD, secrets, SEED_ADMIN_* (see below)
 npm run db:deploy      # apply migrations, as the owner (MIGRATION_DATABASE_URL)
 npm run db:app-role    # create the restricted login the API runs as (DATABASE_URL)
 npm run db:seed        # first hospital, branch, roles, permissions, ID formats, Admin user
@@ -50,7 +50,7 @@ Check it is up: http://localhost:4100/api/health returns `{"status":"ok","databa
 
 ## Environment variables
 
-The API checks its own variables at startup (`src/config/env.ts`) and refuses to start if one is missing or invalid. `MIGRATION_DATABASE_URL`, `APP_DB_*` and `SEED_*` are read only by the `db:` scripts. `.env.example` lists them all.
+The API checks its own variables at startup (`src/config/env.ts`) and refuses to start if one is missing or invalid. `MIGRATION_DATABASE_URL`, `APP_DB_*` and `SEED_*` are read only by the `db:` scripts. `src/config/env.ts` lists them all, with defaults.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

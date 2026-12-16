@@ -22,9 +22,8 @@
 next-env.d.ts
 *.tsbuildinfo
 
-# Environment: real values stay on each machine; .env.example documents every variable
+# Environment: real values stay on each machine
 .env*
-!.env.example
 
 # Certificates
 *.pem

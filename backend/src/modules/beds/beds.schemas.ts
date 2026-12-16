@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { version } from '../../common/optimistic-lock.ts';
+import { paginationQuery, sortQuery } from '../../common/pagination.ts';
 
 const id = z.string().uuid();
 const optionalText = (max: number) =>
@@ -84,3 +86,31 @@ export const createBedTariffBody = z.object({
   effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter date as YYYY-MM-DD'),
 });
 
+
+// ---- Reservations ----
+
+export const RESERVATION_STATUSES = ['HELD', 'USED', 'RELEASED', 'EXPIRED'] as const;
+const bedType = z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU']);
+
+export const listReservationsQuery = paginationQuery.omit({ search: true }).extend({
+  status: z.enum(RESERVATION_STATUSES).optional(),
+  patientId: id.optional(),
+  sort: sortQuery(['plannedDate', 'expiresAt', 'createdAt']),
+});
+
+export const createReservationBody = z
+  .object({
+    patientId: z.string().uuid('Choose the patient'),
+    bedId: id.nullish().transform((v) => v ?? null),
+    bedType: bedType.nullish().transform((v) => v ?? null),
+    plannedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the planned date'),
+    expiresAt: z.iso.datetime({ offset: true }).nullish().transform((v) => (v ? new Date(v) : null)),
+    reason: required(300, 'Enter the reason for the planned admission'),
+  })
+  .refine((v) => v.bedId || v.bedType, { path: ['bedType'], message: 'Choose a bed or a bed type' });
+
+export const releaseReservationBody = z.object({ version, reason: optionalText(300) });
+
+export type ListReservationsQuery = z.infer<typeof listReservationsQuery>;
+export type CreateReservationInput = z.infer<typeof createReservationBody>;
+export type ReleaseReservationInput = z.infer<typeof releaseReservationBody>;

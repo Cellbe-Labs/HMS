@@ -42,6 +42,11 @@ const envSchema = z.object({
   UPLOAD_MAX_MB: z.coerce.number().positive().max(50).default(10),
   // How long a link shared with a patient (their bills and appointments) stays valid.
   PORTAL_LINK_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  // OPD (decision 0025): minutes after a slot's time (plus any delay the doctor announced) before
+  // the desk may mark a booked patient as a no-show.
+  OPD_NO_SHOW_GRACE_MINUTES: z.coerce.number().int().min(0).max(240).default(15),
+  // OPD: most walk-ins per doctor per day; 0 means no limit.
+  OPD_WALK_IN_LIMIT: z.coerce.number().int().min(0).max(1000).default(0),
   // The hospital (tenant) the public website shows. Optional while one hospital runs per
   // installation; set it once several share a database (decision 0014).
   PUBLIC_HOSPITAL_ID: z

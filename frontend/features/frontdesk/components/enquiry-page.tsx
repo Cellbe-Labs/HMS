@@ -3,6 +3,7 @@
 import { BedDouble, DoorOpen, Stethoscope, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { DoctorPresencePill } from "@/features/appointments";
 import { PatientPicker, type PickedPatient } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
@@ -172,9 +173,12 @@ function DoctorsToday() {
           {d.onLeave ? (
             <StatusPill tone="neutral">On leave</StatusPill>
           ) : (
-            <span className="flex flex-col items-end">
-              <span className="font-mono text-label">{d.sessions.map((s) => `${s.start}–${s.end}`).join(", ")}</span>
-              <span className="text-caption text-ink-muted">{[...new Set(d.sessions.map((s) => s.room).filter(Boolean))].map((r) => `Room ${r}`).join(", ") || "Room not set"}</span>
+            <span className="flex items-center gap-3">
+              <DoctorPresencePill presence={d.presence} />
+              <span className="flex flex-col items-end">
+                <span className="font-mono text-label">{d.sessions.map((s) => `${s.start}–${s.end}`).join(", ")}</span>
+                <span className="text-caption text-ink-muted">{[...new Set(d.sessions.map((s) => s.room).filter(Boolean))].map((r) => `Room ${r}`).join(", ") || "Room not set"}</span>
+              </span>
             </span>
           )}
         </li>

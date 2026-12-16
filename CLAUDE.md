@@ -77,13 +77,14 @@ Source of truth: https://claude.ai/artifact/6mmfQuzqXHvreG2QAyEyFt. A copy lives
 - Schema changes only through committed Prisma migrations.
 - Auth: JWT access + refresh tokens. Permissions are strings like `billing.discount.approve`; roles are bundles of permissions; a user can hold several roles and gets the union of their permissions (`ctx.user.permissions`). Endpoints deny by default.
 - Patient record reads and writes are written to the audit log.
-- Encrypt sensitive fields (ID numbers) at rest. No secrets in code; update `.env.example` when adding config.
+- Encrypt sensitive fields (ID numbers) at rest. No secrets in code; document new config in `src/config/env.ts`.
 - Structured logs with a request ID; a health-check endpoint. Logs never contain patient data: no query strings, headers or bodies (see `common/logger.ts`). Never log a patient object or a search term.
 
 ## GitHub
 - Local development only: nothing is deployed, and there is no Docker and no CI. Run lint, typecheck and tests locally before pushing. If CI comes back, free features only (standard `ubuntu-latest` runners, official or free actions, `timeout-minutes` on every job).
 
 ## Commands
+- Run both apps for development from the repo root: `npm run dev` (`scripts/dev.mjs`, development only, refuses NODE_ENV=production).
 - Install with `npm ci` in each app (never `npm install`, which can rewrite the lockfile under personal npm settings).
 - Backend (`backend/`): `npm run dev`, `npm test`, `npm run typecheck`, `npm run db:migrate -- --name x` (only creates the migration file, for review), `npm run db:deploy` (apply), `npm run db:check` (schema and migrations agree, no clashes or edits), `npm run db:seed`. API docs at http://localhost:4100/api/docs.
 - Frontend (`frontend/`): `npm run dev` (http://localhost:3100), `npm run lint`, `npx tsc --noEmit`, `npm test`, `npx next build`, `npm run gen:api` (types from `openapi.yaml`).

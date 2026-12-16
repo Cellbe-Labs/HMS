@@ -2,6 +2,7 @@ import { authed } from '../../common/request-context.ts';
 import { validate } from '../../common/validate.ts';
 import { ipdService } from './ipd.service.ts';
 import {
+  admissionEstimateQuery,
   createIpdAdmissionSchema,
   createIpdDischargeSummarySchema,
   createIpdMedicationOrderSchema,
@@ -84,5 +85,9 @@ export const ipdController = {
 
   discharge: validate({ params: idParams, body: dischargeIpdAdmissionSchema }, async (req, res) => {
     res.json(await ipdService.discharge(authed(req.ctx), req.valid.params.id, req.valid.body));
+  }),
+
+  estimate: validate({ query: admissionEstimateQuery }, async (req, res) => {
+    res.json(await ipdService.estimate(authed(req.ctx), req.valid.query));
   }),
 };

@@ -30,6 +30,11 @@ export const appointmentsRepository = {
     });
   },
 
+  // A caller (no patient record yet) already holding an open booking with this doctor that day.
+  async findOpenForGuest(guestPhone: string, doctorId: string, date: string, db: Db) {
+    return db.appointment.findFirst({ where: { guestPhone, patientId: null, doctorId, date: toDate(date), status: { in: [...OPEN_STATUSES] } } });
+  },
+
   async nextToken(doctorId: string, date: string, db: Db) {
     const result = await db.appointment.aggregate({ where: { doctorId, date: toDate(date) }, _max: { tokenNumber: true } });
     return (result._max.tokenNumber ?? 0) + 1;
@@ -82,8 +87,28 @@ export const appointmentsRepository = {
     });
   },
 
+  // The waiting line's order: queue rank first, token number to break a tie.
   async firstWithStatus(branchId: string, doctorId: string, date: string, status: 'CHECKED_IN' | 'IN_CONSULTATION', db: Db) {
-    return db.appointment.findFirst({ where: { branchId, doctorId, date: toDate(date), status }, orderBy: [{ tokenNumber: 'asc' }] });
+    return db.appointment.findFirst({ where: { branchId, doctorId, date: toDate(date), status }, orderBy: [{ queueRank: { sort: 'asc', nulls: 'last' } }, { tokenNumber: 'asc' }] });
+  },
+
+  // One doctor's waiting patients (checked in), in line order.
+  async waitingLine(branchId: string, doctorId: string, date: string, db: Db) {
+    return db.appointment.findMany({
+      where: { branchId, doctorId, date: toDate(date), status: 'CHECKED_IN' },
+      orderBy: [{ queueRank: { sort: 'asc', nulls: 'last' } }, { tokenNumber: 'asc' }],
+    });
+  },
+
+  // The last rank in use that day, so a new arrival goes to the end of its group.
+  async maxRank(doctorId: string, date: string, db: Db) {
+    const r = await db.appointment.aggregate({ where: { doctorId, date: toDate(date), status: 'CHECKED_IN' }, _max: { queueRank: true } });
+    return r._max.queueRank ?? 0;
+  },
+
+  // Writes ranks 1..n for the given appointment ids, in the order given.
+  async setRanks(ids: string[], db: Db) {
+    for (const [i, id] of ids.entries()) await db.appointment.update({ where: { id }, data: { queueRank: i + 1 } });
   },
 
   // Today's waiting and in-consultation patients for the queue screen.
@@ -91,13 +116,45 @@ export const appointmentsRepository = {
     if (doctorIds.length === 0) return [];
     return prisma.appointment.findMany({
       where: { branchId, date: toDate(date), doctorId: { in: doctorIds }, status: { in: ['CHECKED_IN', 'IN_CONSULTATION'] } },
-      orderBy: [{ tokenNumber: 'asc' }],
-      select: { id: true, doctorId: true, patientId: true, tokenNumber: true, status: true, room: true, startedAt: true },
+      orderBy: [{ queueRank: { sort: 'asc', nulls: 'last' } }, { tokenNumber: 'asc' }],
+      select: { id: true, doctorId: true, patientId: true, guestName: true, tokenNumber: true, status: true, room: true, startedAt: true },
     });
   },
 
   async repointPatient(fromId: string, toId: string, db: Db) {
     await db.appointment.updateMany({ where: { patientId: fromId }, data: { patientId: toId } });
+  },
+
+  // ---- OPD sessions (decision 0025) ----
+
+  async findSession(branchId: string, doctorId: string, date: string, db: Db = prisma) {
+    return db.opdSession.findUnique({ where: { branchId_doctorId_date: { branchId, doctorId, date: toDate(date) } } });
+  },
+
+  async sessionsOn(branchId: string, date: string, doctorIds: string[], db: Db = prisma) {
+    if (doctorIds.length === 0) return [];
+    return db.opdSession.findMany({ where: { branchId, date: toDate(date), doctorId: { in: doctorIds } } });
+  },
+
+  async createSession(data: Prisma.OpdSessionUncheckedCreateInput, db: Db) {
+    return db.opdSession.create({ data });
+  },
+
+  async updateSession(id: string, data: Prisma.OpdSessionUncheckedUpdateInput, db: Db, expectedVersion: number) {
+    return db.opdSession.update({ where: { id, ...versionWhere(expectedVersion) }, data: { ...data, ...bumpVersion } });
+  },
+
+  // Patients still expected or being seen by a doctor that day, in token order.
+  async openFor(branchId: string, doctorId: string, date: string, db: Db) {
+    return db.appointment.findMany({
+      where: { branchId, doctorId, date: toDate(date), status: { in: [...OPEN_STATUSES] } },
+      orderBy: { tokenNumber: 'asc' },
+      select: { id: true, patientId: true, guestName: true, tokenNumber: true, status: true },
+    });
+  },
+
+  async walkInCount(doctorId: string, date: string, db: Db) {
+    return db.appointment.count({ where: { doctorId, date: toDate(date), kind: 'WALK_IN', status: { notIn: ['CANCELLED'] } } });
   },
 
   // Per doctor that day: scheduled visits still holding a slot, and walk-ins.

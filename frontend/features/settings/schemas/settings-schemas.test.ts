@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { serviceSchema } from "./settings-schemas";
+import { departmentSchema, serviceSchema } from "./settings-schemas";
+
+describe("departmentSchema", () => {
+  const dept = { code: "card", name: "Cardiology", kind: "CLINICAL", floor: "", wing: "", opdTimings: "", phone: "" };
+
+  it("sends empty directory details as null", () => {
+    expect(departmentSchema.parse(dept)).toMatchObject({ code: "CARD", floor: null, wing: null, opdTimings: null, phone: null });
+  });
+
+  it("keeps filled directory details and rejects a phone with letters", () => {
+    expect(departmentSchema.parse({ ...dept, floor: " 2nd floor ", opdTimings: "Mon-Sat 09:00-17:00", phone: "080 2345 6789" })).toMatchObject({
+      floor: "2nd floor",
+      opdTimings: "Mon-Sat 09:00-17:00",
+      phone: "080 2345 6789",
+    });
+    expect(departmentSchema.safeParse({ ...dept, phone: "call desk" }).success).toBe(false);
+  });
+});
 
 const form = { code: "ECG", name: "ECG", category: "PROCEDURE", departmentId: "", taxId: "", hsnSac: "", price: "300" };
 

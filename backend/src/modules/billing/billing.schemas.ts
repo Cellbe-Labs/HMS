@@ -96,6 +96,10 @@ export const patientServicesQuery = paginationQuery.pick({ page: true, pageSize:
 
 export const collectionsQuery = z.object({ date: day });
 
+export const shiftCashQuery = z
+  .object({ from: z.coerce.date(), to: z.coerce.date(), userId: id.optional() })
+  .refine((q) => q.to > q.from, { message: 'The end must be after the start', path: ['to'] });
+
 export type BillItemInput = z.infer<typeof billItem>;
 export type CreateBillInput = z.infer<typeof createBillBody>;
 export type UpdateBillInput = z.infer<typeof updateBillBody>;

@@ -42,17 +42,55 @@ export interface QueueBoard {
     now: { tokenNumber: number; name: string; since: string | null } | null;
     next: { tokenNumber: number; name: string }[];
     waiting: number;
+    sessionStatus: OpdSessionStatus;
+    delayMinutes: number | null;
+    delayReason: string | null;
   }[];
+}
+
+// The doctor's OPD today (decision 0025). ENDED refuses new bookings and check-ins.
+export const OPD_SESSION_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "PAUSED", "ENDED"] as const;
+export type OpdSessionStatus = (typeof OPD_SESSION_STATUSES)[number];
+
+// Session fields shared by DoctorDay and the session endpoints' answer.
+export interface OpdSessionFields {
+  sessionStatus: OpdSessionStatus;
+  sessionStartedAt: string | null;
+  sessionPausedAt: string | null;
+  sessionEndedAt: string | null;
+  delayMinutes: number | null;
+  delayReason: string | null;
+  // 0 while nothing is recorded for the day; sent back on every change.
+  sessionVersion: number;
+}
+
+export interface OpdSession extends OpdSessionFields {
+  doctorId: string;
+  date: string;
+}
+
+export type OpdSessionAction = "START" | "PAUSE" | "END";
+
+// details of a 422 PATIENTS_WAITING answer to END.
+export interface OpenPatient {
+  id: string;
+  tokenNumber: number;
+  name: string;
+  status: AppointmentStatus;
 }
 
 type Person = { id: string; name: string | null };
 
-export interface DoctorDay {
+// Today only (null on other days): from HR check-in and check-out. A warning, never a block.
+export type DoctorPresence = "PRESENT" | "LEFT" | "NOT_IN_YET" | "ON_LEAVE";
+
+export interface DoctorDay extends OpdSessionFields {
   id: string;
   fullName: string;
   specialty: string | null;
   department: Person | null;
   onLeave: boolean;
+  presence?: DoctorPresence | null;
   sessions: { start: string; end: string; slotMinutes: number; room: string | null }[];
   slots: number;
   booked: number;
@@ -75,8 +113,14 @@ export interface DoctorSlots {
 
 export interface Appointment {
   id: string;
-  patient: { id: string; mrn: string; fullName: string };
-  doctor: Person;
+  // A phone booking has no patient record yet: id is null and the name is the caller's.
+  patient: { id: string | null; mrn: string; fullName: string };
+  isGuest: boolean;
+  guestPhone: string | null;
+  // Place in the doctor's waiting line (1 is next); set only while waiting.
+  queueRank: number | null;
+  // id is null on a phone booking until the desk chooses a doctor.
+  doctor: { id: string | null; name: string | null };
   date: string;
   time: string | null;
   startAt: string | null;

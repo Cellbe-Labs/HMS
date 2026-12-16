@@ -35,6 +35,7 @@ vi.mock('./billing.repository.ts', () => ({
     depositBalance: vi.fn(async () => 0),
     accountTotals: vi.fn(),
     collectionsByMode: vi.fn(),
+    shiftCashByMode: vi.fn(),
   },
 }));
 
@@ -278,6 +279,38 @@ describe('patient account and collections', () => {
     expect(day.byMode.map((m) => m.mode)).toEqual(['ADVANCE', 'CASH', 'UPI']);
     const range = vi.mocked(repo.collectionsByMode).mock.calls[0]![1];
     expect(range.start.toISOString()).toBe('2026-10-29T18:30:00.000Z');
+  });
+});
+
+describe('shiftCash', () => {
+  const from = new Date('2026-12-10T03:30:00Z');
+  const to = new Date('2026-12-10T11:30:00Z');
+
+  it("totals the caller's payments by mode, with every mode listed and deposit transfers left out", async () => {
+    vi.mocked(repo.shiftCashByMode).mockResolvedValue([
+      { mode: 'CASH', received: 150000n, refunded: 20000n, count: 4n },
+      { mode: 'UPI', received: 50000n, refunded: null, count: 1n },
+      { mode: 'ADVANCE', received: 30000n, refunded: null, count: 1n },
+    ]);
+    const shift = await billingService.shiftCash(cashier, { from, to });
+    expect(shift.byMode.map((m) => m.mode)).toEqual(['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'CHEQUE']);
+    expect(shift.byMode[0]).toMatchObject({ receivedMinor: 150000, refundedMinor: 20000, netMinor: 130000, count: 4 });
+    expect(shift).toMatchObject({ receivedMinor: 200000, refundedMinor: 20000, netMinor: 180000 });
+    // Only the caller's own payments are asked for.
+    expect(vi.mocked(repo.shiftCashByMode)).toHaveBeenCalledWith(cashier.user.branchId, cashier.user.id, { start: from, end: to });
+  });
+
+  it("will not show another user's cash without accounts.post", async () => {
+    await expect(billingService.shiftCash(cashier, { from, to, userId: '11111111-1111-4111-8111-111111111111' })).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("lets someone who closes the accounts look up another user", async () => {
+    vi.mocked(repo.shiftCashByMode).mockResolvedValue([]);
+    const closer = makeCtx(['billing.read', 'accounts.post']);
+    const other = '11111111-1111-4111-8111-111111111111';
+    const shift = await billingService.shiftCash(closer, { from, to, userId: other });
+    expect(shift.userId).toBe(other);
+    expect(vi.mocked(repo.shiftCashByMode)).toHaveBeenLastCalledWith(closer.user.branchId, other, { start: from, end: to });
   });
 });
 

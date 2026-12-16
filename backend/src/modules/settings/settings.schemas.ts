@@ -13,6 +13,7 @@ function isTimeZone(tz: string) {
   }
 }
 import { booleanQuery, paginationQuery, sortQuery } from '../../common/pagination.ts';
+import { optionalPhoneSchema } from '../../common/phone.ts';
 
 const code = z
   .string()
@@ -77,13 +78,30 @@ export const listDepartmentsQuery = paginationQuery.extend({
   sort: sortQuery(['name', 'code', 'kind']),
 });
 
+// Directory details shown at the front desk; empty means none.
+const departmentDirectory = {
+  floor: optionalText(40),
+  wing: optionalText(60),
+  opdTimings: optionalText(200),
+  phone: optionalPhoneSchema,
+};
+
 export const createDepartmentBody = z.object({
   code,
   name,
   kind: z.enum(DEPARTMENT_KINDS),
+  ...departmentDirectory,
 });
 
-export const updateDepartmentBody = createDepartmentBody.partial().extend({
+// Directory fields are optional on update: a field left out of the body is not changed.
+export const updateDepartmentBody = z.object({
+  code: code.optional(),
+  name: name.optional(),
+  kind: z.enum(DEPARTMENT_KINDS).optional(),
+  floor: departmentDirectory.floor.optional(),
+  wing: departmentDirectory.wing.optional(),
+  opdTimings: departmentDirectory.opdTimings.optional(),
+  phone: departmentDirectory.phone.optional(),
   isActive: z.boolean().optional(),
   version,
 });

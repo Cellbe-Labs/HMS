@@ -63,7 +63,7 @@ export function EditPatientDialog({ patient, open, onClose }: { patient: Patient
     >
       <form id="edit-patient-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         {formError && <Alert tone="critical" title="Not saved">{formError}</Alert>}
-        <PatientDetailsFields register={register} control={control} errors={errors} existingIdProofLast4={patient.idProof?.last4} />
+        <PatientDetailsFields register={register} control={control} errors={errors} existingIdProofLast4={patient.idProof?.last4} variant="dialog" />
       </form>
     </Dialog>
   );

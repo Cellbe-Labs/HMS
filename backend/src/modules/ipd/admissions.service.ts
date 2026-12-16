@@ -52,6 +52,9 @@ export const admissionsService = {
         tx,
       );
 
+      // A bed held for this patient's planned admission is used up and freed first, so the
+      // admission can take it (or any other free bed).
+      await bedsService.useReservationOnAdmit(ctx, { patientId: patient.id, admissionId: admission.id }, tx);
       await bedsService.assign(ctx, { bedId: input.bedId, admissionId: admission.id, patientId: patient.id }, tx);
       const bed = (await bedsService.bedsBriefs(ctx.user.branchId, [input.bedId])).get(input.bedId);
 

@@ -95,7 +95,8 @@ model BedsBed {
   updatedBy  String?   @map("updated_by") @db.Uuid
 
   room        BedsRoom         @relation(fields: [roomId], references: [id])
-  assignments BedsAssignment[]
+  assignments  BedsAssignment[]
+  reservations BedsReservation[]
 
   @@unique([branchId, code])
   @@index([branchId, status, isActive])
@@ -146,5 +147,47 @@ model BedsAssignment {
   @@index([branchId, patientId])
   @@index([branchId, bedId, to])
   @@map("beds_assignment")
+  @@schema("beds")
+}
+
+enum BedReservationStatus {
+  HELD
+  USED
+  RELEASED
+  EXPIRED
+
+  @@map("beds_reservation_status")
+  @@schema("beds")
+}
+
+// A bed, or only a bed type, held for a planned admission. A held bed is RESERVED on the board.
+// Closed when the patient is admitted (USED), by hand (RELEASED) or after expires_at (EXPIRED).
+// patient_id and admission_id point into other modules: plain UUIDs, no relation.
+model BedsReservation {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  hospitalId    String               @map("hospital_id") @db.Uuid
+  branchId      String               @map("branch_id") @db.Uuid
+  patientId     String               @map("patient_id") @db.Uuid
+  bedId         String?              @map("bed_id") @db.Uuid
+  bedType       BedType              @map("bed_type")
+  plannedDate   DateTime             @map("planned_date") @db.Date
+  expiresAt     DateTime             @map("expires_at") @db.Timestamptz(3)
+  reason        String
+  status        BedReservationStatus @default(HELD)
+  admissionId   String?              @map("admission_id") @db.Uuid
+  closedAt      DateTime?            @map("closed_at") @db.Timestamptz(3)
+  releaseReason String?              @map("release_reason")
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version       Int                  @default(1)
+  createdBy     String?              @map("created_by") @db.Uuid
+  updatedBy     String?              @map("updated_by") @db.Uuid
+
+  bed BedsBed? @relation(fields: [bedId], references: [id])
+
+  @@index([branchId, status, expiresAt])
+  @@index([branchId, patientId, status])
+  @@index([branchId, bedId, status])
+  @@map("beds_reservation")
   @@schema("beds")
 }

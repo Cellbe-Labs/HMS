@@ -24,10 +24,12 @@ vi.mock('./patients.repository.ts', () => ({
     listVitals: vi.fn(async () => ({ rows: [], total: 0 })),
     timelineSources: vi.fn(async () => ({ vitals: [], documents: [] })),
     listDocuments: vi.fn(async () => []),
+    search: vi.fn(),
   },
 }));
 
 const { patientsService } = await import('./patients.service.ts');
+const { searchPatientsQuery } = await import('./patients.schemas.ts');
 const { patientDocumentsService } = await import('./patient-documents.service.ts');
 const { patientsRepository: repo } = await import('./patients.repository.ts');
 const { auditService } = await import('../../audit/index.ts');
@@ -88,6 +90,14 @@ const registration = {
   postalCode: null,
   idProof: { type: 'AADHAAR' as const, number: '2345 6789 0124' },
   emergencyContact: null,
+  emergencyContact2: null,
+  guardian: null,
+  maritalStatus: null,
+  occupation: null,
+  nationality: null,
+  preferredLanguage: null,
+  referredBy: null,
+  staffNote: null,
   category: 'GENERAL' as const,
   categoryCardNumber: null,
   corporateName: null,
@@ -246,5 +256,27 @@ describe('patientsService.update', () => {
     const entry = vi.mocked(auditService.record).mock.calls.at(-1)![1];
     expect(entry.changes?.idProof).toEqual({ from: 'AADHAAR ending 0123', to: 'PAN ending 234F' });
     expect(JSON.stringify(entry)).not.toContain('ABCDE1234F');
+  });
+});
+
+describe('patientsService.search filters', () => {
+  const row = { id: 'p1', mrn: 'MRN-2026-000042', fullName: 'Anita Sharma', gender: 'FEMALE', dateOfBirth: new Date('1984-03-14'), dobIsEstimated: false, phone: '9000000000', city: 'Pune', category: 'GENERAL', createdAt: new Date() };
+
+  it.each([
+    ['gender', { gender: 'FEMALE' }],
+    ['blood group', { bloodGroup: 'O_POS' }],
+    ['city', { city: 'Pune' }],
+    ['registered date range', { registeredFrom: '2026-12-01', registeredTo: '2026-12-10' }],
+  ])('passes the %s filter to the repository and returns the page', async (_name, filter) => {
+    vi.mocked(repo.search).mockResolvedValue({ rows: [row], total: 1 } as never);
+    const query = searchPatientsQuery.parse(filter);
+    const page = await patientsService.search(ctx, query);
+    expect(repo.search).toHaveBeenLastCalledWith(ctx.user.hospitalId, expect.objectContaining(filter));
+    expect(page.data).toHaveLength(1);
+  });
+
+  it('rejects an unknown gender and a badly written date', () => {
+    expect(searchPatientsQuery.safeParse({ gender: 'ROBOT' }).success).toBe(false);
+    expect(searchPatientsQuery.safeParse({ registeredFrom: '10/12/2026' }).success).toBe(false);
   });
 });

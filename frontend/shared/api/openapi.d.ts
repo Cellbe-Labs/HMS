@@ -843,7 +843,7 @@ export interface paths {
         get?: never;
         /**
          * Replace the permissions of a role
-         * @description Permission: roles.update. 422 SYSTEM_ROLE_LOCKED for Admin.
+         * @description Permission: roles.update. 422 SYSTEM_ROLE_LOCKED for System admin. 422 OWN_ROLE_LOCKED for a role you hold yourself.
          *     403 PRIVILEGE_ESCALATION: you can only add permissions you have yourself (`details.missing`). Removing is always allowed.
          */
         put: {
@@ -1848,6 +1848,12 @@ export interface paths {
                     /** @description Column to sort by: the name for A to Z (oldest first), with a leading - for Z to A (newest first). Without it the list keeps its usual order. */
                     sort?: "fullName" | "-fullName" | "mrn" | "-mrn" | "createdAt" | "-createdAt";
                     category?: components["schemas"]["PatientCategory"];
+                    gender?: components["schemas"]["Gender"];
+                    bloodGroup?: components["schemas"]["BloodGroup"];
+                    /** @description Contains */
+                    city?: string;
+                    registeredFrom?: string;
+                    registeredTo?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4977,6 +4983,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/shift-cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Money one user received and refunded in a time range, by payment mode
+         * @description Permission: billing.payments.record (own payments only) or accounts.post (any user, with userId). For closing a desk shift. Read-only.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Start of the shift (inclusive) */
+                    from: string;
+                    /** @description End of the shift (exclusive) */
+                    to: string;
+                    /** @description Whose payments; defaults to the caller. Others need accounts.post */
+                    userId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["ShiftCash"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/tariffs": {
         parameters: {
             query?: never;
@@ -5650,6 +5704,8 @@ export interface paths {
          *     - SCHEDULED needs a time that is one of the doctor's free slots that day (422 SLOT_TAKEN, NOT_A_SLOT, SLOT_IN_PAST, DOCTOR_ON_LEAVE).
          *     - WALK_IN is for today only, has no time, and joins the queue checked in.
          *     Each gets the next token number for that doctor and day. 422 ALREADY_BOOKED if the patient already has an open appointment with the doctor that day.
+         *     422 SESSION_ENDED when the doctor has ended that day's OPD; WALK_IN_LIMIT when walk-ins have reached OPD_WALK_IN_LIMIT (when set).
+         *     Booking today with a doctor who has not checked in yet is allowed; the response then carries a plain-words `warning` (null otherwise).
          */
         post: {
             parameters: {
@@ -5674,7 +5730,10 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: components["schemas"]["Appointment"];
+                            data?: components["schemas"]["Appointment"] & {
+                                /** @description For example, the doctor has not checked in yet today. Never blocks the booking. */
+                                warning: string | null;
+                            };
                         };
                     };
                 };
@@ -5748,7 +5807,7 @@ export interface paths {
          * @description BOOKED -> CHECKED_IN (arrived), NO_SHOW (after its time), CANCELLED;
          *     CHECKED_IN -> IN_CONSULTATION, CANCELLED; IN_CONSULTATION -> COMPLETED.
          *     Starting and completing a consultation need appointments.consult; the rest appointments.book.
-         *     A cancel needs a reason. 422 INVALID_STATUS_CHANGE, TOO_EARLY_FOR_NO_SHOW.
+         *     A cancel needs a reason. 422 INVALID_STATUS_CHANGE, TOO_EARLY_FOR_NO_SHOW (before the slot time plus OPD_NO_SHOW_GRACE_MINUTES and any announced delay), SESSION_ENDED (check-in after the doctor ended OPD).
          */
         post: {
             parameters: {
@@ -5846,6 +5905,177 @@ export interface paths {
                         };
                     };
                 };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{id}/assign-doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose the doctor for a booking that has none yet
+         * @description Permission: appointments.book. For a phone booking made without a doctor. Gives the token; a time is optional. 422 ALREADY_ASSIGNED, INVALID_STATUS_CHANGE, DOCTOR_FIRST.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        doctorId: string;
+                        time?: string | null;
+                    } & components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description Assigned */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Appointment"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{id}/link-patient": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a registered patient to a phone booking
+         * @description Permission: appointments.book. The caller has arrived and been registered. By default also checks them in, so they take their place in the line. 422 ALREADY_LINKED, INVALID_STATUS_CHANGE (BOOKED only), ALREADY_BOOKED, DOCTOR_FIRST (checking in needs a doctor).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        patientId: string;
+                        /** @default true */
+                        checkIn?: boolean;
+                    } & components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description Linked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Appointment"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/{id}/queue-move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change who goes next in a doctor's waiting line
+         * @description Permission: appointments.book. Moves a waiting (CHECKED_IN) patient to the front, or one place up or down. Audited. 422 NOT_WAITING. Call next and the waiting-room screen follow this order.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        move: "FRONT" | "UP" | "DOWN";
+                    } & components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description Moved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Appointment"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
             };
         };
         delete?: never;
@@ -6002,6 +6232,124 @@ export interface paths {
                 422: components["responses"]["Error"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/opd-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start, pause or end a doctor's OPD today
+         * @description Permission: appointments.session.run (the doctor, for their own OPD) or appointments.session.manage (any doctor). START also resumes a paused session and clears any delay notice. 422 DOCTOR_ON_LEAVE, NO_SESSION_TODAY, SESSION_ENDED, INVALID_SESSION_CHANGE. END with patients still booked, waiting or inside returns 422 PATIENTS_WAITING with details.patients (id, tokenNumber, name, status) unless confirm is true. 409 STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        doctorId: string;
+                        /** @enum {string} */
+                        action: "START" | "PAUSE" | "END";
+                        /**
+                         * @description END only: end although patients are still waiting
+                         * @default false
+                         */
+                        confirm?: boolean;
+                        /** @description sessionVersion as loaded (0 when nothing recorded yet) */
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["OpdSession"];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/opd-session/delay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Tell the desk and the waiting room a doctor is running late
+         * @description Permission: appointments.session.run (own OPD) or appointments.session.manage. delayMinutes null clears the notice. Today only; refused once the session has ended (SESSION_ENDED). The no-show grace period is extended by the delay.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        doctorId: string;
+                        delayMinutes: number | null;
+                        /** @description Plain words, no patient details. Required with delayMinutes. */
+                        delayReason?: string | null;
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["OpdSession"];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8964,6 +9312,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/beds/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bed reservations for planned admissions
+         * @description Permission: beds.read. Reservations past their expiry are marked EXPIRED (and their bed freed) whenever the list is read. Sort by plannedDate, expiresAt or createdAt (newest first by default). Filtering by patientId is audited as a read of that patient.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    status?: "HELD" | "USED" | "RELEASED" | "EXPIRED";
+                    patientId?: string;
+                    sort?: "plannedDate" | "-plannedDate" | "expiresAt" | "-expiresAt" | "createdAt" | "-createdAt";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data: components["schemas"]["BedReservation"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Hold a bed, or a bed type, for a planned admission
+         * @description Permission: beds.reserve. With bedId the bed must be FREE and becomes RESERVED; with only bedType nothing on the board changes.
+         *     422 BED_OCCUPIED, BED_NOT_FREE, WARD_GENDER, ALREADY_RESERVED (the patient already has a held reservation), EXPIRY_IN_PAST.
+         *     The reservation is used up when the patient is admitted, and its bed is freed when it is released or expires.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateBedReservationInput"];
+                };
+            };
+            responses: {
+                /** @description Reserved */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["BedReservation"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beds/reservations/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a held reservation (the patient is not coming)
+         * @description Permission: beds.reserve. On the version the user loaded; a reserved bed goes back to FREE. 422 RESERVATION_NOT_HELD; 409 STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReleaseBedReservationInput"];
+                };
+            };
+            responses: {
+                /** @description Released */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["BedReservation"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ipd/admissions": {
         parameters: {
             query?: never;
@@ -9670,6 +10154,55 @@ export interface paths {
                 422: components["responses"]["Error"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ipd/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admission cost estimate (read-only, nothing is saved)
+         * @description Permission: ipd.read. Room tariff in force today for the bed type x expected days, plus the package price when one is chosen, each with its tax, in whole paise.
+         *     The suggested deposit is half the total, rounded up to whole rupees 100. 422 NO_TARIFF when the bed type has no tariff today; 404 when the package is not found; 422 PACKAGE_INACTIVE.
+         */
+        get: {
+            parameters: {
+                query: {
+                    bedType: "GENERAL" | "SEMI_PRIVATE" | "PRIVATE" | "ICU";
+                    days: number;
+                    packageId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Estimate */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["IpdAdmissionEstimate"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -27572,6 +28105,14 @@ export interface components {
             code: string;
             name: string;
             kind: components["schemas"]["DepartmentKind"];
+            /** @description Where to find it, e.g. "Ground floor" */
+            floor?: string | null;
+            /** @example East wing */
+            wing?: string | null;
+            /** @example Mon-Sat 09:00-17:00 */
+            opdTimings?: string | null;
+            /** @description Desk number: an Indian mobile or a landline with STD code; stored as digits */
+            phone?: string | null;
         };
         Department: components["schemas"]["DepartmentInput"] & {
             /** Format: uuid */
@@ -27760,6 +28301,14 @@ export interface components {
                 relation?: string | null;
                 phone?: components["schemas"]["Phone"];
             } | null;
+            emergencyContact2?: components["schemas"]["ContactPersonInput"] | null;
+            guardian?: components["schemas"]["ContactPersonInput"] | null;
+            maritalStatus?: components["schemas"]["MaritalStatus"] | null;
+            occupation?: string | null;
+            nationality?: string | null;
+            preferredLanguage?: string | null;
+            referredBy?: string | null;
+            staffNote?: string | null;
             category?: components["schemas"]["PatientCategory"];
             /** @description Scheme beneficiary ID or employee ID */
             categoryCardNumber?: string | null;
@@ -27775,6 +28324,18 @@ export interface components {
             insurancePolicyNumber?: string | null;
             /** Format: date */
             insuranceValidUntil?: string | null;
+        };
+        /** @enum {string} */
+        MaritalStatus: "SINGLE" | "MARRIED" | "WIDOWED" | "DIVORCED" | "SEPARATED";
+        ContactPerson: {
+            name?: string;
+            relation?: string | null;
+            phone?: string | null;
+        } | null;
+        ContactPersonInput: {
+            name: string;
+            relation?: string | null;
+            phone: components["schemas"]["Phone"];
         };
         HistoryEntry: {
             /** Format: uuid */
@@ -27837,6 +28398,16 @@ export interface components {
                 relation?: string | null;
                 phone?: string | null;
             } | null;
+            emergencyContact2?: components["schemas"]["ContactPerson"];
+            guardian?: components["schemas"]["ContactPerson"];
+            maritalStatus?: components["schemas"]["MaritalStatus"] | null;
+            occupation?: string | null;
+            nationality?: string | null;
+            preferredLanguage?: string | null;
+            /** @description Who sent the patient: a doctor, hospital or person */
+            referredBy?: string | null;
+            /** @description A reminder for staff, shown on the patient banner; not clinical */
+            staffNote?: string | null;
             category?: components["schemas"]["PatientCategory"];
             categoryCardNumber?: string | null;
             corporateName?: string | null;
@@ -28648,6 +29219,13 @@ export interface components {
             mrn?: string;
             fullName?: string;
         };
+        /** @description On a phone booking without a record id is null, mrn is empty and fullName is the caller's name. */
+        AppointmentPatientRef: {
+            /** Format: uuid */
+            id?: string | null;
+            mrn?: string;
+            fullName?: string;
+        };
         /** @description A service from the master (serviceId), or a line already on the draft that has no service, such as a doctor fee (lineId). Exactly one of the two. */
         BillItemInput: {
             /** Format: uuid */
@@ -28871,6 +29449,25 @@ export interface components {
             refundedMinor?: number;
             netMinor?: number;
         };
+        ShiftCash: {
+            /** Format: uuid */
+            userId?: string;
+            /** Format: date-time */
+            from?: string;
+            /** Format: date-time */
+            to?: string;
+            /** @description CASH, CARD, UPI, BANK_TRANSFER and CHEQUE always present; ADVANCE is left out */
+            byMode?: {
+                mode?: components["schemas"]["PaymentMode"];
+                receivedMinor?: number;
+                refundedMinor?: number;
+                netMinor?: number;
+                count?: number;
+            }[];
+            receivedMinor?: number;
+            refundedMinor?: number;
+            netMinor?: number;
+        };
         /**
          * @description BOOKED (not here yet), CHECKED_IN (waiting), IN_CONSULTATION, COMPLETED, NO_SHOW, CANCELLED
          * @enum {string}
@@ -28878,6 +29475,11 @@ export interface components {
         AppointmentStatus: "BOOKED" | "CHECKED_IN" | "IN_CONSULTATION" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
         /** @enum {string} */
         AppointmentKind: "SCHEDULED" | "WALK_IN";
+        /**
+         * @description PRESENT: checked in, not out. LEFT: checked out. NOT_IN_YET: has a session today, no check-in. ON_LEAVE: on leave today.
+         * @enum {string}
+         */
+        DoctorPresence: "PRESENT" | "LEFT" | "NOT_IN_YET" | "ON_LEAVE";
         DoctorDay: {
             /** Format: uuid */
             id?: string;
@@ -28889,6 +29491,8 @@ export interface components {
                 name?: string | null;
             } | null;
             onLeave?: boolean;
+            /** @description Today only; null on other dates, and for a doctor with no session today who has not checked in. From HR check-in and check-out. A warning, never a block on booking. */
+            presence?: components["schemas"]["DoctorPresence"] | null;
             sessions?: {
                 /** @description HH:MM, hospital time */
                 start?: string;
@@ -28901,6 +29505,39 @@ export interface components {
             /** @description Open scheduled appointments (not cancelled or no-show) */
             booked?: number;
             walkIns?: number;
+            sessionStatus?: components["schemas"]["OpdSessionStatus"];
+            /** Format: date-time */
+            sessionStartedAt?: string | null;
+            /** Format: date-time */
+            sessionPausedAt?: string | null;
+            /** Format: date-time */
+            sessionEndedAt?: string | null;
+            /** @description The doctor is running this many minutes late (shown to the desk and the waiting room) */
+            delayMinutes?: number | null;
+            delayReason?: string | null;
+            /** @description Send back on POST /appointments/opd-session and PUT .../delay. 0 while nothing has been recorded for the day. */
+            sessionVersion?: number;
+        };
+        /**
+         * @description The doctor's OPD today (decision 0025). ENDED refuses new bookings, walk-ins and check-ins for that doctor and day.
+         * @enum {string}
+         */
+        OpdSessionStatus: "NOT_STARTED" | "IN_PROGRESS" | "PAUSED" | "ENDED";
+        OpdSession: {
+            /** Format: uuid */
+            doctorId: string;
+            /** Format: date */
+            date: string;
+            sessionStatus: components["schemas"]["OpdSessionStatus"];
+            /** Format: date-time */
+            sessionStartedAt?: string | null;
+            /** Format: date-time */
+            sessionPausedAt?: string | null;
+            /** Format: date-time */
+            sessionEndedAt?: string | null;
+            delayMinutes?: number | null;
+            delayReason?: string | null;
+            sessionVersion: number;
         };
         DoctorSlots: {
             doctor?: components["schemas"]["DoctorDay"];
@@ -28917,14 +29554,19 @@ export interface components {
                 taken?: boolean;
             }[];
         };
+        /** @description Give patientId, or (a phone booking, SCHEDULED only) guestName and guestPhone. A walk-in needs a registered patient. doctorId may be left out only on a phone booking with no time (the desk assigns a doctor on arrival). */
         AppointmentInput: {
             /** Format: uuid */
-            patientId: string;
+            patientId?: string;
+            /** @description The caller, when the patient is not registered yet */
+            guestName?: string;
+            /** @description The caller's number; the confirmation SMS goes here */
+            guestPhone?: string;
             /** Format: uuid */
-            doctorId: string;
+            doctorId?: string;
             /** Format: date */
             date: string;
-            /** @description Required for SCHEDULED; none for WALK_IN */
+            /** @description Required for SCHEDULED with a doctor; none for WALK_IN */
             time?: string | null;
             kind: components["schemas"]["AppointmentKind"];
             visitType: components["schemas"]["VisitType"];
@@ -28978,15 +29620,27 @@ export interface components {
                     name?: string;
                 }[];
                 waiting: number;
+                sessionStatus?: components["schemas"]["OpdSessionStatus"];
+                delayMinutes?: number | null;
+                delayReason?: string | null;
             }[];
         };
         Appointment: {
             /** Format: uuid */
             id?: string;
-            patient?: components["schemas"]["PatientRef"];
+            patient?: components["schemas"]["AppointmentPatientRef"];
+            /** @description A phone booking whose patient is not registered yet */
+            isGuest?: boolean;
+            /** @description The caller's number, while isGuest */
+            guestPhone?: string | null;
+            /** @description Place in the doctor's waiting line (1 is next); only while waiting */
+            queueRank?: number | null;
             doctor?: {
-                /** Format: uuid */
-                id?: string;
+                /**
+                 * Format: uuid
+                 * @description Null on a phone booking until the desk chooses a doctor
+                 */
+                id?: string | null;
                 name?: string | null;
             };
             /** Format: date */
@@ -30206,6 +30860,89 @@ export interface components {
             taxPercent?: number;
             /** Format: date */
             effectiveFrom: string;
+        };
+        /** @enum {string} */
+        BedReservationStatus: "HELD" | "USED" | "RELEASED" | "EXPIRED";
+        /** @description A bed, or a bed type, held for a planned admission. USED when the patient is admitted, RELEASED by hand, EXPIRED after expiresAt. */
+        BedReservation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            patientId: string;
+            patientName: string;
+            mrn: string;
+            /**
+             * Format: uuid
+             * @description Null when only a bed type is held
+             */
+            bedId: string | null;
+            bedCode: string | null;
+            wardName: string | null;
+            /** @enum {string} */
+            bedType: "GENERAL" | "SEMI_PRIVATE" | "PRIVATE" | "ICU";
+            /** Format: date */
+            plannedDate: string;
+            /** Format: date-time */
+            expiresAt: string;
+            reason: string;
+            status: components["schemas"]["BedReservationStatus"];
+            /**
+             * Format: uuid
+             * @description Set when the reservation was used by an admission
+             */
+            admissionId: string | null;
+            /**
+             * Format: date-time
+             * @description When it was used
+             */
+            closedAt: string | null;
+            releaseReason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            version: number;
+        };
+        /** @description Give bedId to hold one bed, or only bedType to hold a kind of bed. expiresAt defaults to the end of the planned day in the hospital's time zone. */
+        CreateBedReservationInput: {
+            /** Format: uuid */
+            patientId: string;
+            /** Format: uuid */
+            bedId?: string | null;
+            /** @enum {string|null} */
+            bedType?: "GENERAL" | "SEMI_PRIVATE" | "PRIVATE" | "ICU" | null;
+            /** Format: date */
+            plannedDate: string;
+            /** Format: date-time */
+            expiresAt?: string | null;
+            reason: string;
+        };
+        ReleaseBedReservationInput: {
+            version: number;
+            reason?: string | null;
+        };
+        /** @description All amounts in paise (integers). totalMinor = roomMinor + roomTaxMinor + package priceMinor + package taxMinor. */
+        IpdAdmissionEstimate: {
+            /** @enum {string} */
+            bedType: "GENERAL" | "SEMI_PRIVATE" | "PRIVATE" | "ICU";
+            days: number;
+            dailyRateMinor: number;
+            taxPercent: number;
+            /** Format: date */
+            tariffEffectiveFrom: string;
+            /** @description dailyRateMinor x days */
+            roomMinor: number;
+            roomTaxMinor: number;
+            package: {
+                /** Format: uuid */
+                id: string;
+                code: string;
+                name: string;
+                priceMinor: number;
+                taxRateBasisPoints: number;
+                taxMinor: number;
+            } | null;
+            totalMinor: number;
+            /** @description Half the total */
+            depositSuggestedMinor: number;
         };
         IpdAdmissionSummary: {
             /** Format: uuid */
@@ -33940,7 +34677,10 @@ export interface components {
             days: {
                 /** Format: date */
                 date: string;
-                /** @enum {string} */
+                /**
+                 * @description HALF_DAY = approved half-day leave, or checked out after under 4.5 hours of work.
+                 * @enum {string}
+                 */
                 status: "PRESENT" | "HALF_DAY" | "ABSENT" | "LEAVE" | "OFF";
                 shifts: string[];
                 attendance: components["schemas"]["HrAttendance"] | null;

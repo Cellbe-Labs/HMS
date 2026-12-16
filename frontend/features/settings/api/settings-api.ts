@@ -6,6 +6,10 @@ export interface DepartmentBody {
   code?: string;
   name?: string;
   kind?: DepartmentKind;
+  floor?: string | null;
+  wing?: string | null;
+  opdTimings?: string | null;
+  phone?: string | null;
   isActive?: boolean;
 }
 

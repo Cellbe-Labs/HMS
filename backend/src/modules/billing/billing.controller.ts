@@ -11,6 +11,7 @@ import {
   listPaymentsQuery,
   patientParams,
   patientServicesQuery,
+  shiftCashQuery,
   updateBillBody,
 } from './billing.schemas.ts';
 import { billingService } from './billing.service.ts';
@@ -62,5 +63,10 @@ export const billingController = {
 
   collections: validate({ query: collectionsQuery }, async (req, res) => {
     res.json({ data: await billingService.collections(authed(req.ctx), req.valid.query.date) });
+  }),
+
+  shiftCash: validate({ query: shiftCashQuery }, async (req, res) => {
+    const { from, to, userId } = req.valid.query;
+    res.json({ data: await billingService.shiftCash(authed(req.ctx), { from, to, userId }) });
   }),
 };

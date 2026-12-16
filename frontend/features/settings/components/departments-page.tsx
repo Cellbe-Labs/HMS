@@ -30,14 +30,22 @@ function DepartmentDialog({ department, open, onClose }: { department: Departmen
     formState: { errors },
   } = useForm<DepartmentFormInput, unknown, DepartmentValues>({
     resolver: zodResolver(departmentSchema),
-    values: { code: department?.code ?? "", name: department?.name ?? "", kind: department?.kind ?? ("" as DepartmentKind) },
+    values: {
+      code: department?.code ?? "",
+      name: department?.name ?? "",
+      kind: department?.kind ?? ("" as DepartmentKind),
+      floor: department?.floor ?? "",
+      wing: department?.wing ?? "",
+      opdTimings: department?.opdTimings ?? "",
+      phone: department?.phone ?? "",
+    },
   });
 
   const onSubmit = handleSubmit((body) => {
     setFormError(null);
     save.mutate(
       { id: department?.id, body, version: department?.version },
-      { onSuccess: () => { onClose(); toast(department ? "Department saved" : "Department added"); }, onError: (error) => setFormError(applyApiErrors(error, setError, ["code", "name", "kind"])) },
+      { onSuccess: () => { onClose(); toast(department ? "Department saved" : "Department added"); }, onError: (error) => setFormError(applyApiErrors(error, setError, ["code", "name", "kind", "floor", "wing", "opdTimings", "phone"])) },
     );
   });
 
@@ -74,6 +82,21 @@ function DepartmentDialog({ department, open, onClose }: { department: Departmen
               </option>
             ))}
           </Select>
+        </Field>
+        <p className="text-sm text-ink-muted">Shown to the front desk in the department directory. Leave blank if not needed.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Floor" htmlFor="dept-floor" hint="For example Ground floor" error={errors.floor?.message}>
+            <Input id="dept-floor" invalid={!!errors.floor} {...register("floor")} />
+          </Field>
+          <Field label="Wing" htmlFor="dept-wing" hint="For example East wing" error={errors.wing?.message}>
+            <Input id="dept-wing" invalid={!!errors.wing} {...register("wing")} />
+          </Field>
+        </div>
+        <Field label="OPD timings" htmlFor="dept-timings" hint="For example Mon-Sat 09:00-17:00" error={errors.opdTimings?.message}>
+          <Input id="dept-timings" invalid={!!errors.opdTimings} {...register("opdTimings")} />
+        </Field>
+        <Field label="Desk phone" htmlFor="dept-phone" hint="Mobile, or landline with STD code" error={errors.phone?.message}>
+          <Input id="dept-phone" type="tel" className="max-w-56 font-mono" invalid={!!errors.phone} {...register("phone")} />
         </Field>
       </form>
     </Dialog>

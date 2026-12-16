@@ -1,8 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CACHE, POLL } from "@/shared/lib/query-policy";
+import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { bedsApi } from '../api/beds-api';
 import type {
   CreateBedInput,
+  CreateBedReservationInput,
+  ListReservationsQuery,
   CreateBedTariffInput,
   CreateRoomInput,
   CreateWardInput,
@@ -18,6 +21,7 @@ export const bedsKeys = {
   wards: ['beds', 'wards'] as const,
   tariffs: (bedType?: string) => ['beds', 'tariffs', bedType] as const,
   detail: (id: string) => ['beds', 'detail', id] as const,
+  reservations: (query?: ListReservationsQuery) => ['beds', 'reservations', query] as const,
 };
 
 export function useBeds(query?: ListBedsQuery) {
@@ -127,3 +131,32 @@ export function useCreateTariff() {
   });
 }
 
+
+export function useReservations(query: ListReservationsQuery) {
+  return useQuery({
+    queryKey: bedsKeys.reservations(query),
+    queryFn: () => bedsApi.listReservations(query),
+    placeholderData: keepPreviousData,
+  });
+}
+
+// Reservations change the board (a held bed shows Reserved), so both are refreshed.
+export function useReserveBed() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (body: CreateBedReservationInput) => bedsApi.reserve(body, idem.keyFor(body)),
+    onSuccess: () => {
+      idem.reset();
+      queryClient.invalidateQueries({ queryKey: bedsKeys.all });
+    },
+  });
+}
+
+export function useReleaseReservation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, version, reason }: { id: string; version: number; reason: string | null }) => bedsApi.releaseReservation(id, { version, reason }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: bedsKeys.all }),
+  });
+}

@@ -92,16 +92,16 @@ model OtSurgery {
 
 // Added to the operative note after the surgery was completed. Never edited or deleted.
 model OtAddendum {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  hospitalId String    @map("hospital_id") @db.Uuid
-  branchId   String    @map("branch_id") @db.Uuid
-  surgeryId  String    @map("surgery_id") @db.Uuid
+  id         String   @id @default(uuid(7)) @db.Uuid
+  hospitalId String   @map("hospital_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  surgeryId  String   @map("surgery_id") @db.Uuid
   note       String
-  authorId   String    @map("author_id") @db.Uuid
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy  String?   @map("created_by") @db.Uuid
-  updatedBy  String?   @map("updated_by") @db.Uuid
+  authorId   String   @map("author_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
 
   surgery OtSurgery @relation(fields: [surgeryId], references: [id])
 

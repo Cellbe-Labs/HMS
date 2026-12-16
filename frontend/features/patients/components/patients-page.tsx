@@ -8,14 +8,15 @@ import { DataTable, type Column } from "@/shared/components/data-table";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
 import { usePermission } from "@/shared/hooks/use-permission";
+import { useDebouncedValue } from "@/shared/hooks/use-debounced-value";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { formatAge, formatDateTime, formatPhone } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
-import { Select } from "@/shared/components/field";
+import { Input, Select } from "@/shared/components/field";
 import { StatusPill } from "@/shared/components/status-pill";
 import { usePatientSearch } from "../hooks/use-patients";
-import { CATEGORY_LABELS } from "../labels";
-import { PATIENT_CATEGORIES, type PatientCategory, type PatientSummary } from "../types";
+import { BLOOD_GROUP_LABELS, CATEGORY_LABELS, GENDER_LABELS } from "../labels";
+import { PATIENT_CATEGORIES, type BloodGroup, type Gender, type PatientCategory, type PatientSummary } from "../types";
 
 const SEX = { MALE: "M", FEMALE: "F", OTHER: "O", UNKNOWN: "Sex unknown" } as const;
 
@@ -23,8 +24,15 @@ export function PatientsPage() {
   const router = useRouter();
   const { hospital } = useSessionInfo();
   const canRegister = usePermission("patients.create");
-  const list = useListState({ filters: { category: "" } });
-  const patients = usePatientSearch({ ...list.query, category: (list.filters.category || undefined) as PatientCategory | undefined });
+  const list = useListState({ filters: { category: "", gender: "", bloodGroup: "", city: "", registeredFrom: "", registeredTo: "" } });
+  const city = useDebouncedValue(list.filters.city.trim());
+  const patients = usePatientSearch({ ...list.query, category: (list.filters.category || undefined) as PatientCategory | undefined,
+    gender: (list.filters.gender || undefined) as Gender | undefined,
+    bloodGroup: (list.filters.bloodGroup || undefined) as BloodGroup | undefined,
+    city: city || undefined,
+    registeredFrom: list.filters.registeredFrom || undefined,
+    registeredTo: list.filters.registeredTo || undefined,
+  });
 
   const columns: Column<PatientSummary>[] = [
     { key: "mrn", header: "MRN", sortKey: "mrn", cell: (p) => <span className="font-mono">{p.mrn}</span> },
@@ -107,6 +115,25 @@ export function PatientsPage() {
               </option>
             ))}
           </Select>
+          <Select aria-label="Gender" className="max-w-40" value={list.filters.gender} onChange={(e) => list.setFilter("gender", e.target.value)}>
+            <option value="">Any gender</option>
+            {(["MALE", "FEMALE", "OTHER", "UNKNOWN"] as const).map((g) => (
+              <option key={g} value={g}>
+                {GENDER_LABELS[g]}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="Blood group" className="max-w-40" value={list.filters.bloodGroup} onChange={(e) => list.setFilter("bloodGroup", e.target.value)}>
+            <option value="">Any blood group</option>
+            {(Object.keys(BLOOD_GROUP_LABELS) as BloodGroup[]).map((b) => (
+              <option key={b} value={b}>
+                {BLOOD_GROUP_LABELS[b]}
+              </option>
+            ))}
+          </Select>
+          <Input aria-label="City" placeholder="City" className="max-w-40" value={list.filters.city} onChange={(e) => list.setFilter("city", e.target.value)} />
+          <Input aria-label="Registered from" type="date" className="max-w-44" value={list.filters.registeredFrom} max={list.filters.registeredTo || undefined} onChange={(e) => list.setFilter("registeredFrom", e.target.value)} />
+          <Input aria-label="Registered to" type="date" className="max-w-44" value={list.filters.registeredTo} min={list.filters.registeredFrom || undefined} onChange={(e) => list.setFilter("registeredTo", e.target.value)} />
           </div>
         }
       />

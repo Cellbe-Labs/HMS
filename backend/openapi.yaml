@@ -1047,6 +1047,11 @@ paths:
         - $ref: '#/components/parameters/search'
         - { name: sort, in: query, description: "Column to sort by: the name for A to Z (oldest first), with a leading - for Z to A (newest first). Without it the list keeps its usual order.", schema: { type: string, enum: [ fullName, -fullName, mrn, -mrn, createdAt, -createdAt ] } }
         - { name: category, in: query, schema: { $ref: '#/components/schemas/PatientCategory' } }
+        - { name: gender, in: query, schema: { $ref: '#/components/schemas/Gender' } }
+        - { name: bloodGroup, in: query, schema: { $ref: '#/components/schemas/BloodGroup' } }
+        - { name: city, in: query, schema: { type: string, maxLength: 80 }, description: Contains, ignoring case }
+        - { name: registeredFrom, in: query, schema: { type: string, format: date } }
+        - { name: registeredTo, in: query, schema: { type: string, format: date } }
       responses:
         '200':
           description: OK
@@ -2654,6 +2659,25 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/Collections' }
 
+  /billing/shift-cash:
+    get:
+      tags: [ Billing ]
+      summary: Money one user received and refunded in a time range, by payment mode
+      description: 'Permission: billing.payments.record (own payments only) or accounts.post (any user, with userId). For closing a desk shift. Read-only.'
+      parameters:
+        - { name: from, in: query, required: true, description: Start of the shift (inclusive), schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, description: End of the shift (exclusive), schema: { type: string, format: date-time } }
+        - { name: userId, in: query, required: false, description: 'Whose payments; defaults to the caller. Others need accounts.post', schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/ShiftCash' }
+
   /billing/tariffs:
     get:
       tags: [ Billing ]
@@ -3029,6 +3053,8 @@ paths:
         - SCHEDULED needs a time that is one of the doctor's free slots that day (422 SLOT_TAKEN, NOT_A_SLOT, SLOT_IN_PAST, DOCTOR_ON_LEAVE).
         - WALK_IN is for today only, has no time, and joins the queue checked in.
         Each gets the next token number for that doctor and day. 422 ALREADY_BOOKED if the patient already has an open appointment with the doctor that day.
+        422 SESSION_ENDED when the doctor has ended that day's OPD; WALK_IN_LIMIT when walk-ins have reached OPD_WALK_IN_LIMIT (when set).
+        Booking today with a doctor who has not checked in yet is allowed; the response then carries a plain-words `warning` (null otherwise).
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -3044,7 +3070,13 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { $ref: '#/components/schemas/Appointment' }
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/Appointment'
+                      - type: object
+                        required: [ warning ]
+                        properties:
+                          warning: { type: string, nullable: true, description: 'For example, the doctor has not checked in yet today. Never blocks the booking.' }
 
   /appointments/{id}:
     parameters:
@@ -3074,7 +3106,7 @@ paths:
         BOOKED -> CHECKED_IN (arrived), NO_SHOW (after its time), CANCELLED;
         CHECKED_IN -> IN_CONSULTATION, CANCELLED; IN_CONSULTATION -> COMPLETED.
         Starting and completing a consultation need appointments.consult; the rest appointments.book.
-        A cancel needs a reason. 422 INVALID_STATUS_CHANGE, TOO_EARLY_FOR_NO_SHOW.
+        A cancel needs a reason. 422 INVALID_STATUS_CHANGE, TOO_EARLY_FOR_NO_SHOW (before the slot time plus OPD_NO_SHOW_GRACE_MINUTES and any announced delay), SESSION_ENDED (check-in after the doctor ended OPD).
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -3131,6 +3163,101 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/Appointment' }
+
+  /appointments/{id}/assign-doctor:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Appointments ]
+      summary: Choose the doctor for a booking that has none yet
+      description: 'Permission: appointments.book. For a phone booking made without a doctor. Gives the token; a time is optional. 422 ALREADY_ASSIGNED, INVALID_STATUS_CHANGE, DOCTOR_FIRST.'
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [ doctorId ]
+                  properties:
+                    doctorId: { type: string, format: uuid }
+                    time: { type: string, nullable: true, pattern: '^\d{2}:\d{2}$' }
+                - $ref: '#/components/schemas/Versioned'
+      responses:
+        '200':
+          description: Assigned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Appointment' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /appointments/{id}/link-patient:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Appointments ]
+      summary: Link a registered patient to a phone booking
+      description: 'Permission: appointments.book. The caller has arrived and been registered. By default also checks them in, so they take their place in the line. 422 ALREADY_LINKED, INVALID_STATUS_CHANGE (BOOKED only), ALREADY_BOOKED, DOCTOR_FIRST (checking in needs a doctor).'
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [ patientId ]
+                  properties:
+                    patientId: { type: string, format: uuid }
+                    checkIn: { type: boolean, default: true }
+                - $ref: '#/components/schemas/Versioned'
+      responses:
+        '200':
+          description: Linked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Appointment' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /appointments/{id}/queue-move:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Appointments ]
+      summary: Change who goes next in a doctor's waiting line
+      description: 'Permission: appointments.book. Moves a waiting (CHECKED_IN) patient to the front, or one place up or down. Audited. 422 NOT_WAITING. Call next and the waiting-room screen follow this order.'
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [ move ]
+                  properties:
+                    move: { type: string, enum: [ FRONT, UP, DOWN ] }
+                - $ref: '#/components/schemas/Versioned'
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Appointment' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /appointments/{id}/remind:
     parameters:
@@ -3206,6 +3333,88 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/Appointment' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /appointments/opd-session:
+    post:
+      tags: [ Appointments ]
+      summary: Start, pause or end a doctor's OPD today
+      description: 'Permission: appointments.session.run (the doctor, for their own OPD) or appointments.session.manage (any doctor). START also resumes a paused session and clears any delay notice. 422 DOCTOR_ON_LEAVE, NO_SESSION_TODAY, SESSION_ENDED, INVALID_SESSION_CHANGE. END with patients still booked, waiting or inside returns 422 PATIENTS_WAITING with details.patients (id, tokenNumber, name, status) unless confirm is true. 409 STALE_RECORD.'
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ doctorId, action, version ]
+              properties:
+                doctorId: { type: string, format: uuid }
+                action: { type: string, enum: [ START, PAUSE, END ] }
+                confirm: { type: boolean, default: false, description: 'END only: end although patients are still waiting' }
+                version: { type: integer, minimum: 0, description: 'sessionVersion as loaded (0 when nothing recorded yet)' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/OpdSession' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /appointments/my-opd:
+    get:
+      tags: [ Appointments ]
+      summary: The logged-in doctor's OPD today
+      description: 'Permission: appointments.session.run. data is null when this login is not linked to an active doctor, or the doctor has no OPD session and is not on leave today.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    allOf: [ { $ref: '#/components/schemas/DoctorDay' } ]
+                    nullable: true
+
+  /appointments/opd-session/delay:
+    put:
+      tags: [ Appointments ]
+      summary: Tell the desk and the waiting room a doctor is running late
+      description: 'Permission: appointments.session.run (own OPD) or appointments.session.manage. delayMinutes null clears the notice. Today only; refused once the session has ended (SESSION_ENDED). The no-show grace period is extended by the delay.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ doctorId, delayMinutes, version ]
+              properties:
+                doctorId: { type: string, format: uuid }
+                delayMinutes: { type: integer, minimum: 1, maximum: 600, nullable: true }
+                delayReason: { type: string, maxLength: 120, nullable: true, description: 'Plain words, no patient details. Required with delayMinutes.' }
+                version: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/OpdSession' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
   /appointments/queue-board:
@@ -4736,6 +4945,85 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/BedTariffSummary' }
 
+  /beds/reservations:
+    get:
+      tags: [ Beds ]
+      summary: Bed reservations for planned admissions
+      description: 'Permission: beds.read. Reservations past their expiry are marked EXPIRED (and their bed freed) whenever the list is read. Sort by plannedDate, expiresAt or createdAt (newest first by default). Filtering by patientId is audited as a read of that patient.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - { name: status, in: query, schema: { type: string, enum: [ HELD, USED, RELEASED, EXPIRED ] } }
+        - { name: patientId, in: query, schema: { type: string, format: uuid } }
+        - { name: sort, in: query, schema: { type: string, enum: [ plannedDate, -plannedDate, expiresAt, -expiresAt, createdAt, -createdAt ] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [ data ]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/BedReservation' } }
+    post:
+      tags: [ Beds ]
+      summary: Hold a bed, or a bed type, for a planned admission
+      description: |
+        Permission: beds.reserve. With bedId the bed must be FREE and becomes RESERVED; with only bedType nothing on the board changes.
+        422 BED_OCCUPIED, BED_NOT_FREE, WARD_GENDER, ALREADY_RESERVED (the patient already has a held reservation), EXPIRY_IN_PAST.
+        The reservation is used up when the patient is admitted, and its bed is freed when it is released or expires.
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBedReservationInput' }
+      responses:
+        '201':
+          description: Reserved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/BedReservation' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /beds/reservations/{id}/release:
+    post:
+      tags: [ Beds ]
+      summary: Release a held reservation (the patient is not coming)
+      description: 'Permission: beds.reserve. On the version the user loaded; a reserved bed goes back to FREE. 422 RESERVATION_NOT_HELD; 409 STALE_RECORD.'
+      parameters:
+        - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReleaseBedReservationInput' }
+      responses:
+        '200':
+          description: Released
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/BedReservation' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
   # ============================================================================
   # IPD: Inpatient Stay
   # ============================================================================
@@ -5125,6 +5413,31 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/IpdAdmissionDetail' }
         '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /ipd/estimate:
+    get:
+      tags: [ IPD ]
+      summary: Admission cost estimate (read-only, nothing is saved)
+      description: |
+        Permission: ipd.read. Room tariff in force today for the bed type x expected days, plus the package price when one is chosen, each with its tax, in whole paise.
+        The suggested deposit is half the total, rounded up to whole rupees 100. 422 NO_TARIFF when the bed type has no tariff today; 404 when the package is not found; 422 PACKAGE_INACTIVE.
+      parameters:
+        - { name: bedType, in: query, required: true, schema: { type: string, enum: [ GENERAL, SEMI_PRIVATE, PRIVATE, ICU ] } }
+        - { name: days, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 365 } }
+        - { name: packageId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Estimate
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/IpdAdmissionEstimate' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
   # ============================================================================
@@ -14541,11 +14854,16 @@ components:
         code: { type: string, maxLength: 20, description: Stored uppercase }
         name: { type: string, maxLength: 120 }
         kind: { $ref: '#/components/schemas/DepartmentKind' }
+        floor: { type: string, maxLength: 40, nullable: true, description: 'Where to find it, e.g. "Ground floor"' }
+        wing: { type: string, maxLength: 60, nullable: true, example: East wing }
+        opdTimings: { type: string, maxLength: 200, nullable: true, example: 'Mon-Sat 09:00-17:00' }
+        phone: { type: string, nullable: true, description: 'Desk number: an Indian mobile or a landline with STD code; stored as digits' }
 
     Department:
       allOf:
         - $ref: '#/components/schemas/DepartmentInput'
         - type: object
+          required: [ floor, wing, opdTimings, phone ]
           properties:
             id: { type: string, format: uuid }
             isActive: { type: boolean }
@@ -14801,6 +15119,14 @@ components:
                 - "null"
             phone:
               $ref: "#/components/schemas/Phone"
+        emergencyContact2: { oneOf: [ { $ref: '#/components/schemas/ContactPersonInput' }, { type: 'null' } ] }
+        guardian: { oneOf: [ { $ref: '#/components/schemas/ContactPersonInput' }, { type: 'null' } ] }
+        maritalStatus: { oneOf: [ { $ref: '#/components/schemas/MaritalStatus' }, { type: 'null' } ] }
+        occupation: { type: [ string, 'null' ], maxLength: 80 }
+        nationality: { type: [ string, 'null' ], maxLength: 60 }
+        preferredLanguage: { type: [ string, 'null' ], maxLength: 40 }
+        referredBy: { type: [ string, 'null' ], maxLength: 120 }
+        staffNote: { type: [ string, 'null' ], maxLength: 200 }
         category: { $ref: '#/components/schemas/PatientCategory' }
         categoryCardNumber: { type: [ string, 'null' ], maxLength: 40, description: Scheme beneficiary ID or employee ID }
         corporateName: { type: [ string, 'null' ], maxLength: 120 }
@@ -14809,6 +15135,25 @@ components:
         insurerName: { type: [ string, 'null' ], maxLength: 120 }
         insurancePolicyNumber: { type: [ string, 'null' ], maxLength: 60 }
         insuranceValidUntil: { type: [ string, 'null' ], format: date }
+
+    MaritalStatus:
+      type: string
+      enum: [ SINGLE, MARRIED, WIDOWED, DIVORCED, SEPARATED ]
+
+    ContactPerson:
+      type: [ object, 'null' ]
+      properties:
+        name: { type: string }
+        relation: { type: [ string, 'null' ] }
+        phone: { type: [ string, 'null' ] }
+
+    ContactPersonInput:
+      type: object
+      required: [ name, phone ]
+      properties:
+        name: { type: string }
+        relation: { type: [ string, 'null' ] }
+        phone: { $ref: '#/components/schemas/Phone' }
 
     HistoryEntry:
       type: object
@@ -14947,6 +15292,14 @@ components:
               type:
                 - string
                 - "null"
+        emergencyContact2: { $ref: '#/components/schemas/ContactPerson' }
+        guardian: { $ref: '#/components/schemas/ContactPerson' }
+        maritalStatus: { oneOf: [ { $ref: '#/components/schemas/MaritalStatus' }, { type: 'null' } ] }
+        occupation: { type: [ string, 'null' ] }
+        nationality: { type: [ string, 'null' ] }
+        preferredLanguage: { type: [ string, 'null' ] }
+        referredBy: { type: [ string, 'null' ], description: 'Who sent the patient: a doctor, hospital or person' }
+        staffNote: { type: [ string, 'null' ], description: 'A reminder for staff, shown on the patient banner; not clinical' }
         category: { $ref: '#/components/schemas/PatientCategory' }
         categoryCardNumber: { type: [ string, 'null' ] }
         corporateName: { type: [ string, 'null' ] }
@@ -15693,6 +16046,14 @@ components:
         mrn: { type: string }
         fullName: { type: string }
 
+    AppointmentPatientRef:
+      type: object
+      description: 'On a phone booking without a record id is null, mrn is empty and fullName is the caller''s name.'
+      properties:
+        id: { type: string, format: uuid, nullable: true }
+        mrn: { type: string }
+        fullName: { type: string }
+
     BillItemInput:
       type: object
       required: [ quantity ]
@@ -15859,6 +16220,27 @@ components:
         refundedMinor: { type: integer, description: 'Money out, all modes except ADVANCE' }
         netMinor: { type: integer }
 
+    ShiftCash:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        byMode:
+          type: array
+          description: 'CASH, CARD, UPI, BANK_TRANSFER and CHEQUE always present; ADVANCE is left out'
+          items:
+            type: object
+            properties:
+              mode: { $ref: '#/components/schemas/PaymentMode' }
+              receivedMinor: { type: integer }
+              refundedMinor: { type: integer }
+              netMinor: { type: integer }
+              count: { type: integer }
+        receivedMinor: { type: integer }
+        refundedMinor: { type: integer }
+        netMinor: { type: integer }
+
     AppointmentStatus:
       type: string
       description: 'BOOKED (not here yet), CHECKED_IN (waiting), IN_CONSULTATION, COMPLETED, NO_SHOW, CANCELLED'
@@ -15869,6 +16251,11 @@ components:
       enum: [ SCHEDULED, WALK_IN ]
 
 
+    DoctorPresence:
+      type: string
+      enum: [ PRESENT, LEFT, NOT_IN_YET, ON_LEAVE ]
+      description: 'PRESENT: checked in, not out. LEFT: checked out. NOT_IN_YET: has a session today, no check-in. ON_LEAVE: on leave today.'
+
     DoctorDay:
       type: object
       properties:
@@ -15877,6 +16264,10 @@ components:
         specialty: { type: string, nullable: true }
         department: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string, nullable: true } } }
         onLeave: { type: boolean }
+        presence:
+          allOf: [ { $ref: '#/components/schemas/DoctorPresence' } ]
+          nullable: true
+          description: 'Today only; null on other dates, and for a doctor with no session today who has not checked in. From HR check-in and check-out. A warning, never a block on booking.'
         sessions:
           type: array
           items:
@@ -15889,6 +16280,32 @@ components:
         slots: { type: integer, description: Slots in the day's sessions }
         booked: { type: integer, description: 'Open scheduled appointments (not cancelled or no-show)' }
         walkIns: { type: integer }
+        sessionStatus: { $ref: '#/components/schemas/OpdSessionStatus' }
+        sessionStartedAt: { type: string, format: date-time, nullable: true }
+        sessionPausedAt: { type: string, format: date-time, nullable: true }
+        sessionEndedAt: { type: string, format: date-time, nullable: true }
+        delayMinutes: { type: integer, nullable: true, description: 'The doctor is running this many minutes late (shown to the desk and the waiting room)' }
+        delayReason: { type: string, nullable: true }
+        sessionVersion: { type: integer, description: 'Send back on POST /appointments/opd-session and PUT .../delay. 0 while nothing has been recorded for the day.' }
+
+    OpdSessionStatus:
+      type: string
+      enum: [ NOT_STARTED, IN_PROGRESS, PAUSED, ENDED ]
+      description: 'The doctor''s OPD today (decision 0025). ENDED refuses new bookings, walk-ins and check-ins for that doctor and day.'
+
+    OpdSession:
+      type: object
+      required: [ doctorId, date, sessionStatus, sessionVersion ]
+      properties:
+        doctorId: { type: string, format: uuid }
+        date: { type: string, format: date }
+        sessionStatus: { $ref: '#/components/schemas/OpdSessionStatus' }
+        sessionStartedAt: { type: string, format: date-time, nullable: true }
+        sessionPausedAt: { type: string, format: date-time, nullable: true }
+        sessionEndedAt: { type: string, format: date-time, nullable: true }
+        delayMinutes: { type: integer, nullable: true }
+        delayReason: { type: string, nullable: true }
+        sessionVersion: { type: integer }
 
     DoctorSlots:
       type: object
@@ -15908,12 +16325,15 @@ components:
 
     AppointmentInput:
       type: object
-      required: [ patientId, doctorId, date, kind, visitType ]
+      required: [ date, kind, visitType ]
+      description: 'Give patientId, or (a phone booking, SCHEDULED only) guestName and guestPhone. A walk-in needs a registered patient. doctorId may be left out only on a phone booking with no time (the desk assigns a doctor on arrival).'
       properties:
         patientId: { type: string, format: uuid }
+        guestName: { type: string, minLength: 2, maxLength: 120, description: 'The caller, when the patient is not registered yet' }
+        guestPhone: { type: string, description: 'The caller''s number; the confirmation SMS goes here' }
         doctorId: { type: string, format: uuid }
         date: { type: string, format: date }
-        time: { type: string, nullable: true, pattern: '^\d{2}:\d{2}$', description: 'Required for SCHEDULED; none for WALK_IN' }
+        time: { type: string, nullable: true, pattern: '^\d{2}:\d{2}$', description: 'Required for SCHEDULED with a doctor; none for WALK_IN' }
         kind: { $ref: '#/components/schemas/AppointmentKind' }
         visitType: { $ref: '#/components/schemas/VisitType' }
         reason: { type: string, nullable: true, maxLength: 300, description: Why the patient is coming, in their words }
@@ -15969,13 +16389,19 @@ components:
                     tokenNumber: { type: integer }
                     name: { type: string }
               waiting: { type: integer }
+              sessionStatus: { $ref: '#/components/schemas/OpdSessionStatus' }
+              delayMinutes: { type: integer, nullable: true }
+              delayReason: { type: string, nullable: true }
 
     Appointment:
       type: object
       properties:
         id: { type: string, format: uuid }
-        patient: { $ref: '#/components/schemas/PatientRef' }
-        doctor: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string, nullable: true } } }
+        patient: { $ref: '#/components/schemas/AppointmentPatientRef' }
+        isGuest: { type: boolean, description: 'A phone booking whose patient is not registered yet' }
+        guestPhone: { type: string, nullable: true, description: 'The caller''s number, while isGuest' }
+        queueRank: { type: integer, nullable: true, description: 'Place in the doctor''s waiting line (1 is next); only while waiting' }
+        doctor: { type: object, properties: { id: { type: string, format: uuid, nullable: true, description: 'Null on a phone booking until the desk chooses a doctor' }, name: { type: string, nullable: true } } }
         date: { type: string, format: date }
         time: { type: string, nullable: true, description: 'HH:MM for scheduled visits' }
         startAt: { type: string, format: date-time, nullable: true }
@@ -17174,6 +17600,78 @@ components:
         dailyRateMinor: { type: integer, minimum: 0 }
         taxPercent: { type: integer, minimum: 0, maximum: 28 }
         effectiveFrom: { type: string, format: date }
+
+    BedReservationStatus:
+      type: string
+      enum: [ HELD, USED, RELEASED, EXPIRED ]
+
+    BedReservation:
+      type: object
+      description: A bed, or a bed type, held for a planned admission. USED when the patient is admitted, RELEASED by hand, EXPIRED after expiresAt.
+      required: [ id, patientId, patientName, mrn, bedId, bedCode, wardName, bedType, plannedDate, expiresAt, reason, status, admissionId, closedAt, releaseReason, createdAt, version ]
+      properties:
+        id: { type: string, format: uuid }
+        patientId: { type: string, format: uuid }
+        patientName: { type: string }
+        mrn: { type: string }
+        bedId: { type: string, format: uuid, nullable: true, description: Null when only a bed type is held }
+        bedCode: { type: string, nullable: true }
+        wardName: { type: string, nullable: true }
+        bedType: { type: string, enum: [ GENERAL, SEMI_PRIVATE, PRIVATE, ICU ] }
+        plannedDate: { type: string, format: date }
+        expiresAt: { type: string, format: date-time }
+        reason: { type: string }
+        status: { $ref: '#/components/schemas/BedReservationStatus' }
+        admissionId: { type: string, format: uuid, nullable: true, description: Set when the reservation was used by an admission }
+        closedAt: { type: string, format: date-time, nullable: true, description: When it was used, released or expired }
+        releaseReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer }
+
+    CreateBedReservationInput:
+      type: object
+      description: Give bedId to hold one bed, or only bedType to hold a kind of bed. expiresAt defaults to the end of the planned day in the hospital's time zone.
+      required: [ patientId, plannedDate, reason ]
+      properties:
+        patientId: { type: string, format: uuid }
+        bedId: { type: string, format: uuid, nullable: true }
+        bedType: { type: string, enum: [ GENERAL, SEMI_PRIVATE, PRIVATE, ICU ], nullable: true }
+        plannedDate: { type: string, format: date }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+
+    ReleaseBedReservationInput:
+      type: object
+      required: [ version ]
+      properties:
+        version: { type: integer }
+        reason: { type: string, nullable: true, maxLength: 300 }
+
+    IpdAdmissionEstimate:
+      type: object
+      description: All amounts in paise (integers). totalMinor = roomMinor + roomTaxMinor + package priceMinor + package taxMinor.
+      required: [ bedType, days, dailyRateMinor, taxPercent, tariffEffectiveFrom, roomMinor, roomTaxMinor, package, totalMinor, depositSuggestedMinor ]
+      properties:
+        bedType: { type: string, enum: [ GENERAL, SEMI_PRIVATE, PRIVATE, ICU ] }
+        days: { type: integer }
+        dailyRateMinor: { type: integer }
+        taxPercent: { type: integer }
+        tariffEffectiveFrom: { type: string, format: date }
+        roomMinor: { type: integer, description: dailyRateMinor x days }
+        roomTaxMinor: { type: integer }
+        package:
+          type: object
+          nullable: true
+          required: [ id, code, name, priceMinor, taxRateBasisPoints, taxMinor ]
+          properties:
+            id: { type: string, format: uuid }
+            code: { type: string }
+            name: { type: string }
+            priceMinor: { type: integer }
+            taxRateBasisPoints: { type: integer }
+            taxMinor: { type: integer }
+        totalMinor: { type: integer }
+        depositSuggestedMinor: { type: integer, description: Half the total, rounded up to whole rupees 100 }
 
     # ---- IPD Schemas ----
 

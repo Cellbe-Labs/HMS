@@ -16,6 +16,7 @@ export function AppointmentsTable({
   showDate = false,
   showPatient = true,
   emptyMessage,
+  onHasRecord,
   ...table
 }: {
   appointments: Appointment[] | undefined;
@@ -23,6 +24,7 @@ export function AppointmentsTable({
   showDate?: boolean;
   showPatient?: boolean;
   emptyMessage: string;
+  onHasRecord?: (a: Appointment) => void;
   toolbar?: ReactNode;
 } & Pick<DataTableProps<Appointment>, "loading" | "busy" | "error" | "pagination">) {
   const columns: Column<Appointment>[] = [
@@ -34,15 +36,21 @@ export function AppointmentsTable({
           {
             key: "patient",
             header: "Patient",
-            cell: (a: Appointment) => (
-              <Link href={`/patients/${a.patient.id}`} className="text-primary hover:underline">
-                <span className="font-medium">{a.patient.fullName}</span>
-              </Link>
-            ),
+            cell: (a: Appointment) =>
+              a.patient.id ? (
+                <Link href={`/patients/${a.patient.id}`} className="text-primary hover:underline">
+                  <span className="font-medium">{a.patient.fullName}</span>
+                </Link>
+              ) : (
+                <span className="flex flex-col">
+                  <span className="font-medium">{a.patient.fullName}</span>
+                  <span className="text-caption text-ink-muted">Phone booking{a.guestPhone ? ` · ${a.guestPhone}` : ""} · not registered</span>
+                </span>
+              ),
           },
         ]
       : []),
-    { key: "doctor", header: "Doctor", cell: (a) => a.doctor.name ?? <span className="text-ink-muted">—</span> },
+    { key: "doctor", header: "Doctor", cell: (a) => a.doctor.name ?? <span className="text-ink-muted">{a.doctor.id ? "—" : "To be decided"}</span> },
     {
       key: "visit",
       header: "Visit",
@@ -73,7 +81,7 @@ export function AppointmentsTable({
       columns={columns}
       rows={appointments}
       rowKey={(a) => a.id}
-      actions={(a) => <AppointmentActions appointment={a} />}
+      actions={(a) => <AppointmentActions appointment={a} onHasRecord={onHasRecord} />}
       actionsHeader="Next step"
       emptyMessage={emptyMessage}
       {...table}

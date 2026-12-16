@@ -951,6 +951,23 @@ export const billingService = {
     return { date, byMode, receivedMinor, refundedMinor, netMinor: receivedMinor - refundedMinor };
   },
 
+  // What one user took in and paid out between two instants, by mode. Read-only.
+  async shiftCash(ctx: AuthedContext, input: { from: Date; to: Date; userId?: string }) {
+    const userId = input.userId ?? ctx.user.id;
+    if (userId !== ctx.user.id && !ctx.user.permissions.has('accounts.post')) throw forbidden("Only someone who closes the day's accounts can see another person's cash.");
+    const rows = await repo.shiftCashByMode(ctx.user.branchId, userId, { start: input.from, end: input.to });
+    // ADVANCE only moves money inside the books, so it is not cash in hand.
+    const byMode = ['CASH', 'CARD', 'UPI', 'BANK_TRANSFER', 'CHEQUE'].map((mode) => {
+      const r = rows.find((x) => x.mode === mode);
+      const receivedMinor = Number(r?.received ?? 0);
+      const refundedMinor = Number(r?.refunded ?? 0);
+      return { mode, receivedMinor, refundedMinor, netMinor: receivedMinor - refundedMinor, count: Number(r?.count ?? 0) };
+    });
+    const receivedMinor = byMode.reduce((sum, m) => sum + m.receivedMinor, 0);
+    const refundedMinor = byMode.reduce((sum, m) => sum + m.refundedMinor, 0);
+    return { userId, from: input.from, to: input.to, byMode, receivedMinor, refundedMinor, netMinor: receivedMinor - refundedMinor };
+  },
+
   // ---- For reports (read-only; the reports module audits what it shows) ----
 
   // Revenue lines of bills finalised in [start, end), summed per bill and service.

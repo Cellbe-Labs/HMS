@@ -1,24 +1,36 @@
 "use client";
 
 import { Pencil } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@/shared/components/button";
+import { Button, buttonClass } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
 import { DetailList, DetailRow } from "@/shared/components/detail-list";
 import { StatusPill } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDay, formatPhone } from "@/shared/lib/format";
-import { ALLERGY_KIND_LABELS, BLOOD_GROUP_LABELS, CATEGORY_LABELS, GENDER_LABELS, ID_PROOF_LABELS, SEVERITY_LABELS } from "../labels";
+import { ALLERGY_KIND_LABELS, BLOOD_GROUP_LABELS, CATEGORY_LABELS, GENDER_LABELS, ID_PROOF_LABELS, MARITAL_LABELS, SEVERITY_LABELS } from "../labels";
 import type { Patient } from "../types";
 import { EditPatientDialog } from "./edit-patient-dialog";
 import { MedicalHistoryDialog } from "./medical-history-dialog";
+
+const contact = (c: { name: string; relation: string | null; phone: string | null } | null) =>
+  c && (
+    <>
+      {c.name}
+      {c.relation && ` (${c.relation})`}
+      {c.phone && <span className="font-mono"> · {formatPhone(c.phone)}</span>}
+    </>
+  );
 
 const SEVERITY_TONE = { MILD: "warning", MODERATE: "warning", SEVERE: "critical" } as const;
 
 export function OverviewTab({ patient }: { patient: Patient }) {
   const canEdit = usePermission("patients.update");
   const canEditHistory = usePermission("patients.history.update");
+  const canPreauth = usePermission("insurance.manage");
   const [editing, setEditing] = useState<"details" | "history" | null>(null);
+  const today = new Date().toISOString().slice(0, 10);
   const address = [patient.addressLine1, patient.addressLine2, patient.city, patient.state, patient.postalCode].filter(Boolean).join(", ");
 
   return (
@@ -64,6 +76,19 @@ export function OverviewTab({ patient }: { patient: Patient }) {
         </DetailList>
       </Card>
 
+      <Card title="Personal details">
+        <DetailList>
+          <DetailRow label="Marital status">{patient.maritalStatus && MARITAL_LABELS[patient.maritalStatus]}</DetailRow>
+          <DetailRow label="Occupation">{patient.occupation}</DetailRow>
+          <DetailRow label="Nationality">{patient.nationality}</DetailRow>
+          <DetailRow label="Preferred language">{patient.preferredLanguage}</DetailRow>
+          <DetailRow label="Guardian">{contact(patient.guardian)}</DetailRow>
+          <DetailRow label="Second emergency contact">{contact(patient.emergencyContact2)}</DetailRow>
+          <DetailRow label="Referred by">{patient.referredBy}</DetailRow>
+          <DetailRow label="Note for staff">{patient.staffNote}</DetailRow>
+        </DetailList>
+      </Card>
+
       <Card title="Category and insurance" description="Decides the price list and who pays">
         <DetailList>
           <DetailRow label="Category">
@@ -77,10 +102,10 @@ export function OverviewTab({ patient }: { patient: Patient }) {
                 {patient.insurance.insurerName}
                 {patient.insurance.policyNumber && <span className="font-mono"> · {patient.insurance.policyNumber}</span>}
                 {patient.insurance.validUntil && (
-                  <span className={patient.insurance.validUntil < new Date().toISOString().slice(0, 10) ? "text-critical" : "text-ink-muted"}>
+                  <span className="text-ink-muted">
                     {" "}
-                    · valid until {formatDay(patient.insurance.validUntil)}
-                    {patient.insurance.validUntil < new Date().toISOString().slice(0, 10) && " (expired)"}
+                    · valid until <span className="font-mono">{formatDay(patient.insurance.validUntil)}</span>{" "}
+                    {patient.insurance.validUntil < today ? <StatusPill tone="warning">Policy expired</StatusPill> : <StatusPill tone="success">Policy valid</StatusPill>}
                   </span>
                 )}
               </>
@@ -96,6 +121,11 @@ export function OverviewTab({ patient }: { patient: Patient }) {
             )}
           </DetailRow>
         </DetailList>
+        {canPreauth && patient.insurance && (
+          <Link href="/insurance/preauths" className={buttonClass("secondary", "sm") + " mt-2"}>
+            Start pre-auth
+          </Link>
+        )}
         <p className="mt-2 text-label text-ink-muted">Upload the insurance card front and back under Documents, as “Insurance card”.</p>
       </Card>
 

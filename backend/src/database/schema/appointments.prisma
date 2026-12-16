@@ -47,9 +47,14 @@ model Appointment {
   id           String             @id @default(uuid(7)) @db.Uuid
   hospitalId   String             @map("hospital_id") @db.Uuid
   branchId     String             @map("branch_id") @db.Uuid
-  patientId    String             @map("patient_id") @db.Uuid
+  // Null for a phone booking made before the patient is registered: the name and phone are kept
+  // in guestName and guestPhone, and the patient is linked when they arrive. A booking without a
+  // patient cannot be checked in.
+  patientId    String?            @map("patient_id") @db.Uuid
+  guestName    String?            @map("guest_name")
+  guestPhone   String?            @map("guest_phone")
   // staff_member (owned by staff): the doctor.
-  doctorId     String             @map("doctor_id") @db.Uuid
+  doctorId     String?            @map("doctor_id") @db.Uuid
   // The day of the visit, hospital local time.
   date         DateTime           @db.Date
   // Scheduled visits: the slot's start (UTC) and length. Walk-ins have neither.
@@ -67,6 +72,9 @@ model Appointment {
   visitType    String             @map("visit_type")
   // Queue number for the doctor that day; never reused, even after a cancel.
   tokenNumber  Int                @map("token_number")
+  // Place in the doctor's waiting line, 1 is next. Set when the patient checks in; the desk can
+  // move people. Token numbers never change, so a patient keeps the number they were given.
+  queueRank    Int?               @map("queue_rank")
   status       AppointmentStatus  @default(BOOKED)
   reason       String?
   note         String?
@@ -85,5 +93,43 @@ model Appointment {
   @@index([branchId, date, doctorId])
   @@index([branchId, patientId, date])
   @@map("appointments_appointment")
+  @@schema("appointments")
+}
+
+// How a doctor's OPD is going on one day (decision 0025). No row means not started yet.
+enum OpdSessionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  PAUSED
+  ENDED
+
+  @@map("appointments_opd_session_status")
+  @@schema("appointments")
+}
+
+// One row per doctor and day, made on the first change (start, pause, end or a delay notice).
+model OpdSession {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  hospitalId   String           @map("hospital_id") @db.Uuid
+  branchId     String           @map("branch_id") @db.Uuid
+  // staff_member (owned by staff): the doctor.
+  doctorId     String           @map("doctor_id") @db.Uuid
+  // The day, hospital local time.
+  date         DateTime         @db.Date
+  status       OpdSessionStatus @default(NOT_STARTED)
+  startedAt    DateTime?        @map("started_at") @db.Timestamptz(3)
+  pausedAt     DateTime?        @map("paused_at") @db.Timestamptz(3)
+  endedAt      DateTime?        @map("ended_at") @db.Timestamptz(3)
+  // "Running about 20 minutes late": shown to the desk and the waiting room. Cleared on start or resume.
+  delayMinutes Int?             @map("delay_minutes")
+  delayReason  String?          @map("delay_reason")
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version      Int              @default(1)
+  createdBy    String?          @map("created_by") @db.Uuid
+  updatedBy    String?          @map("updated_by") @db.Uuid
+
+  @@unique([branchId, doctorId, date])
+  @@map("appointments_opd_session")
   @@schema("appointments")
 }

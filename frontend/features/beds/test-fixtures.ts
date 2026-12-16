@@ -96,3 +96,26 @@ export const mockTariffSummary: BedTariffSummary = {
   effectiveTo: null,
 };
 
+
+export function mockReservation(over: Partial<import('./types').BedReservation> = {}): import('./types').BedReservation {
+  return {
+    id: 'res-1',
+    patientId: 'pat-1',
+    patientName: 'Asha Patel',
+    mrn: 'MRN-0001',
+    bedId: 'bed-1',
+    bedCode: 'G-01',
+    wardName: 'General',
+    bedType: 'GENERAL',
+    plannedDate: '2099-01-10',
+    expiresAt: '2099-01-10T18:30:00.000Z',
+    reason: 'Planned knee replacement',
+    status: 'HELD',
+    admissionId: null,
+    closedAt: null,
+    releaseReason: null,
+    createdAt: '2098-12-01T00:00:00.000Z',
+    version: 2,
+    ...over,
+  };
+}

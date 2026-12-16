@@ -26,6 +26,8 @@ const DEMOGRAPHIC_FIELDS = [
   'emergencyContactName', 'emergencyContactRelation', 'emergencyContactPhone',
   'category', 'categoryCardNumber', 'corporateName', 'abhaNumber', 'abhaAddress',
   'insurerName', 'insurancePolicyNumber', 'insuranceValidUntil',
+  'emergency2Name', 'emergency2Relation', 'emergency2Phone', 'guardianName', 'guardianRelation', 'guardianPhone',
+  'maritalStatus', 'occupation', 'nationality', 'preferredLanguage', 'referredBy', 'staffNote',
 ] as const;
 
 const dateOrNull = (value: string | null | undefined) => (value ? new Date(`${value}T00:00:00Z`) : null);
@@ -50,6 +52,33 @@ function payerColumns(input: {
     insurerName: input.insurerName,
     insurancePolicyNumber: input.insurancePolicyNumber,
     insuranceValidUntil: input.insuranceValidUntil === undefined ? undefined : dateOrNull(input.insuranceValidUntil),
+  };
+}
+
+type ContactInput = { name: string; relation: string | null; phone: string } | null | undefined;
+
+// Personal details beyond the basics. Undefined leaves a column as it is; null clears it.
+function personalColumns(input: {
+  emergencyContact2?: ContactInput;
+  guardian?: ContactInput;
+  maritalStatus?: RegisterPatientInput['maritalStatus'];
+  occupation?: string | null;
+  nationality?: string | null;
+  preferredLanguage?: string | null;
+  referredBy?: string | null;
+  staffNote?: string | null;
+}) {
+  const e2 = input.emergencyContact2;
+  const g = input.guardian;
+  return {
+    ...(e2 !== undefined ? { emergency2Name: e2?.name ?? null, emergency2Relation: e2?.relation ?? null, emergency2Phone: e2?.phone ?? null } : {}),
+    ...(g !== undefined ? { guardianName: g?.name ?? null, guardianRelation: g?.relation ?? null, guardianPhone: g?.phone ?? null } : {}),
+    maritalStatus: input.maritalStatus,
+    occupation: input.occupation,
+    nationality: input.nationality,
+    preferredLanguage: input.preferredLanguage,
+    referredBy: input.referredBy,
+    staffNote: input.staffNote,
   };
 }
 
@@ -130,6 +159,14 @@ function toProfile(row: PatientProfileRow) {
     emergencyContact: row.emergencyContactName
       ? { name: row.emergencyContactName, relation: row.emergencyContactRelation, phone: row.emergencyContactPhone }
       : null,
+    emergencyContact2: row.emergency2Name ? { name: row.emergency2Name, relation: row.emergency2Relation, phone: row.emergency2Phone } : null,
+    guardian: row.guardianName ? { name: row.guardianName, relation: row.guardianRelation, phone: row.guardianPhone } : null,
+    maritalStatus: row.maritalStatus,
+    occupation: row.occupation,
+    nationality: row.nationality,
+    preferredLanguage: row.preferredLanguage,
+    referredBy: row.referredBy,
+    staffNote: row.staffNote,
     category: row.category,
     categoryCardNumber: row.categoryCardNumber,
     corporateName: row.corporateName,
@@ -280,6 +317,7 @@ export const patientsService = {
           emergencyContactRelation: ec?.relation ?? null,
           emergencyContactPhone: ec?.phone ?? null,
           ...payerColumns(input),
+          ...personalColumns(input),
           createdBy: ctx.user.id,
           updatedBy: ctx.user.id,
         },
@@ -382,6 +420,7 @@ export const patientsService = {
             ? { emergencyContactName: ec?.name ?? null, emergencyContactRelation: ec?.relation ?? null, emergencyContactPhone: ec?.phone ?? null }
             : {}),
           ...payerColumns(input),
+          ...personalColumns(input),
           updatedBy: ctx.user.id,
         },
         tx,
@@ -614,6 +653,14 @@ export const patientsService = {
           ...fill('photoKey'),
           ...fill('insurerName'),
           ...fill('insurancePolicyNumber'),
+          ...fill('maritalStatus'),
+          ...fill('occupation'),
+          ...fill('nationality'),
+          ...fill('preferredLanguage'),
+          ...fill('referredBy'),
+          ...fill('guardianName'),
+          ...fill('guardianRelation'),
+          ...fill('guardianPhone'),
           ...(keep.idProofHash === null && drop.idProofHash !== null
             ? { idProofType: drop.idProofType, idProofNumberEncrypted: drop.idProofNumberEncrypted, idProofLast4: drop.idProofLast4, idProofHash: drop.idProofHash }
             : {}),

@@ -1,12 +1,16 @@
 import { auditService } from '../../audit/index.ts';
 import { businessRule, conflict, notFound } from '../../common/errors.ts';
+import { assertVersion, staleRecord } from '../../common/optimistic-lock.ts';
+import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
+import { dayRangeIn, todayIn } from '../../common/time-zone.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import type { BedStatus, BedType, WardGender } from '../../database/generated/client.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { bedsRepository as repo } from './beds.repository.ts';
 import { countRoomCharges } from './room-charges.ts';
+import type { CreateReservationInput, ListReservationsQuery, ReleaseReservationInput } from './beds.schemas.ts';
 
 const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 const scope = (ctx: AuthedContext) => ({ hospitalId: ctx.user.hospitalId, branchId: ctx.user.branchId });
@@ -26,6 +30,60 @@ async function assertWardSuits(ctx: AuthedContext, bedId: string, patientId: str
       `${bed.room.ward.name} is for ${GENDER_WORD[wardGender]} patients only. Choose a bed in another ward.`,
     );
   }
+}
+
+type ReservationRow = NonNullable<Awaited<ReturnType<typeof repo.findReservation>>>;
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+function toReservation(r: ReservationRow, patient?: { fullName: string; mrn: string }) {
+  return {
+    id: r.id,
+    patientId: r.patientId,
+    patientName: patient?.fullName ?? 'Unknown patient',
+    mrn: patient?.mrn ?? '',
+    bedId: r.bedId,
+    bedCode: r.bed?.code ?? null,
+    wardName: r.bed?.room.ward.name ?? null,
+    bedType: r.bedType,
+    plannedDate: isoDay(r.plannedDate),
+    expiresAt: r.expiresAt.toISOString(),
+    reason: r.reason,
+    status: r.status,
+    admissionId: r.admissionId,
+    closedAt: r.closedAt ? r.closedAt.toISOString() : null,
+    releaseReason: r.releaseReason,
+    createdAt: r.createdAt.toISOString(),
+    version: r.version,
+  };
+}
+
+const CLOSE_WORDS = { USED: 'Used at admission', RELEASED: 'Released', EXPIRED: 'Expired' } as const;
+
+// Closes a held reservation (only if still held at the version read) and gives its bed back to
+// the board. A bed staff have since changed by hand is left as it is. Audited.
+async function closeHeld(
+  ctx: AuthedContext,
+  r: { id: string; version: number; bedId: string | null; patientId: string },
+  data: { status: 'USED' | 'RELEASED' | 'EXPIRED'; admissionId?: string; releaseReason?: string | null },
+  now: Date,
+  tx: Db,
+) {
+  const closed = await repo.closeReservation(r.id, r.version, { ...data, closedAt: now, updatedBy: ctx.user.id }, tx);
+  if (closed === 0) return false;
+  if (r.bedId) await repo.conditionalUpdateBedStatus(ctx.user.branchId, r.bedId, 'RESERVED', 'FREE', tx);
+  await auditService.record(
+    ctx,
+    {
+      action: 'update',
+      entity: 'bed_reservation',
+      entityId: r.id,
+      patientId: r.patientId,
+      summary: `${CLOSE_WORDS[data.status]}: bed reservation${data.releaseReason ? ` (${data.releaseReason})` : ''}`,
+      changes: { status: { from: 'HELD', to: data.status } },
+    },
+    tx,
+  );
+  return true;
 }
 
 export const bedsService = {
@@ -702,5 +760,129 @@ export const bedsService = {
         effectiveTo: tariff.effectiveTo ? tariff.effectiveTo.toISOString().slice(0, 10) : null,
       },
     };
+  },
+
+  // For IPD estimates: the room tariff in force today (hospital time zone), or null.
+  async currentTariff(ctx: AuthedContext, bedType: BedType) {
+    const { timezone } = await settingsService.getHospitalSummary(ctx.user.hospitalId);
+    const today = new Date(`${todayIn(timezone)}T00:00:00Z`);
+    const t = await repo.findTariffForBedTypeAndDate(ctx.user.branchId, bedType, today);
+    return t ? { dailyRateMinor: t.dailyRateMinor, taxPercent: t.taxPercent, effectiveFrom: isoDay(t.effectiveFrom) } : null;
+  },
+
+  // ---- Reservations for planned admissions -----------------------------------
+
+  // Held reservations past their expiry become EXPIRED and free their bed. Runs whenever the
+  // reservations are read, and before a new reservation or an admission.
+  async expireOverdue(ctx: AuthedContext, now: Date = new Date(), tx: Db = prisma) {
+    const overdue = await repo.listOverdue(ctx.user.branchId, now, tx);
+    let count = 0;
+    for (const r of overdue) {
+      if (await closeHeld(ctx, r, { status: 'EXPIRED' }, now, tx)) count += 1;
+    }
+    return count;
+  },
+
+  async listReservations(ctx: AuthedContext, query: ListReservationsQuery) {
+    await this.expireOverdue(ctx);
+    const { rows, total } = await repo.listReservations(ctx.user.branchId, query);
+    const patients = await patientsService.briefs(ctx, rows.map((r) => r.patientId));
+    if (query.patientId) {
+      await auditService.record(ctx, {
+        action: 'read',
+        entity: 'bed_reservation',
+        entityId: query.patientId,
+        patientId: query.patientId,
+        summary: 'Viewed bed reservations of a patient',
+      });
+    }
+    return toPage(rows.map((r) => toReservation(r, patients.get(r.patientId))), total, query);
+  },
+
+  // Holds one bed (FREE -> RESERVED) or only a bed type. One held reservation per patient.
+  async reserve(ctx: AuthedContext, input: CreateReservationInput) {
+    const now = new Date();
+    return prisma.$transaction(async (tx) => {
+      await repo.lockReservationPatient(input.patientId, tx);
+      await this.expireOverdue(ctx, now, tx);
+      const patient = await patientsService.brief(ctx, input.patientId, tx);
+      const existing = await repo.findHeldForPatient(ctx.user.branchId, input.patientId, tx);
+      if (existing) {
+        throw businessRule('ALREADY_RESERVED', `${patient.fullName} already has a bed held until ${isoDay(existing.expiresAt)}. Release it first.`);
+      }
+      const { timezone } = await settingsService.getHospitalSummary(ctx.user.hospitalId);
+      if (input.plannedDate < todayIn(timezone, now)) throw businessRule('EXPIRY_IN_PAST', 'The planned date is in the past.');
+      const expiresAt = input.expiresAt ?? dayRangeIn(timezone, input.plannedDate).end;
+      if (expiresAt <= now) throw businessRule('EXPIRY_IN_PAST', 'The hold would already be over. Choose a later expiry.');
+
+      let bedType = input.bedType;
+      if (input.bedId) {
+        const bed = await repo.findBedById(ctx.user.branchId, input.bedId, tx);
+        if (!bed || !bed.isActive) throw notFound('Bed');
+        if (bed.status === 'OCCUPIED') throw businessRule('BED_OCCUPIED', `Bed ${bed.code} has a patient in it. Choose a free bed.`);
+        if (bed.status !== 'FREE') throw businessRule('BED_NOT_FREE', `Bed ${bed.code} is not free (${bed.status.toLowerCase()}). Choose a free bed.`);
+        await assertWardSuits(ctx, bed.id, patient.id, tx);
+        const taken = await repo.conditionalUpdateBedStatus(ctx.user.branchId, bed.id, 'FREE', 'RESERVED', tx);
+        if (taken === 0) throw conflict('This bed was just taken by another desk. Choose another bed.');
+        bedType = bed.bedType;
+      }
+      if (!bedType) throw businessRule('BED_TYPE_REQUIRED', 'Choose a bed or a bed type.');
+
+      const created = await repo.createReservation(
+        {
+          ...scope(ctx),
+          ...stamp(ctx),
+          patientId: patient.id,
+          bedId: input.bedId,
+          bedType,
+          plannedDate: new Date(`${input.plannedDate}T00:00:00Z`),
+          expiresAt,
+          reason: input.reason,
+        },
+        tx,
+      );
+      await auditService.record(
+        ctx,
+        {
+          action: 'create',
+          entity: 'bed_reservation',
+          entityId: created.id,
+          patientId: patient.id,
+          summary: `Reserved ${created.bed ? `bed ${created.bed.code}` : `a ${bedType} bed`} for ${patient.fullName} (${patient.mrn}) on ${input.plannedDate}`,
+        },
+        tx,
+      );
+      return { data: toReservation(created, patient) };
+    });
+  },
+
+  async releaseReservation(ctx: AuthedContext, id: string, input: ReleaseReservationInput) {
+    return prisma.$transaction(async (tx) => {
+      const before = await repo.findReservation(ctx.user.branchId, id, tx);
+      if (!before) throw notFound('Reservation');
+      if (before.status !== 'HELD') throw businessRule('RESERVATION_NOT_HELD', `This reservation is already ${before.status.toLowerCase()}.`);
+      assertVersion('reservation', before, input.version);
+      const done = await closeHeld(ctx, before, { status: 'RELEASED', releaseReason: input.reason }, new Date(), tx);
+      if (!done) throw staleRecord('reservation');
+      const after = await repo.findReservation(ctx.user.branchId, id, tx);
+      if (!after) throw notFound('Reservation');
+      const patient = (await patientsService.briefs(ctx, [before.patientId])).get(before.patientId);
+      return { data: toReservation(after, patient) };
+    });
+  },
+
+  // For IPD, inside the admission transaction and before the bed is assigned: the patient's held
+  // reservation is used up (or expired, if its time is over) and its bed freed, so the admission
+  // can take that bed or any other. Returns the id of the reservation used, or null.
+  async useReservationOnAdmit(ctx: AuthedContext, input: { patientId: string; admissionId: string }, tx: Db) {
+    const now = new Date();
+    const held = await repo.findHeldForPatient(ctx.user.branchId, input.patientId, tx);
+    if (!held) return null;
+    if (held.expiresAt < now) {
+      await closeHeld(ctx, held, { status: 'EXPIRED' }, now, tx);
+      return null;
+    }
+    const used = await closeHeld(ctx, held, { status: 'USED', admissionId: input.admissionId }, now, tx);
+    return used ? held.id : null;
   },
 };

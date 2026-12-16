@@ -1,7 +1,9 @@
 import {
   BarChart3,
   Bed,
+  BedDouble,
   Boxes,
+  Calculator,
   BadgeCheck,
   Briefcase,
   Building2,
@@ -81,6 +83,7 @@ import {
   Star,
   DatabaseBackup,
   Server,
+  Phone,
 } from "lucide-react";
 
 export interface NavItem {
@@ -116,6 +119,7 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/emr", label: "Clinical summary", icon: NotebookText, description: "A patient's allergies, problems, visits, results and vitals", permission: "emr.read" },
       { href: "/patients/new", label: "Register patient", icon: UserPlus, description: "Give a new patient an MRN and card", permission: "patients.create" },
       { href: "/appointments/new", label: "Book a visit", icon: CalendarPlus, description: "A time with a doctor, or a walk-in for today", permission: "appointments.book" },
+      { href: "/appointments/quick", label: "Quick booking", icon: Phone, description: "Phone bookings without a record; register them on arrival", permission: "appointments.book" },
       { href: "/appointments", label: "Today's queue", icon: ListOrdered, description: "Appointments and walk-ins in token order, check in and call in", permission: "appointments.read" },
       { href: "/opd", label: "OPD visits", icon: ClipboardCheck, description: "Consultations, prescriptions, orders and bills", permission: "opd.visits.list" },
       { href: "/patients/duplicates", label: "Duplicate records", icon: Copy, description: "Records that may be the same person, and merging them", permission: "patients.merge" },
@@ -124,14 +128,22 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Front desk",
     items: [
-      { href: "/frontdesk", label: "Enquiry desk", icon: ConciergeBell, description: "Free beds, doctors on duty and where an admitted patient is", permission: "frontdesk.enquiry.read" },
+      { href: "/frontdesk", label: "Desk home", icon: Home, description: "Today's counts and the jobs reception does most", permission: "appointments.read" },
+      { href: "/frontdesk/enquiry", label: "Enquiry desk", icon: ConciergeBell, description: "Free beds, doctors on duty and where an admitted patient is", permission: "frontdesk.enquiry.read" },
       { href: "/frontdesk/visitors", label: "Visitor passes", icon: BadgeCheck, description: "Passes for visitors and attendants of admitted patients", permission: "frontdesk.visitors.manage" },
+      { href: "/frontdesk/directory", label: "Directory", icon: Building2, description: "Where each department is, its OPD timings and desk phone", permission: "settings.read" },
+      { href: "/frontdesk/shift-cash", label: "Shift cash", icon: Wallet, description: "Your receipts for a shift by cash, card and UPI, to print and hand over", permission: "billing.payments.record" },
       { href: "/messages", label: "Patient messages", icon: MessageSquareText, description: "SMS and WhatsApp sent to patients, and what was not sent", permission: "notifications.outbound.read" },
       { href: "/queue-display", label: "Waiting-room screen", icon: MonitorPlay, description: "Token numbers for the TV in the waiting area", permission: "appointments.queue.display" },
+      { href: "/portal/family-links", label: "Family links", icon: Users, description: "Approve portal users seeing a family member's records", permission: "portal.links.approve" },
+    ],
+  },
+  {
+    label: "Ambulance",
+    items: [
       { href: "/ambulance", label: "Ambulance board", icon: Ambulance, description: "Active trips, dispatch and which ambulances are free", permission: "ambulance.read" },
       { href: "/ambulance/trips", label: "Ambulance trips", icon: ClipboardList, description: "Every trip booked, with its timeline and charge", permission: "ambulance.read" },
       { href: "/ambulance/fleet", label: "Ambulance fleet", icon: Truck, description: "Vehicles, fitness and insurance expiry, drivers and crew", permission: "ambulance.read" },
-      { href: "/portal/family-links", label: "Family links", icon: Users, description: "Approve portal users seeing a family member's records", permission: "portal.links.approve" },
     ],
   },
   {
@@ -146,6 +158,7 @@ export const NAVIGATION: NavGroup[] = [
     label: "Inpatient care",
     items: [
       { href: "/ipd", label: "Inpatient worklist", icon: Building2, description: "Active admissions, ward rounds, MAR chart and discharge", permission: "ipd.read" },
+      { href: "/ipd/estimate", label: "Admission estimate", icon: Calculator, description: "Printable cost estimate: room tariff x days, package, deposit", permission: "ipd.read" },
       { href: "/nursing/tasks", label: "Nurse tasks", icon: ClipboardList, description: "Doses and vitals due this shift, by ward", permission: "nursing.tasks.read" },
       { href: "/nursing/handover", label: "Shift handover", icon: ClipboardPlus, description: "SBAR handover per patient, by ward, and acknowledgement", permission: "nursing.read" },
       { href: "/nursing/intake-output", label: "Intake and output", icon: Droplets, description: "Fluid intake, output and 24-hour balance per patient", permission: "nursing.read" },
@@ -181,6 +194,7 @@ export const NAVIGATION: NavGroup[] = [
     label: "Wards and beds",
     items: [
       { href: "/beds", label: "Bed board", icon: Bed, description: "Live bed occupancy, ward capacities and cleaning status", permission: "beds.read" },
+      { href: "/beds/reservations", label: "Bed reservations", icon: BedDouble, description: "Hold a bed for a planned admission, release it", permission: "beds.read" },
       { href: "/housekeeping", label: "Housekeeping", icon: Brush, description: "Cleaning requests by area, assign, finish and verify", permission: "housekeeping.read" },
       { href: "/housekeeping/checklists", label: "Cleaning checklists", icon: ListChecks, description: "Items to tick for each type of cleaning", permission: "housekeeping.read" },
       { href: "/beds/setup", label: "Ward and bed setup", icon: Layers, description: "Configure wards, rooms, bed units and tariffs", permission: "beds.manage" },

@@ -145,6 +145,17 @@ export const attendanceService = {
     return monthAttendance(ctx, staffId, month);
   },
 
+  // For other modules (appointments): who of these staff has checked in on a work day (hospital-local
+  // YYYY-MM-DD), and whether they have checked out since. Staff with no check-in are not in the map.
+  // One query for all of them. Not audited: it says only whether someone is in the building.
+  async presenceOn(ctx: AuthedContext, staffIds: string[], date: string) {
+    const presence = new Map<string, 'PRESENT' | 'LEFT'>();
+    if (staffIds.length === 0) return presence;
+    const rows = await repo.attendanceBetween(ctx.user.branchId, [...new Set(staffIds)], dayDate(date), dayDate(date));
+    for (const row of rows) presence.set(row.staffId, row.checkOutAt ? 'LEFT' : 'PRESENT');
+    return presence;
+  },
+
   async selfMonthAttendance(ctx: AuthedContext, month: string) {
     return monthAttendance(ctx, await ownStaffId(ctx), month);
   },

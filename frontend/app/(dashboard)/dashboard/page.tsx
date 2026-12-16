@@ -1,7 +1,9 @@
 import { UserPlus, UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MyOpdCard } from "@/features/appointments";
 import { UserCountStat } from "@/features/auth";
+import { MyCheckInCard } from "@/features/hr";
 import { LowStockStat } from "@/features/inventory";
 import { PatientCountStat, RecentPatientsCard } from "@/features/patients";
 import { StaffCountStat } from "@/features/staff";
@@ -34,6 +36,14 @@ export default function HomePage() {
           </>
         }
       />
+
+      <RequirePermission permission="hr.attendance.self" fallback={null}>
+        <MyCheckInCard />
+      </RequirePermission>
+
+      <RequirePermission permission="appointments.session.run" fallback={null}>
+        <MyOpdCard />
+      </RequirePermission>
 
       <section aria-label="At a glance" className="grid gap-4 empty:hidden sm:grid-cols-2 xl:grid-cols-4">
         <PatientCountStat />

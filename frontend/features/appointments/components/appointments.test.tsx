@@ -72,7 +72,7 @@ describe("AppointmentsTable", () => {
     const change = vi.spyOn(appointmentsApi, "changeStatus").mockResolvedValue(appointment({ status: "CANCELLED" }));
     render([appointment()], ["appointments.read", "appointments.book"]);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Cancel appointment" }));
     const dialog = screen.getByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Cancel appointment" }));
     expect(await within(dialog).findByText("Give the reason")).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe("AppointmentsTable", () => {
     const move = vi.spyOn(appointmentsApi, "reschedule").mockResolvedValue(appointment({ time: "09:30" }));
     render([appointment()], ["appointments.read", "appointments.book"]);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Move" }));
+    await user.click(screen.getByRole("button", { name: "Move to another time" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Move appointment" })).toBeDisabled();
     await user.click(await within(dialog).findByRole("button", { name: /09:30/ }));

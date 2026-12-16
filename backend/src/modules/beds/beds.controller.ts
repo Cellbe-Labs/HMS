@@ -2,6 +2,9 @@ import { authed } from '../../common/request-context.ts';
 import { validate } from '../../common/validate.ts';
 import {
   createBedBody,
+  createReservationBody,
+  listReservationsQuery,
+  releaseReservationBody,
   createBedTariffBody,
   createRoomBody,
   createWardBody,
@@ -58,5 +61,17 @@ export const bedsController = {
   createTariff: validate({ body: createBedTariffBody }, async (req, res) => {
     res.status(201).json(await bedsService.createTariff(authed(req.ctx), req.valid.body));
   }),
-};
 
+
+  listReservations: validate({ query: listReservationsQuery }, async (req, res) => {
+    res.json(await bedsService.listReservations(authed(req.ctx), req.valid.query));
+  }),
+
+  reserve: validate({ body: createReservationBody }, async (req, res) => {
+    res.status(201).json(await bedsService.reserve(authed(req.ctx), req.valid.body));
+  }),
+
+  releaseReservation: validate({ params: idParams, body: releaseReservationBody }, async (req, res) => {
+    res.json(await bedsService.releaseReservation(authed(req.ctx), req.valid.params.id, req.valid.body));
+  }),
+};

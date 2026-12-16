@@ -134,22 +134,22 @@ enum EmergencyIntimationMode {
 }
 
 model EmergencyPoliceIntimation {
-  id            String                  @id @default(uuid(7)) @db.Uuid
-  hospitalId    String                  @map("hospital_id") @db.Uuid
-  branchId      String                  @map("branch_id") @db.Uuid
-  mlcId         String                  @map("mlc_id") @db.Uuid
-  policeStation String                  @map("police_station")
-  officerName   String?                 @map("officer_name")
-  officerBadge  String?                 @map("officer_badge")
-  intimatedAt   DateTime                @map("intimated_at") @db.Timestamptz(3)
-  mode          EmergencyIntimationMode
+  id              String                  @id @default(uuid(7)) @db.Uuid
+  hospitalId      String                  @map("hospital_id") @db.Uuid
+  branchId        String                  @map("branch_id") @db.Uuid
+  mlcId           String                  @map("mlc_id") @db.Uuid
+  policeStation   String                  @map("police_station")
+  officerName     String?                 @map("officer_name")
+  officerBadge    String?                 @map("officer_badge")
+  intimatedAt     DateTime                @map("intimated_at") @db.Timestamptz(3)
+  mode            EmergencyIntimationMode
   // FIR or diary number, often known only later.
-  referenceNumber String?               @map("reference_number")
-  version       Int                     @default(1)
-  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy     String?                 @map("created_by") @db.Uuid
-  updatedBy     String?                 @map("updated_by") @db.Uuid
+  referenceNumber String?                 @map("reference_number")
+  version         Int                     @default(1)
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy       String?                 @map("created_by") @db.Uuid
+  updatedBy       String?                 @map("updated_by") @db.Uuid
 
   mlc EmergencyMlc @relation(fields: [mlcId], references: [id])
 

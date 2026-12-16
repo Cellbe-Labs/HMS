@@ -6,6 +6,7 @@ const r = createRouter();
 const read = { permission: 'beds.read' } as const;
 const manage = { permission: 'beds.manage' } as const;
 const statusUpdate = { permission: 'beds.status.update' } as const;
+const reserve = { permission: 'beds.reserve' } as const;
 
 // Specific paths before /:id parameter paths
 r.get('/beds/wards', read, c.listWards);
@@ -15,6 +16,10 @@ r.post('/beds/rooms', manage, c.createRoom);
 
 r.get('/beds/tariffs', read, c.listTariffs);
 r.post('/beds/tariffs', manage, c.createTariff);
+
+r.get('/beds/reservations', read, c.listReservations);
+r.post('/beds/reservations', reserve, c.reserve);
+r.post('/beds/reservations/:id/release', reserve, c.releaseReservation);
 
 r.get('/beds', read, c.listBeds);
 r.post('/beds/beds', manage, c.createBed);

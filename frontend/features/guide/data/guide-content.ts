@@ -368,7 +368,8 @@ export const MODULES: ModuleDoc[] = [
     summary: "Hospital enquiry desk (free beds, doctors on duty, admitted patient locations), visitor passes and attendant tracking.",
     whoUsesIt: ["Front desk"],
     routes: [
-      { label: "Enquiry desk", href: "/frontdesk" },
+      { label: "Desk home", href: "/frontdesk" },
+      { label: "Enquiry desk", href: "/frontdesk/enquiry" },
       { label: "Visitor passes", href: "/frontdesk/visitors" },
     ],
     highlights: [
@@ -377,7 +378,7 @@ export const MODULES: ModuleDoc[] = [
     ],
     safetyRule: "Enquiry lookups of admitted patients are logged in the audit trail.",
     screenshots: [
-      { id: "10-frontdesk", caption: "Enquiry desk: free beds, on-duty doctors and patient locations", route: "/frontdesk" },
+      { id: "10-frontdesk", caption: "Enquiry desk: free beds, on-duty doctors and patient locations", route: "/frontdesk/enquiry" },
       { id: "11-visitors", caption: "Visitor and attendant passes register", route: "/frontdesk/visitors" },
     ],
   },

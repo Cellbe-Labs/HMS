@@ -43,6 +43,8 @@ export const PERMISSIONS = {
   'appointments.book': { module: 'appointments', description: 'Book, reschedule and cancel appointments, add walk-ins, check patients in, mark no-shows' },
   'appointments.consult': { module: 'appointments', description: 'Call the next patient in and complete the consultation' },
   'appointments.queue.display': { module: 'appointments', description: 'Open the waiting-room TV screen (token numbers and first names only)' },
+  'appointments.session.run': { module: 'appointments', description: 'Start, pause and end your own OPD for the day, and post a delay notice' },
+  'appointments.session.manage': { module: 'appointments', description: "Start, pause and end any doctor's OPD for the day, and post a delay notice for them" },
 
   'notifications.outbound.read': { module: 'notifications', description: 'See SMS, WhatsApp and email messages sent to patients, and resend them' },
 
@@ -106,6 +108,7 @@ export const PERMISSIONS = {
   'beds.read': { module: 'beds', description: 'View wards, rooms, beds and live bed board' },
   'beds.manage': { module: 'beds', description: 'Create and edit wards, rooms, beds and tariffs' },
   'beds.status.update': { module: 'beds', description: 'Update bed status (mark cleaning, ready/free, reserved)' },
+  'beds.reserve': { module: 'beds', description: 'Hold a bed or bed type for a planned admission, and release the hold' },
 
   'ipd.read': { module: 'ipd', description: 'View inpatient admissions, notes, medication charts, running bills and summaries' },
   'ipd.admit': { module: 'ipd', description: 'Admit patients from OPD, Emergency or direct, assign beds, collect advance deposit' },
@@ -253,6 +256,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'staff.read',
       'appointments.read',
       'appointments.consult',
+      'appointments.session.run',
       'opd.visits.list',
       'opd.read',
       'opd.consult',
@@ -362,6 +366,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'appointments.read',
       'appointments.book',
       'appointments.queue.display',
+      'appointments.session.manage',
       'notifications.outbound.read',
       'frontdesk.enquiry.read',
       'frontdesk.visitors.manage',
@@ -379,6 +384,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'radiology.orders.create',
       'beds.read',
       'beds.status.update',
+      'beds.reserve',
       'emergency.read',
       'emergency.register',
       'ipd.read',

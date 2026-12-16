@@ -64,3 +64,8 @@ export type _CheckDischargeSummaryDetail = AssertSubtype<
   IpdDischargeSummaryDetail,
   paths['/ipd/admissions/{id}']['get']['responses']['200']['content']['application/json']['data']['dischargeSummary']
 >;
+
+export type _CheckEstimate = AssertSubtype<
+  paths['/ipd/estimate']['get']['responses']['200']['content']['application/json']['data'],
+  import('./types').IpdAdmissionEstimate
+>;

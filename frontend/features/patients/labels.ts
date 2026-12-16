@@ -1,4 +1,4 @@
-import type { AllergyKind, AllergySeverity, BloodGroup, DocumentKind, Gender, IdProofType, PatientCategory } from "./types";
+import type { MaritalStatus, AllergyKind, AllergySeverity, BloodGroup, DocumentKind, Gender, IdProofType, PatientCategory } from "./types";
 
 export const CATEGORY_LABELS: Record<PatientCategory, string> = {
   GENERAL: "General",
@@ -18,6 +18,8 @@ export function categoryTag(p: { category: PatientCategory; corporateName: strin
   if (p.category === "PMJAY") return "PM-JAY";
   return CATEGORY_LABELS[p.category];
 }
+
+export const MARITAL_LABELS: Record<MaritalStatus, string> = { SINGLE: "Single", MARRIED: "Married", WIDOWED: "Widowed", DIVORCED: "Divorced", SEPARATED: "Separated" };
 
 export const GENDER_LABELS: Record<Gender, string> = { MALE: "Male", FEMALE: "Female", OTHER: "Other", UNKNOWN: "Not known yet" };
 

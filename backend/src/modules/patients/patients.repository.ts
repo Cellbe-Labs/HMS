@@ -34,7 +34,22 @@ export const patientsRepository = {
   async search(hospitalId: string, query: SearchPatientsQuery) {
     const term = query.search;
     const digits = term?.replace(/\D/g, '') ?? '';
-    const where: Prisma.PatientWhereInput = { hospitalId, ...active, ...(query.category ? { category: query.category } : {}) };
+    const where: Prisma.PatientWhereInput = {
+      hospitalId,
+      ...active,
+      ...(query.category ? { category: query.category } : {}),
+      ...(query.gender ? { gender: query.gender } : {}),
+      ...(query.bloodGroup ? { bloodGroup: query.bloodGroup } : {}),
+      ...(query.city ? { city: { contains: query.city, mode: 'insensitive' } } : {}),
+      ...(query.registeredFrom || query.registeredTo
+        ? {
+            createdAt: {
+              ...(query.registeredFrom ? { gte: new Date(`${query.registeredFrom}T00:00:00Z`) } : {}),
+              ...(query.registeredTo ? { lt: new Date(new Date(`${query.registeredTo}T00:00:00Z`).getTime() + 86_400_000) } : {}),
+            },
+          }
+        : {}),
+    };
     if (term) {
       const or: Prisma.PatientWhereInput[] = [
         { mrn: { contains: term, mode: 'insensitive' } },

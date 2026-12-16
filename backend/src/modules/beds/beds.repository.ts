@@ -1,5 +1,10 @@
 import type { Prisma, BedType, BedStatus } from '../../database/generated/client.ts';
 import { prisma, type Db } from '../../database/client.ts';
+import { bumpVersion, versionWhere } from '../../common/optimistic-lock.ts';
+import { orderByFor, skipTake, type Sort } from '../../common/pagination.ts';
+
+type ReservationStatus = 'HELD' | 'USED' | 'RELEASED' | 'EXPIRED';
+const reservationInclude = { bed: { include: { room: { include: { ward: true } } } } } as const;
 
 export const bedsRepository = {
   // ---- For reports (read-only) ----------------------------------------------
@@ -251,6 +256,61 @@ export const bedsRepository = {
 
   async createTariff(data: Prisma.BedsTariffCreateInput, db: Db = prisma) {
     return db.bedsTariff.create({ data });
+  },
+
+  // ---- Reservations ---------------------------------------------------------
+
+  // Serialises reservations for one patient, so two desks cannot both hold a bed for them.
+  async lockReservationPatient(patientId: string, db: Db) {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`beds-reservation:${patientId}`}))`;
+  },
+
+  async createReservation(data: Prisma.BedsReservationUncheckedCreateInput, db: Db = prisma) {
+    return db.bedsReservation.create({ data, include: reservationInclude });
+  },
+
+  async findReservation(branchId: string, id: string, db: Db = prisma) {
+    return db.bedsReservation.findFirst({ where: { branchId, id }, include: reservationInclude });
+  },
+
+  async findHeldForPatient(branchId: string, patientId: string, db: Db = prisma) {
+    return db.bedsReservation.findFirst({ where: { branchId, patientId, status: 'HELD' }, include: reservationInclude });
+  },
+
+  // Held reservations whose time is up (oldest first), to be expired one by one.
+  async listOverdue(branchId: string, now: Date, db: Db = prisma) {
+    return db.bedsReservation.findMany({ where: { branchId, status: 'HELD', expiresAt: { lt: now } }, orderBy: { expiresAt: 'asc' }, take: 200 });
+  },
+
+  // Closes a held reservation only if it is still held at the expected version. Returns rows changed.
+  async closeReservation(
+    id: string,
+    expectedVersion: number,
+    data: { status: 'USED' | 'RELEASED' | 'EXPIRED'; closedAt: Date; updatedBy: string | null; admissionId?: string; releaseReason?: string | null },
+    db: Db = prisma,
+  ) {
+    const result = await db.bedsReservation.updateMany({
+      where: { id, status: 'HELD', ...versionWhere(expectedVersion) },
+      data: { ...data, ...bumpVersion },
+    });
+    return result.count;
+  },
+
+  async listReservations(
+    branchId: string,
+    query: { page: number; pageSize: number; status?: ReservationStatus; patientId?: string; sort?: Sort<'plannedDate' | 'expiresAt' | 'createdAt'> },
+  ) {
+    const where: Prisma.BedsReservationWhereInput = { branchId, status: query.status, patientId: query.patientId };
+    const orderBy = orderByFor<'plannedDate' | 'expiresAt' | 'createdAt', Prisma.BedsReservationOrderByWithRelationInput>(
+      query.sort,
+      { plannedDate: (d) => ({ plannedDate: d }), expiresAt: (d) => ({ expiresAt: d }), createdAt: (d) => ({ createdAt: d }) },
+      [{ createdAt: 'desc' }, { id: 'desc' }],
+    );
+    const [rows, total] = await prisma.$transaction([
+      prisma.bedsReservation.findMany({ where, orderBy, include: reservationInclude, ...skipTake(query) }),
+      prisma.bedsReservation.count({ where }),
+    ]);
+    return { rows, total };
   },
 
   async closePreviousTariffs(

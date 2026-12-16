@@ -1,6 +1,9 @@
-import { apiRequest } from '@/shared/lib/api-client';
+import { apiRequest, type Page } from '@/shared/lib/api-client';
 import type {
   BedDetail,
+  BedReservation,
+  CreateBedReservationInput,
+  ListReservationsQuery,
   BedSummary,
   BedTariffSummary,
   CreateBedInput,
@@ -88,5 +91,16 @@ export const bedsApi = {
       body,
     });
   },
-};
 
+  listReservations(query: ListReservationsQuery): Promise<Page<BedReservation>> {
+    return apiRequest<Page<BedReservation>>('/beds/reservations', { query: { ...query } });
+  },
+
+  reserve(body: CreateBedReservationInput, idempotencyKey?: string): Promise<{ data: BedReservation }> {
+    return apiRequest<{ data: BedReservation }>('/beds/reservations', { method: 'POST', body, idempotencyKey });
+  },
+
+  releaseReservation(id: string, body: { version: number; reason: string | null }): Promise<{ data: BedReservation }> {
+    return apiRequest<{ data: BedReservation }>(`/beds/reservations/${id}/release`, { method: 'POST', body });
+  },
+};

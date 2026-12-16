@@ -1,5 +1,8 @@
 import { apiRequest } from '@/shared/lib/api-client';
 import type {
+  AdmissionEstimateQuery,
+  EstimatePackageOption,
+  IpdAdmissionEstimate,
   CreateIpdAdmissionInput,
   CreateIpdDischargeSummaryInput,
   CreateIpdMedicationOrderInput,
@@ -99,5 +102,14 @@ export const ipdApi = {
   discharge(id: string, body: DischargeIpdAdmissionInput, idempotencyKey?: string): Promise<{ data: IpdAdmissionDetail }> {
     return apiRequest<{ data: IpdAdmissionDetail }>(`/ipd/admissions/${id}/discharge`, { method: 'POST', body, idempotencyKey });
   },
-};
 
+  // Read-only cost estimate for a planned admission.
+  estimate(query: AdmissionEstimateQuery): Promise<{ data: IpdAdmissionEstimate }> {
+    return apiRequest<{ data: IpdAdmissionEstimate }>('/ipd/estimate', { query: { ...query } });
+  },
+
+  // Active packages to pick for the estimate (needs billing.read; the screen hides it otherwise).
+  listPackages(): Promise<{ data: EstimatePackageOption[] }> {
+    return apiRequest<{ data: EstimatePackageOption[] }>('/billing/packages', { query: { active: 'true', pageSize: 100 } });
+  },
+};

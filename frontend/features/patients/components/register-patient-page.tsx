@@ -16,7 +16,13 @@ import { useRegisterPatient } from "../hooks/use-patients";
 import { GENDER_LABELS } from "../labels";
 import { emptyPatientDetails, formToPatientBody, patientDetailsSchema, type PatientDetailsForm, type PatientDetailsValues } from "../schemas/patient-schemas";
 import type { DuplicateCandidate } from "../types";
-import { PatientDetailsFields } from "./patient-details-fields";
+import { PATIENT_FORM_SECTIONS, PatientDetailsFields } from "./patient-details-fields";
+
+function prefilled({ name, phone }: { name: string; phone: string }): PatientDetailsForm {
+  const parts = name.trim().split(/\s+/);
+  const last = parts.length > 1 ? (parts.pop() ?? "") : "";
+  return { ...emptyPatientDetails, firstName: parts.join(" "), lastName: last, phone };
+}
 
 // API field paths (nested) mapped to the flat form fields.
 const API_FIELD_MAP: Record<string, keyof PatientDetailsForm> = {
@@ -25,11 +31,25 @@ const API_FIELD_MAP: Record<string, keyof PatientDetailsForm> = {
   "emergencyContact.name": "emergencyName",
   "emergencyContact.phone": "emergencyPhone",
   "emergencyContact.relation": "emergencyRelation",
+  "emergencyContact2.name": "emergency2Name",
+  "emergencyContact2.phone": "emergency2Phone",
+  "guardian.name": "guardianName",
+  "guardian.phone": "guardianPhone",
 };
 // The rest of the API's fields have the same names as the form's.
 const FORM_FIELDS = Object.keys(emptyPatientDetails);
 
-export function RegisterPatientPage() {
+// `prefill` fills the name and phone (a phone booking being registered). `afterRegister` runs once the
+// patient is saved and returns where to go next (the caller decides what else happens).
+export function RegisterPatientPage({
+  prefill,
+  afterRegister,
+  banner,
+}: {
+  prefill?: { name: string; phone: string };
+  afterRegister?: (patient: { id: string }) => Promise<string | void>;
+  banner?: React.ReactNode;
+} = {}) {
   const router = useRouter();
   const registerPatient = useRegisterPatient();
   const [formError, setFormError] = useState<string | null>(null);
@@ -41,14 +61,25 @@ export function RegisterPatientPage() {
     handleSubmit,
     setError,
     formState: { errors },
-  } = useForm<PatientDetailsForm>({ resolver: zodResolver(patientDetailsSchema), defaultValues: emptyPatientDetails });
+  } = useForm<PatientDetailsForm>({ resolver: zodResolver(patientDetailsSchema), defaultValues: prefill ? prefilled(prefill) : emptyPatientDetails });
 
   const send = (body: PatientDetailsValues, confirmNotDuplicate: boolean) => {
     setFormError(null);
     registerPatient.mutate(
       { ...body, confirmNotDuplicate },
       {
-        onSuccess: (patient) => router.push(`/patients/${patient.id}?registered=1`),
+        onSuccess: async (patient) => {
+          let next = `/patients/${patient.id}?registered=1`;
+          if (afterRegister) {
+            try {
+              next = (await afterRegister(patient)) ?? next;
+            } catch (e) {
+              setFormError(`${patient.id ? "The patient is registered, but " : ""}${e instanceof Error ? e.message : "the next step failed"}. Open the appointment to finish.`);
+              return;
+            }
+          }
+          router.push(next);
+        },
         onError: (error) => {
           if (error instanceof ApiError && error.code === "POSSIBLE_DUPLICATES") {
             setDuplicates({ candidates: (error.details as { candidates: DuplicateCandidate[] }).candidates, body });
@@ -77,18 +108,30 @@ export function RegisterPatientPage() {
   return (
     <>
       <PageHeader title="Register patient" description="A new MRN is given when you save" />
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6 rounded-md border border-border bg-surface p-4 sm:p-6">
-        {formError && <Alert tone="critical" title="Not registered">{formError}</Alert>}
-        <PatientDetailsFields register={register} control={control} errors={errors} />
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={registerPatient.isPending}>
-            {registerPatient.isPending ? "Registering…" : "Register patient"}
-          </Button>
-          <Link href="/patients" className={buttonClass("secondary")}>
-            Cancel
-          </Link>
-        </div>
-      </form>
+      {banner}
+      <div className="grid items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
+        <nav aria-label="Sections of this form" className="sticky top-[76px] hidden flex-col gap-1 lg:flex">
+          <p className="px-3 pb-1 text-caption text-ink-muted">Jump to</p>
+          {PATIENT_FORM_SECTIONS.map(({ id, title, icon: Icon }) => (
+            <a key={id} href={`#pt-sec-${id}`} className="flex items-center gap-2 rounded-sm px-3 py-2 text-label text-ink-muted hover:bg-primary-soft hover:text-primary">
+              <Icon size={16} aria-hidden /> {title}
+            </a>
+          ))}
+        </nav>
+        <form onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-5">
+          {formError && <Alert tone="critical" title="Not registered">{formError}</Alert>}
+          <PatientDetailsFields register={register} control={control} errors={errors} />
+          <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-4 py-3">
+            <Button type="submit" disabled={registerPatient.isPending}>
+              {registerPatient.isPending ? "Registering…" : "Register patient"}
+            </Button>
+            <Link href="/patients" className={buttonClass("secondary")}>
+              Cancel
+            </Link>
+            <span className="ml-auto hidden text-label text-ink-muted sm:inline">Fields marked * are required. The rest can be added later.</span>
+          </div>
+        </form>
+      </div>
 
       <Dialog
         open={duplicates !== null}

@@ -23,7 +23,7 @@ npm ci          # exact versions from package-lock.json (not npm install)
 npm run dev     # http://localhost:3100
 ```
 
-The app forwards every `/api/*` request to the API at `API_URL` (default `http://localhost:4100`), so the browser only ever talks to this app and the API's httpOnly cookies stay same-origin. To change the address, copy `.env.example` to `.env.local`.
+The app forwards every `/api/*` request to the API at `API_URL` (default `http://localhost:4100`), so the browser only ever talks to this app and the API's httpOnly cookies stay same-origin. To change the address, create `.env.local` with `API_URL=...`.
 
 ## Scripts
 

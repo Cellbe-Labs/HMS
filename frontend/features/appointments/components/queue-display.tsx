@@ -10,8 +10,17 @@ import { EASE_OUT } from "@/shared/lib/motion";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { useQueueBoard } from "../hooks/use-appointments";
 import type { QueueBoard } from "../types";
+import { delayLine } from "./opd-session-pill";
 
 type Column = QueueBoard["doctors"][number];
+
+// What the waiting room reads about the doctor's OPD (decision 0025). Plain words, no blame.
+const TV_SESSION_WORDS: Record<Column["sessionStatus"], string> = {
+  NOT_STARTED: "OPD has not started yet",
+  IN_PROGRESS: "",
+  PAUSED: "OPD is paused for a short while",
+  ENDED: "OPD has ended for today",
+};
 
 // A soft two-note chime made in the browser (no audio file). Browsers only allow sound after a
 // click, which is why the chime starts switched off and is switched on with a button.
@@ -86,6 +95,11 @@ function DoctorColumn({ column }: { column: Column }) {
           </p>
         )}
       </header>
+      {(column.sessionStatus !== "IN_PROGRESS" || column.delayMinutes) && (
+        <p className="rounded-sm bg-warning-soft px-3 py-2 text-[20px] leading-7 text-ink" aria-live="polite">
+          {[column.sessionStatus === "IN_PROGRESS" ? null : TV_SESSION_WORDS[column.sessionStatus], delayLine(column)].filter(Boolean).join(". ")}
+        </p>
+      )}
       <NowToken column={column} />
       <div>
         <h3 className="text-[20px] font-medium leading-7 text-ink-muted">Next</h3>

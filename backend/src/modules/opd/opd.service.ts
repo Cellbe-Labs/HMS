@@ -102,7 +102,7 @@ export const opdService = {
       const appointment = await appointmentsService.beginConsultation(ctx, appointmentId, tx);
       const visitNumber = await settingsService.nextId(ctx, 'opd_visit', tx);
       const visit = await repo.create(
-        { ...scope(ctx), ...stamp(ctx), visitNumber, appointmentId, patientId: appointment.patientId, doctorId: appointment.doctorId, visitType: appointment.visitType },
+        { ...scope(ctx), ...stamp(ctx), visitNumber, appointmentId, patientId: appointment.patientId, doctorId: appointment.doctorId ?? (() => { throw businessRule('DOCTOR_FIRST', 'Choose the doctor first.'); })(), visitType: appointment.visitType },
         tx,
       );
       await auditService.record(ctx, { action: 'create', entity: 'opd_visit', entityId: visit.id, patientId: visit.patientId, summary: `Started OPD visit ${visitNumber}` }, tx);

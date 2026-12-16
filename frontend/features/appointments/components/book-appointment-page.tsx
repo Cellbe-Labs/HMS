@@ -18,8 +18,9 @@ import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useBookAppointment, useDoctorDays } from "../hooks/use-appointments";
-import { bookingSchema, bookingToBody, type BookingFormInput, type BookingFormValues } from "../schemas/appointment-schemas";
+import { bookingSchema, bookingToBody, guestSchema, type BookingFormInput, type BookingFormValues } from "../schemas/appointment-schemas";
 import { APPOINTMENT_CHANNELS, CHANNEL_LABELS, VISIT_TYPE_LABELS, type DoctorDay } from "../types";
+import { DOCTOR_PRESENCE, DoctorPresencePill } from "./doctor-presence-pill";
 import { SlotPicker } from "./slot-picker";
 
 const noSubscribe = () => () => {};
@@ -27,11 +28,16 @@ const noSubscribe = () => () => {};
 function doctorLine(d: DoctorDay) {
   if (d.onLeave) return "On leave";
   if (d.sessions.length === 0) return "Not working this day";
+  if (d.sessionStatus === "ENDED") return "OPD ended for today";
   const hours = d.sessions.map((s) => `${s.start}–${s.end}`).join(", ");
-  return `${hours} · ${d.booked} of ${d.slots} booked${d.walkIns ? `, ${d.walkIns} walk-in${d.walkIns === 1 ? "" : "s"}` : ""}`;
+  const presence = d.presence && d.presence !== "ON_LEAVE" ? `${DOCTOR_PRESENCE[d.presence].label} · ` : "";
+  return `${presence}${hours} · ${d.booked} of ${d.slots} booked${d.walkIns ? `, ${d.walkIns} walk-in${d.walkIns === 1 ? "" : "s"}` : ""}`;
 }
 
-function BookingForm({ patientId, today }: { patientId: string; today: string }) {
+type Who = string | { guestName: string; guestPhone: string };
+
+function BookingForm({ who, today }: { who: Who; today: string }) {
+  const guest = typeof who !== "string";
   const router = useRouter();
   const book = useBookAppointment();
   const [formError, setFormError] = useState<string | null>(null);
@@ -52,21 +58,24 @@ function BookingForm({ patientId, today }: { patientId: string; today: string })
       visitType: "NEW",
       reason: "",
       note: "",
-      channel: "FRONT_DESK",
+      channel: guest ? "PHONE" : "FRONT_DESK",
       mode: "IN_PERSON",
       videoLink: "",
       notifyPatient: true,
     },
   });
   const [kind, date, doctorId, mode] = useWatch({ control, name: ["kind", "date", "doctorId", "mode"] });
-  const doctors = useDoctorDays(date);
-  const walkIn = kind === "WALK_IN";
+  const doctors = useDoctorDays(date, undefined, { live: date === today });
+  const walkIn = kind === "WALK_IN" && !guest;
+  const chosen = doctors.data?.find((d) => d.id === doctorId);
 
   const submit = handleSubmit((values) => {
     setFormError(null);
-    book.mutate(bookingToBody(values, patientId), {
+    book.mutate(bookingToBody(values, who), {
       onSuccess: (a) => {
         toast(a.kind === "WALK_IN" ? `Token ${a.tokenNumber} with ${a.doctor.name}` : `Booked ${formatDay(a.date)} at ${a.time}, token ${a.tokenNumber}`);
+        // Booked anyway; the desk still needs to tell the patient.
+        if (a.warning) toast(a.warning, "info");
         router.push(`/appointments?date=${a.date}`);
       },
       onError: (error) => setFormError(applyApiErrors(error, setError, ["doctorId", "date", "time", "visitType", "reason", "mode", "videoLink"])),
@@ -90,7 +99,7 @@ function BookingForm({ patientId, today }: { patientId: string; today: string })
               <Button variant={field.value === "SCHEDULED" ? "primary" : "secondary"} aria-pressed={field.value === "SCHEDULED"} onClick={() => field.onChange("SCHEDULED")}>
                 <CalendarPlus size={18} aria-hidden /> Book a time
               </Button>
-              <Button
+              {!guest && (<Button
                 variant={field.value === "WALK_IN" ? "primary" : "secondary"}
                 aria-pressed={field.value === "WALK_IN"}
                 onClick={() => {
@@ -100,7 +109,7 @@ function BookingForm({ patientId, today }: { patientId: string; today: string })
                 }}
               >
                 <UserRoundCheck size={18} aria-hidden /> Walk-in now
-              </Button>
+              </Button>)}
             </>
           )}
         />
@@ -130,7 +139,7 @@ function BookingForm({ patientId, today }: { patientId: string; today: string })
                   value: d.id,
                   label: d.fullName,
                   caption: [d.department?.name ?? d.specialty, doctorLine(d)].filter(Boolean).join(" · "),
-                  disabled: d.onLeave || d.sessions.length === 0,
+                  disabled: d.onLeave || d.sessions.length === 0 || d.sessionStatus === "ENDED",
                 }))}
                 {...field}
                 onChange={(v) => {
@@ -142,6 +151,12 @@ function BookingForm({ patientId, today }: { patientId: string; today: string })
           />
         </Field>
       </div>
+      {chosen?.presence && (
+        <p className="flex flex-wrap items-center gap-2 text-label text-ink-muted">
+          <DoctorPresencePill presence={chosen.presence} />
+          {chosen.presence === "NOT_IN_YET" && `${chosen.fullName} has not checked in yet. You can still book; tell the patient the doctor may start late.`}
+        </p>
+      )}
       {!walkIn && doctorId && date && (
         <Field label="Time" htmlFor="appt-time" required error={errors.time?.message}>
           <Controller control={control} name="time" render={({ field }) => <SlotPicker doctorId={doctorId} date={date} value={field.value} onChange={field.onChange} />} />
@@ -207,6 +222,46 @@ function BookingForm({ patientId, today }: { patientId: string; today: string })
   );
 }
 
+// Someone phoned and has no record yet: a name and number are enough to hold the slot. They are
+// registered when they arrive, and then go to the front of the line.
+function CallerForm({ onDone }: { onDone: (c: { guestName: string; guestPhone: string }) => void }) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      noValidate
+      aria-label="Phone booking without a record"
+      className="mx-auto flex w-full max-w-3xl flex-col gap-5 rounded-md border border-border bg-surface p-4 sm:p-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const r = guestSchema.safeParse({ guestName: name, guestPhone: phone });
+        if (!r.success) return setError(r.error.issues[0]?.message ?? "Check the details");
+        setError(null);
+        onDone(r.data);
+      }}
+    >
+      <div>
+        <h2 className="text-section-title">Who called?</h2>
+        <p className="text-label text-ink-muted">No record needed yet. Take a name and number now; register them when they arrive and they join the front of the line.</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Caller's name" htmlFor="caller-name" required>
+          <Input id="caller-name" autoFocus autoComplete="off" placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Phone number" htmlFor="caller-phone" required error={error ?? undefined}>
+          <Input id="caller-phone" placeholder="10-digit mobile number" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </Field>
+      </div>
+      <div>
+        <Button type="submit">
+          Continue to doctor and time
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 // Booking a visit, or adding a walk-in to today's queue. Started from a patient's record the page
 // shows their banner (patientHeader); otherwise the patient is found first.
 export function BookAppointmentPage({ patientId, patientHeader }: { patientId?: string; patientHeader?: ReactNode }) {
@@ -214,13 +269,40 @@ export function BookAppointmentPage({ patientId, patientHeader }: { patientId?: 
   // Today is only known in the browser (Cache Components keep render free of the clock).
   const today = useSyncExternalStore(noSubscribe, () => todayIn(hospital.timezone), () => "");
   const [picked, setPicked] = useState<PickedPatient | null>(null);
+  const [entry, setEntry] = useState<"record" | "phone">("record");
+  const [caller, setCaller] = useState<{ guestName: string; guestPhone: string } | null>(null);
   const forPatient = patientId ?? picked?.id;
   return (
     <>
       {patientId && patientHeader}
       <PageHeader title="Book appointment" description="A time with a doctor, or a walk-in for today. Each gets a token for the queue." />
-      {!forPatient ? (
-        <PatientPicker title="Who is the appointment for?" onPick={setPicked} />
+      {caller ? (
+        <>
+          <p className="flex flex-wrap items-center gap-2">
+            Phone booking for <span className="font-semibold">{caller.guestName}</span> <span className="font-mono text-label text-ink-muted">{caller.guestPhone}</span>
+            <Button variant="ghost" size="sm" onClick={() => setCaller(null)}>
+              Change
+            </Button>
+          </p>
+          {today ? <BookingForm who={caller} today={today} /> : <ContentSkeleton />}
+        </>
+      ) : !forPatient ? (
+        <>
+          <div role="group" aria-label="Who is booking" className="mx-auto flex w-full max-w-3xl gap-1 rounded-md border border-border bg-surface p-1">
+            {([["record", "Registered patient"], ["phone", "Phoned in, no record yet"]] as const).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={entry === m}
+                onClick={() => setEntry(m)}
+                className={`flex-1 rounded-sm px-3 py-2 text-label font-medium ${entry === m ? "bg-primary text-on-primary" : "text-ink-muted hover:bg-primary-soft hover:text-primary"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {entry === "record" ? <PatientPicker title="Who is the appointment for?" onPick={setPicked} /> : <CallerForm onDone={setCaller} />}
+        </>
       ) : (
         <>
           {picked && (
@@ -231,7 +313,7 @@ export function BookAppointmentPage({ patientId, patientHeader }: { patientId?: 
               </Button>
             </p>
           )}
-          {today ? <BookingForm patientId={forPatient} today={today} /> : <ContentSkeleton />}
+          {today ? <BookingForm who={forPatient} today={today} /> : <ContentSkeleton />}
         </>
       )}
     </>

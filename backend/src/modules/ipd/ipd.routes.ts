@@ -12,6 +12,9 @@ const transfer = { permission: 'ipd.transfer' } as const;
 const dischargeSummary = { permission: 'ipd.discharge.summary' } as const;
 const dischargeClear = { permission: 'ipd.discharge.clear' } as const;
 
+// Cost estimate for a planned admission (read-only)
+r.get('/ipd/estimate', read, c.estimate);
+
 // Admissions
 r.get('/ipd/admissions', read, c.listAdmissions);
 r.post('/ipd/admissions', admit, c.admit);

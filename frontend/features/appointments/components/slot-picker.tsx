@@ -14,6 +14,7 @@ export function SlotPicker({ doctorId, date, value, onChange }: { doctorId: stri
   const day = slots.data;
   if (day.doctor.onLeave) return <p className="text-ink-muted">{day.doctor.fullName} is on leave that day.</p>;
   if (day.slots.length === 0) return <p className="text-ink-muted">{day.doctor.fullName} has no sessions that day.</p>;
+  if (day.doctor.sessionStatus === "ENDED") return <p className="text-ink-muted">{day.doctor.fullName} has ended OPD for today. Book another day or another doctor.</p>;
   const free = day.slots.filter((s) => s.available).length;
   return (
     <div className="flex flex-col gap-2">

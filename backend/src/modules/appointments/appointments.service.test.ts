@@ -3,7 +3,7 @@ import { makeCtx } from '../../test/context.ts';
 import { mockDbModule } from '../../test/mock-db.ts';
 
 vi.mock('../../database/client.ts', () => mockDbModule());
-vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() } }));
+vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() }, diffChanges: vi.fn(() => null) }));
 vi.mock('../settings/index.ts', () => ({ settingsService: { getHospitalSummary: vi.fn(async () => ({ name: 'City Hospital', timezone: 'Asia/Kolkata' })) } }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map()) } }));
 vi.mock('../notifications/index.ts', () => ({ outboundService: { queue: vi.fn(async () => ({ id: 'msg-1' })) } }));
@@ -13,7 +13,8 @@ vi.mock('../patients/index.ts', () => ({
     briefs: vi.fn(async () => new Map([['patient-1', { id: 'patient-1', mrn: 'MRN-2026-000001', fullName: 'Asha Rao', firstName: 'Asha', lastName: 'Rao' }]])),
   },
 }));
-vi.mock('../staff/index.ts', () => ({ staffService: { doctorsOn: vi.fn(), names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
+vi.mock('../hr/index.ts', () => ({ hrService: { presenceOn: vi.fn(async () => new Map()) } }));
+vi.mock('../staff/index.ts', () => ({ staffService: { doctorsOn: vi.fn(), staffIdForUser: vi.fn(async () => null), names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
 vi.mock('./appointments.repository.ts', () => ({
   appointmentsRepository: {
     lockDoctorDay: vi.fn(),
@@ -26,6 +27,15 @@ vi.mock('./appointments.repository.ts', () => ({
     countsByDoctor: vi.fn(async () => []),
     firstWithStatus: vi.fn(async () => null),
     queueFor: vi.fn(async () => []),
+    findOpenForGuest: vi.fn(async () => null),
+    waitingLine: vi.fn(async () => []),
+    setRanks: vi.fn(),
+    findSession: vi.fn(async () => null),
+    sessionsOn: vi.fn(async () => []),
+    createSession: vi.fn(async (data: Record<string, unknown>) => ({ id: 'sess-1', version: 1, ...data })),
+    updateSession: vi.fn(async (id: string, data: Record<string, unknown>) => ({ id, version: 3, ...data })),
+    openFor: vi.fn(async () => []),
+    walkInCount: vi.fn(async () => 0),
   },
 }));
 
@@ -33,7 +43,9 @@ const { appointmentsService, displayName, slotTimes, TRANSITIONS } = await impor
 const { outboundService } = await import('../notifications/index.ts');
 const { appointmentsRepository: repo } = await import('./appointments.repository.ts');
 const { staffService } = await import('../staff/index.ts');
+const { hrService } = await import('../hr/index.ts');
 const { auditService } = await import('../../audit/index.ts');
+const { env } = await import('../../config/env.ts');
 
 const desk = makeCtx(['appointments.read', 'appointments.book']);
 const doctorCtx = makeCtx(['appointments.read', 'appointments.consult']);
@@ -53,6 +65,9 @@ function appointment(overrides: Record<string, unknown> = {}) {
     hospitalId: 'h',
     branchId: 'b',
     patientId: 'patient-1',
+    guestName: null,
+    guestPhone: null,
+    queueRank: null,
     doctorId: 'doc-1',
     date: new Date(`${TODAY}T00:00:00Z`),
     startAt: new Date('2026-10-30T03:30:00Z'),
@@ -73,6 +88,28 @@ function appointment(overrides: Record<string, unknown> = {}) {
     startedAt: null,
     completedAt: null,
     cancelledAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    version: 2,
+    createdBy: null,
+    updatedBy: null,
+    ...overrides,
+  };
+}
+
+function session(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'sess-1',
+    hospitalId: 'h',
+    branchId: 'b',
+    doctorId: 'doc-1',
+    date: new Date(`${TODAY}T00:00:00Z`),
+    status: 'NOT_STARTED',
+    startedAt: null,
+    pausedAt: null,
+    endedAt: null,
+    delayMinutes: null,
+    delayReason: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     version: 2,
@@ -155,6 +192,51 @@ describe('booking', () => {
   });
 });
 
+describe('doctor presence today', () => {
+  const present = (entries: [string, 'PRESENT' | 'LEFT'][]) => vi.mocked(hrService.presenceOn).mockResolvedValueOnce(new Map(entries));
+
+  it('shows PRESENT for a doctor checked in and not out', async () => {
+    present([['doc-1', 'PRESENT']]);
+    const [day] = await appointmentsService.doctors(desk, TODAY);
+    expect(day!.presence).toBe('PRESENT');
+    expect(hrService.presenceOn).toHaveBeenCalledWith(desk, ['doc-1'], TODAY);
+  });
+
+  it('shows LEFT for a doctor who has checked out', async () => {
+    present([['doc-1', 'LEFT']]);
+    expect((await appointmentsService.doctors(desk, TODAY))[0]!.presence).toBe('LEFT');
+  });
+
+  it('shows NOT_IN_YET for a scheduled doctor with no check-in', async () => {
+    expect((await appointmentsService.doctors(desk, TODAY))[0]!.presence).toBe('NOT_IN_YET');
+  });
+
+  it('shows ON_LEAVE for a doctor on leave, whatever HR says', async () => {
+    vi.mocked(staffService.doctorsOn).mockResolvedValue([doctor({ onLeave: true })] as never);
+    present([['doc-1', 'PRESENT']]);
+    expect((await appointmentsService.doctors(desk, TODAY))[0]!.presence).toBe('ON_LEAVE');
+  });
+
+  it('is null on other dates, without asking HR', async () => {
+    expect((await appointmentsService.doctors(desk, '2026-10-31'))[0]!.presence).toBeNull();
+    expect(hrService.presenceOn).not.toHaveBeenCalled();
+  });
+
+  it('books a walk-in and a slot today for a doctor not in yet, with a warning', async () => {
+    const walkIn = await appointmentsService.book(desk, booking({ kind: 'WALK_IN', time: null }));
+    expect(walkIn.warning).toMatch(/Dr Meera Iyer has not checked in yet today/);
+    const scheduled = await appointmentsService.book(desk, booking());
+    expect(scheduled.warning).toMatch(/not checked in yet/);
+    expect(repo.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives no warning when the doctor is in, or for another day', async () => {
+    present([['doc-1', 'PRESENT']]);
+    expect((await appointmentsService.book(desk, booking())).warning).toBeNull();
+    expect((await appointmentsService.book(desk, booking({ date: '2026-10-31' }))).warning).toBeNull();
+  });
+});
+
 describe('the queue', () => {
   it('only allows the next steps, each by the right person', () => {
     expect(Object.keys(TRANSITIONS.BOOKED)).toEqual(['CHECKED_IN', 'NO_SHOW', 'CANCELLED']);
@@ -182,9 +264,18 @@ describe('the queue', () => {
     await expect(appointmentsService.changeStatus(desk, 'appt-1', { status: 'CHECKED_IN', reason: null, version: 1 })).rejects.toMatchObject({ code: 'STALE_RECORD' });
   });
 
-  it('marks a no-show only after the appointment time', async () => {
+  it('marks a no-show only after the appointment time plus the grace period and any delay', async () => {
     vi.mocked(repo.find).mockResolvedValueOnce(appointment() as never);
     await expect(appointmentsService.changeStatus(desk, 'appt-1', { status: 'NO_SHOW', reason: null, version: 2 })).rejects.toMatchObject({ code: 'TOO_EARLY_FOR_NO_SHOW' });
+    // Slot 09:00 (03:30 UTC); 09:10 is inside the 15-minute grace.
+    vi.setSystemTime(new Date('2026-10-30T03:40:00Z'));
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment() as never);
+    await expect(appointmentsService.changeStatus(desk, 'appt-1', { status: 'NO_SHOW', reason: null, version: 2 })).rejects.toMatchObject({ code: 'TOO_EARLY_FOR_NO_SHOW', message: expect.stringContaining('09:15') });
+    // 09:20 is past the grace, but the doctor announced a 30-minute delay: wait until 09:45.
+    vi.setSystemTime(new Date('2026-10-30T03:50:00Z'));
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment() as never);
+    vi.mocked(repo.findSession).mockResolvedValueOnce(session({ delayMinutes: 30, delayReason: 'In surgery' }) as never);
+    await expect(appointmentsService.changeStatus(desk, 'appt-1', { status: 'NO_SHOW', reason: null, version: 2 })).rejects.toMatchObject({ code: 'TOO_EARLY_FOR_NO_SHOW', message: expect.stringContaining('09:45') });
     vi.setSystemTime(new Date('2026-10-30T05:00:00Z'));
     vi.mocked(repo.find).mockResolvedValueOnce(appointment() as never);
     await appointmentsService.changeStatus(desk, 'appt-1', { status: 'NO_SHOW', reason: null, version: 2 });
@@ -266,5 +357,210 @@ describe('waiting-room board', () => {
   it('falls back to a neutral word when there is no name', () => {
     expect(displayName(null, null)).toBe('Patient');
     expect(displayName('Ramesh', 'kumar')).toBe('Ramesh K.');
+  });
+});
+
+describe('phone booking (no patient record yet)', () => {
+  const phoneBooking = (overrides: Record<string, unknown> = {}) => booking({ patientId: undefined, guestName: 'Ramesh Kumar', guestPhone: '9876543210', channel: 'PHONE', ...overrides });
+
+  it('books with only a name and phone, and keeps them on the appointment', async () => {
+    const result = await appointmentsService.book(desk, phoneBooking());
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ patientId: null, guestName: 'Ramesh Kumar', guestPhone: '9876543210', status: 'BOOKED' }), expect.anything());
+    expect(result).toMatchObject({ isGuest: true, patient: { id: null, fullName: 'Ramesh Kumar' }, guestPhone: '9876543210' });
+    // The confirmation goes to the number given.
+    expect(outboundService.queue).toHaveBeenCalledWith(desk, expect.objectContaining({ recipient: '9876543210', template: 'APPOINTMENT_BOOKED' }), expect.anything());
+  });
+
+  it('refuses the same caller twice with the same doctor that day', async () => {
+    vi.mocked(repo.findOpenForGuest).mockResolvedValueOnce(appointment({ patientId: null, guestName: 'Ramesh Kumar', tokenNumber: 4 }) as never);
+    await expect(appointmentsService.book(desk, phoneBooking({ time: '09:45' }))).rejects.toMatchObject({ code: 'ALREADY_BOOKED' });
+  });
+
+  it('cannot check in or start a consultation until the patient is registered', async () => {
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment({ patientId: null, guestName: 'Ramesh Kumar' }) as never);
+    await expect(appointmentsService.changeStatus(desk, 'appt-1', { status: 'CHECKED_IN', reason: null, version: 2 })).rejects.toMatchObject({ code: 'REGISTER_FIRST' });
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment({ patientId: null, status: 'CHECKED_IN' }) as never);
+    await expect(appointmentsService.beginConsultation(doctorCtx, 'appt-1', {} as never)).rejects.toMatchObject({ code: 'REGISTER_FIRST' });
+  });
+
+  it('links the registered patient and checks them in, keeping their token', async () => {
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment({ patientId: null, guestName: 'Ramesh Kumar', guestPhone: '9876543210' }) as never);
+    await appointmentsService.linkPatient(desk, 'appt-1', { patientId: 'patient-1', version: 2 });
+    expect(repo.update).toHaveBeenCalledWith('appt-1', expect.objectContaining({ patientId: 'patient-1', guestName: null, guestPhone: null, status: 'CHECKED_IN' }), expect.anything(), 2);
+    expect(repo.setRanks).toHaveBeenCalled();
+    expect(auditService.record).toHaveBeenCalledWith(desk, expect.objectContaining({ patientId: 'patient-1' }), expect.anything());
+  });
+
+  it('refuses to link twice', async () => {
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment() as never);
+    await expect(appointmentsService.linkPatient(desk, 'appt-1', { patientId: 'patient-1', version: 2 })).rejects.toMatchObject({ code: 'ALREADY_LINKED' });
+  });
+});
+
+describe('the waiting line', () => {
+  const waiting = (id: string, token: number, startAt: Date | null) => appointment({ id, tokenNumber: token, status: 'CHECKED_IN', startAt });
+  const slot = (h: number) => new Date(`2026-10-30T0${h}:00:00Z`);
+
+  it('puts a booked patient ahead of walk-ins, and a walk-in at the end', async () => {
+    // Line now: a 10:00 booking, then a walk-in. A 09:30 booking arrives: goes first. A walk-in goes last.
+    vi.mocked(repo.waitingLine).mockResolvedValue([waiting('a', 1, slot(4)), waiting('w', 2, null)] as never);
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment({ id: 'new', startAt: slot(3) }) as never);
+    await appointmentsService.changeStatus(desk, 'new', { status: 'CHECKED_IN', reason: null, version: 2 });
+    expect(repo.setRanks).toHaveBeenLastCalledWith(['new', 'a', 'w'], expect.anything());
+
+    const walkIn = appointment({ id: 'walk', kind: 'WALK_IN', startAt: null });
+    vi.mocked(repo.find).mockResolvedValueOnce(walkIn as never);
+    vi.mocked(repo.update).mockResolvedValueOnce({ ...walkIn, status: 'CHECKED_IN' } as never);
+    await appointmentsService.changeStatus(desk, 'walk', { status: 'CHECKED_IN', reason: null, version: 2 });
+    expect(repo.setRanks).toHaveBeenLastCalledWith(['a', 'w', 'walk'], expect.anything());
+  });
+
+  it('lets the desk send a patient to the front, up or down, and audits it', async () => {
+    const line = [waiting('a', 1, null), waiting('b', 2, null), waiting('c', 3, null)];
+    vi.mocked(repo.waitingLine).mockResolvedValue(line as never);
+    vi.mocked(repo.find).mockResolvedValue(appointment({ id: 'c', status: 'CHECKED_IN', tokenNumber: 3 }) as never);
+    await appointmentsService.moveInQueue(desk, 'c', { move: 'FRONT', version: 2 });
+    expect(repo.setRanks).toHaveBeenLastCalledWith(['c', 'a', 'b'], expect.anything());
+    expect(auditService.record).toHaveBeenCalledWith(desk, expect.objectContaining({ changes: { queuePlace: { from: 3, to: 1 } } }), expect.anything());
+
+    vi.mocked(repo.find).mockResolvedValue(appointment({ id: 'a', status: 'CHECKED_IN', tokenNumber: 1 }) as never);
+    await appointmentsService.moveInQueue(desk, 'a', { move: 'DOWN', version: 2 });
+    expect(repo.setRanks).toHaveBeenLastCalledWith(['b', 'a', 'c'], expect.anything());
+  });
+
+  it('only moves someone who is waiting', async () => {
+    vi.mocked(repo.find).mockResolvedValue(appointment({ status: 'BOOKED' }) as never);
+    await expect(appointmentsService.moveInQueue(desk, 'appt-1', { move: 'UP', version: 2 })).rejects.toMatchObject({ code: 'NOT_WAITING' });
+  });
+});
+
+describe('OPD session (decision 0025)', () => {
+  const frontDesk = makeCtx(['appointments.read', 'appointments.book', 'appointments.session.manage']);
+  const doctorLogin = makeCtx(['appointments.read', 'appointments.consult', 'appointments.session.run']);
+  const run = (action: 'START' | 'PAUSE' | 'END', overrides: Record<string, unknown> = {}) => ({ doctorId: 'doc-1', action, confirm: false, version: 0, ...overrides });
+  const asDoctor = () => vi.mocked(staffService.staffIdForUser).mockResolvedValue('doc-1');
+  beforeEach(() => {
+    vi.mocked(staffService.staffIdForUser).mockResolvedValue(null);
+    vi.mocked(repo.findSession).mockResolvedValue(null);
+    vi.mocked(repo.openFor).mockResolvedValue([]);
+    vi.mocked(repo.walkInCount).mockResolvedValue(0);
+  });
+
+  it('shows NOT_STARTED with version 0 when nothing is recorded, and the saved status otherwise', async () => {
+    expect((await appointmentsService.doctors(desk, TODAY))[0]).toMatchObject({ sessionStatus: 'NOT_STARTED', sessionVersion: 0, delayMinutes: null });
+    vi.mocked(repo.sessionsOn).mockResolvedValueOnce([session({ status: 'PAUSED', delayMinutes: 20, delayReason: 'Ward round' })] as never);
+    expect((await appointmentsService.doctors(desk, TODAY))[0]).toMatchObject({ sessionStatus: 'PAUSED', delayMinutes: 20, delayReason: 'Ward round', sessionVersion: 2 });
+  });
+
+  it('lets the doctor start their own OPD, creating the day row, and audits it', async () => {
+    asDoctor();
+    const result = await appointmentsService.changeSession(doctorLogin, run('START') as never);
+    expect(repo.createSession).toHaveBeenCalledWith(expect.objectContaining({ doctorId: 'doc-1', status: 'IN_PROGRESS', startedAt: NOW, delayMinutes: null }), expect.anything());
+    expect(result).toMatchObject({ doctorId: 'doc-1', date: TODAY, sessionStatus: 'IN_PROGRESS' });
+    expect(auditService.record).toHaveBeenCalledWith(doctorLogin, expect.objectContaining({ action: 'create', entity: 'opd_session' }), expect.anything());
+  });
+
+  it("refuses a doctor running another doctor's OPD; the desk may", async () => {
+    vi.mocked(staffService.staffIdForUser).mockResolvedValue('doc-2');
+    await expect(appointmentsService.changeSession(doctorLogin, run('START') as never)).rejects.toMatchObject({ status: 403 });
+    await appointmentsService.changeSession(frontDesk, run('START') as never);
+    expect(repo.createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('cannot start on leave, or with no session today', async () => {
+    vi.mocked(staffService.doctorsOn).mockResolvedValue([doctor({ onLeave: true })] as never);
+    await expect(appointmentsService.changeSession(frontDesk, run('START') as never)).rejects.toMatchObject({ code: 'DOCTOR_ON_LEAVE' });
+    vi.mocked(staffService.doctorsOn).mockResolvedValue([doctor({ sessions: [] })] as never);
+    await expect(appointmentsService.changeSession(frontDesk, run('START') as never)).rejects.toMatchObject({ code: 'NO_SESSION_TODAY' });
+  });
+
+  it('pauses a running OPD and resumes it, keeping the first start time and clearing the delay', async () => {
+    const started = new Date('2026-10-30T02:00:00Z');
+    vi.mocked(repo.findSession).mockResolvedValueOnce(session({ status: 'IN_PROGRESS', startedAt: started }) as never);
+    await appointmentsService.changeSession(frontDesk, run('PAUSE', { version: 2 }) as never);
+    expect(repo.updateSession).toHaveBeenLastCalledWith('sess-1', expect.objectContaining({ status: 'PAUSED', pausedAt: NOW }), expect.anything(), 2);
+    vi.mocked(repo.findSession).mockResolvedValueOnce(session({ status: 'PAUSED', startedAt: started, delayMinutes: 10, delayReason: 'Tea' }) as never);
+    await appointmentsService.changeSession(frontDesk, run('START', { version: 2 }) as never);
+    expect(repo.updateSession).toHaveBeenLastCalledWith('sess-1', expect.objectContaining({ status: 'IN_PROGRESS', startedAt: started, pausedAt: null, delayMinutes: null }), expect.anything(), 2);
+  });
+
+  it('refuses a pause before start, any change after the end, and a stale version', async () => {
+    await expect(appointmentsService.changeSession(frontDesk, run('PAUSE') as never)).rejects.toMatchObject({ code: 'INVALID_SESSION_CHANGE' });
+    vi.mocked(repo.findSession).mockResolvedValueOnce(session({ status: 'ENDED' }) as never);
+    await expect(appointmentsService.changeSession(frontDesk, run('START', { version: 2 }) as never)).rejects.toMatchObject({ code: 'SESSION_ENDED' });
+    vi.mocked(repo.findSession).mockResolvedValueOnce(session({ status: 'IN_PROGRESS' }) as never);
+    await expect(appointmentsService.changeSession(frontDesk, run('PAUSE', { version: 1 }) as never)).rejects.toMatchObject({ code: 'STALE_RECORD' });
+  });
+
+  it('asks for confirmation before ending with patients still open, listing them', async () => {
+    vi.mocked(repo.findSession).mockResolvedValue(session({ status: 'IN_PROGRESS' }) as never);
+    vi.mocked(repo.openFor).mockResolvedValue([
+      { id: 'appt-1', patientId: 'patient-1', guestName: null, tokenNumber: 3, status: 'CHECKED_IN' },
+      { id: 'appt-2', patientId: null, guestName: 'Ramesh Kumar', tokenNumber: 4, status: 'BOOKED' },
+    ] as never);
+    await expect(appointmentsService.changeSession(frontDesk, run('END', { version: 2 }) as never)).rejects.toMatchObject({
+      code: 'PATIENTS_WAITING',
+      details: { patients: [{ tokenNumber: 3, name: 'Asha Rao', status: 'CHECKED_IN' }, { tokenNumber: 4, name: 'Ramesh Kumar', status: 'BOOKED' }] },
+    });
+    expect(repo.updateSession).not.toHaveBeenCalled();
+    await appointmentsService.changeSession(frontDesk, run('END', { version: 2, confirm: true }) as never);
+    expect(repo.updateSession).toHaveBeenCalledWith('sess-1', expect.objectContaining({ status: 'ENDED', endedAt: NOW }), expect.anything(), 2);
+    vi.mocked(repo.findSession).mockReset();
+    vi.mocked(repo.openFor).mockReset();
+  });
+
+  it('sets and clears a delay notice, which needs a reason in the schema', async () => {
+    await appointmentsService.setDelay(frontDesk, { doctorId: 'doc-1', delayMinutes: 20, delayReason: 'In surgery', version: 0 });
+    expect(repo.createSession).toHaveBeenCalledWith(expect.objectContaining({ delayMinutes: 20, delayReason: 'In surgery' }), expect.anything());
+    vi.mocked(repo.findSession).mockResolvedValueOnce(session({ delayMinutes: 20, delayReason: 'In surgery' }) as never);
+    await appointmentsService.setDelay(frontDesk, { doctorId: 'doc-1', delayMinutes: null, delayReason: 'ignored', version: 2 });
+    expect(repo.updateSession).toHaveBeenCalledWith('sess-1', expect.objectContaining({ delayMinutes: null, delayReason: null }), expect.anything(), 2);
+    const { opdDelayBody } = await import('./appointments.schemas.ts');
+    expect(opdDelayBody.safeParse({ doctorId: '00000000-0000-7000-8000-000000000003', delayMinutes: 10, delayReason: '', version: 0 }).success).toBe(false);
+  });
+
+  it('refuses bookings, walk-ins and check-ins once the OPD has ended; allows them before it starts', async () => {
+    vi.mocked(repo.findSession).mockResolvedValue(session({ status: 'ENDED' }) as never);
+    await expect(appointmentsService.book(desk, booking())).rejects.toMatchObject({ code: 'SESSION_ENDED', message: expect.stringContaining('Dr Meera Iyer has ended OPD') });
+    await expect(appointmentsService.book(desk, booking({ kind: 'WALK_IN', time: null }))).rejects.toMatchObject({ code: 'SESSION_ENDED' });
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment() as never);
+    await expect(appointmentsService.changeStatus(desk, 'appt-1', { status: 'CHECKED_IN', reason: null, version: 2 })).rejects.toMatchObject({ code: 'SESSION_ENDED' });
+    expect(repo.create).not.toHaveBeenCalled();
+    vi.mocked(repo.findSession).mockReset();
+    await appointmentsService.book(desk, booking());
+    expect(repo.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps walk-ins per doctor per day only when a limit is set', async () => {
+    vi.mocked(repo.walkInCount).mockResolvedValue(5);
+    await appointmentsService.book(desk, booking({ kind: 'WALK_IN', time: null }));
+    const before = env.OPD_WALK_IN_LIMIT;
+    (env as { OPD_WALK_IN_LIMIT: number }).OPD_WALK_IN_LIMIT = 5;
+    try {
+      await expect(appointmentsService.book(desk, booking({ kind: 'WALK_IN', time: null }))).rejects.toMatchObject({ code: 'WALK_IN_LIMIT' });
+    } finally {
+      (env as { OPD_WALK_IN_LIMIT: number }).OPD_WALK_IN_LIMIT = before;
+      vi.mocked(repo.walkInCount).mockReset();
+    }
+  });
+
+  it('starts the OPD when the first patient is called in, and refuses call next while paused', async () => {
+    vi.mocked(repo.firstWithStatus).mockResolvedValueOnce(null).mockResolvedValueOnce(appointment({ id: 'appt-2', status: 'CHECKED_IN' }) as never);
+    await appointmentsService.callNext(doctorCtx, 'doc-1');
+    expect(repo.createSession).toHaveBeenCalledWith(expect.objectContaining({ status: 'IN_PROGRESS', startedAt: NOW }), expect.anything());
+    vi.mocked(repo.findSession).mockResolvedValueOnce(session({ status: 'PAUSED' }) as never);
+    await expect(appointmentsService.callNext(doctorCtx, 'doc-1')).rejects.toMatchObject({ code: 'SESSION_PAUSED' });
+  });
+
+  it("shows the session and delay on the waiting-room board", async () => {
+    vi.mocked(repo.sessionsOn).mockResolvedValueOnce([session({ status: 'NOT_STARTED', delayMinutes: 15, delayReason: 'Running late' })] as never);
+    const board = await appointmentsService.queueBoard(desk, {});
+    expect(board.doctors[0]).toMatchObject({ sessionStatus: 'NOT_STARTED', delayMinutes: 15, delayReason: 'Running late' });
+  });
+
+  it("gives the doctor their own day, or null for a login that is not a doctor", async () => {
+    expect(await appointmentsService.myOpd(doctorLogin)).toBeNull();
+    asDoctor();
+    expect(await appointmentsService.myOpd(doctorLogin)).toMatchObject({ id: 'doc-1', sessionStatus: 'NOT_STARTED' });
   });
 });

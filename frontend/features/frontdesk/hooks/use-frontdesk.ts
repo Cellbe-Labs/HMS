@@ -28,8 +28,9 @@ export function useBedAvailability() {
   return useQuery({ queryKey: frontdeskKeys.beds, queryFn: frontdeskApi.beds, ...LIVE });
 }
 
+// Every 30 s, so a doctor checking in shows up at the desk without a reload.
 export function useDoctorsToday() {
-  return useQuery({ queryKey: frontdeskKeys.doctors, queryFn: frontdeskApi.doctors, ...LIVE });
+  return useQuery({ queryKey: frontdeskKeys.doctors, queryFn: frontdeskApi.doctors, ...CACHE.live(POLL.board) });
 }
 
 // Not polled: every lookup is written to the audit log as a read of the patient's record.

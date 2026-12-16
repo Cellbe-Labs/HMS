@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useIdempotencyKey } from '@/shared/hooks/use-idempotency-key';
 import { ipdApi } from '../api/ipd-api';
 import type {
+  AdmissionEstimateQuery,
   CreateIpdAdmissionInput,
   CreateIpdDischargeSummaryInput,
   CreateIpdMedicationOrderInput,
@@ -181,4 +182,18 @@ export function useFinaliseStayBill(id: string) {
 
 export function useDischarge(id: string) {
   return useAdmissionMutation(id, (body: DischargeIpdAdmissionInput, key) => ipdApi.discharge(id, body, key));
+}
+
+// Read-only, so it runs as the desk changes the inputs (only once they are valid).
+export function useAdmissionEstimate(query: AdmissionEstimateQuery | null) {
+  return useQuery({
+    queryKey: ['ipd', 'estimate', query] as const,
+    queryFn: () => ipdApi.estimate(query!),
+    enabled: query !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useEstimatePackages(enabled: boolean) {
+  return useQuery({ queryKey: ['ipd', 'estimate-packages'] as const, queryFn: () => ipdApi.listPackages(), enabled });
 }

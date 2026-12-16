@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
-import { CACHE, POLL } from "@/shared/lib/query-policy";
+import { CACHE } from "@/shared/lib/query-policy";
 import { billingApi, type CorporateBody, type TariffBody } from "../api/billing-api";
 import type { BillBody, PaymentBody } from "../schemas/billing-schemas";
 import type { BillDetail, BillsQuery, PaymentsQuery, TariffRate } from "../types";
@@ -115,6 +115,15 @@ export function usePatientServices(patientId: string, page: number) {
 
 export function useCollections(date: string) {
   return useQuery({ queryKey: billingKeys.collectionsOn(date), queryFn: () => billingApi.getCollections(date), enabled: date !== "" });
+}
+
+// The signed-in user's own payments between two instants (ISO), by mode. Idle until both are set.
+export function useShiftCash(range: { from: string; to: string } | null) {
+  return useQuery({
+    queryKey: ["billing", "shift-cash", range?.from ?? "", range?.to ?? ""] as const,
+    queryFn: () => billingApi.getShiftCash(range!),
+    enabled: range !== null,
+  });
 }
 
 // ---- Tariffs, corporate clients and credit notes ----

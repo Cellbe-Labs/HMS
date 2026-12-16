@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { version } from '../../common/optimistic-lock.ts';
 import { paginationQuery, sortQuery } from '../../common/pagination.ts';
+import { phoneSchema } from '../../common/phone.ts';
 
 export const APPOINTMENT_STATUSES = ['BOOKED', 'CHECKED_IN', 'IN_CONSULTATION', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const;
 export const APPOINTMENT_KINDS = ['SCHEDULED', 'WALK_IN'] as const;
@@ -35,8 +36,12 @@ export const slotsQuery = z.object({ doctorId: id, date: day });
 
 export const createAppointmentBody = z
   .object({
-    patientId: id,
-    doctorId: id,
+    // A registered patient, or (phone booking) just a name and phone until the patient arrives.
+    patientId: id.optional(),
+    guestName: z.string().trim().min(2, 'Enter the name').max(120).optional(),
+    guestPhone: phoneSchema.optional(),
+    // Left out only on a phone booking: the desk decides the doctor when the patient arrives.
+    doctorId: id.optional(),
     date: day,
     time: time.nullish().transform((value) => value ?? null),
     kind: z.enum(APPOINTMENT_KINDS),
@@ -52,8 +57,17 @@ export const createAppointmentBody = z
     notifyPatient: z.boolean().default(true),
   })
   .superRefine((input, ctx) => {
+    if (!input.patientId && !(input.guestName && input.guestPhone)) {
+      ctx.addIssue({ code: 'custom', path: ['guestName'], message: 'Choose a patient, or enter the name and phone of the caller' });
+    }
+    if (input.patientId && (input.guestName || input.guestPhone)) {
+      ctx.addIssue({ code: 'custom', path: ['guestName'], message: 'Give a patient or a caller name, not both' });
+    }
+    if (!input.patientId && input.kind === 'WALK_IN') ctx.addIssue({ code: 'custom', path: ['patientId'], message: 'A walk-in is here, so register them first' });
     if (input.kind === 'WALK_IN' && input.mode === 'TELECONSULT') ctx.addIssue({ code: 'custom', path: ['mode'], message: 'A walk-in is here in person' });
-    if (input.kind === 'SCHEDULED' && !input.time) ctx.addIssue({ code: 'custom', path: ['time'], message: 'Choose a time' });
+    if (!input.doctorId && (input.patientId || input.kind === 'WALK_IN')) ctx.addIssue({ code: 'custom', path: ['doctorId'], message: 'Choose a doctor' });
+    if (!input.doctorId && input.time) ctx.addIssue({ code: 'custom', path: ['time'], message: 'Choose a doctor to book a time' });
+    if (input.doctorId && input.kind === 'SCHEDULED' && !input.time) ctx.addIssue({ code: 'custom', path: ['time'], message: 'Choose a time' });
     if (input.kind === 'WALK_IN' && input.time) ctx.addIssue({ code: 'custom', path: ['time'], message: 'A walk-in has no time; they join the queue' });
   });
 
@@ -80,10 +94,46 @@ export const callNextBody = z.object({ doctorId: id });
 
 export const queueBoardQuery = z.object({ doctorId: id.optional(), departmentId: id.optional() });
 
+// Phone booking arrived: link the registered patient. The appointment keeps its place.
+export const linkPatientBody = z.object({ patientId: id, checkIn: z.boolean().optional(), version });
+
+// The desk picks the doctor for a booking that has none yet (optionally with a time).
+export const assignDoctorBody = z.object({ doctorId: id, time: time.nullish().transform((value) => value ?? null), version });
+
+// Move one waiting patient in the doctor's line: to the front, up or down one place.
+export const queueMoveBody = z.object({ move: z.enum(['FRONT', 'UP', 'DOWN']), version });
+
 export const videoLinkBody = z.object({ videoLink: z.url({ protocol: /^https$/, message: 'Enter the full https:// link' }).max(500).nullable(), version });
+
+// The doctor's OPD today (decision 0025). version is the session's, 0 before anything is recorded.
+const sessionVersion = z.number({ error: 'Reload the page and try again.' }).int().min(0);
+
+export const opdSessionBody = z.object({
+  doctorId: id,
+  action: z.enum(['START', 'PAUSE', 'END']),
+  confirm: z.boolean().default(false),
+  version: sessionVersion,
+});
+
+export const opdDelayBody = z
+  .object({
+    doctorId: id,
+    delayMinutes: z.number().int().min(1, 'Enter at least 1 minute').max(600).nullable(),
+    delayReason: optionalText(120),
+    version: sessionVersion,
+  })
+  .superRefine((input, ctx) => {
+    if (input.delayMinutes !== null && !input.delayReason) ctx.addIssue({ code: 'custom', path: ['delayReason'], message: 'Say why, in a few words' });
+  });
+
+export type OpdSessionInput = z.infer<typeof opdSessionBody>;
+export type OpdDelayInput = z.infer<typeof opdDelayBody>;
 
 export type CreateAppointmentInput = z.infer<typeof createAppointmentBody>;
 export type ListAppointmentsQuery = z.infer<typeof listAppointmentsQuery>;
 export type ChangeStatusInput = z.infer<typeof changeStatusBody>;
 export type RescheduleInput = z.infer<typeof rescheduleBody>;
+export type LinkPatientInput = z.infer<typeof linkPatientBody>;
+export type AssignDoctorInput = z.infer<typeof assignDoctorBody>;
+export type QueueMoveInput = z.infer<typeof queueMoveBody>;
 export type VideoLinkInput = z.infer<typeof videoLinkBody>;

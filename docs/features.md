@@ -93,6 +93,9 @@ Every other module hangs off the patient record, so this is built first.
 | Reschedule and cancel | v1 (built) | Front desk |
 | Daily appointment list per doctor | v1 (built) | Doctors |
 | Check-in and live queue status (waiting, in consultation, done) | v1 (built) | Front desk, doctors |
+| OPD session per doctor and day: start, pause, resume, end (confirm and list patients still open), delay notice with a reason on the desk and waiting-room screens; no bookings or check-ins once ended (decision 0025) | v1 (built) | Doctors, front desk |
+| No-show only after a grace period (`OPD_NO_SHOW_GRACE_MINUTES`, plus any announced delay); optional walk-in cap per doctor per day (`OPD_WALK_IN_LIMIT`) | v1 (built) | Front desk |
+| Doctor presence today (In, Not in yet, Left, On leave) from HR check-in, refreshed every 30 s; booking a doctor not in yet is allowed with a warning; self check-in on the staff home | v1 (built) | Front desk, doctors |
 | SMS / WhatsApp confirmation and reminders (outbox; sent once a provider is set, decision 0021) | v1 (built) | System |
 | Online self-booking by patients | Later | Patients |
 | Queue display screen in the waiting area (first name and last initial only) | v1 (built) | Front desk |
@@ -139,6 +142,7 @@ Every other module hangs off the patient record, so this is built first.
 | Nursing notes and vitals chart | v1 (built) | Nurses |
 | Running bill: room charges, medicines, tests, procedures added automatically | v1 (built: room charges by day, services, and medicines dispensed against ward indents go on the stay's running bill, which only discharge can finalise) | Billing |
 | Bed transfer between wards | v1 (built) | Nurses, front desk |
+| Admission cost estimate (room tariff x days, optional package, suggested deposit), printable | v1 (built: FR-F8) | Front desk |
 | Discharge summary (diagnosis, treatment, medicines, follow-up) with print | v1 (built) | Doctors |
 | Final bill and discharge clearance (deposit applied; an unpaid balance needs a recorded reason) | v1 (built) | Billing |
 | Diet orders to kitchen | Later | Nurses, dietitian |
@@ -153,7 +157,7 @@ Every other module hangs off the patient record, so this is built first.
 | Room charges per bed type per day | v1 (built) | Admin |
 | Live bed board: free, occupied, reserved, under cleaning | v1 (built) | Front desk, nurses |
 | Assign and release beds on admission, transfer, discharge | v1 (built) | Front desk |
-| Bed reservation for planned admissions | Later | Front desk |
+| Bed reservation for planned admissions (a bed or a bed type; used on admit, released by hand, expires on its own) | v1 (built: FR-F8, migration pending) | Front desk |
 | Housekeeping requests and cleaning status | Later | Housekeeping |
 | Occupancy history and trends | Later | Management |
 
@@ -299,6 +303,9 @@ Health data is sensitive, so access control is part of v1, not an add-on.
 | Enquiry desk: where a patient is now (ward and bed, Emergency, today's OPD token), no clinical detail | v1 (built) | Front desk |
 | Free beds by ward and doctors in today | v1 (built) | Front desk |
 | Visitor and attendant passes with a QR, check in and out, at most two live per patient | v1 (built) | Front desk, security |
+| Department directory: floor, wing, OPD timings and phone per department, read-only list for the desk (edited under Settings, Departments) | v1 (built) | Front desk |
+| Shift cash summary: the caller's receipts for a day and time range by payment mode, printable; another user's only with `accounts.post` | v1 (built) | Front desk, billing |
+| Doctor presence beside each doctor (Present, Left, Not in yet, On leave) from HR check-in, refreshed every 30 s; booking for a doctor not yet in is allowed with a warning; doctors check in from their home page | v1 (built) | Front desk, doctors |
 
 ## 15. Admin, settings, integrations, and compliance (`settings`)
 

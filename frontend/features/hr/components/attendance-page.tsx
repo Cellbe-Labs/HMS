@@ -137,6 +137,36 @@ export function AttendancePage() {
 }
 
 // The logged-in staff member's own attendance; leave is composed in by the page.
+// The staff home's check-in control: today's state and time, and one button. Hidden for a login
+// with no staff profile. Front desk sees the result as the doctor's presence within 30 s.
+export function MyCheckInCard() {
+  const { hospital } = useSessionInfo();
+  const tz = hospital.timezone;
+  const current = useSelfMonth(thisMonth(tz));
+  const mark = useSelfAttendance();
+  const [error, setError] = useState<string | null>(null);
+  if (current.error instanceof ApiError && current.error.code === "NO_STAFF_PROFILE") return null;
+  const state = attendanceState(current.data, todayIn(tz));
+  const act = (kind: "in" | "out") => {
+    setError(null);
+    mark.mutate(kind, { onSuccess: (a) => toast(attendanceToast(a, kind, tz)), onError: (e) => setError(errorText(e)) });
+  };
+  return (
+    <Card
+      title="My check-in"
+      description={state.state === "none" ? "Not checked in today. Check in so the front desk knows you are here." : "The front desk sees this beside your name."}
+      action={current.data ? <StateButtons state={state} pending={mark.isPending} timeZone={tz} onAct={act} inLabel="Check in" outLabel="Check out" /> : null}
+    >
+      {current.isError && !error && <p className="text-ink-muted">{errorText(current.error)}</p>}
+      {error && (
+        <Alert tone="warning" title="Not marked">
+          {error}
+        </Alert>
+      )}
+    </Card>
+  );
+}
+
 export function MyAttendanceCard() {
   const { hospital } = useSessionInfo();
   const tz = hospital.timezone;

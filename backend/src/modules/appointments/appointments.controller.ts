@@ -6,8 +6,13 @@ import {
   createAppointmentBody,
   doctorsQuery,
   idParams,
+  assignDoctorBody,
+  linkPatientBody,
   listAppointmentsQuery,
+  opdDelayBody,
+  opdSessionBody,
   queueBoardQuery,
+  queueMoveBody,
   rescheduleBody,
   slotsQuery,
   videoLinkBody,
@@ -52,8 +57,31 @@ export const appointmentsController = {
     res.json({ data: await appointmentsService.queueBoard(authed(req.ctx), req.valid.query) });
   }),
 
+  assignDoctor: validate({ params: idParams, body: assignDoctorBody }, async (req, res) => {
+    res.json({ data: await appointmentsService.assignDoctor(authed(req.ctx), req.valid.params.id, req.valid.body) });
+  }),
+  linkPatient: validate({ params: idParams, body: linkPatientBody }, async (req, res) => {
+    res.json({ data: await appointmentsService.linkPatient(authed(req.ctx), req.valid.params.id, req.valid.body) });
+  }),
+
+  moveInQueue: validate({ params: idParams, body: queueMoveBody }, async (req, res) => {
+    res.json({ data: await appointmentsService.moveInQueue(authed(req.ctx), req.valid.params.id, req.valid.body) });
+  }),
+
   remind: validate({ params: idParams }, async (req, res) => {
     res.json({ data: await appointmentsService.remind(authed(req.ctx), req.valid.params.id) });
+  }),
+
+  myOpd: validate({}, async (req, res) => {
+    res.json({ data: await appointmentsService.myOpd(authed(req.ctx)) });
+  }),
+
+  changeSession: validate({ body: opdSessionBody }, async (req, res) => {
+    res.json({ data: await appointmentsService.changeSession(authed(req.ctx), req.valid.body) });
+  }),
+
+  setDelay: validate({ body: opdDelayBody }, async (req, res) => {
+    res.json({ data: await appointmentsService.setDelay(authed(req.ctx), req.valid.body) });
   }),
 
   setVideoLink: validate({ params: idParams, body: videoLinkBody }, async (req, res) => {

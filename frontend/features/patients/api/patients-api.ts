@@ -1,5 +1,5 @@
 import { apiRequest, apiUrl, type Page } from "@/shared/lib/api-client";
-import type { Consent, DocumentKind, DuplicatePair, Patient, PatientCategory, PatientDocument, PatientSummary, TimelineEvent, Vitals } from "../types";
+import type { BloodGroup, Consent, DocumentKind, Gender, DuplicatePair, Patient, PatientCategory, PatientDocument, PatientSummary, TimelineEvent, Vitals } from "../types";
 
 export interface MergeBody {
   keepPatientId: string;
@@ -15,7 +15,7 @@ import type { MedicalHistoryValues, PatientDetailsValues, VitalsValues } from ".
 const unwrap = <T,>(res: { data: T }) => res.data;
 
 export const patientsApi = {
-  search: (query: { page: number; pageSize: number; search?: string; sort?: string; category?: PatientCategory }) => apiRequest<Page<PatientSummary>>("/patients", { query }),
+  search: (query: { page: number; pageSize: number; search?: string; sort?: string; category?: PatientCategory; gender?: Gender; bloodGroup?: BloodGroup; city?: string; registeredFrom?: string; registeredTo?: string }) => apiRequest<Page<PatientSummary>>("/patients", { query }),
   duplicates: (query: { page: number; pageSize: number }) => apiRequest<Page<DuplicatePair>>("/patients/duplicates", { query }),
   merge: (body: MergeBody, idempotencyKey?: string) => apiRequest<{ data: Patient }>("/patients/merge", { method: "POST", body, idempotencyKey }).then(unwrap),
   uploadPhoto: (id: string, file: Blob) => {

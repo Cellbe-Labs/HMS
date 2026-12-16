@@ -13,6 +13,7 @@ vi.mock('./settings.repository.ts', () => ({
     findHospital: vi.fn(),
     findPublicHospital: vi.fn(),
     findDepartment: vi.fn(),
+    updateDepartment: vi.fn(),
     findTax: vi.fn(),
     createService: vi.fn(),
     findIdSequence: vi.fn(),
@@ -169,6 +170,50 @@ describe('settingsService.createService', () => {
     await settingsService.createService(ctx, input);
 
     expect(vi.mocked(repo.createService).mock.calls[0]![0]).toMatchObject({ priceMinor: 30000, hsnSac: '999312', branchId: ctx.user.branchId, createdBy: ctx.user.id });
+  });
+});
+
+describe('settingsService.updateDepartment (directory details)', () => {
+  const before = { id: 'dept-1', code: 'CARD', name: 'Cardiology', kind: 'CLINICAL', floor: null, wing: null, opdTimings: null, phone: null, isActive: true, version: 2 };
+
+  it('saves floor, wing, timings and phone and audits what changed', async () => {
+    vi.mocked(auditService.record).mockClear();
+    vi.mocked(repo.findDepartment).mockResolvedValue(before as never);
+    vi.mocked(repo.updateDepartment).mockImplementation(async (_id, data) => ({ ...before, ...data, version: 3 }) as never);
+
+    await settingsService.updateDepartment(ctx, 'dept-1', { floor: '2nd floor', phone: '9876543210', version: 2 });
+
+    expect(vi.mocked(repo.updateDepartment).mock.calls[0]![1]).toMatchObject({ floor: '2nd floor', phone: '9876543210', updatedBy: ctx.user.id });
+    expect(auditService.record).toHaveBeenCalledWith(
+      ctx,
+      expect.objectContaining({
+        entity: 'department',
+        changes: expect.objectContaining({ floor: { from: null, to: '2nd floor' }, phone: { from: null, to: '9876543210' } }),
+      }),
+      expect.anything(),
+    );
+  });
+});
+
+describe('department bodies', () => {
+  it('stores empty directory details as null and phones as digits', async () => {
+    const { createDepartmentBody } = await import('./settings.schemas.ts');
+    expect(createDepartmentBody.parse({ code: 'card', name: 'Cardiology', kind: 'CLINICAL', floor: ' ', phone: '+91 98765-43210' })).toMatchObject({
+      code: 'CARD',
+      floor: null,
+      wing: null,
+      opdTimings: null,
+      phone: '9876543210',
+    });
+    expect(createDepartmentBody.safeParse({ code: 'C', name: 'C', kind: 'CLINICAL', phone: '12345' }).success).toBe(false);
+  });
+
+  it('leaves directory details out of an update that does not send them', async () => {
+    const { updateDepartmentBody } = await import('./settings.schemas.ts');
+    const parsed = updateDepartmentBody.parse({ isActive: false, version: 1 });
+    expect(parsed).not.toHaveProperty('floor');
+    expect(parsed).not.toHaveProperty('phone');
+    expect(updateDepartmentBody.parse({ wing: '', version: 1 }).wing).toBeNull();
   });
 });
 

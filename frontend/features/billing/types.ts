@@ -159,6 +159,16 @@ export interface Collections {
   netMinor: number;
 }
 
+export interface ShiftCash {
+  userId: string;
+  from: string;
+  to: string;
+  byMode: { mode: PaymentMode; receivedMinor: number; refundedMinor: number; netMinor: number; count: number }[];
+  receivedMinor: number;
+  refundedMinor: number;
+  netMinor: number;
+}
+
 interface ListQuery {
   page: number;
   pageSize: number;

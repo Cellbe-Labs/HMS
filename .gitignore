@@ -3,10 +3,9 @@
 # Dependencies (any folder)
 node_modules/
 
-# Secrets: never commit real environment files. Example files are committed.
+# Secrets: never commit real environment files.
 .env
 .env.*
-!.env.example
 
 # Logs
 *.log

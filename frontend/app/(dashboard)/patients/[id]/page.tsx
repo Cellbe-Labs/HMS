@@ -6,7 +6,8 @@ import { IpdTimelineSource } from "@/features/ipd";
 import { LabTimelineSource, PatientLabTab } from "@/features/lab";
 import { OpdTimelineSource, PatientOpdTab } from "@/features/opd";
 import { PatientPharmacyTab, PharmacyTimelineSource } from "@/features/pharmacy";
-import { PatientProfilePage } from "@/features/patients";
+import { PatientProfilePage, QuickActionLink } from "@/features/patients";
+import { AdmitPatientAction } from "./admit-action";
 import { PatientLinkTab } from "@/features/portal";
 import { RequirePermission } from "@/shared/components/require-permission";
 import { PageSkeleton } from "@/shared/components/skeleton";
@@ -24,6 +25,13 @@ async function Profile({ params }: { params: PageProps<"/patients/[id]">["params
     <PatientProfilePage
       patientId={id}
       timelineSources={TIMELINE_SOURCES}
+      quickActions={
+        <>
+          <QuickActionLink permission="appointments.book" href={`/appointments/new?patientId=${id}`} label="Book appointment" />
+          <AdmitPatientAction patientId={id} />
+          <QuickActionLink permission="billing.bills.create" href={`/billing/new?patientId=${id}`} label="Create bill" />
+        </>
+      }
       extraTabs={[
         { key: "appointments", label: "Appointments", permission: "appointments.read", content: <PatientAppointmentsTab patientId={id} /> },
         { key: "opd", label: "OPD visits", permission: "opd.visits.list", content: <PatientOpdTab patientId={id} /> },

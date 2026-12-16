@@ -26,6 +26,8 @@ export interface DoctorDay {
   specialty: string | null;
   department: { id: string; name: string | null } | null;
   onLeave: boolean;
+  // Today only, from HR check-in and check-out.
+  presence?: "PRESENT" | "LEFT" | "NOT_IN_YET" | "ON_LEAVE" | null;
   sessions: { start: string; end: string; slotMinutes: number; room: string | null }[];
   slots: number;
   booked: number;

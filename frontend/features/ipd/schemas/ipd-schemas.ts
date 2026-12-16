@@ -105,3 +105,18 @@ export const dischargeFormSchema = z
 
 export type DischargeFormInput = z.input<typeof dischargeFormSchema>;
 export type DischargeFormValues = z.output<typeof dischargeFormSchema>;
+
+// The estimate form: bed type, expected days (whole, 1 to 365) and an optional package.
+export const estimateFormSchema = z.object({
+  bedType: z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU'], { error: 'Choose the bed type' }),
+  days: z
+    .string()
+    .trim()
+    .regex(/^\d+$/, 'Enter whole days, like 3')
+    .transform(Number)
+    .pipe(z.number().min(1, 'At least 1 day').max(365, 'At most 365 days')),
+  packageId: z.string().transform((v) => v || undefined),
+});
+
+export type EstimateFormInput = z.input<typeof estimateFormSchema>;
+export type EstimateFormValues = z.output<typeof estimateFormSchema>;

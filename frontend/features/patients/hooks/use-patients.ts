@@ -9,7 +9,7 @@ import type { MedicalHistoryValues, PatientDetailsValues, VitalsValues } from ".
 
 export const patientKeys = {
   all: ["patients"] as const,
-  search: (query: { page: number; pageSize: number; search?: string; sort?: string }) => ["patients", "search", query] as const,
+  search: (query: Parameters<typeof patientsApi.search>[0]) => ["patients", "search", query] as const,
   detail: (id: string) => ["patients", id] as const,
   vitals: (id: string, page: number) => ["patients", id, "vitals", page] as const,
   allVitals: (id: string) => ["patients", id, "vitals"] as const,

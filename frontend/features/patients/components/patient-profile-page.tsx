@@ -42,11 +42,14 @@ export function PatientProfilePage({
   patientId,
   extraTabs = [],
   timelineSources = [],
+  quickActions,
 }: {
   patientId: string;
   extraTabs?: PatientTab[];
   // Other features' events on the timeline (visits, lab orders, stays, bills).
   timelineSources?: TimelineSource[];
+  // Buttons other features add under the banner (book, admit, bill); each hides itself without its permission.
+  quickActions?: ReactNode;
 }) {
   const patient = usePatient(patientId);
   const { permissions } = useSessionInfo();
@@ -91,6 +94,7 @@ export function PatientProfilePage({
         photoUrl={p.hasPhoto ? patientsApi.photoUrl(p.id, p.version) : null}
         category={categoryTag(p)}
         deceased={p.deceasedAt !== null}
+        staffNote={p.staffNote}
         actions={
           <>
             {canEdit && (
@@ -113,6 +117,7 @@ export function PatientProfilePage({
           Print the patient card, and record allergies before the consultation.
         </Alert>
       )}
+      {quickActions && <div className="flex flex-wrap items-center gap-2">{quickActions}</div>}
       <Tabs<TabKey>
         label="Patient record"
         active={tab}

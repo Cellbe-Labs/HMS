@@ -68,6 +68,7 @@ vi.mock('./hr.repository.ts', () => ({
     updateRun: vi.fn(),
     replacePayslips: vi.fn(),
     findAttendance: vi.fn(async () => null),
+    attendanceBetween: vi.fn(async () => []),
     findOpenAttendance: vi.fn(async () => null),
     createAttendance: vi.fn(async (data: Record<string, unknown>) => ({ id: "att-1", note: null, version: 1, checkOutAt: null, ...data })),
     updateAttendance: vi.fn(async (_id: string, data: Record<string, unknown>) => ({ ...attendanceRow(), ...data, version: 2 })),
@@ -213,6 +214,24 @@ describe('dayStatus', () => {
     expect(dayStatus({ ...base, mark: null })).toBe('ABSENT');
     expect(dayStatus({ ...base, mark: null, past: false })).toBe('OFF');
     expect(dayStatus({ ...base, mark: null, rostered: false })).toBe('OFF');
+  });
+});
+
+describe('presenceOn', () => {
+  it('maps open check-ins to PRESENT and closed ones to LEFT, in one query', async () => {
+    vi.mocked(repo.attendanceBetween).mockResolvedValueOnce([
+      attendanceRow({ staffId: 'doc-in' }),
+      attendanceRow({ staffId: 'doc-out', checkOutAt: new Date('2026-12-06T10:00:00Z') }),
+    ] as never);
+    const presence = await hrService.presenceOn(ctx, ['doc-in', 'doc-out', 'doc-none', 'doc-in'], '2026-12-06');
+    expect(repo.attendanceBetween).toHaveBeenCalledTimes(1);
+    expect(repo.attendanceBetween).toHaveBeenCalledWith(ctx.user.branchId, ['doc-in', 'doc-out', 'doc-none'], new Date('2026-12-06T00:00:00Z'), new Date('2026-12-06T00:00:00Z'));
+    expect(Object.fromEntries(presence)).toEqual({ 'doc-in': 'PRESENT', 'doc-out': 'LEFT' });
+  });
+
+  it('asks nothing for no staff', async () => {
+    expect((await hrService.presenceOn(ctx, [], '2026-12-06')).size).toBe(0);
+    expect(repo.attendanceBetween).not.toHaveBeenCalled();
   });
 });
 

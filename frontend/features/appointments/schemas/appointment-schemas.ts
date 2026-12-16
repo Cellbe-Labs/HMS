@@ -38,8 +38,12 @@ export type BookingFormInput = z.input<typeof bookingSchema>;
 export type BookingFormValues = z.output<typeof bookingSchema>;
 
 export interface BookingBody {
-  patientId: string;
-  doctorId: string;
+  // A registered patient, or (phone booking) the caller's name and phone.
+  patientId?: string;
+  guestName?: string;
+  guestPhone?: string;
+  // Left out only on a phone booking: the desk assigns a doctor on arrival.
+  doctorId?: string;
   date: string;
   time: string | null;
   kind: "SCHEDULED" | "WALK_IN";
@@ -52,11 +56,16 @@ export interface BookingBody {
   notifyPatient: boolean;
 }
 
-export function bookingToBody(values: BookingFormValues, patientId: string): BookingBody {
+export const guestSchema = z.object({
+  guestName: z.string().trim().min(2, "Enter the caller's name").max(120),
+  guestPhone: z.string().trim().min(1, "Enter the caller's phone number"),
+});
+
+export function bookingToBody(values: BookingFormValues, who: string | { guestName: string; guestPhone: string }): BookingBody {
   const walkIn = values.kind === "WALK_IN";
   return {
     ...values,
-    patientId,
+    ...(typeof who === "string" ? { patientId: who } : who),
     time: walkIn ? null : values.time,
     channel: walkIn ? "WALK_IN" : values.channel,
     mode: walkIn ? "IN_PERSON" : values.mode,
@@ -66,3 +75,13 @@ export function bookingToBody(values: BookingFormValues, patientId: string): Boo
 }
 
 export const cancelSchema = z.object({ reason: z.string().trim().min(1, "Give the reason").max(300) });
+
+// "Running late" notice for the desk and the waiting room (decision 0025).
+export const delaySchema = z.object({
+  delayMinutes: z.coerce
+    .number({ error: "Enter the minutes" })
+    .int("Whole minutes only")
+    .min(1, "Enter at least 1 minute")
+    .max(600, "At most 600 minutes"),
+  delayReason: z.string().trim().min(1, "Say why, in a few words").max(120),
+});

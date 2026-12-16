@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Video } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, BellRing, CalendarClock, Check, ChevronsUp, LogIn, PhoneIncoming, Printer, Stethoscope, UserPlus, UserSearch, UserX, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -9,15 +9,20 @@ import type { z } from "zod";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
+import { Combobox } from "@/shared/components/combobox";
 import { Field, Input } from "@/shared/components/field";
 import { DatePicker } from "@/shared/components/date-picker";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDateTime, formatDay } from "@/shared/lib/format";
 import { toast } from "@/shared/lib/toast";
-import { useChangeStatus, useReschedule, useSendReminder } from "../hooks/use-appointments";
+import { useAssignDoctor, useChangeStatus, useDoctorDays, useQueueMove, useReschedule, useSendReminder } from "../hooks/use-appointments";
 import { cancelSchema } from "../schemas/appointment-schemas";
 import type { Appointment, StatusTarget } from "../types";
 import { SlotPicker } from "./slot-picker";
+
+// A quiet square icon button for the extras next to a row's main step. Its name is the aria-label and the tooltip.
+const iconButton =
+  "inline-flex size-8 items-center justify-center rounded-sm text-ink-muted cursor-pointer hover:bg-primary-soft hover:text-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 const DONE_WORDS: Record<StatusTarget, string> = {
   CHECKED_IN: "checked in",
@@ -132,7 +137,73 @@ function RescheduleDialog({ appointment, open, onClose }: { appointment: Appoint
             }}
           />
         </Field>
-        {date && <SlotPicker doctorId={appointment.doctor.id} date={date} value={time} onChange={setTime} />}
+        {date && <SlotPicker doctorId={appointment.doctor.id ?? ""} date={date} value={time} onChange={setTime} />}
+      </div>
+    </Dialog>
+  );
+}
+
+// A phone booking with no doctor: the desk picks one (and a time, if the caller wants one).
+function AssignDoctorDialog({ appointment, open, onClose }: { appointment: Appointment; open: boolean; onClose: () => void }) {
+  const assign = useAssignDoctor();
+  const doctors = useDoctorDays(appointment.date);
+  const [doctorId, setDoctorId] = useState("");
+  const [time, setTime] = useState("");
+  const close = () => {
+    assign.reset();
+    onClose();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      title={`Choose a doctor for ${appointment.patient.fullName}`}
+      description={`${formatDay(appointment.date)}. The token is given when you save.`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!doctorId || assign.isPending}
+            onClick={() =>
+              assign.mutate(
+                { id: appointment.id, doctorId, time: time || null, version: appointment.version },
+                {
+                  onSuccess: (a) => {
+                    close();
+                    toast(`Token ${a.tokenNumber} with ${a.doctor.name}`);
+                  },
+                },
+              )
+            }
+          >
+            Assign doctor
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {assign.error && (
+          <Alert tone="critical" title="Not assigned">
+            {assign.error.message}
+          </Alert>
+        )}
+        <Field label="Doctor" htmlFor="assign-doctor" required>
+          <Combobox
+            id="assign-doctor"
+            value={doctorId}
+            onChange={(v) => {
+              setDoctorId(v);
+              setTime("");
+            }}
+            loading={doctors.isPending}
+            placeholder="Doctor's name or department"
+            emptyMessage="No doctor matches."
+            options={(doctors.data ?? []).map((d) => ({ value: d.id, label: d.fullName, caption: d.department?.name ?? d.specialty ?? undefined, disabled: d.onLeave || d.sessions.length === 0 }))}
+          />
+        </Field>
+        {doctorId && <SlotPicker doctorId={doctorId} date={appointment.date} value={time} onChange={setTime} />}
       </div>
     </Dialog>
   );
@@ -140,14 +211,16 @@ function RescheduleDialog({ appointment, open, onClose }: { appointment: Appoint
 
 // The next steps for one appointment, as buttons, for the people allowed to take them: the desk
 // checks in, moves, cancels and marks no-shows; the doctor calls in and completes.
-export function AppointmentActions({ appointment }: { appointment: Appointment }) {
+export function AppointmentActions({ appointment, onHasRecord }: { appointment: Appointment; onHasRecord?: (a: Appointment) => void }) {
   const canBook = usePermission("appointments.book");
   const canConsult = usePermission("appointments.consult");
   const canOpdConsult = usePermission("opd.consult");
   const change = useChangeStatus();
   const remind = useSendReminder();
+  const move = useQueueMove();
   const [cancelling, setCancelling] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [assigning, setAssigning] = useState(false);
   const a = appointment;
   const step = (status: StatusTarget) =>
     change.mutate({ id: a.id, status, reason: null, version: a.version }, { onSuccess: () => toast(`Token ${a.tokenNumber} ${DONE_WORDS[status]}`) });
@@ -156,7 +229,7 @@ export function AppointmentActions({ appointment }: { appointment: Appointment }
   const past = a.startAt !== null && new Date(a.startAt).getTime() < shownAt;
 
   return (
-    <div className="flex flex-wrap justify-end gap-1">
+    <div className="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
       {a.mode === "TELECONSULT" && a.videoLink && (a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION") && (
         <a href={a.videoLink} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary", "sm")}>
           <Video size={16} aria-hidden /> Join video
@@ -164,53 +237,107 @@ export function AppointmentActions({ appointment }: { appointment: Appointment }
       )}
       {a.status === "BOOKED" && canBook && (
         <>
-          <Button size="sm" variant="secondary" disabled={change.isPending} onClick={() => step("CHECKED_IN")}>
-            Check in
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={remind.isPending}
-            title={a.remindedAt ? `Last reminded ${formatDateTime(a.remindedAt)}` : undefined}
-            onClick={() => remind.mutate(a.id, { onSuccess: () => toast(`Reminder queued for token ${a.tokenNumber}`) })}
-          >
-            {a.remindedAt ? "Remind again" : "Send reminder"}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setMoving(true)}>
-            Move
-          </Button>
-          {past && (
-            <Button size="sm" variant="ghost" disabled={change.isPending} onClick={() => step("NO_SHOW")}>
-              Did not come
+          {!a.doctor.id && (
+            <Button size="sm" variant="secondary" onClick={() => setAssigning(true)}>
+              <Stethoscope size={16} aria-hidden /> Assign doctor
+            </Button>
+          )}
+          {a.isGuest && a.doctor.id ? (
+            <Link
+              href={`/patients/new?appointment=${a.id}&name=${encodeURIComponent(a.patient.fullName)}&phone=${encodeURIComponent(a.guestPhone ?? "")}`}
+              className={buttonClass("primary", "sm")}
+            >
+              <UserPlus size={16} aria-hidden /> Register and check in
+            </Link>
+          ) : null}
+          {a.isGuest && a.doctor.id && onHasRecord ? (
+            <Button size="sm" variant="secondary" onClick={() => onHasRecord(a)}>
+              <UserSearch size={16} aria-hidden /> Has a record
+            </Button>
+          ) : null}
+          {!a.isGuest && a.doctor.id && (
+            <Button size="sm" disabled={change.isPending} onClick={() => step("CHECKED_IN")}>
+              <LogIn size={16} aria-hidden /> Check in
             </Button>
           )}
         </>
       )}
+      {a.status === "CHECKED_IN" && canBook && (
+        <span className="flex gap-0.5" role="group" aria-label={`Move token ${a.tokenNumber} in the line`}>
+          {([["FRONT", "Move to front", ChevronsUp], ["UP", "Move up one", ArrowUp], ["DOWN", "Move down one", ArrowDown]] as const).map(([m, label, Icon]) => (
+            <button
+              key={m}
+              type="button"
+              className={iconButton}
+              aria-label={label}
+              title={label}
+              disabled={move.isPending}
+              onClick={() => move.mutate({ id: a.id, move: m, version: a.version }, { onSuccess: () => toast(`Token ${a.tokenNumber}: ${label.toLowerCase()}`) })}
+            >
+              <Icon size={16} aria-hidden />
+            </button>
+          ))}
+        </span>
+      )}
       {a.status === "CHECKED_IN" && canConsult && (
         <Button size="sm" disabled={change.isPending} onClick={() => step("IN_CONSULTATION")}>
-          Call in
+          <PhoneIncoming size={16} aria-hidden /> Call in
         </Button>
       )}
       {a.status === "IN_CONSULTATION" &&
         (canOpdConsult ? (
           <Link href={`/opd/consult/${a.id}`} className={buttonClass("primary", "sm")}>
-            Open consultation
+            <Stethoscope size={16} aria-hidden /> Open consultation
           </Link>
         ) : canConsult ? (
           <Button size="sm" disabled={change.isPending} onClick={() => step("COMPLETED")}>
-            Complete visit
+            <Check size={16} aria-hidden /> Complete visit
           </Button>
         ) : null)}
-      {(a.status === "BOOKED" || a.status === "CHECKED_IN") && canBook && (
-        <Button size="sm" variant="ghost" onClick={() => setCancelling(true)}>
-          Cancel
-        </Button>
-      )}
-      {(change.error ?? remind.error) && (
-        <span className="basis-full text-right text-caption text-critical">{(change.error ?? remind.error)!.message}</span>
+
+      {/* Quiet extras: icons with a name on hover and for screen readers. */}
+      <span className="ml-1 flex items-center gap-0.5 border-l border-border pl-1.5" role="group" aria-label={`More for token ${a.tokenNumber}`}>
+        {a.status !== "CANCELLED" && (
+          <Link href={`/appointments/${a.id}/slip`} className={iconButton} aria-label="Print slip" title="Print slip">
+            <Printer size={16} aria-hidden />
+          </Link>
+        )}
+        {a.status === "BOOKED" && canBook && (
+          <>
+            <button
+              type="button"
+              className={iconButton}
+              disabled={remind.isPending}
+              aria-label={a.remindedAt ? "Remind again" : "Send reminder"}
+              title={a.remindedAt ? `Remind again (last reminded ${formatDateTime(a.remindedAt)})` : "Send reminder"}
+              onClick={() => remind.mutate(a.id, { onSuccess: () => toast(`Reminder queued for token ${a.tokenNumber}`) })}
+            >
+              {a.remindedAt ? <BellRing size={16} aria-hidden /> : <Bell size={16} aria-hidden />}
+            </button>
+            {a.doctor.id && (
+              <button type="button" className={iconButton} aria-label="Move to another time" title="Move to another time" onClick={() => setMoving(true)}>
+                <CalendarClock size={16} aria-hidden />
+              </button>
+            )}
+            {past && (
+              <button type="button" className={iconButton} disabled={change.isPending} aria-label="Did not come" title="Did not come" onClick={() => step("NO_SHOW")}>
+                <UserX size={16} aria-hidden />
+              </button>
+            )}
+          </>
+        )}
+        {(a.status === "BOOKED" || a.status === "CHECKED_IN") && canBook && (
+          <button type="button" className={`${iconButton} hover:!bg-critical-soft hover:!text-critical`} aria-label="Cancel appointment" title="Cancel appointment" onClick={() => setCancelling(true)}>
+            <X size={16} aria-hidden />
+          </button>
+        )}
+      </span>
+      {(change.error ?? remind.error ?? move.error) && (
+        <span className="basis-full text-right text-caption text-critical">{(change.error ?? remind.error ?? move.error)!.message}</span>
       )}
       <CancelDialog appointment={a} open={cancelling} onClose={() => setCancelling(false)} />
-      {a.status === "BOOKED" && <RescheduleDialog appointment={a} open={moving} onClose={() => setMoving(false)} />}
+      {a.status === "BOOKED" && !a.doctor.id && <AssignDoctorDialog appointment={a} open={assigning} onClose={() => setAssigning(false)} />}
+      {a.status === "BOOKED" && a.doctor.id && <RescheduleDialog appointment={a} open={moving} onClose={() => setMoving(false)} />}
     </div>
   );
 }

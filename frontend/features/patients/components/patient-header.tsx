@@ -34,6 +34,7 @@ function Banner({ patientId }: { patientId: string }) {
       photoUrl={p.hasPhoto ? patientsApi.photoUrl(p.id, p.version) : null}
       category={categoryTag(p)}
       deceased={p.deceasedAt !== null}
+      staffNote={p.staffNote}
     />
   );
 }

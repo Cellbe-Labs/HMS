@@ -60,6 +60,11 @@ export interface Department {
   code: string;
   name: string;
   kind: DepartmentKind;
+  // Directory details for the front desk; null when not set.
+  floor: string | null;
+  wing: string | null;
+  opdTimings: string | null;
+  phone: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;

@@ -127,6 +127,15 @@ describe('admission', () => {
     expect(billingService.takeDeposit).toHaveBeenCalledWith(ctx, expect.objectContaining({ amountMinor: 200_000, mode: 'CASH' }), tx);
   });
 
+  it('uses up the patient\'s bed reservation before taking the bed, in the same transaction', async () => {
+    vi.mocked(repo.findOpenAdmissionForPatient).mockResolvedValueOnce(null);
+
+    await ipdService.admit(ctx, admitInput);
+
+    expect(bedsService.useReservationOnAdmit).toHaveBeenCalledWith(ctx, { patientId: 'pat-1', admissionId: 'adm-1' }, tx);
+    expect(vi.mocked(bedsService.useReservationOnAdmit).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(bedsService.assign).mock.invocationCallOrder[0]!);
+  });
+
   it('publishes IpdPatientAdmitted inside the admission transaction', async () => {
     vi.mocked(repo.findOpenAdmissionForPatient).mockResolvedValueOnce(null);
 

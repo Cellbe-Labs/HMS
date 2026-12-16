@@ -1,6 +1,6 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
 import type { BillBody, PaymentBody } from "../schemas/billing-schemas";
-import type { BillDetail, BillsQuery, BillSummary, Collections, Corporate, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, Tariff, TariffDetail, TariffRate } from "../types";
+import type { BillDetail, BillsQuery, BillSummary, Collections, Corporate, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, ShiftCash, Tariff, TariffDetail, TariffRate } from "../types";
 
 export type TariffBody = Pick<Tariff, "code" | "name" | "payerKind" | "categories" | "payerShareBasisPoints" | "isActive" | "note"> & { corporateId: string | null };
 export type CorporateBody = Omit<Corporate, "id" | "version">;
@@ -28,6 +28,8 @@ export const billingApi = {
   listPatientServices: (patientId: string, query: { page: number; pageSize: number }) =>
     apiRequest<Page<ServiceUsed>>(`/billing/patients/${patientId}/services`, { query: { ...query } }),
   getCollections: (date: string) => apiRequest<{ data: Collections }>("/billing/collections", { query: { date } }).then(unwrap),
+
+  getShiftCash: (query: { from: string; to: string }) => apiRequest<{ data: ShiftCash }>("/billing/shift-cash", { query }).then(unwrap),
 
   listTariffs: (query: { page: number; pageSize: number; search?: string; active?: "true" | "false" }) => apiRequest<Page<Tariff>>("/billing/tariffs", { query: { ...query } }),
   getTariff: (id: string) => apiRequest<{ data: TariffDetail }>(`/billing/tariffs/${id}`).then(unwrap),

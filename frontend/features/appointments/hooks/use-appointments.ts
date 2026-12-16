@@ -5,7 +5,7 @@ import { CACHE, POLL } from "@/shared/lib/query-policy";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { appointmentsApi } from "../api/appointments-api";
 import type { BookingBody } from "../schemas/appointment-schemas";
-import type { AppointmentsQuery, StatusTarget } from "../types";
+import type { AppointmentsQuery, OpdSessionAction, StatusTarget } from "../types";
 
 export const appointmentKeys = {
   all: ["appointments"] as const,
@@ -21,8 +21,14 @@ function invalidateAll(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: appointmentKeys.all });
 }
 
-export function useDoctorDays(date: string, departmentId?: string) {
-  return useQuery({ queryKey: appointmentKeys.doctors(date, departmentId), queryFn: () => appointmentsApi.listDoctors(date, departmentId), enabled: date !== "" });
+// Today's view is polled (every 30 s) so a doctor checking in shows up at the desk without a reload.
+export function useDoctorDays(date: string, departmentId?: string, { live = false } = {}) {
+  return useQuery({
+    queryKey: appointmentKeys.doctors(date, departmentId),
+    queryFn: () => appointmentsApi.listDoctors(date, departmentId),
+    ...(live ? CACHE.live(POLL.board) : {}),
+    enabled: date !== "",
+  });
 }
 
 export function useSlots(doctorId: string, date: string) {
@@ -38,6 +44,10 @@ export function useAppointments(query: AppointmentsQuery, { live = false, enable
     ...(live ? CACHE.live(POLL.board) : {}),
     enabled,
   });
+}
+
+export function useAppointment(id: string) {
+  return useQuery({ queryKey: [...appointmentKeys.all, "one", id], queryFn: () => appointmentsApi.get(id), enabled: id !== "" });
 }
 
 export function useBookAppointment() {
@@ -106,6 +116,32 @@ export function useQueueBoard(query: { doctorId?: string; departmentId?: string 
   });
 }
 
+// The logged-in doctor's OPD today, polled so a change made at the desk shows up.
+export function useMyOpd({ enabled = true } = {}) {
+  return useQuery({ queryKey: [...appointmentKeys.all, "my-opd"], queryFn: () => appointmentsApi.myOpd(), ...CACHE.live(POLL.board), enabled });
+}
+
+// Start (or resume), pause or end a doctor's OPD. END answers 422 PATIENTS_WAITING until confirmed.
+export function useChangeSession() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (body: { doctorId: string; action: OpdSessionAction; confirm?: boolean; version: number }) => appointmentsApi.changeSession(body, idem.keyFor(body)),
+    onSuccess: () => {
+      idem.reset();
+      invalidateAll(queryClient);
+    },
+  });
+}
+
+export function useSetDelay() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { doctorId: string; delayMinutes: number | null; delayReason: string | null; version: number }) => appointmentsApi.setDelay(body),
+    onSuccess: () => invalidateAll(queryClient),
+  });
+}
+
 export function useReschedule() {
   const queryClient = useQueryClient();
   const idem = useIdempotencyKey();
@@ -115,5 +151,29 @@ export function useReschedule() {
       idem.reset();
       invalidateAll(queryClient);
     },
+  });
+}
+
+export function useLinkPatient() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; patientId: string; checkIn?: boolean; version: number }) => appointmentsApi.linkPatient(id, body),
+    onSuccess: () => invalidateAll(queryClient),
+  });
+}
+
+export function useQueueMove() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; move: "FRONT" | "UP" | "DOWN"; version: number }) => appointmentsApi.queueMove(id, body),
+    onSuccess: () => invalidateAll(queryClient),
+  });
+}
+
+export function useAssignDoctor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; doctorId: string; time?: string | null; version: number }) => appointmentsApi.assignDoctor(id, body),
+    onSuccess: () => invalidateAll(queryClient),
   });
 }

@@ -49,3 +49,23 @@ export const createBedTariffSchema = z.object({
   effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter date as YYYY-MM-DD'),
 });
 
+
+// Hold a bed, or only a kind of bed, for a planned admission. "Any bed of this type" leaves bedId
+// empty. An empty expiry means the end of the planned day (the API decides, in hospital time).
+export const reservationFormSchema = z
+  .object({
+    patientId: z.string().min(1, 'Choose the patient'),
+    bedType: z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU'], { error: 'Choose the bed type' }),
+    bedId: z.string(),
+    plannedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the planned date'),
+    expiresAt: z.string(),
+    reason: z.string().trim().min(1, 'Give the reason for the planned admission').max(300),
+  })
+  .transform(({ bedId, expiresAt, ...rest }) => ({
+    ...rest,
+    bedId: bedId || null,
+    expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+  }));
+
+export type ReservationFormInput = z.input<typeof reservationFormSchema>;
+export type ReservationFormValues = z.output<typeof reservationFormSchema>;

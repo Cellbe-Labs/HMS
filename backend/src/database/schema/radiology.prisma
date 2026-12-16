@@ -108,23 +108,23 @@ model RadiologyOrder {
 // The report of an order: findings and impression. A draft is edited until a radiologist
 // verifies it; then it is FINAL and never changes.
 model RadiologyReport {
-  id          String                @id @default(uuid(7)) @db.Uuid
-  hospitalId  String                @map("hospital_id") @db.Uuid
-  branchId    String                @map("branch_id") @db.Uuid
-  orderId     String                @unique @map("order_id") @db.Uuid
-  findings    String
-  impression  String
-  status      RadiologyReportStatus @default(DRAFT)
-  reportedBy  String?               @map("reported_by") @db.Uuid
-  reportedAt  DateTime              @map("reported_at") @db.Timestamptz(3)
-  verifiedBy  String?               @map("verified_by") @db.Uuid
-  verifiedAt  DateTime?             @map("verified_at") @db.Timestamptz(3)
-  version     Int                   @default(1)
-  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy   String?               @map("created_by") @db.Uuid
-  updatedBy   String?               @map("updated_by") @db.Uuid
-  deletedAt   DateTime?             @map("deleted_at") @db.Timestamptz(3)
+  id         String                @id @default(uuid(7)) @db.Uuid
+  hospitalId String                @map("hospital_id") @db.Uuid
+  branchId   String                @map("branch_id") @db.Uuid
+  orderId    String                @unique @map("order_id") @db.Uuid
+  findings   String
+  impression String
+  status     RadiologyReportStatus @default(DRAFT)
+  reportedBy String?               @map("reported_by") @db.Uuid
+  reportedAt DateTime              @map("reported_at") @db.Timestamptz(3)
+  verifiedBy String?               @map("verified_by") @db.Uuid
+  verifiedAt DateTime?             @map("verified_at") @db.Timestamptz(3)
+  version    Int                   @default(1)
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?               @map("created_by") @db.Uuid
+  updatedBy  String?               @map("updated_by") @db.Uuid
+  deletedAt  DateTime?             @map("deleted_at") @db.Timestamptz(3)
 
   order RadiologyOrder @relation(fields: [orderId], references: [id])
 

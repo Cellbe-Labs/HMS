@@ -10,6 +10,7 @@ export const BLOOD_GROUPS = ['A_POS', 'A_NEG', 'B_POS', 'B_NEG', 'AB_POS', 'AB_N
 export const ALLERGY_SEVERITIES = ['MILD', 'MODERATE', 'SEVERE'] as const;
 export const ALLERGY_KINDS = ['DRUG', 'FOOD', 'OTHER'] as const;
 export const DOCUMENT_KINDS = ['PREVIOUS_REPORT', 'SCAN', 'CONSENT_FORM', 'ID_PROOF', 'INSURANCE_CARD', 'OTHER'] as const;
+export const MARITAL_STATUSES = ['SINGLE', 'MARRIED', 'WIDOWED', 'DIVORCED', 'SEPARATED'] as const;
 export const PATIENT_CATEGORIES = ['GENERAL', 'VIP', 'STAFF', 'CORPORATE', 'PMJAY', 'CGHS', 'ECHS', 'OTHER_SCHEME'] as const;
 export type PatientCategory = (typeof PATIENT_CATEGORIES)[number];
 // Scheme patients are identified by their beneficiary card.
@@ -62,6 +63,13 @@ const emergencyContact = z.object({
   phone: phoneSchema,
 });
 
+// A guardian or second emergency contact: a name, how they are related, and a phone.
+const contactPerson = z.object({
+  name: z.string().trim().min(1).max(120),
+  relation: text(40),
+  phone: phoneSchema,
+});
+
 const demographics = {
   firstName: z.string().trim().min(1, 'Enter the first name').max(60),
   middleName: text(60),
@@ -87,6 +95,14 @@ const demographics = {
     .transform((value) => value || null),
   idProof: idProof.nullish().transform((value) => value ?? null),
   emergencyContact: emergencyContact.nullish().transform((value) => value ?? null),
+  emergencyContact2: contactPerson.nullish().transform((value) => value ?? null),
+  guardian: contactPerson.nullish().transform((value) => value ?? null),
+  maritalStatus: z.enum(MARITAL_STATUSES).nullish().transform((value) => value ?? null),
+  occupation: text(80),
+  nationality: text(60),
+  preferredLanguage: text(40),
+  referredBy: text(120),
+  staffNote: text(200),
   category: z.enum(PATIENT_CATEGORIES).default('GENERAL'),
   categoryCardNumber: text(40),
   corporateName: text(120),
@@ -151,6 +167,14 @@ export const updatePatientBody = z
     postalCode: demographics.postalCode.optional(),
     idProof: demographics.idProof.optional(),
     emergencyContact: demographics.emergencyContact.optional(),
+    emergencyContact2: demographics.emergencyContact2.optional(),
+    guardian: demographics.guardian.optional(),
+    maritalStatus: demographics.maritalStatus.optional(),
+    occupation: demographics.occupation.optional(),
+    nationality: demographics.nationality.optional(),
+    preferredLanguage: demographics.preferredLanguage.optional(),
+    referredBy: demographics.referredBy.optional(),
+    staffNote: demographics.staffNote.optional(),
     category: z.enum(PATIENT_CATEGORIES).optional(),
     categoryCardNumber: demographics.categoryCardNumber.optional(),
     corporateName: demographics.corporateName.optional(),
@@ -174,6 +198,12 @@ export type UpdatePatientInput = z.infer<typeof updatePatientBody>;
 export const searchPatientsQuery = paginationQuery.extend({
   sort: sortQuery(['fullName', 'mrn', 'createdAt']),
   category: z.enum(PATIENT_CATEGORIES).optional(),
+  gender: z.enum(GENDERS).optional(),
+  bloodGroup: z.enum(BLOOD_GROUPS).optional(),
+  city: z.string().trim().max(80).optional(),
+  // Registered on or after / on or before, "YYYY-MM-DD" in the hospital's calendar day.
+  registeredFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD').optional(),
+  registeredTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD').optional(),
 });
 export type SearchPatientsQuery = z.infer<typeof searchPatientsQuery>;
 

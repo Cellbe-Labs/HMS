@@ -18,6 +18,10 @@ import { toast } from "@/shared/lib/toast";
 import { useAppointments, useCallNext, useDoctorDays } from "../hooks/use-appointments";
 import { APPOINTMENT_STATUS, APPOINTMENT_STATUSES, type AppointmentStatus } from "../types";
 import { AppointmentsTable } from "./appointments-table";
+import { DOCTOR_PRESENCE } from "./doctor-presence-pill";
+import { DoctorsTodayList } from "./doctors-today";
+import { MyOpdCard } from "./opd-session-controls";
+import { OPD_SESSION } from "./opd-session-pill";
 
 const noSubscribe = () => () => {};
 const dayFromUrl = () => new URLSearchParams(window.location.search).get("date") ?? "";
@@ -36,8 +40,9 @@ export function QueuePage() {
   const queue = useListState({ pageSize: 50, filters: { date: "", doctorId: "", status: "" } });
   const { doctorId, status } = queue.filters;
   const date = queue.filters.date || linked || today;
-  const doctors = useDoctorDays(date);
   const isToday = date === today;
+  const doctors = useDoctorDays(date, undefined, { live: isToday });
+  const canRunOwn = usePermission("appointments.session.run");
   const list = useAppointments(
     { page: queue.page, pageSize: 50, date, doctorId: doctorId || undefined, status: (status || undefined) as AppointmentStatus | undefined },
     { live: isToday, enabled: date !== "" },
@@ -85,6 +90,8 @@ export function QueuePage() {
         <StatCard label="Still to come" loading={all.isPending} value={count("BOOKED")} meta="Booked, not checked in" />
         <StatCard label="Seen" loading={all.isPending} value={count("COMPLETED")} meta={`${count("NO_SHOW")} did not come`} />
       </section>
+      {isToday && canRunOwn && <MyOpdCard />}
+      {isToday && <DoctorsTodayList date={date} />}
       <AppointmentsTable
         caption="Appointments"
         appointments={list.data?.data}
@@ -117,7 +124,14 @@ export function QueuePage() {
                   ...(doctors.data ?? []).map((d) => ({
                     value: d.id,
                     label: d.fullName,
-                    caption: [d.department?.name ?? d.specialty, d.onLeave ? "On leave" : null].filter(Boolean).join(" · ") || undefined,
+                    caption:
+                      [
+                        d.department?.name ?? d.specialty,
+                        d.onLeave ? "On leave" : d.presence ? DOCTOR_PRESENCE[d.presence].label : null,
+                        isToday && d.sessionStatus && d.sessionStatus !== "NOT_STARTED" ? OPD_SESSION[d.sessionStatus].label : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || undefined,
                   })),
                 ]}
               />

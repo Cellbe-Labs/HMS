@@ -24,12 +24,14 @@ export interface PatientBannerProps {
   // Short payer label, e.g. "PM-JAY" or "Corporate: Infosys". Hidden for general patients.
   category?: string | null;
   deceased?: boolean;
+  // A reminder for staff (not clinical), e.g. "needs a wheelchair". Neutral tone, never red.
+  staffNote?: string | null;
 }
 
 const SEX = { MALE: "M", FEMALE: "F", OTHER: "O", UNKNOWN: "Sex not known" } as const;
 
 export function PatientBanner(props: PatientBannerProps) {
-  const { fullName, gender, dateOfBirth, dobIsEstimated, mrn, phone, bloodGroup, allergies, noKnownAllergies, location, actions, photoUrl, category, deceased } = props;
+  const { fullName, gender, dateOfBirth, dobIsEstimated, mrn, phone, bloodGroup, allergies, noKnownAllergies, location, actions, photoUrl, category, deceased, staffNote } = props;
   return (
     <section
       aria-label={`Patient: ${fullName}`}
@@ -86,6 +88,11 @@ export function PatientBanner(props: PatientBannerProps) {
         )}
         {actions}
       </div>
+      {staffNote && (
+        <p className="col-span-full rounded-sm border border-border bg-ground px-2 py-1 text-label text-ink">
+          <span className="font-semibold">Staff note:</span> {staffNote}
+        </p>
+      )}
     </section>
   );
 }

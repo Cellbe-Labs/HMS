@@ -7,7 +7,7 @@ import { todayIn } from "@/shared/lib/format";
 import { renderWithApp } from "@/shared/test/render";
 import { hrApi } from "../api/hr-api";
 import type { HrAttendance, HrMonthAttendance } from "../types";
-import { attendanceToast, MyAttendanceCard } from "./attendance-page";
+import { attendanceToast, MyAttendanceCard, MyCheckInCard } from "./attendance-page";
 
 const TZ = "Asia/Kolkata";
 
@@ -77,5 +77,23 @@ describe("MyAttendanceCard", () => {
     vi.spyOn(hrApi, "selfMonth").mockRejectedValue(new ApiError(422, { code: "NO_STAFF_PROFILE", message: "Your login is not linked to a staff profile. Ask HR to link it.", details: null }));
     renderWithApp(<MyAttendanceCard />, { permissions: ["hr.attendance.self"] });
     expect(await screen.findByText("No staff profile linked")).toBeInTheDocument();
+  });
+});
+
+describe("MyCheckInCard", () => {
+  it("shows the state and checks out with one button", async () => {
+    vi.spyOn(hrApi, "selfMonth").mockResolvedValue(month(record()));
+    const checkOut = vi.spyOn(hrApi, "selfCheckOut").mockResolvedValue(record({ checkOutAt: new Date().toISOString() }));
+    renderWithApp(<MyCheckInCard />, { permissions: ["hr.attendance.self"] });
+    expect(await screen.findByText(/In since/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Check out" }));
+    expect(checkOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("is hidden for a login with no staff profile", async () => {
+    const spy = vi.spyOn(hrApi, "selfMonth").mockRejectedValue(new ApiError(422, { code: "NO_STAFF_PROFILE", message: "Not linked.", details: null }));
+    const { container } = renderWithApp(<MyCheckInCard />, { permissions: ["hr.attendance.self"] });
+    await vi.waitFor(() => expect(spy).toHaveBeenCalled());
+    await vi.waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 });

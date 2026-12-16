@@ -55,6 +55,17 @@ enum PatientCategory {
   @@schema("patients")
 }
 
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  WIDOWED
+  DIVORCED
+  SEPARATED
+
+  @@map("patients_marital_status")
+  @@schema("patients")
+}
+
 model Patient {
   id                       String          @id @default(uuid(7)) @db.Uuid
   hospitalId               String          @map("hospital_id") @db.Uuid
@@ -86,6 +97,23 @@ model Patient {
   emergencyContactName     String?         @map("emergency_contact_name")
   emergencyContactRelation String?         @map("emergency_contact_relation")
   emergencyContactPhone    String?         @map("emergency_contact_phone")
+  // A second person to reach when the first does not answer.
+  emergency2Name           String?         @map("emergency2_name")
+  emergency2Relation       String?         @map("emergency2_relation")
+  emergency2Phone          String?         @map("emergency2_phone")
+  // Father, spouse or legal guardian: for children, the elderly and patients who cannot consent.
+  guardianName             String?         @map("guardian_name")
+  guardianRelation         String?         @map("guardian_relation")
+  guardianPhone            String?         @map("guardian_phone")
+  maritalStatus            MaritalStatus?  @map("marital_status")
+  occupation               String?
+  nationality              String?
+  preferredLanguage        String?         @map("preferred_language")
+  // Who sent the patient: a doctor, hospital, camp or "self". Free text.
+  referredBy               String?         @map("referred_by")
+  // A short note every staff member sees on the banner, for example "needs a wheelchair".
+  // Not clinical: allergies and conditions are recorded under medical history.
+  staffNote                String?         @map("staff_note")
   bloodGroup               BloodGroup?     @map("blood_group")
   // True only when someone checked and found no allergies. False with no allergy rows means
   // allergies have not been recorded yet.

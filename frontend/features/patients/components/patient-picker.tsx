@@ -1,10 +1,16 @@
 "use client";
 
+import { ChevronRight, Search, SearchX, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
-import { SearchInput } from "@/shared/components/search-input";
+import { buttonClass } from "@/shared/components/button";
+import { StatusPill } from "@/shared/components/status-pill";
+import { Skeleton } from "@/shared/components/skeleton";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { useDebouncedValue } from "@/shared/hooks/use-debounced-value";
-import { formatPhone } from "@/shared/lib/format";
+import { formatAge, formatPhone, initials } from "@/shared/lib/format";
 import { usePatientSearch } from "../hooks/use-patients";
+import { CATEGORY_LABELS, GENDER_LABELS } from "../labels";
 
 export interface PickedPatient {
   id: string;
@@ -14,29 +20,104 @@ export interface PickedPatient {
 }
 
 // Find a patient by name, MRN or phone and pick one, for screens that start without a patient
-// (a new bill, a booking).
+// (a new bill, a booking). The search box is the whole screen's first move, so it is large;
+// each result carries enough (age, sex, phone, category) to tell two people with one name apart.
 export function PatientPicker({ title, onPick }: { title: string; onPick: (patient: PickedPatient) => void }) {
   const [search, setSearch] = useState("");
   const term = useDebouncedValue(search.trim());
   const patients = usePatientSearch({ page: 1, pageSize: 8, search: term || undefined });
+  const canRegister = usePermission("patients.create");
+  const rows = patients.data?.data ?? [];
+  const total = patients.data?.meta?.total ?? rows.length;
+  const searching = term !== "" && (patients.isPending || patients.isFetching) && rows.length === 0;
+
   return (
-    <section aria-label={title} className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4 sm:p-6">
-      <h2 className="text-section-title">{title}</h2>
-      <SearchInput label="Find the patient" placeholder="Name, MRN or phone" value={search} onChange={setSearch} />
-      {term && (
-        <ul aria-label="Patients found" className="flex flex-col divide-y divide-border rounded-sm border border-border">
-          {patients.data?.data.length === 0 && <li className="px-3 py-2 text-ink-muted">No patient matches. Register the patient first.</li>}
-          {patients.data?.data.map((p) => (
-            <li key={p.id}>
-              <button type="button" className="flex w-full justify-between gap-3 px-3 py-2 text-left hover:bg-surface-sunken" onClick={() => onPick(p)}>
-                <span className="font-medium">{p.fullName}</span>
-                <span className="font-mono text-label text-ink-muted">
-                  {p.mrn} · {formatPhone(p.phone)}
-                </span>
-              </button>
+    <section aria-label={title} className="mx-auto flex w-full max-w-3xl flex-col gap-4 rounded-md border border-border bg-surface p-5 sm:p-8">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-section-title">{title}</h2>
+          <p className="text-label text-ink-muted">Type a name, the MRN, or the mobile number. Four digits of a phone number are enough.</p>
+        </div>
+        {canRegister && (
+          <Link href="/patients/new" className={buttonClass("secondary", "sm")}>
+            <UserPlus size={16} aria-hidden /> Add patient
+          </Link>
+        )}
+      </div>
+
+      <div className="relative">
+        <Search size={20} aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-muted" />
+        <input
+          type="search"
+          autoFocus
+          autoComplete="off"
+          aria-label="Find the patient"
+          placeholder="Name, MRN or phone"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="h-14 w-full rounded-md border border-border-strong bg-surface-sunken pr-4 pl-12 text-[17px] text-ink placeholder:text-ink-muted focus:bg-surface"
+        />
+      </div>
+
+      {term === "" ? (
+        <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-label text-ink-muted">Results appear here as you type.</p>
+      ) : searching ? (
+        <ul aria-label="Searching" className="flex flex-col gap-2">
+          {[0, 1, 2].map((i) => (
+            <li key={i}>
+              <Skeleton className="h-16 w-full" />
             </li>
           ))}
         </ul>
+      ) : rows.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-md border border-border bg-surface-sunken px-4 py-8 text-center">
+          <SearchX size={28} aria-hidden className="text-ink-muted" />
+          <p>
+            <span className="font-medium">No patient matches</span> <span className="text-ink-muted">&ldquo;{term}&rdquo;.</span>
+          </p>
+          <p className="text-label text-ink-muted">Check the spelling, or search by mobile number. If the patient is new, register them first.</p>
+          {canRegister && (
+            <Link href="/patients/new" className={buttonClass("secondary", "sm")}>
+              <UserPlus size={16} aria-hidden /> Add patient
+            </Link>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <p className="text-caption text-ink-muted" aria-live="polite">
+            {total > rows.length ? `Showing ${rows.length} of ${total}. Type more to narrow it down.` : `${total} ${total === 1 ? "patient" : "patients"} found`}
+          </p>
+          <ul aria-label="Patients found" className="flex flex-col gap-2">
+            {rows.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => onPick(p)}
+                  className="group flex w-full items-center gap-4 rounded-md border border-border bg-surface px-4 py-3 text-left transition-colors hover:border-primary hover:bg-primary-soft"
+                >
+                  <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-pill bg-primary-soft text-label font-semibold text-primary group-hover:bg-surface">
+                    {initials(p.fullName)}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex flex-wrap items-center gap-x-2">
+                      <span className="truncate font-semibold">{p.fullName}</span>
+                      {p.category !== "GENERAL" && <StatusPill tone="info">{CATEGORY_LABELS[p.category]}</StatusPill>}
+                    </span>
+                    <span className="text-label text-ink-muted">
+                      {GENDER_LABELS[p.gender]}, {formatAge(p.dateOfBirth)}
+                      {p.city ? `, ${p.city}` : ""}
+                    </span>
+                  </span>
+                  <span className="hidden shrink-0 flex-col items-end sm:flex">
+                    <span className="font-mono text-label">{p.mrn}</span>
+                    <span className="font-mono text-label text-ink-muted">{formatPhone(p.phone)}</span>
+                  </span>
+                  <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-muted group-hover:text-primary" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

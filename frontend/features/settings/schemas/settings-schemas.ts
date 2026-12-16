@@ -63,6 +63,16 @@ export const departmentSchema = z.object({
   code,
   name: z.string().trim().min(1, "Enter the department name").max(120),
   kind: z.enum(DEPARTMENT_KINDS, "Choose a type"),
+  // Directory details for the front desk; empty means none.
+  floor: optional(40),
+  wing: optional(60),
+  opdTimings: optional(200),
+  phone: z
+    .string()
+    .trim()
+    .max(20, "Use at most 20 characters")
+    .refine((value) => value === "" || /^[\d\s+()-]{6,}$/.test(value), "Enter a phone number, for example 98765 43210")
+    .transform((value) => value || null),
 });
 
 export const taxSchema = z.object({

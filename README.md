@@ -83,7 +83,7 @@ cd frontend && npm run lint && npx tsc --noEmit && npx next build
 ```bash
 cd backend
 npm ci                     # also generates the Prisma client
-cp .env.example .env       # then edit .env (see below)
+# create backend/.env (variables: backend/src/config/env.ts, see below)
 npm run db:deploy          # creates the tables (as the owner, MIGRATION_DATABASE_URL)
 npm run db:app-role        # creates the restricted login the API uses (DATABASE_URL)
 npm run db:seed            # hospital, roles, permissions, ID formats, first Admin
@@ -116,6 +116,16 @@ npm run dev                # http://localhost:3100
 Open http://localhost:3100: that is the hospital's public website. Choose **Staff login** and log in with the seeded Admin; staff land on their dashboard at `/dashboard`. You will be asked to change the password first. Fill in **Hospital profile** first (the public website shows its name, phone and address), **Departments**, **Services and prices** and **Taxes** under *Hospital setup* in the sidebar, and **Staff** and **Users** under *Staff and access*.
 
 `npm ci` installs exactly the versions in `package-lock.json`. Use it rather than `npm install`, which can rewrite the lockfile under some personal npm settings (for example `legacy-peer-deps=true`).
+
+### Start both at once (development only)
+
+After the two setups above, run this from the repo root to start the API and the web app together, with colour-tagged logs:
+
+```bash
+npm run dev            # API on http://localhost:4100, web app on http://localhost:3100
+```
+
+`scripts/dev.mjs` only runs the two `npm run dev` commands. It refuses to start when `NODE_ENV=production`, and nothing in `backend/` or `frontend/` depends on it. Ctrl+C stops both.
 
 ### Troubleshooting
 

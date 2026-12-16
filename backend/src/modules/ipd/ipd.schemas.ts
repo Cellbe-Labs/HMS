@@ -120,3 +120,10 @@ export const dischargeIpdAdmissionSchema = z.object({
 });
 
 export type DischargeIpdAdmissionInput = z.infer<typeof dischargeIpdAdmissionSchema>;
+
+export const admissionEstimateQuery = z.object({
+  bedType: z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU'], { error: 'Choose the bed type' }),
+  days: z.coerce.number({ error: 'Enter the expected days' }).int('Enter whole days').min(1, 'At least 1 day').max(365, 'At most 365 days'),
+  packageId: z.string().uuid().optional(),
+});
+export type AdmissionEstimateQuery = z.infer<typeof admissionEstimateQuery>;

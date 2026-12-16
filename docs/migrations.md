@@ -5,7 +5,7 @@ Prisma writes every migration. Nobody writes or edits migration SQL by hand (dec
 ## One-time setup
 
 1. In your local PostgreSQL, create an empty database for Prisma to use as a scratch "shadow" database: `CREATE DATABASE hospital_shadow;` (in pgAdmin or `psql`). Prisma uses it only to replay the migrations and compare them with the schema. It never holds real data.
-2. Check that `backend/.env` has `SHADOW_DATABASE_URL=postgresql://postgres:<your postgres password>@localhost:5432/hospital_shadow` (copy the line from `.env.example`).
+2. Check that `backend/.env` has `SHADOW_DATABASE_URL=postgresql://postgres:<your postgres password>@localhost:5432/hospital_shadow`.
 
 ## Daily flow
 

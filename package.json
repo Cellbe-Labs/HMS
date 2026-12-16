@@ -1,0 +1,8 @@
+{
+  "name": "hospital-dev",
+  "private": true,
+  "description": "Development launcher only. Starts the API and the web app together. Not used in production.",
+  "scripts": {
+    "dev": "node scripts/dev.mjs"
+  }
+}

@@ -3,6 +3,8 @@
 // UNKNOWN: not known yet, e.g. an unconscious patient brought to emergency.
 export const GENDERS = ["MALE", "FEMALE", "OTHER", "UNKNOWN"] as const;
 export type Gender = (typeof GENDERS)[number];
+export const MARITAL_STATUSES = ["SINGLE", "MARRIED", "WIDOWED", "DIVORCED", "SEPARATED"] as const;
+export type MaritalStatus = (typeof MARITAL_STATUSES)[number];
 
 export const BLOOD_GROUPS = ["A_POS", "A_NEG", "B_POS", "B_NEG", "AB_POS", "AB_NEG", "O_POS", "O_NEG"] as const;
 export type BloodGroup = (typeof BLOOD_GROUPS)[number];
@@ -115,6 +117,15 @@ export interface Patient {
   postalCode: string | null;
   idProof: { type: IdProofType; last4: string } | null;
   emergencyContact: { name: string; relation: string | null; phone: string | null } | null;
+  emergencyContact2: { name: string; relation: string | null; phone: string | null } | null;
+  guardian: { name: string; relation: string | null; phone: string | null } | null;
+  maritalStatus: MaritalStatus | null;
+  occupation: string | null;
+  nationality: string | null;
+  preferredLanguage: string | null;
+  referredBy: string | null;
+  // A short note every staff member sees; not clinical.
+  staffNote: string | null;
   category: PatientCategory;
   categoryCardNumber: string | null;
   corporateName: string | null;

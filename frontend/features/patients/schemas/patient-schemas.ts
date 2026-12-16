@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ALLERGY_KINDS, ALLERGY_SEVERITIES, BLOOD_GROUPS, GENDERS, ID_PROOF_TYPES, PATIENT_CATEGORIES, SCHEME_CATEGORIES, type IdProofType, type Patient, type PatientCategory } from "../types";
+import { MARITAL_STATUSES, ALLERGY_KINDS, ALLERGY_SEVERITIES, BLOOD_GROUPS, GENDERS, ID_PROOF_TYPES, PATIENT_CATEGORIES, SCHEME_CATEGORIES, type IdProofType, type Patient, type PatientCategory } from "../types";
 
 // ABHA: 14 digits (12-3456-7890-1234) and an address like name@abdm. Same rules as the API.
 export const normalizeAbha = (value: string) => value.replace(/[\s-]/g, "");
@@ -86,6 +86,18 @@ export const patientDetailsSchema = z
     emergencyName: z.string().trim().max(120),
     emergencyRelation: z.string().trim().max(40),
     emergencyPhone: z.string(),
+    emergency2Name: z.string().trim().max(120),
+    emergency2Relation: z.string().trim().max(40),
+    emergency2Phone: z.string(),
+    guardianName: z.string().trim().max(120),
+    guardianRelation: z.string().trim().max(40),
+    guardianPhone: z.string(),
+    maritalStatus: z.enum(MARITAL_STATUSES).or(z.literal("")),
+    occupation: z.string().trim().max(80),
+    nationality: z.string().trim().max(60),
+    preferredLanguage: z.string().trim().max(40),
+    referredBy: z.string().trim().max(120),
+    staffNote: z.string().trim().max(200, "Keep the note under 200 characters"),
     category: z.enum(PATIENT_CATEGORIES),
     categoryCardNumber: z.string().trim().max(40),
     corporateName: z.string().trim().max(120),
@@ -119,6 +131,14 @@ export const patientDetailsSchema = z
       if (!v.emergencyName) ctx.addIssue({ code: "custom", path: ["emergencyName"], message: "Enter the contact's name" });
       if (normalizePhone(v.emergencyPhone) === null) ctx.addIssue({ code: "custom", path: ["emergencyPhone"], message: PHONE_HINT });
     }
+    for (const [prefix, label] of [["emergency2", "contact"], ["guardian", "guardian"]] as const) {
+      const name = v[`${prefix}Name` as "guardianName"];
+      const phone = v[`${prefix}Phone` as "guardianPhone"];
+      if (name || phone.trim() || v[`${prefix}Relation` as "guardianRelation"]) {
+        if (!name) ctx.addIssue({ code: "custom", path: [`${prefix}Name`], message: `Enter the ${label}'s name` });
+        if (normalizePhone(phone) === null) ctx.addIssue({ code: "custom", path: [`${prefix}Phone`], message: PHONE_HINT });
+      }
+    }
   });
 
 export type PatientDetailsForm = z.infer<typeof patientDetailsSchema>;
@@ -141,6 +161,14 @@ export interface PatientDetailsValues {
   postalCode: string | null;
   idProof?: { type: IdProofType; number: string } | null;
   emergencyContact: { name: string; relation: string | null; phone: string } | null;
+  emergencyContact2: { name: string; relation: string | null; phone: string } | null;
+  guardian: { name: string; relation: string | null; phone: string } | null;
+  maritalStatus: (typeof MARITAL_STATUSES)[number] | null;
+  occupation: string | null;
+  nationality: string | null;
+  preferredLanguage: string | null;
+  referredBy: string | null;
+  staffNote: string | null;
   category: PatientCategory;
   categoryCardNumber: string | null;
   corporateName: string | null;
@@ -172,6 +200,18 @@ export const emptyPatientDetails: PatientDetailsForm = {
   emergencyName: "",
   emergencyRelation: "",
   emergencyPhone: "",
+  emergency2Name: "",
+  emergency2Relation: "",
+  emergency2Phone: "",
+  guardianName: "",
+  guardianRelation: "",
+  guardianPhone: "",
+  maritalStatus: "",
+  occupation: "",
+  nationality: "",
+  preferredLanguage: "",
+  referredBy: "",
+  staffNote: "",
   category: "GENERAL",
   categoryCardNumber: "",
   corporateName: "",
@@ -206,6 +246,18 @@ export function patientToForm(p: Patient): PatientDetailsForm {
     emergencyName: p.emergencyContact?.name ?? "",
     emergencyRelation: p.emergencyContact?.relation ?? "",
     emergencyPhone: p.emergencyContact?.phone ?? "",
+    emergency2Name: p.emergencyContact2?.name ?? "",
+    emergency2Relation: p.emergencyContact2?.relation ?? "",
+    emergency2Phone: p.emergencyContact2?.phone ?? "",
+    guardianName: p.guardian?.name ?? "",
+    guardianRelation: p.guardian?.relation ?? "",
+    guardianPhone: p.guardian?.phone ?? "",
+    maritalStatus: p.maritalStatus ?? "",
+    occupation: p.occupation ?? "",
+    nationality: p.nationality ?? "",
+    preferredLanguage: p.preferredLanguage ?? "",
+    referredBy: p.referredBy ?? "",
+    staffNote: p.staffNote ?? "",
     category: p.category,
     categoryCardNumber: p.categoryCardNumber ?? "",
     corporateName: p.corporateName ?? "",
@@ -235,6 +287,14 @@ export function formToPatientBody(v: PatientDetailsForm, existing?: Patient): Pa
     state: orNull(v.state),
     postalCode: orNull(v.postalCode),
     emergencyContact: v.emergencyName ? { name: v.emergencyName, relation: orNull(v.emergencyRelation), phone: v.emergencyPhone } : null,
+    emergencyContact2: v.emergency2Name ? { name: v.emergency2Name, relation: orNull(v.emergency2Relation), phone: v.emergency2Phone } : null,
+    guardian: v.guardianName ? { name: v.guardianName, relation: orNull(v.guardianRelation), phone: v.guardianPhone } : null,
+    maritalStatus: v.maritalStatus || null,
+    occupation: orNull(v.occupation),
+    nationality: orNull(v.nationality),
+    preferredLanguage: orNull(v.preferredLanguage),
+    referredBy: orNull(v.referredBy),
+    staffNote: orNull(v.staffNote),
     category: v.category,
     categoryCardNumber: v.category === "GENERAL" || v.category === "VIP" ? null : orNull(v.categoryCardNumber),
     corporateName: v.category === "CORPORATE" ? orNull(v.corporateName) : null,

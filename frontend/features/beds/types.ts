@@ -168,3 +168,22 @@ export function bedSuits(bed: Pick<BedSummary, "wardGender">, patientGender: str
   if (!bed.wardGender || (patientGender !== "MALE" && patientGender !== "FEMALE")) return true;
   return bed.wardGender === patientGender;
 }
+
+// ---- Reservations for planned admissions ----
+export type BedReservation = import('@/shared/api/openapi').components['schemas']['BedReservation'];
+export type CreateBedReservationInput = import('@/shared/api/openapi').components['schemas']['CreateBedReservationInput'];
+export type BedReservationStatus = BedReservation['status'];
+export const BED_RESERVATION_STATUSES: readonly BedReservationStatus[] = ['HELD', 'USED', 'RELEASED', 'EXPIRED'];
+export const RESERVATION_STATUS_INFO: Record<BedReservationStatus, { label: string; tone: Tone }> = {
+  HELD: { label: 'Held', tone: 'info' },
+  USED: { label: 'Admitted', tone: 'success' },
+  RELEASED: { label: 'Released', tone: 'neutral' },
+  EXPIRED: { label: 'Expired', tone: 'warning' },
+};
+export interface ListReservationsQuery {
+  page?: number;
+  pageSize?: number;
+  status?: BedReservationStatus;
+  patientId?: string;
+  sort?: string;
+}

@@ -8,10 +8,18 @@ export function doctorDay(overrides: Partial<DoctorDay> = {}): DoctorDay {
     specialty: "General medicine",
     department: { id: "dept-1", name: "General medicine" },
     onLeave: false,
+    presence: null,
     sessions: [{ start: "09:00", end: "10:00", slotMinutes: 15, room: "OPD 2" }],
     slots: 4,
     booked: 1,
     walkIns: 0,
+    sessionStatus: "NOT_STARTED",
+    sessionStartedAt: null,
+    sessionPausedAt: null,
+    sessionEndedAt: null,
+    delayMinutes: null,
+    delayReason: null,
+    sessionVersion: 0,
     ...overrides,
   };
 }
@@ -33,6 +41,9 @@ export function appointment(overrides: Partial<Appointment> = {}): Appointment {
   return {
     id: "appt-1",
     patient: { id: "patient-1", mrn: "MRN-2026-000001", fullName: "Asha Rao" },
+    isGuest: false,
+    guestPhone: null,
+    queueRank: null,
     doctor: { id: "doc-1", name: "Dr Meera Iyer" },
     date: "2026-11-02",
     time: "09:15",

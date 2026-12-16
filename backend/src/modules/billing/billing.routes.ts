@@ -24,6 +24,8 @@ r.post('/billing/payments', { anyPermission: ['billing.payments.record', 'billin
 r.get('/billing/patients/:patientId/account', read, c.patientAccount);
 r.get('/billing/patients/:patientId/services', read, c.patientServices);
 r.get('/billing/collections', read, c.collections);
+// Own payments with billing.payments.record; another user's also needs accounts.post (checked by the service).
+r.get('/billing/shift-cash', { anyPermission: ['billing.payments.record', 'accounts.post'] }, c.shiftCash);
 
 // Tariffs (rate lists). Anyone who bills can read them; changing them is its own permission.
 const tariffs = { permission: 'billing.tariffs.manage' } as const;
