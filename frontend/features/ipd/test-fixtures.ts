@@ -55,6 +55,11 @@ export function stayBill(over: Partial<IpdRunningBillDetail> = {}): IpdRunningBi
     depositBalanceMinor: 300000,
     depositAppliedMinor: 300000,
     balanceDueMinor: 150000,
+    heads: [
+      { head: "ROOM", label: "Room charges", itemCount: 1, grossMinor: 400000, discountMinor: 0, taxMinor: 0, totalMinor: 400000 },
+      { head: "LAB", label: "Laboratory", itemCount: 1, grossMinor: 50000, discountMinor: 0, taxMinor: 0, totalMinor: 50000 },
+    ],
+    payable: { totalMinor: 450000, payerShareMinor: 0, creditedMinor: 0, patientShareMinor: 450000, depositAppliedMinor: 300000, otherPaidMinor: 0, patientPayableMinor: 150000 },
     ...over,
   };
 }

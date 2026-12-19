@@ -138,6 +138,31 @@ export const usersService = {
     return result;
   },
 
+  // For the staff module: a staff member marked inactive loses their login in the same transaction
+  // (deactivated, logged out everywhere). staff.manage is checked by the caller. Taking access away
+  // grants nothing, so the more-privileged-target guard does not apply (HR must be able to off-board
+  // a doctor); the last active Admin is still kept. Call forget(userId) after the commit.
+  async deactivateForStaff(ctx: AuthedContext, userId: string, tx: Db) {
+    const before = await userOrThrow(ctx, userId, tx);
+    if (!before.isActive) return false;
+    if (userId === ctx.user.id) throw businessRule('CANNOT_CHANGE_SELF', 'You cannot deactivate your own login.');
+    await assertNotLastAdmin(before, false, tx);
+    await repo.updateUser(userId, { isActive: false, updatedBy: ctx.user.id }, tx);
+    await repo.revokeAllForUser(userId, null, tx);
+    await auditService.record(
+      ctx,
+      { action: 'deactivate', entity: 'user', entityId: userId, summary: `Deactivated login of ${before.fullName} with their staff profile`, changes: { isActive: { from: true, to: false } } },
+      tx,
+    );
+    return true;
+  },
+
+  // Drops cached sessions of a user after a change made in another module's transaction.
+  forget(userId: string) {
+    forgetUser(userId);
+    forgetSessions();
+  },
+
   // Sets a temporary password the user must change at next login, unlocks the account and logs
   // the user out everywhere. Without a password one is generated and returned once.
   async resetPassword(ctx: AuthedContext, id: string, temporaryPassword?: string) {

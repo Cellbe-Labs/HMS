@@ -157,7 +157,10 @@ model LabOrder {
   cancelledBy      String?        @map("cancelled_by") @db.Uuid
   verifiedAt       DateTime?      @map("verified_at") @db.Timestamptz(3)
   verifiedBy       String?        @map("verified_by") @db.Uuid
+  // Walk-in: the order's own draft bill. Inpatient (IPD): the admission's running bill charged.
   billId           String?        @map("bill_id") @db.Uuid
+  // Why an inpatient order was not charged to the running bill (e.g. it is already final).
+  chargeNote       String?        @map("charge_note")
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   version          Int            @default(1)
@@ -175,30 +178,37 @@ model LabOrder {
 }
 
 model LabOrderItem {
-  id                  String         @id @default(uuid(7)) @db.Uuid
-  hospitalId          String         @map("hospital_id") @db.Uuid
-  branchId            String         @map("branch_id") @db.Uuid
-  orderId             String         @map("order_id") @db.Uuid
-  testId              String         @map("test_id") @db.Uuid
-  serviceId           String         @map("service_id") @db.Uuid
-  testName            String         @map("test_name")
-  sampleId            String?        @map("sample_id") @db.Uuid
-  status              LabOrderStatus @default(ORDERED)
+  id                      String         @id @default(uuid(7)) @db.Uuid
+  hospitalId              String         @map("hospital_id") @db.Uuid
+  branchId                String         @map("branch_id") @db.Uuid
+  orderId                 String         @map("order_id") @db.Uuid
+  testId                  String         @map("test_id") @db.Uuid
+  serviceId               String         @map("service_id") @db.Uuid
+  testName                String         @map("test_name")
+  sampleId                String?        @map("sample_id") @db.Uuid
+  status                  LabOrderStatus @default(ORDERED)
   // Set when the test came from a package; the package's service is what was billed.
-  packageId           String?        @map("package_id") @db.Uuid
-  packageName         String?        @map("package_name")
+  packageId               String?        @map("package_id") @db.Uuid
+  packageName             String?        @map("package_name")
   // Outsourced: the sample went to an outside lab. Results are entered once it is received.
-  outsourceLabName    String?        @map("outsource_lab_name")
-  outsourcedAt        DateTime?      @map("outsourced_at") @db.Timestamptz(3)
-  outsourcedBy        String?        @map("outsourced_by") @db.Uuid
-  outsourceExpectedAt DateTime?      @map("outsource_expected_at") @db.Timestamptz(3)
-  outsourceReference  String?        @map("outsource_reference")
-  outsourceReceivedAt DateTime?      @map("outsource_received_at") @db.Timestamptz(3)
-  outsourceReceivedBy String?        @map("outsource_received_by") @db.Uuid
-  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy           String?        @map("created_by") @db.Uuid
-  updatedBy           String?        @map("updated_by") @db.Uuid
+  outsourceLabName        String?        @map("outsource_lab_name")
+  outsourcedAt            DateTime?      @map("outsourced_at") @db.Timestamptz(3)
+  outsourcedBy            String?        @map("outsourced_by") @db.Uuid
+  outsourceExpectedAt     DateTime?      @map("outsource_expected_at") @db.Timestamptz(3)
+  outsourceReference      String?        @map("outsource_reference")
+  outsourceReceivedAt     DateTime?      @map("outsource_received_at") @db.Timestamptz(3)
+  outsourceReceivedBy     String?        @map("outsource_received_by") @db.Uuid
+  // The outside lab's report file (decision 0007: stored by key, type checked from content).
+  outsideReportKey        String?        @map("outside_report_key")
+  outsideReportFileName   String?        @map("outside_report_file_name")
+  outsideReportMimeType   String?        @map("outside_report_mime_type")
+  outsideReportSizeBytes  Int?           @map("outside_report_size_bytes")
+  outsideReportUploadedAt DateTime?      @map("outside_report_uploaded_at") @db.Timestamptz(3)
+  outsideReportUploadedBy String?        @map("outside_report_uploaded_by") @db.Uuid
+  createdAt               DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy               String?        @map("created_by") @db.Uuid
+  updatedBy               String?        @map("updated_by") @db.Uuid
 
   order   LabOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   sample  LabSample?  @relation(fields: [sampleId], references: [id])

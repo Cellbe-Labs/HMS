@@ -23,7 +23,7 @@ import { useCreateMedicine, useMedicine, useMedicines, useUpdateMedicine } from 
 import { medicineFormToBody, medicineSchema, type MedicineFormInput, type MedicineValues } from "../schemas/pharmacy-schemas";
 import type { PharmacyMedicineDetail, PharmacyMedicineSummary } from "../types";
 
-const FIELDS = ["code", "name", "genericName", "category", "form", "strength", "unit", "priceMinor", "taxPercent", "reorderLevel", "schedule"] as const;
+const FIELDS = ["code", "name", "genericName", "category", "form", "strength", "unit", "priceMinor", "taxPercent", "hsnCode", "reorderLevel", "schedule"] as const;
 
 function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail | null; onClose: () => void }) {
   const create = useCreateMedicine();
@@ -47,6 +47,7 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
       unit: medicine?.unit ?? "strip",
       price: medicine ? minorToInput(medicine.priceMinor) : "",
       taxPercent: String(medicine?.taxPercent ?? 5),
+      hsnCode: medicine?.hsnCode ?? "",
       reorderLevel: String(medicine?.reorderLevel ?? 0),
       schedule: medicine?.schedule ?? "",
     },
@@ -68,8 +69,8 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
     };
     if (medicine) {
       // The code is fixed once added; everything else can change.
-      const { name, genericName, category, form, strength, unit, priceMinor, taxPercent, reorderLevel, schedule } = body;
-      update.mutate({ id: medicine.id, body: { name, genericName, category, form, strength, unit, priceMinor, taxPercent, reorderLevel, schedule, version: medicine.version } }, done);
+      const { name, genericName, category, form, strength, unit, priceMinor, taxPercent, hsnCode, reorderLevel, schedule } = body;
+      update.mutate({ id: medicine.id, body: { name, genericName, category, form, strength, unit, priceMinor, taxPercent, hsnCode, reorderLevel, schedule, version: medicine.version } }, done);
     } else {
       create.mutate(body, done);
     }
@@ -110,6 +111,9 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
       </Field>
       <Field label="GST (%)" htmlFor="med-tax" required error={errors.taxPercent?.message}>
         <Input id="med-tax" inputMode="numeric" className="font-mono" invalid={!!errors.taxPercent} {...register("taxPercent")} />
+      </Field>
+      <Field label="HSN code" htmlFor="med-hsn" hint="4 to 8 digits, printed on GST invoices. New sales only." error={errors.hsnCode?.message}>
+        <Input id="med-hsn" inputMode="numeric" className="font-mono" placeholder="3004" invalid={!!errors.hsnCode} {...register("hsnCode")} />
       </Field>
       <Field label="Reorder at" htmlFor="med-reorder" required hint="Flagged as low stock at or below this." error={errors.reorderLevel?.message}>
         <Input id="med-reorder" inputMode="numeric" className="font-mono" invalid={!!errors.reorderLevel} {...register("reorderLevel")} />

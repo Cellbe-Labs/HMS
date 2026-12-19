@@ -116,3 +116,12 @@ describe('patient category', () => {
     expect(registerPatientBody.safeParse({ ...base, abhaNumber: '1234' }).success).toBe(false);
   });
 });
+
+describe('other modules asking for a merged-away record', () => {
+  it('get a 404 that names the kept MRN, so nothing is booked or billed on the old record', async () => {
+    vi.mocked(repo.findPatient).mockReset();
+    vi.mocked(repo.findPatient).mockResolvedValueOnce(null).mockResolvedValueOnce(person('k1', 'MRN-1') as never);
+    vi.mocked(repo.findMerged).mockResolvedValueOnce({ mergedIntoId: 'k1' } as never);
+    await expect(patientsService.brief(ctx, 'm1')).rejects.toMatchObject({ status: 404, code: 'PATIENT_MERGED', details: { mergedIntoId: 'k1', mrn: 'MRN-1' } });
+  });
+});

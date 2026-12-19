@@ -125,6 +125,9 @@ model AmbulanceTrip {
   // The settings service (tariff) the charge came from, or null when entered by hand.
   serviceId         String?             @map("service_id") @db.Uuid
   chargeMinor       Int                 @default(0) @map("charge_minor")
+  // Set at completion: the bill the charge went on, or why it was not charged.
+  billId            String?             @map("bill_id") @db.Uuid
+  chargeNote        String?             @map("charge_note")
   vehicleId         String?             @map("vehicle_id") @db.Uuid
   driverId          String?             @map("driver_id") @db.Uuid
   attendantId       String?             @map("attendant_id") @db.Uuid

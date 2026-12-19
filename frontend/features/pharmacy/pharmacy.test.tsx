@@ -61,11 +61,12 @@ describe("MedicinesPage", () => {
     await user.type(within(dialog).getByLabelText(/^Code/), "cet10");
     await user.type(within(dialog).getByLabelText(/^Form/), "Tablet");
     await user.type(within(dialog).getByLabelText(/^Price/), "10.50");
+    await user.type(within(dialog).getByLabelText(/^HSN code/), "3004");
     await user.click(within(dialog).getByRole("button", { name: "Add medicine" }));
 
     await vi.waitFor(() =>
       expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({ code: "CET10", name: "Cetirizine 10mg", priceMinor: 1050, taxPercent: 5, genericName: null }),
+        expect.objectContaining({ code: "CET10", name: "Cetirizine 10mg", priceMinor: 1050, taxPercent: 5, hsnCode: "3004", genericName: null }),
         expect.any(String),
       ),
     );
@@ -235,6 +236,11 @@ describe("SaleDetailPage", () => {
     const lines = await screen.findByRole("table", { name: "Medicines sold" });
     expect(within(lines).getByText("B-2026-01")).toBeInTheDocument();
     expect(within(lines).getByText("₹25.00")).toBeInTheDocument();
+    expect(within(lines).getByText("3004")).toBeInTheDocument();
+    // 5% on ₹125.00 = ₹6.25, split ₹3.13 CGST and ₹3.12 SGST.
+    const summary = screen.getByRole("table", { name: "HSN-wise GST summary" });
+    expect(within(summary).getByText("₹3.13")).toBeInTheDocument();
+    expect(within(summary).getByText("₹3.12")).toBeInTheDocument();
     expect(screen.getByText("BILL-26-27-00042")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Return medicines" })).not.toBeInTheDocument();
   });

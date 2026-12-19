@@ -171,6 +171,10 @@ model BloodbankUnit {
   issuedBy          String?             @map("issued_by") @db.Uuid
   issuedToPatientId String?             @map("issued_to_patient_id") @db.Uuid
   requestId         String?             @map("request_id") @db.Uuid
+  // The admission's running bill the issued bag was charged to (inpatients only).
+  billId            String?             @map("bill_id") @db.Uuid
+  // Why an issued bag was not charged (outpatient, no price in the service master ...).
+  chargeNote        String?             @map("charge_note")
   discardedAt       DateTime?           @map("discarded_at") @db.Timestamptz(3)
   discardReason     String?             @map("discard_reason")
   version           Int                 @default(1)

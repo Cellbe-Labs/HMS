@@ -8,6 +8,7 @@ import {
   indentFormToBody,
   dispenseFormSchema,
   dispenseFormToBody,
+  hsnSummary,
   issuableBatches,
   linePrice,
   medicineFormToBody,
@@ -44,9 +45,18 @@ describe("medicineSchema", () => {
       unit: "strip",
       priceMinor: 2550,
       taxPercent: 5,
+      hsnCode: null,
       reorderLevel: 20,
       schedule: null,
     });
+  });
+
+  it("keeps a 4 to 8 digit HSN code and refuses anything else", () => {
+    expect(medicineSchema.parse({ ...medicine, hsnCode: " 30049099 " }).hsnCode).toBe("30049099");
+    expect(medicineSchema.parse({ ...medicine, hsnCode: "3004" }).hsnCode).toBe("3004");
+    for (const hsnCode of ["300", "300490991", "30A4"]) {
+      expect(errors(medicineSchema.safeParse({ ...medicine, hsnCode }))).toMatchObject({ hsnCode: "Enter the HSN code as 4 to 8 digits" });
+    }
   });
 
   it("refuses a price that is not money and GST over 100", () => {
@@ -54,6 +64,20 @@ describe("medicineSchema", () => {
       price: "Enter an amount like 45 or 45.50",
       taxPercent: "Enter 0 to 100",
     });
+  });
+});
+
+describe("hsnSummary", () => {
+  it("groups lines by HSN and rate and splits each row's tax into CGST and SGST", () => {
+    const rows = hsnSummary([
+      { hsnCode: "3004", taxPercent: 12, quantity: 2, unitPriceMinor: 1000, taxMinor: 240 },
+      { hsnCode: "3004", taxPercent: 12, quantity: 1, unitPriceMinor: 1001, taxMinor: 120 },
+      { hsnCode: null, taxPercent: 5, quantity: 1, unitPriceMinor: 2010, taxMinor: 101 },
+    ]);
+    expect(rows).toEqual([
+      { hsnCode: "3004", taxPercent: 12, taxableMinor: 3001, taxMinor: 360, cgstMinor: 180, sgstMinor: 180 },
+      { hsnCode: null, taxPercent: 5, taxableMinor: 2010, taxMinor: 101, cgstMinor: 51, sgstMinor: 50 },
+    ]);
   });
 });
 

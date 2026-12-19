@@ -5,6 +5,7 @@ import type {
   LabOrderItemDetail,
   LabOrderSummary,
   LabOutsourceDetail,
+  LabOutsideReport,
   LabPackage,
   LabTestDetail,
   LabTestSummary,
@@ -18,4 +19,5 @@ export const contract: [
   SameFields<LabOrderItemDetail, ApiSchema<"LabOrderItemDetail">>,
   SameFields<LabOutsourceDetail, ApiSchema<"LabOutsourceDetail">>,
   SameFields<LabPackage, ApiSchema<"LabPackage">>,
-] = [true, true, true, true, true, true, true];
+  SameFields<LabOutsideReport, ApiSchema<"LabOutsideReport">>,
+] = [true, true, true, true, true, true, true, true];

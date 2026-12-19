@@ -22,7 +22,7 @@ import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useAddNote, useEmergencyCase, useUpdateTriage } from "../hooks/use-emergency";
 import { noteSchema, triageSchema, type NoteBody, type TriageFormInput } from "../schemas/emergency-schemas";
-import type { EmergencyCaseDetail, EmergencyNote } from "../types";
+import { EMERGENCY_OUTCOME_LABELS, type EmergencyCaseDetail, type EmergencyNote } from "../types";
 import { AdmitDialog, CompleteDetailsDialog, LeaveDialog, NoteErrorDialog, StartTreatmentDialog } from "./case-dialogs";
 import { CaseStatus, CaseWait } from "./case-status";
 import { MlcCard } from "./mlc-card";
@@ -108,6 +108,12 @@ export function EmergencyCasePage({ caseId }: { caseId: string }) {
             </DetailRow>
             <DetailRow label="Treatment started">{c.treatmentStartedAt && <span className="font-mono">{formatDateTime(c.treatmentStartedAt, hospital.timezone)}</span>}</DetailRow>
             <DetailRow label="Doctor">{c.assignedDoctorName}</DetailRow>
+            {c.outcome && <DetailRow label="Outcome">{EMERGENCY_OUTCOME_LABELS[c.outcome]}</DetailRow>}
+            {c.diedAt && (
+              <DetailRow label="Time of death">
+                <span className="font-mono">{formatDateTime(c.diedAt, hospital.timezone)}</span>
+              </DetailRow>
+            )}
             {c.disposition && <DetailRow label="Left">{c.disposition}</DetailRow>}
             {c.dispositionNotes && <DetailRow label="Notes on leaving">{c.dispositionNotes}</DetailRow>}
             {c.admissionId && (

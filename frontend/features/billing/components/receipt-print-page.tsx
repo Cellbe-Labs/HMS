@@ -8,10 +8,17 @@ import { ApiError } from "@/shared/lib/api-client";
 import { formatDateTime, formatMoney } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { amountInWords } from "../gst";
-import { usePayment } from "../hooks/use-billing";
+import { useBill, usePayment } from "../hooks/use-billing";
 import { PAYMENT_MODE_LABELS, type PaymentKind } from "../types";
 
 const TITLES: Record<PaymentKind, string> = { PAYMENT: "Payment receipt", DEPOSIT: "Advance deposit receipt", REFUND: "Refund voucher" };
+
+// The HSN/SAC codes of the bill a receipt settles, for the GST record. Empty while loading.
+function BillHsnSac({ billId }: { billId: string }) {
+  const bill = useBill(billId);
+  const codes = [...new Set((bill.data?.items ?? []).map((i) => i.hsnSac).filter((c): c is string => Boolean(c)))];
+  return <>{codes.length > 0 ? codes.join(", ") : "—"}</>;
+}
 
 // One printed receipt: who paid, how much (in figures and words), how, and against which bill.
 export function ReceiptPrintPage({ paymentId }: { paymentId: string }) {
@@ -59,6 +66,7 @@ export function ReceiptPrintPage({ paymentId }: { paymentId: string }) {
           {row(refund ? "Paid to" : "Received from", p.patient.fullName)}
           {row("MRN", p.patient.mrn, true)}
           {row("Against", p.bill ? <span className="font-mono">{p.bill.billNumber}</span> : refund ? "Deposit balance" : "Advance deposit")}
+          {p.bill && row("HSN/SAC", <BillHsnSac billId={p.bill.id} />, true)}
           {row("Mode", `${PAYMENT_MODE_LABELS[p.mode]}${p.reference ? ` · ${p.reference}` : ""}`)}
           {p.note && row("Note", p.note)}
         </dl>

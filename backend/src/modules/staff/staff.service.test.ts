@@ -15,7 +15,7 @@ vi.mock('../settings/index.ts', () => ({
     getHospitalSummary: vi.fn(async () => ({ timezone: 'Asia/Kolkata' })),
   },
 }));
-vi.mock('../auth/index.ts', () => ({ usersService: { get: vi.fn() } }));
+vi.mock('../auth/index.ts', () => ({ usersService: { get: vi.fn(), deactivateForStaff: vi.fn(async () => true), forget: vi.fn() } }));
 vi.mock('./staff.repository.ts', () => ({
   staffRepository: {
     find: vi.fn(),
@@ -29,6 +29,7 @@ vi.mock('./staff.repository.ts', () => ({
     replaceSchedule: vi.fn(),
     findOverlappingLeave: vi.fn(),
     createLeave: vi.fn(),
+    findLeaveByHrLeaveId: vi.fn(async () => null),
   },
 }));
 
@@ -46,6 +47,34 @@ beforeEach(() => {
 });
 
 describe('staffService', () => {
+  it('deactivating a staff member deactivates their login too', async () => {
+    vi.mocked(repo.find).mockResolvedValue({ ...doctor, userId: 'u9' } as never);
+    vi.mocked(repo.findByUserId).mockResolvedValue({ id: 's1' } as never);
+    vi.mocked(usersService.get).mockResolvedValue({ id: 'u9' } as never);
+    vi.mocked(repo.update).mockResolvedValue({ ...doctor, userId: 'u9', isActive: false } as never);
+    await staffService.update(ctx, 's1', { isActive: false, version: 1 });
+    expect(usersService.deactivateForStaff).toHaveBeenCalledWith(ctx, 'u9', expect.anything());
+    expect(usersService.forget).toHaveBeenCalledWith('u9');
+  });
+
+  it('leaves the login alone on other profile edits', async () => {
+    vi.mocked(usersService.deactivateForStaff).mockClear();
+    vi.mocked(repo.find).mockResolvedValue({ ...doctor, userId: 'u9' } as never);
+    vi.mocked(repo.update).mockResolvedValue({ ...doctor, userId: 'u9', designation: 'HOD' } as never);
+    await staffService.update(ctx, 's1', { designation: 'HOD', version: 1 } as never);
+    expect(usersService.deactivateForStaff).not.toHaveBeenCalled();
+  });
+
+  it('adds approved HR leave to the calendar once', async () => {
+    vi.mocked(repo.createLeave).mockClear();
+    vi.mocked(repo.createLeave).mockResolvedValue({ id: 'l1' } as never);
+    await staffService.addLeaveFromHr(ctx, { hrLeaveId: 'h1', staffId: 's1', startDate: '2026-12-10', endDate: '2026-12-11', reason: 'CL' }, {} as never);
+    expect(vi.mocked(repo.createLeave).mock.calls[0]![0]).toMatchObject({ staffId: 's1', hrLeaveId: 'h1' });
+    vi.mocked(repo.findLeaveByHrLeaveId).mockResolvedValueOnce({ id: 'l1' } as never);
+    await staffService.addLeaveFromHr(ctx, { hrLeaveId: 'h1', staffId: 's1', startDate: '2026-12-10', endDate: '2026-12-11', reason: 'CL' }, {} as never);
+    expect(repo.createLeave).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects a department from another branch', async () => {
     vi.mocked(settingsService.getDepartment).mockResolvedValue(null);
     await expect(staffService.create(ctx, { fullName: 'X', staffType: 'NURSE', departmentId: 'd-elsewhere' } as never)).rejects.toMatchObject({

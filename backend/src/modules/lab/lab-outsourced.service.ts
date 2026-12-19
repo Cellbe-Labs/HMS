@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { businessRule, conflict, notFound } from '../../common/errors.ts';
+import { detectFileType, fileStorage } from '../../common/file-storage.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import { auditService, diffChanges } from '../../audit/index.ts';
@@ -6,6 +8,18 @@ import { labRepository as repo } from './lab.repository.ts';
 import { labOrdersService } from './lab-orders.service.ts';
 import { orderForUpdate, pickItems, CLOCK_SKEW_MS } from './lab-helpers.ts';
 import type { OutsourceItemInput, ReceiveOutsourcedInput } from './lab.schemas.ts';
+
+export interface UploadedFile {
+  buffer: Buffer;
+  originalname: string;
+  size: number;
+}
+
+// Keeps a readable name for downloads, without path parts or characters that break headers.
+function safeFileName(name: string, extension: string) {
+  const base = name.replace(/\.[^.]*$/, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 80) || 'outside-lab-report';
+  return `${base}.${extension}`;
+}
 
 export const labOutsourcedService = {
   // Marks collected tests as sent to an outside lab. Results wait until the report is received.
@@ -80,5 +94,81 @@ export const labOutsourcedService = {
       );
     });
     return labOrdersService.getOrder(ctx, id);
+  },
+
+  // Attaches the outside lab's report file to a test, once the report is recorded as received.
+  // Uploading again replaces the attached report; the earlier file stays in storage.
+  async uploadOutsideReport(ctx: AuthedContext, id: string, itemId: string, file: UploadedFile | undefined) {
+    if (!file || file.size === 0) throw businessRule('FILE_REQUIRED', 'Choose a file to upload.');
+    const type = detectFileType(file.buffer);
+    if (!type) throw businessRule('UNSUPPORTED_FILE_TYPE', 'Upload a PDF, JPEG or PNG file.');
+
+    const order = await repo.findOrderById(ctx.user.branchId, id);
+    if (!order) throw notFound('Lab order');
+    if (order.status === 'CANCELLED') throw conflict('This order is cancelled.');
+    const item = order.items.find((i) => i.id === itemId);
+    if (!item || item.status === 'CANCELLED') throw notFound('Test on this order');
+    if (!item.outsourcedAt || !item.outsourceReceivedAt) {
+      throw businessRule('NOT_RECEIVED', `Record the outside lab report for ${item.testName} as received before attaching it.`);
+    }
+
+    // The file is written first; if saving the record then fails, an unreferenced file is left
+    // behind, which is harmless. The reverse would leave a record pointing at nothing.
+    const storageKey = `lab/${order.id}/${itemId}/${randomUUID()}.${type.extension}`;
+    await fileStorage.put(storageKey, file.buffer, type.mimeType);
+    const fileName = safeFileName(file.originalname, type.extension);
+
+    await prisma.$transaction(async (tx) => {
+      await repo.setOutsideReport(
+        itemId,
+        {
+          outsideReportKey: storageKey,
+          outsideReportFileName: fileName,
+          outsideReportMimeType: type.mimeType,
+          outsideReportSizeBytes: file.size,
+          outsideReportUploadedAt: new Date(),
+          outsideReportUploadedBy: ctx.user.id,
+          updatedBy: ctx.user.id,
+        },
+        tx,
+      );
+      await repo.updateOrder(id, { updatedBy: ctx.user.id }, undefined, tx);
+      await auditService.record(
+        ctx,
+        {
+          action: 'update',
+          entity: 'lab_order',
+          entityId: id,
+          patientId: order.patientId,
+          summary: `${item.outsideReportKey ? 'Replaced' : 'Attached'} the outside lab report for ${item.testName} on lab order ${order.orderNumber}`,
+          changes: { outsideReportFileName: { from: item.outsideReportFileName ?? null, to: fileName } },
+        },
+        tx,
+      );
+    });
+    return labOrdersService.getOrder(ctx, id);
+  },
+
+  // Opening the report is a read of the patient record, so it is audited.
+  async openOutsideReport(ctx: AuthedContext, id: string, itemId: string) {
+    const order = await repo.findOrderById(ctx.user.branchId, id);
+    if (!order) throw notFound('Lab order');
+    const item = order.items.find((i) => i.id === itemId);
+    if (!item || !item.outsideReportKey) throw notFound('Outside lab report');
+    const stream = await fileStorage.read(item.outsideReportKey);
+    if (!stream) throw businessRule('FILE_MISSING', 'The file for this report cannot be found. Ask IT to restore it from backup.');
+    await auditService.record(ctx, {
+      action: 'read',
+      entity: 'lab_order',
+      entityId: order.id,
+      patientId: order.patientId,
+      summary: `Opened the outside lab report for ${item.testName} on lab order ${order.orderNumber}`,
+    });
+    return {
+      stream,
+      mimeType: item.outsideReportMimeType ?? 'application/pdf',
+      fileName: item.outsideReportFileName ?? 'outside-lab-report.pdf',
+      sizeBytes: item.outsideReportSizeBytes ?? 0,
+    };
   },
 };

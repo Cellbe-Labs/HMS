@@ -3,9 +3,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { CACHE } from "@/shared/lib/query-policy";
-import { billingApi, type CorporateBody, type TariffBody } from "../api/billing-api";
+import { billingApi, type CorporateBody, type PackageBody, type TariffBody } from "../api/billing-api";
 import type { BillBody, PaymentBody } from "../schemas/billing-schemas";
-import type { BillDetail, BillsQuery, PaymentsQuery, TariffRate } from "../types";
+import type { BillDetail, BillsQuery, PaymentLinkMode, PaymentsQuery, TariffRate } from "../types";
 
 export const billingKeys = {
   all: ["billing"] as const,
@@ -27,6 +27,9 @@ export const billingKeys = {
   patientTariff: (patientId: string) => ["billing", "tariff-for-patient", patientId] as const,
   corporates: ["billing", "corporates"] as const,
   corporateList: (query: object) => ["billing", "corporates", query] as const,
+  packages: ["billing", "packages"] as const,
+  packageList: (query: object) => ["billing", "packages", query] as const,
+  paymentLinks: (billId: string) => ["billing", "bills", billId, "payment-links"] as const,
 };
 
 // Any change to a bill or to money moves the lists, accounts and the day's collection too.
@@ -211,4 +214,63 @@ function useBillMutationAfter<V, R>(send: (vars: V, idempotencyKey: string) => P
       invalidateMoney(queryClient);
     },
   });
+}
+
+// ---- Packages ----
+
+export function usePackages(query: { page: number; pageSize: number; search?: string; active?: "true" | "false" }, enabled = true) {
+  return useQuery({ queryKey: billingKeys.packageList(query), queryFn: () => billingApi.listPackages(query), placeholderData: keepPreviousData, enabled, ...CACHE.master });
+}
+
+export function useSavePackage() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: ({ id, version, code, ...body }: PackageBody & { id?: string; version?: number }) =>
+      id ? billingApi.updatePackage(id, { ...body, version: version! }) : billingApi.createPackage({ ...body, code }, idem.keyFor({ ...body, code })),
+    onSuccess: () => {
+      idem.reset();
+      queryClient.invalidateQueries({ queryKey: billingKeys.packages });
+    },
+  });
+}
+
+export function useApplyPackage(billId: string) {
+  return useBillMutation((vars: { packageId: string; version: number }, key) => billingApi.applyPackage(billId, vars, key));
+}
+
+export function useRemovePackage(billId: string) {
+  return useBillMutation((version: number, key) => billingApi.removePackage(billId, version, key));
+}
+
+// ---- Online payment links ----
+
+export function usePaymentLinks(billId: string, enabled = true) {
+  return useQuery({ queryKey: billingKeys.paymentLinks(billId), queryFn: () => billingApi.listPaymentLinks(billId), enabled });
+}
+
+function usePaymentLinkMutation<V>(billId: string, send: (vars: V, idempotencyKey: string) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (vars: V) => send(vars, idem.keyFor(vars)),
+    onSuccess: () => {
+      idem.reset();
+      queryClient.invalidateQueries({ queryKey: billingKeys.paymentLinks(billId) });
+      queryClient.invalidateQueries({ queryKey: billingKeys.bill(billId) });
+      invalidateMoney(queryClient);
+    },
+  });
+}
+
+export function useCreatePaymentLink(billId: string) {
+  return usePaymentLinkMutation(billId, (body: { amountMinor?: number; expiresInDays?: number }, key) => billingApi.createPaymentLink(billId, body, key));
+}
+
+export function useCancelPaymentLink(billId: string) {
+  return usePaymentLinkMutation(billId, (vars: { id: string; version: number }, key) => billingApi.cancelPaymentLink(vars.id, vars.version, key));
+}
+
+export function useMarkPaymentLinkPaid(billId: string) {
+  return usePaymentLinkMutation(billId, ({ id, ...body }: { id: string; mode: PaymentLinkMode; reference: string | null; version: number }, key) => billingApi.markPaymentLinkPaid(id, body, key));
 }

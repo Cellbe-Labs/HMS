@@ -1,5 +1,5 @@
 import { apiRequest } from "@/shared/lib/api-client";
-import type { AnaesthesiaType, OtNotes, OtSchedule, OtSurgery, OtTheatre, Priority } from "../types";
+import type { AnaesthesiaType, ItemKind, OtNotes, OtSchedule, OtSurgery, OtTheatre, Priority } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 const surgeryUrl = (id: string, path = "") => `/ot/surgeries/${id}${path}`;
@@ -25,6 +25,17 @@ export interface TheatreBody {
 
 export type StatusBody = { status: "IN_PROGRESS" | "COMPLETED"; version: number } | { status: "CANCELLED"; version: number; reason: string };
 
+export interface ItemBody {
+  kind: ItemKind;
+  serviceId: string | null;
+  code: string | null;
+  name: string | null;
+  quantity: number;
+  unitPriceMinor: number | null;
+  implantSerial: string | null;
+  implantBatch: string | null;
+}
+
 export const otApi = {
   theatres: (includeInactive = false) =>
     apiRequest<{ data: OtTheatre[] }>("/ot/theatres", { query: includeInactive ? { includeInactive: "true" } : {} }).then(unwrap),
@@ -40,4 +51,7 @@ export const otApi = {
   notes: (id: string, body: OtNotes & { version: number }) => apiRequest<{ data: OtSurgery }>(surgeryUrl(id, "/notes"), { method: "PUT", body }).then(unwrap),
   addendum: (id: string, note: string, idempotencyKey?: string) =>
     apiRequest<{ data: OtSurgery }>(surgeryUrl(id, "/addenda"), { method: "POST", body: { note }, idempotencyKey }).then(unwrap),
+  addItem: (id: string, body: ItemBody, idempotencyKey?: string) =>
+    apiRequest<{ data: OtSurgery }>(surgeryUrl(id, "/items"), { method: "POST", body, idempotencyKey }).then(unwrap),
+  removeItem: (id: string, itemId: string) => apiRequest<{ data: OtSurgery }>(surgeryUrl(id, `/items/${itemId}`), { method: "DELETE" }).then(unwrap),
 };

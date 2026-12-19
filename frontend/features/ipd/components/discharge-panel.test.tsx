@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/shared/lib/api-client";
@@ -16,6 +16,22 @@ function setup(bill = stayBill(), adm = admission(), permissions = clearer) {
 }
 
 describe("DischargePanel", () => {
+  it("shows the stay by bill head and what the patient still pays", async () => {
+    setup(
+      stayBill({
+        payable: { totalMinor: 450000, payerShareMinor: 100000, creditedMinor: 0, patientShareMinor: 350000, depositAppliedMinor: 300000, otherPaidMinor: 0, patientPayableMinor: 50000 },
+      }),
+    );
+    const heads = await screen.findByRole("table", { name: "Charges by head" });
+    expect(within(heads).getByText("Room charges").closest("tr")).toHaveTextContent("₹4,000.00");
+    expect(within(heads).getByText("Laboratory").closest("tr")).toHaveTextContent("₹500.00");
+    expect(within(heads).getByText("Total so far").closest("tr")).toHaveTextContent("₹4,500.00");
+    const pays = screen.getByLabelText("Who pays");
+    expect(within(pays).getByText("Payable by insurer or company").nextSibling).toHaveTextContent("₹1,000.00");
+    expect(within(pays).getByText("From deposit, expected").nextSibling).toHaveTextContent("₹3,000.00");
+    expect(within(pays).getByText("Payable by patient").nextSibling).toHaveTextContent("₹500.00");
+  });
+
   it("shows the balance after the deposit and refuses to clear without a reason", async () => {
     const user = setup();
     const discharge = vi.spyOn(ipdApi, "discharge");

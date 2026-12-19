@@ -86,3 +86,26 @@ export type RescheduleInput = z.infer<typeof rescheduleBody>;
 export type StatusInput = z.infer<typeof statusBody>;
 export type NotesInput = z.infer<typeof notesBody>;
 export type ListSurgeriesQuery = z.infer<typeof listSurgeriesQuery>;
+
+// ---- Consumables and implants ----------------------------------------------------------------
+
+export const ITEM_KINDS = ['CONSUMABLE', 'IMPLANT'] as const;
+
+export const itemParams = z.object({ id: z.uuid(), itemId: z.uuid() });
+
+// From the service master (serviceId) or typed in (code and name, price optional).
+export const itemBody = z
+  .object({
+    kind: z.enum(ITEM_KINDS),
+    serviceId: z.uuid().nullish().transform((v) => v ?? null),
+    code: z.string().trim().max(40).nullish().transform((v) => (v ? v.toUpperCase() : null)),
+    name: text(200),
+    quantity: z.coerce.number().int().min(1, 'At least 1').max(1000),
+    unitPriceMinor: z.coerce.number().int().min(0).max(1_000_000_000).nullish().transform((v) => v ?? null),
+    implantSerial: text(100),
+    implantBatch: text(100),
+  })
+  .refine((b) => b.serviceId || (b.code && b.name), { path: ['name'], message: 'Choose a service, or enter a code and name' })
+  .refine((b) => !b.serviceId || b.unitPriceMinor === null, { path: ['unitPriceMinor'], message: 'A service from the master keeps its own price' });
+
+export type ItemInput = z.infer<typeof itemBody>;

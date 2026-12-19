@@ -171,6 +171,17 @@ describe('CssdLoadRecalled', () => {
   });
 });
 
+describe('BedsBedReleased', () => {
+  const event = { name: 'BedsBedReleased' as const, bedId: 'bed-1', admissionId: 'adm-1', patientId: 'patient-1', ...ids };
+
+  it('tells housekeeping supervisors, once until read, and not the person discharging', async () => {
+    holdersByPermission['housekeeping.manage'] = ['hk-super', ACTOR];
+    await service.onBedReleased(ctx, event, tx as never);
+    await service.onBedReleased(ctx, event, tx as never);
+    expect(sent()).toEqual([{ userId: 'hk-super', kind: 'BED_TO_CLEAN', title: 'Bed to clean', body: expect.any(String), link: '/housekeeping' }]);
+  });
+});
+
 describe('IpdPatientAdmitted', () => {
   const event = { name: 'IpdPatientAdmitted' as const, admissionId: 'adm-1', patientId: 'patient-1', wardId: 'w', bedId: 'b', ...ids };
 

@@ -414,6 +414,7 @@ export function BloodRequestDetailPage({ requestId }: { requestId: string }) {
                 </span>
                 <span className="text-label text-ink-muted">
                   <span className="font-mono">{formatDateTime(u.issuedAt, hospital.timezone)}</span> by {u.issuedByName ?? "Unknown"}
+                  {u.billId ? ", on the running bill" : u.chargeNote ? `. Not charged: ${u.chargeNote}` : ""}
                 </span>
               </li>
             ))}

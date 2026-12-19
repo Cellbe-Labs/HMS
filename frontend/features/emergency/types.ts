@@ -14,6 +14,22 @@ export const EMERGENCY_STATUS: Record<EmergencyStatus, { label: string; tone: To
   TRANSFERRED: { label: "Transferred", tone: "neutral" },
 };
 
+// How a discharged or transferred case ended. DIED records the death on the patient record.
+export const EMERGENCY_OUTCOMES = ["SENT_HOME", "LAMA", "ABSCONDED", "REFERRED", "DIED"] as const;
+export type EmergencyOutcome = (typeof EMERGENCY_OUTCOMES)[number];
+export const EMERGENCY_OUTCOME_LABELS: Record<EmergencyOutcome, string> = {
+  SENT_HOME: "Sent home",
+  LAMA: "Left against medical advice",
+  ABSCONDED: "Absconded",
+  REFERRED: "Referred to another hospital",
+  DIED: "Died",
+};
+// Which outcomes go with which closing status (same rule as the API).
+export const OUTCOMES_FOR: Record<"DISCHARGED" | "TRANSFERRED", readonly EmergencyOutcome[]> = {
+  DISCHARGED: ["SENT_HOME", "LAMA", "ABSCONDED", "DIED"],
+  TRANSFERRED: ["REFERRED"],
+};
+
 export type Gender = "MALE" | "FEMALE" | "OTHER" | "UNKNOWN";
 
 export interface EmergencyCaseSummary {
@@ -39,6 +55,9 @@ export interface EmergencyCaseSummary {
   status: EmergencyStatus;
   treatmentStartedAt: string | null;
   disposition: string | null;
+  outcome: EmergencyOutcome | null;
+  // DIED: the time of death recorded on the case.
+  diedAt: string | null;
   dischargedAt: string | null;
   admissionId: string | null;
   // Marked medico-legal (and not marked in error).

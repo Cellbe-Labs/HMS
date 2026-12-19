@@ -1,11 +1,12 @@
 import { auditService, diffChanges } from '../../audit/index.ts';
-import { businessRule, notFound } from '../../common/errors.ts';
-import { publish } from '../../common/events.ts';
+import { AppError, businessRule, notFound } from '../../common/errors.ts';
 import { assertVersion } from '../../common/optimistic-lock.ts';
 import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import type { AmbulanceCrew, AmbulanceVehicle } from '../../database/generated/client.ts';
+import { billingService } from '../billing/index.ts';
+import { ipdService } from '../ipd/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { staffService } from '../staff/index.ts';
@@ -74,6 +75,8 @@ function toTrip(t: TripWithCrew, patient: PatientRef | undefined) {
     patientName: t.patientName,
     serviceId: t.serviceId,
     chargeMinor: t.chargeMinor,
+    billId: t.billId,
+    chargeNote: t.chargeNote,
     vehicle: t.vehicle,
     driver: t.driver,
     attendant: t.attendant,
@@ -117,6 +120,33 @@ async function tripOrThrow(ctx: AuthedContext, id: string, db: Db = prisma) {
   const row = await repo.findTrip(ctx.user.branchId, id, db);
   if (!row) throw notFound('Ambulance trip');
   return row;
+}
+
+// Puts a completed trip's charge on the patient's bill, inside the completion transaction. A tariff
+// trip goes through billing's addCharge (running IPD bill, else the open OPD draft, else a new one).
+// A charge typed by hand can only go on an admitted patient's running bill; otherwise it is noted
+// for the counter. A billing refusal never blocks the trip: it is noted instead.
+async function chargeTrip(ctx: AuthedContext, trip: TripWithCrew, tx: Db): Promise<{ billId: string | null; chargeNote: string | null }> {
+  if (!trip.patientId || trip.chargeMinor <= 0) return { billId: null, chargeNote: null };
+  const note = `Ambulance trip ${trip.tripNumber}`;
+  try {
+    if (trip.serviceId) {
+      const charged = await billingService.addCharge(ctx, { patientId: trip.patientId, serviceId: trip.serviceId, quantity: 1, note, source: 'AMBULANCE' }, tx);
+      return { billId: charged.billId, chargeNote: null };
+    }
+    const running = await ipdService.runningBillFor(ctx, trip.patientId, tx);
+    if (!running) return { billId: null, chargeNote: 'Charge typed by hand and the patient is not admitted: bill the trip at the counter.' };
+    const added = await billingService.changeRunningBill(
+      ctx,
+      running.billId,
+      { summary: note, add: [{ code: 'AMBULANCE', name: note, quantity: 1, unitPriceMinor: trip.chargeMinor, tax: null, category: 'AMBULANCE' }] },
+      tx,
+    );
+    return added ? { billId: running.billId, chargeNote: null } : { billId: null, chargeNote: 'The running bill is already final: add the trip to a new bill.' };
+  } catch (error) {
+    if (error instanceof AppError && error.status === 422) return { billId: null, chargeNote: `Not charged: ${error.message}`.slice(0, 300) };
+    throw error;
+  }
 }
 
 function assertStatus(trip: TripWithCrew, allowed: TripStatus[], doing: string) {
@@ -381,7 +411,7 @@ export const ambulanceService = {
   },
 
   // Ends the trip, frees the vehicle with its new odometer reading, and, when a patient is
-  // linked and there is a charge, tells billing (AmbulanceTripCompleted).
+  // linked and there is a charge, puts it on the patient's bill (chargeTrip).
   async complete(ctx: AuthedContext, id: string, version: number, odometerEndKm: number) {
     const row = await prisma.$transaction(async (tx) => {
       const trip = await tripOrThrow(ctx, id, tx);
@@ -393,25 +423,10 @@ export const ambulanceService = {
       const now = new Date();
       const after = await repo.updateTrip(id, { status: 'COMPLETED', completedAt: now, pickedAt: trip.pickedAt ?? now, odometerEndKm, updatedBy: ctx.user.id }, version, tx);
       if (trip.vehicleId) await repo.moveVehicle(trip.vehicleId, 'ON_TRIP', { status: 'AVAILABLE', odometerKm: odometerEndKm, updatedBy: ctx.user.id }, tx);
-      if (trip.patientId && trip.chargeMinor > 0) {
-        await publish(
-          ctx,
-          {
-            name: 'AmbulanceTripCompleted',
-            tripId: trip.id,
-            tripNumber: trip.tripNumber,
-            tripType: trip.tripType,
-            patientId: trip.patientId,
-            serviceId: trip.serviceId,
-            chargeMinor: trip.chargeMinor,
-            branchId: ctx.user.branchId,
-            hospitalId: ctx.user.hospitalId,
-          },
-          tx,
-        );
-      }
-      await auditTrip(ctx, trip, `Completed trip ${trip.tripNumber}`, 'COMPLETED', tx);
-      return after;
+      const charge = await chargeTrip(ctx, trip, tx);
+      const charged = charge.billId || charge.chargeNote ? await repo.updateTrip(id, charge, after.version, tx) : after;
+      await auditTrip(ctx, trip, `Completed trip ${trip.tripNumber}${charge.billId ? ', charged to the bill' : charge.chargeNote ? `. ${charge.chargeNote}` : ''}`, 'COMPLETED', tx);
+      return charged;
     });
     return presentTrip(ctx, row);
   },

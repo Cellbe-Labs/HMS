@@ -45,6 +45,7 @@ const { appointmentsRepository: repo } = await import('./appointments.repository
 const { staffService } = await import('../staff/index.ts');
 const { hrService } = await import('../hr/index.ts');
 const { auditService } = await import('../../audit/index.ts');
+const { patientsService } = await import('../patients/index.ts');
 const { env } = await import('../../config/env.ts');
 
 const desk = makeCtx(['appointments.read', 'appointments.book']);
@@ -562,5 +563,21 @@ describe('OPD session (decision 0025)', () => {
     expect(await appointmentsService.myOpd(doctorLogin)).toBeNull();
     asDoctor();
     expect(await appointmentsService.myOpd(doctorLogin)).toMatchObject({ id: 'doc-1', sessionStatus: 'NOT_STARTED' });
+  });
+});
+
+describe('a patient whose death is recorded', () => {
+  const deceased = { id: 'patient-1', mrn: 'MRN-2026-000001', fullName: 'Asha Rao', firstName: 'Asha', phone: '+919876543210', deceasedAt: new Date('2026-10-29T10:00:00Z') };
+
+  it('cannot be booked, walked in or checked in', async () => {
+    vi.mocked(patientsService.brief).mockResolvedValue(deceased as never);
+    await expect(appointmentsService.book(desk, booking())).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    await expect(appointmentsService.book(desk, booking({ kind: 'WALK_IN', time: null }))).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment() as never);
+    await expect(appointmentsService.changeStatus(desk, 'appt-1', { status: 'CHECKED_IN', reason: null, version: 2 })).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    expect(repo.create).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+    vi.mocked(patientsService.brief).mockReset();
+    vi.mocked(patientsService.brief).mockImplementation(async (_ctx: unknown, id: string) => ({ ...deceased, id, deceasedAt: null }) as never);
   });
 });

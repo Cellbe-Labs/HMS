@@ -9,4 +9,5 @@ export function registerNotificationHandlers() {
   subscribe('InventoryStockLow', (ctx, event, tx) => s.onInventoryStockLow(ctx, event, tx));
   subscribe('IpdPatientAdmitted', (ctx, event, tx) => s.onIpdPatientAdmitted(ctx, event, tx));
   subscribe('CssdLoadRecalled', (ctx, event, tx) => s.onCssdLoadRecalled(ctx, event, tx));
+  subscribe('BedsBedReleased', (ctx, event, tx) => s.onBedReleased(ctx, event, tx));
 }

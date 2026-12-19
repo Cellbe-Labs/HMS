@@ -163,6 +163,14 @@ export const leaveService = {
       if (before.staffId === own || before.appliedBy === ctx.user.id) throw businessRule('SELF_APPROVAL', 'Someone else must decide your own leave application.');
       const after = await repo.updateLeave(id, { status: decision, decidedBy: ctx.user.id, decidedAt: new Date(), decisionNote: note, updatedBy: ctx.user.id }, version, tx);
       await auditService.record(ctx, { action: 'update', entity: 'hr_leave', entityId: id, summary: `${decision === 'APPROVED' ? 'Approved' : 'Rejected'} leave from ${isoDay(before.fromDate)}` }, tx);
+      // Approved full-day leave goes on the staff calendar, so a doctor on leave cannot be booked.
+      if (decision === 'APPROVED' && !before.halfDay) {
+        await staffService.addLeaveFromHr(
+          ctx,
+          { hrLeaveId: id, staffId: before.staffId, startDate: isoDay(before.fromDate), endDate: isoDay(before.toDate), reason: `${before.leaveType.name} (approved in HR)` },
+          tx,
+        );
+      }
       return after;
     });
     return (await presentLeave(ctx, [row]))[0]!;
@@ -178,6 +186,7 @@ export const leaveService = {
       if (before.status !== 'PENDING' && before.status !== 'APPROVED') throw businessRule('LEAVE_NOT_ACTIVE', 'Only pending or approved leave can be cancelled.');
       const after = await repo.updateLeave(id, { status: 'CANCELLED', updatedBy: ctx.user.id }, version, tx);
       await auditService.record(ctx, { action: 'update', entity: 'hr_leave', entityId: id, summary: `Cancelled leave from ${isoDay(before.fromDate)}` }, tx);
+      if (before.status === 'APPROVED') await staffService.cancelLeaveFromHr(ctx, id, tx);
       return after;
     });
     return (await presentLeave(ctx, [row]))[0]!;

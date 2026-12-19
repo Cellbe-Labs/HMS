@@ -74,6 +74,9 @@ export interface AmbulanceTrip {
   patientName: string | null;
   serviceId: string | null;
   chargeMinor: number;
+  // Set at completion: the bill the charge went on, or why it was not put on a bill.
+  billId: string | null;
+  chargeNote: string | null;
   vehicle: { id: string; registrationNo: string; vehicleType: VehicleType } | null;
   driver: AmbulanceCrewRef | null;
   attendant: AmbulanceCrewRef | null;

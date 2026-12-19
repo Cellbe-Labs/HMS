@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
@@ -13,15 +13,16 @@ import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Textarea } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { ContentSkeleton } from "@/shared/components/skeleton";
+import { Select } from "@/shared/components/select";
 import { StatusPill } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { applyApiErrors } from "@/shared/lib/forms";
-import { formatDateTime } from "@/shared/lib/format";
+import { formatDateTime, formatMoney } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useAddAddendum, useSaveNotes, useSurgery, useSurgeryStatus, useTickChecklist } from "../hooks/use-ot";
-import { addendumSchema, cancelSchema, notesSchema, notesToForm, type NotesFormInput, type NotesFormValues } from "../schemas/ot-schemas";
-import { ANAESTHESIA_LABELS, PRIORITY_LABELS, SURGERY_STATUS, type AnaesthesiaType, type OtSurgery } from "../types";
+import { useAddAddendum, useAddItem, useRemoveItem, useSaveNotes, useSurgery, useSurgeryStatus, useTickChecklist } from "../hooks/use-ot";
+import { addendumSchema, cancelSchema, itemSchema, notesSchema, notesToForm, toItemBody, type ItemFormInput, type ItemFormValues, type NotesFormInput, type NotesFormValues } from "../schemas/ot-schemas";
+import { ANAESTHESIA_LABELS, ITEM_KIND_LABELS, ITEM_KINDS, PRIORITY_LABELS, SURGERY_STATUS, type AnaesthesiaType, type OtSurgery } from "../types";
 
 const errorText = (e: unknown) => applyApiErrors(e, () => undefined, []) ?? "Something went wrong. Try again.";
 
@@ -154,6 +155,114 @@ function NotesCard({ surgery, canRecord }: { surgery: OtSurgery; canRecord: bool
           </div>
         )}
       </form>
+    </Card>
+  );
+}
+
+// Consumables and implants used. Charged to the admission's running bill when the surgery is completed.
+export function ItemsCard({ surgery, canRecord }: { surgery: OtSurgery; canRecord: boolean }) {
+  const add = useAddItem(surgery.id);
+  const remove = useRemoveItem(surgery.id);
+  const [error, setError] = useState<string | null>(null);
+  const open = surgery.status === "SCHEDULED" || surgery.status === "IN_PROGRESS";
+  const editable = canRecord && open;
+  const empty: ItemFormInput = { kind: "CONSUMABLE", code: "", name: "", quantity: "1", price: "", implantSerial: "", implantBatch: "" };
+  const form = useForm<ItemFormInput, unknown, ItemFormValues>({ resolver: zodResolver(itemSchema), defaultValues: empty });
+  const errors = form.formState.errors;
+  const isImplant = useWatch({ control: form.control, name: "kind" }) === "IMPLANT";
+  if (!editable && surgery.items.length === 0) return null;
+
+  return (
+    <Card title="Consumables and implants" description={open ? "Charged to the running bill of the admission when the surgery is completed." : undefined}>
+      {error && (
+        <Alert tone="warning" title="Not saved">
+          {error}
+        </Alert>
+      )}
+      {surgery.items.length > 0 && (
+        <ul className="flex flex-col divide-y divide-border">
+          {surgery.items.map((i) => (
+            <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span>
+                <StatusPill tone={i.kind === "IMPLANT" ? "info" : "neutral"}>{ITEM_KIND_LABELS[i.kind]}</StatusPill> <span className="font-mono">{i.code}</span> {i.name} x {i.quantity}
+                {i.implantSerial && <span className="text-label text-ink-muted"> serial <span className="font-mono">{i.implantSerial}</span></span>}
+                {i.implantBatch && <span className="text-label text-ink-muted"> batch <span className="font-mono">{i.implantBatch}</span></span>}
+              </span>
+              <span className="flex items-center gap-3 text-label text-ink-muted">
+                <span className="font-mono">{i.unitPriceMinor === null ? "No price" : formatMoney(i.unitPriceMinor * i.quantity)}</span>
+                {i.billId ? <StatusPill tone="success">On the bill</StatusPill> : i.chargeNote ? <span>{i.chargeNote}</span> : null}
+                {editable && (
+                  <Button
+                    variant="secondary"
+                    disabled={remove.isPending}
+                    onClick={() => {
+                      setError(null);
+                      remove.mutate(i.id, { onSuccess: () => toast("Item removed"), onError: (e) => setError(errorText(e)) });
+                    }}
+                  >
+                    Remove item
+                  </Button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editable && (
+        <form
+          noValidate
+          className="flex flex-col gap-3"
+          onSubmit={form.handleSubmit((values) => {
+            setError(null);
+            add.mutate(toItemBody(values), {
+              onSuccess: () => {
+                toast("Item added");
+                form.reset(empty);
+              },
+              onError: (e) => setError(errorText(e)),
+            });
+          })}
+        >
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Kind" htmlFor="item-kind">
+              <Select id="item-kind" {...form.register("kind")}>
+                {ITEM_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {ITEM_KIND_LABELS[k]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Code" htmlFor="item-code" required error={errors.code?.message} hint="Service master code, if any">
+              <Input id="item-code" className="font-mono" invalid={!!errors.code} {...form.register("code")} />
+            </Field>
+            <Field label="Name" htmlFor="item-name" required error={errors.name?.message}>
+              <Input id="item-name" invalid={!!errors.name} {...form.register("name")} />
+            </Field>
+            <Field label="Quantity" htmlFor="item-qty" required error={errors.quantity?.message}>
+              <Input id="item-qty" className="font-mono" inputMode="numeric" invalid={!!errors.quantity} {...form.register("quantity")} />
+            </Field>
+            <Field label="Price per unit (₹)" htmlFor="item-price" error={errors.price?.message} hint="Blank: taken from the service master">
+              <Input id="item-price" className="font-mono" inputMode="decimal" invalid={!!errors.price} {...form.register("price")} />
+            </Field>
+            {isImplant && (
+              <>
+                <Field label="Implant serial" htmlFor="item-serial">
+                  <Input id="item-serial" className="font-mono" {...form.register("implantSerial")} />
+                </Field>
+                <Field label="Implant batch" htmlFor="item-batch">
+                  <Input id="item-batch" className="font-mono" {...form.register("implantBatch")} />
+                </Field>
+              </>
+            )}
+          </div>
+          <div>
+            <Button type="submit" variant="secondary" disabled={add.isPending}>
+              Add item
+            </Button>
+          </div>
+        </form>
+      )}
     </Card>
   );
 }
@@ -379,6 +488,7 @@ export function SurgeryPage({ surgeryId, renderPatient }: { surgeryId: string; r
         <ChecklistCard surgery={surgery} canRecord={canRecord} />
         <NotesCard surgery={surgery} canRecord={canRecord} />
       </div>
+      <ItemsCard surgery={surgery} canRecord={canRecord} />
       <AddendaCard surgery={surgery} canRecord={canRecord} />
     </div>
   );

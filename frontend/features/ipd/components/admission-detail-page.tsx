@@ -499,6 +499,10 @@ export function AdmissionDetailPage({ id }: { id: string }) {
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
   const canIndent = usePermission('pharmacy.indents.create');
+  const canNursing = usePermission('nursing.read');
+  const canIcu = usePermission('icu.read');
+  const canDiet = usePermission('diet.read');
+  const canPantry = usePermission('diet.pantry.order');
   const { admission, loading, error } = useAdmission(id);
 
   if (loading) return <PageSkeleton variant="patient" />;
@@ -517,11 +521,16 @@ export function AdmissionDetailPage({ id }: { id: string }) {
         <p className="text-ink-muted">
           Admission <span className="font-mono text-ink">{admission.admissionNumber}</span> · {admission.reason}
         </p>
-        {admission.status === 'ADMITTED' && (canIndent || canTransfer) && (
+        {admission.status === 'ADMITTED' && (canIndent || canTransfer || canPantry) && (
           <div className="flex flex-wrap gap-2">
             {canIndent && (
               <Link href={`/pharmacy/indents/new?admissionId=${admission.id}`} className={buttonClass('secondary')}>
                 Order medicines
+              </Link>
+            )}
+            {canPantry && (
+              <Link href={`/diet/admissions/${admission.id}/pantry`} className={buttonClass('secondary')}>
+                Order from pantry
               </Link>
             )}
             {canTransfer && (
@@ -533,6 +542,30 @@ export function AdmissionDetailPage({ id }: { id: string }) {
         )}
       </div>
       <StayStrip admission={admission} />
+      {(canNursing || canIcu || canDiet) && (
+        <nav aria-label="Other charts of this stay" className="flex flex-wrap gap-2">
+          {canNursing && (
+            <Link href={`/nursing/handover/${admission.id}`} className={buttonClass('ghost')}>
+              Open shift handover
+            </Link>
+          )}
+          {canNursing && (
+            <Link href={`/nursing/intake-output/${admission.id}`} className={buttonClass('ghost')}>
+              Open intake and output
+            </Link>
+          )}
+          {canIcu && (
+            <Link href={`/icu/${admission.id}`} className={buttonClass('ghost')}>
+              Open ICU chart
+            </Link>
+          )}
+          {canDiet && (
+            <Link href={`/diet/admissions/${admission.id}`} className={buttonClass('ghost')}>
+              Open diet orders
+            </Link>
+          )}
+        </nav>
+      )}
       <Tabs
         label="Stay"
         active={tab}

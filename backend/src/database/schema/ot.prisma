@@ -81,6 +81,7 @@ model OtSurgery {
   updatedBy        String?         @map("updated_by") @db.Uuid
 
   addenda OtAddendum[]
+  items   OtSurgeryItem[]
 
   @@unique([branchId, surgeryNumber])
   @@index([branchId, theatreId, plannedStart])
@@ -107,5 +108,48 @@ model OtAddendum {
 
   @@index([surgeryId])
   @@map("ot_addendum")
+  @@schema("ot")
+}
+
+enum OtItemKind {
+  CONSUMABLE
+  IMPLANT
+
+  @@map("ot_item_kind")
+  @@schema("ot")
+}
+
+// A consumable or implant used in a surgery. Added and removed until the surgery is completed;
+// on completion the priced lines go on the admission's running bill. A removed line is kept,
+// marked deleted.
+model OtSurgeryItem {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  hospitalId         String     @map("hospital_id") @db.Uuid
+  branchId           String     @map("branch_id") @db.Uuid
+  surgeryId          String     @map("surgery_id") @db.Uuid
+  kind               OtItemKind
+  code               String
+  name               String
+  quantity           Int
+  // Price per unit from the service master (or typed in). Null: no price found, not charged.
+  unitPriceMinor     Int?       @map("unit_price_minor")
+  taxName            String?    @map("tax_name")
+  taxRateBasisPoints Int        @default(0) @map("tax_rate_basis_points")
+  implantSerial      String?    @map("implant_serial")
+  implantBatch       String?    @map("implant_batch")
+  // Set when the surgery is completed: the running bill charged, or why it was not.
+  billId             String?    @map("bill_id") @db.Uuid
+  chargedAt          DateTime?  @map("charged_at") @db.Timestamptz(3)
+  chargeNote         String?    @map("charge_note")
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy          String?    @map("created_by") @db.Uuid
+  updatedBy          String?    @map("updated_by") @db.Uuid
+  deletedAt          DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  surgery OtSurgery @relation(fields: [surgeryId], references: [id])
+
+  @@index([surgeryId])
+  @@map("ot_surgery_item")
   @@schema("ot")
 }

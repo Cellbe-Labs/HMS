@@ -37,6 +37,28 @@ beforeEach(() => {
   vi.mocked(repo.updateUser).mockImplementation(async (id, data) => ({ ...userRecord({ id }), ...data }) as never);
 });
 
+describe('usersService.deactivateForStaff', () => {
+  it('deactivates and logs the user out everywhere', async () => {
+    vi.mocked(repo.findUser).mockResolvedValueOnce(userRecord() as never);
+    vi.mocked(repo.revokeAllForUser).mockClear();
+    const done = await usersService.deactivateForStaff(makeCtx(allUserPermissions), 'u2', {} as never);
+    expect(done).toBe(true);
+    expect(vi.mocked(repo.updateUser).mock.calls.at(-1)![1]).toMatchObject({ isActive: false });
+    expect(repo.revokeAllForUser).toHaveBeenCalledWith('u2', null, expect.anything());
+  });
+
+  it('does nothing for a login that is already off', async () => {
+    vi.mocked(repo.findUser).mockResolvedValueOnce(userRecord({ isActive: false }) as never);
+    expect(await usersService.deactivateForStaff(makeCtx(allUserPermissions), 'u2', {} as never)).toBe(false);
+  });
+
+  it('keeps the last Admin', async () => {
+    vi.mocked(repo.findUser).mockResolvedValueOnce(userRecord({ roles: [ADMIN_ROLE] }) as never);
+    vi.mocked(repo.countActiveUsersWithRole).mockResolvedValueOnce(1 as never);
+    await expect(usersService.deactivateForStaff(makeCtx(allUserPermissions), 'u2', {} as never)).rejects.toMatchObject({ code: 'LAST_ADMIN' });
+  });
+});
+
 describe('usersService.update', () => {
   it('needs users.deactivate to deactivate', async () => {
     vi.mocked(repo.findUser).mockResolvedValue(userRecord() as never);

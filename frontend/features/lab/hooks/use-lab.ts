@@ -95,6 +95,13 @@ export function useReceiveOutsourced() {
   );
 }
 
+export function useUploadOutsideReport() {
+  return useOrderMutation(
+    ({ id, itemId, file }: { id: string; itemId: string; file: File }, key) => labApi.uploadOutsideReport(id, itemId, file, key),
+    ({ id, itemId, file }) => ({ id, itemId, name: file.name, size: file.size, lastModified: file.lastModified, action: "outside-report" }),
+  );
+}
+
 // Test Master hooks
 export function useLabTests(query: LabTestsQuery, { enabled = true } = {}) {
   return useQuery({

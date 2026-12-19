@@ -17,7 +17,8 @@ vi.mock('../auth/index.ts', () => ({
 import { auditService } from '../../audit/index.ts';
 import { publish } from '../../common/events.ts';
 import { bedsService } from '../beds/index.ts';
-import { billingService } from '../billing/index.ts';
+import { billingService, headTotals, payableSummary } from '../billing/index.ts';
+import * as billHeads from '../billing/bill-heads.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { ipdRepository as repo } from './ipd.repository.ts';
@@ -90,6 +91,9 @@ const rooms = {
 } as any;
 
 beforeEach(() => {
+  // The bill-head helpers are pure: run the real ones under the auto-mock.
+  vi.mocked(headTotals).mockImplementation(billHeads.headTotals);
+  vi.mocked(payableSummary).mockImplementation(billHeads.payableSummary);
   vi.clearAllMocks();
   vi.mocked(patientsService.brief).mockResolvedValue({ id: 'pat-1', mrn: 'MRN-1', fullName: 'Asha Patel' } as any);
   vi.mocked(patientsService.briefs).mockResolvedValue(new Map([['pat-1', { id: 'pat-1', mrn: 'MRN-1', fullName: 'Asha Patel' }]]) as any);
@@ -113,6 +117,14 @@ describe('admission', () => {
     expect(repo.findOpenAdmissionForPatient).toHaveBeenCalledWith(ctx.user.branchId, 'pat-1', tx);
     expect(vi.mocked(repo.lockPatient).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(repo.findOpenAdmissionForPatient).mock.invocationCallOrder[0]!);
     expect(repo.createAdmission).not.toHaveBeenCalled();
+  });
+
+  it('refuses to admit a patient recorded as deceased', async () => {
+    vi.mocked(repo.findOpenAdmissionForPatient).mockResolvedValueOnce(null);
+    vi.mocked(patientsService.brief).mockResolvedValueOnce({ id: 'pat-1', mrn: 'MRN-1', fullName: 'Asha Patel', deceasedAt: new Date() } as any);
+    await expect(ipdService.admit(ctx, admitInput)).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    expect(repo.createAdmission).not.toHaveBeenCalled();
+    expect(billingService.createRunningBill).not.toHaveBeenCalled();
   });
 
   it('saves admission, running bill, bed and deposit in one transaction', async () => {
@@ -327,6 +339,39 @@ describe('running bill', () => {
     expect(data.balanceDueMinor).toBe(150_000);
     expect(auditService.record).toHaveBeenCalledWith(ctx, expect.objectContaining({ action: 'read', patientId: 'pat-1' }), expect.anything());
   });
+
+  it('groups the stay by bill head, room charges so far included, with the payer share and what the patient pays', async () => {
+    vi.mocked(billingService.runningBill).mockResolvedValueOnce(
+      bill({
+        status: 'DRAFT',
+        billNumber: null,
+        paidMinor: 0,
+        dueMinor: 0,
+        depositAppliedMinor: 0,
+        payerShareMinor: 0,
+        creditedMinor: 0,
+        items: [
+          { id: 'i1', code: 'CBC', name: 'Complete blood count', category: 'LAB_TEST', quantity: 1, unitPriceMinor: 50_000, taxMinor: 0, totalMinor: 50_000 },
+          { id: 'i2', code: 'NS', name: 'Normal saline', category: 'INJECTION_IV', quantity: 2, unitPriceMinor: 10_000, taxMinor: 1_000, totalMinor: 21_000 },
+          { id: 'i3', code: 'PCM', name: 'Paracetamol', category: 'PHARMACY', quantity: 10, unitPriceMinor: 2_900, taxMinor: 0, totalMinor: 29_000 },
+        ],
+      }),
+    );
+    vi.mocked(billingService.depositBalance).mockResolvedValueOnce(300_000);
+    vi.mocked(billingService.payerShareEstimate).mockResolvedValueOnce(250_000);
+
+    const { data } = await ipdService.getRunningBill(ctx, 'adm-1');
+
+    expect(data.heads.map((h) => [h.head, h.totalMinor])).toEqual([
+      ['ROOM', 400_000],
+      ['LAB', 50_000],
+      ['PHARMACY', 29_000],
+      ['INJECTION_IV', 21_000],
+    ]);
+    expect(data.heads.reduce((sum, h) => sum + h.totalMinor, 0)).toBe(data.estimatedTotalMinor);
+    expect(billingService.payerShareEstimate).toHaveBeenCalledWith(ctx, 'bill-1', 500_000, expect.anything());
+    expect(data.payable).toMatchObject({ totalMinor: 500_000, payerShareMinor: 250_000, patientShareMinor: 250_000, depositAppliedMinor: 300_000, patientPayableMinor: 0 });
+  });
 });
 
 describe('discharge', () => {
@@ -404,5 +449,38 @@ describe('discharge', () => {
     await expect(
       ipdService.saveDischargeSummary(ctx, 'adm-1', { finalDiagnosis: 'x', treatmentGiven: 'y', conditionAtDischarge: 'z' }),
     ).rejects.toMatchObject({ code: 'ADMISSION_NOT_ACTIVE' });
+  });
+});
+
+describe('death recorded elsewhere', () => {
+  it('closes the open stay, finalises the bill and frees the bed', async () => {
+    vi.mocked(repo.findOpenAdmissionForPatient).mockResolvedValueOnce(admission());
+    vi.mocked(billingService.runningBill).mockResolvedValueOnce(bill({ status: 'DRAFT', billNumber: null }));
+    vi.mocked(billingService.finaliseRunningBill).mockResolvedValueOnce(bill({ paidMinor: 0, dueMinor: 500_000, depositAppliedMinor: 0 }));
+    vi.mocked(billingService.applyDeposit).mockResolvedValueOnce(0);
+    const diedAt = new Date('2026-11-04T10:00:00Z');
+
+    expect(await ipdService.closeOnDeath(ctx, 'pat-1', diedAt, tx as never)).toBe('adm-1');
+
+    expect(repo.claimOpenAdmission).toHaveBeenCalledWith(ctx.user.branchId, 'adm-1', 3, expect.anything(), tx);
+    expect(billingService.finaliseRunningBill).toHaveBeenCalled();
+    expect(bedsService.release).toHaveBeenCalledWith(ctx, expect.objectContaining({ bedId: 'bed-1', admissionId: 'adm-1', patientId: 'pat-1' }), tx);
+    expect(repo.updateAdmission).toHaveBeenCalledWith('adm-1', expect.objectContaining({ status: 'DISCHARGED', dischargeReason: expect.stringContaining('unpaid') }), tx);
+  });
+
+  it('still closes the stay when billing refuses to finalise, noting why', async () => {
+    vi.mocked(repo.findOpenAdmissionForPatient).mockResolvedValueOnce(admission({ dischargeSummary: null }));
+    vi.mocked(billingService.runningBill).mockResolvedValueOnce(bill({ status: 'CANCELLED' }));
+
+    await ipdService.closeOnDeath(ctx, 'pat-1', new Date(), tx as never);
+
+    expect(bedsService.release).toHaveBeenCalled();
+    expect(repo.updateAdmission).toHaveBeenCalledWith('adm-1', expect.objectContaining({ status: 'DISCHARGED', dischargeReason: expect.stringContaining('not finalised') }), tx);
+  });
+
+  it('does nothing when the patient is not admitted', async () => {
+    vi.mocked(repo.findOpenAdmissionForPatient).mockResolvedValueOnce(null);
+    expect(await ipdService.closeOnDeath(ctx, 'pat-1', new Date(), tx as never)).toBeNull();
+    expect(bedsService.release).not.toHaveBeenCalled();
   });
 });

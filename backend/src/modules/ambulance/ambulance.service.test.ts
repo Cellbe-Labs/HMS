@@ -4,7 +4,10 @@ import { mockDbModule } from '../../test/mock-db.ts';
 
 vi.mock('../../database/client.ts', () => mockDbModule());
 vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() }, diffChanges: vi.fn(() => null) }));
-vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
+vi.mock('../billing/index.ts', () => ({
+  billingService: { addCharge: vi.fn(async () => ({ billId: 'bill-1', lines: [] })), changeRunningBill: vi.fn(async () => true) },
+}));
+vi.mock('../ipd/index.ts', () => ({ ipdService: { runningBillFor: vi.fn(async () => null) } }));
 vi.mock('../settings/index.ts', () => ({
   settingsService: {
     nextId: vi.fn(async (_ctx: unknown, key: string) => `${key}-1`),
@@ -38,7 +41,7 @@ function trip(overrides: Record<string, unknown> = {}) {
   return {
     id: 'trip-1', hospitalId: 'h', branchId: 'b', tripNumber: 'AMB-1', tripType: 'EMERGENCY_PICKUP', status: 'REQUESTED',
     callerName: 'Ravi', callerPhone: '9876543210', pickupAddress: 'MG Road', dropToHospital: true, dropAddress: null,
-    patientId: 'patient-1', patientName: 'Asha Rao', serviceId: null, chargeMinor: 150000,
+    patientId: 'patient-1', patientName: 'Asha Rao', serviceId: null, chargeMinor: 150000, billId: null, chargeNote: null,
     vehicleId: null, driverId: null, attendantId: null, requestedAt: NOW, dispatchedAt: null, pickedAt: null, completedAt: null,
     cancelledAt: null, cancelReason: null, odometerStartKm: null, odometerEndKm: null, lastKnownLocation: null, locationUpdatedAt: null,
     note: null, version: 2, createdAt: NOW, updatedAt: NOW, createdBy: null, updatedBy: null,
@@ -72,7 +75,9 @@ vi.mock('./ambulance.repository.ts', () => ({
 const { ambulanceService } = await import('./ambulance.service.ts');
 const { ambulanceRepository: repo } = await import('./ambulance.repository.ts');
 const { auditService } = await import('../../audit/index.ts');
-const { publish } = await import('../../common/events.ts');
+const { billingService } = await import('../billing/index.ts');
+const { ipdService } = await import('../ipd/index.ts');
+const { AppError } = await import('../../common/errors.ts');
 const { settingsService } = await import('../settings/index.ts');
 
 const staff = makeCtx(['ambulance.read', 'ambulance.manage', 'ambulance.fleet.manage']);
@@ -142,11 +147,31 @@ describe('trips', () => {
     expect(repo.updateTrip).toHaveBeenCalledWith('trip-1', expect.objectContaining({ status: 'PATIENT_PICKED' }), 2, expect.anything());
   });
 
-  it('completes: frees the vehicle with the odometer and tells billing the charge', async () => {
-    vi.mocked(repo.findTrip).mockResolvedValueOnce(trip({ status: 'PATIENT_PICKED', vehicleId: 'veh-1', odometerStartKm: 1000 }) as never);
+  it('completes: frees the vehicle and puts a tariff trip on the patient\'s bill', async () => {
+    vi.mocked(repo.findTrip).mockResolvedValueOnce(trip({ status: 'PATIENT_PICKED', vehicleId: 'veh-1', odometerStartKm: 1000, serviceId: 'svc-1' }) as never);
     await ambulanceService.complete(staff, 'trip-1', 2, 1012);
     expect(repo.moveVehicle).toHaveBeenCalledWith('veh-1', 'ON_TRIP', expect.objectContaining({ status: 'AVAILABLE', odometerKm: 1012 }), expect.anything());
-    expect(publish).toHaveBeenCalledWith(staff, expect.objectContaining({ name: 'AmbulanceTripCompleted', patientId: 'patient-1', chargeMinor: 150000 }), expect.anything());
+    expect(billingService.addCharge).toHaveBeenCalledWith(staff, expect.objectContaining({ patientId: 'patient-1', serviceId: 'svc-1', quantity: 1, source: 'AMBULANCE' }), expect.anything());
+    expect(repo.updateTrip).toHaveBeenLastCalledWith('trip-1', { billId: 'bill-1', chargeNote: null }, expect.any(Number), expect.anything());
+  });
+
+  it('puts a typed charge on an admitted patient\'s running bill, and notes it for the counter otherwise', async () => {
+    vi.mocked(ipdService.runningBillFor).mockResolvedValueOnce({ admissionId: 'adm-1', admissionNumber: 'IPD-1', billId: 'bill-9' });
+    vi.mocked(repo.findTrip).mockResolvedValueOnce(trip({ status: 'DISPATCHED' }) as never);
+    await ambulanceService.complete(staff, 'trip-1', 2, 1010);
+    expect(billingService.changeRunningBill).toHaveBeenCalledWith(staff, 'bill-9', expect.objectContaining({ add: [expect.objectContaining({ unitPriceMinor: 150000, quantity: 1, category: 'AMBULANCE' })] }), expect.anything());
+    expect(repo.updateTrip).toHaveBeenLastCalledWith('trip-1', { billId: 'bill-9', chargeNote: null }, expect.any(Number), expect.anything());
+
+    vi.mocked(repo.findTrip).mockResolvedValueOnce(trip({ status: 'DISPATCHED' }) as never);
+    await ambulanceService.complete(staff, 'trip-1', 2, 1010);
+    expect(repo.updateTrip).toHaveBeenLastCalledWith('trip-1', expect.objectContaining({ billId: null, chargeNote: expect.stringContaining('counter') }), expect.any(Number), expect.anything());
+  });
+
+  it('completes the trip with a note when billing refuses the charge', async () => {
+    vi.mocked(billingService.addCharge).mockRejectedValueOnce(new AppError(422, 'INVALID_SERVICE', 'There is no active service.'));
+    vi.mocked(repo.findTrip).mockResolvedValueOnce(trip({ status: 'DISPATCHED', serviceId: 'svc-1' }) as never);
+    await ambulanceService.complete(staff, 'trip-1', 2, 1010);
+    expect(repo.updateTrip).toHaveBeenLastCalledWith('trip-1', { billId: null, chargeNote: 'Not charged: There is no active service.' }, expect.any(Number), expect.anything());
   });
 
   it('refuses an end odometer below the start, and does not bill a trip without a patient', async () => {
@@ -154,7 +179,8 @@ describe('trips', () => {
     await expect(ambulanceService.complete(staff, 'trip-1', 2, 900)).rejects.toMatchObject({ code: 'INVALID_ODOMETER' });
     vi.mocked(repo.findTrip).mockResolvedValueOnce(trip({ status: 'DISPATCHED', vehicleId: 'veh-1', patientId: null }) as never);
     await ambulanceService.complete(staff, 'trip-1', 2, 1010);
-    expect(publish).not.toHaveBeenCalled();
+    expect(billingService.addCharge).not.toHaveBeenCalled();
+    expect(billingService.changeRunningBill).not.toHaveBeenCalled();
   });
 
   it('cancels with a reason and frees a dispatched vehicle', async () => {

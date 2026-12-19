@@ -27,6 +27,9 @@ import { cancelSchema, creditNoteSchema, type CreditNoteFormInput, type CreditNo
 import { BILL_SOURCE_LABELS, BILL_STATUS, PAYER_KIND_LABELS, type BillDetail, type BillItem } from "../types";
 import { BillEditor, linesOf } from "./bill-editor";
 import { BillTotals } from "./bill-totals";
+import { BillHeadSummary, groupByHead } from "./bill-head-summary";
+import { BillPackageControl } from "./packages-page";
+import { PaymentLinksCard } from "./payment-links-card";
 import { PaymentDialog, type PaymentTarget } from "./payment-dialog";
 import { PaymentsTable } from "./payments-table";
 
@@ -159,6 +162,7 @@ function DraftBill({ bill }: { bill: BillDetail }) {
           This bill has a discount. Someone who approves discounts must finalise it.
         </Alert>
       )}
+      <BillPackageControl bill={bill} />
       <BillEditor
         key={bill.version}
         initial={{ lines: linesOf(bill), discountReason: bill.discountReason, note: bill.note }}
@@ -199,6 +203,7 @@ function BillLines({ bill }: { bill: BillDetail }) {
       cell: (i) => (
         <span>
           {i.name}
+          {i.includedInPackage && <> <StatusPill tone="info">In package</StatusPill></>}
         </span>
       ),
     },
@@ -209,10 +214,28 @@ function BillLines({ bill }: { bill: BillDetail }) {
     { key: "total", header: "Amount", numeric: true, cell: (i) => formatMoney(i.totalMinor, hospital.currency) },
   ];
   const final = bill.status === "FINAL";
+  // An inpatient bill reads by head (room, doctor, medicines ...), each with its subtotal.
+  const byHead = bill.source === "IPD" && bill.heads.length > 0;
   return (
+    <>
     <Card title="Services">
       <div className="flex flex-col gap-4">
-        <DataTable caption="Services on the bill" columns={columns} rows={bill.items} rowKey={(i) => i.id} />
+        {byHead ? (
+          groupByHead(bill.items, bill.heads).map((g) => (
+            <section key={g.head} aria-label={g.label} className="flex flex-col gap-2">
+              <div className="flex items-baseline justify-between gap-4">
+                <h3 className="text-label font-semibold">{g.label}</h3>
+                <p className="font-mono text-label">
+                  <span className="sr-only">Subtotal </span>
+                  {formatMoney(bill.heads.find((h) => h.head === g.head)!.totalMinor, hospital.currency)}
+                </p>
+              </div>
+              <DataTable caption={`${g.label} on the bill`} columns={columns} rows={g.items} rowKey={(i) => i.id} />
+            </section>
+          ))
+        ) : (
+          <DataTable caption="Services on the bill" columns={columns} rows={bill.items} rowKey={(i) => i.id} />
+        )}
         <div className="flex flex-wrap justify-between gap-4">
           <div className="text-label text-ink-muted">
             {bill.discountReason && (
@@ -241,6 +264,12 @@ function BillLines({ bill }: { bill: BillDetail }) {
         </div>
       </div>
     </Card>
+    {byHead && (
+      <Card title="Summary by head" description="What each head of the stay comes to, and who pays what.">
+        <BillHeadSummary heads={bill.heads} payable={bill.payable} payerName={bill.payer.kind !== "SELF" ? (bill.payer.name ?? PAYER_KIND_LABELS[bill.payer.kind]) : null} final={final} />
+      </Card>
+    )}
+    </>
   );
 }
 
@@ -253,6 +282,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
   const canRefund = usePermission("billing.refunds.create");
   const canCancelFinal = usePermission("billing.bills.cancel");
   const canCredit = usePermission("billing.credit_notes.create");
+  const canLink = usePermission("billing.payment_links.manage");
   const [crediting, setCrediting] = useState(false);
   const [paying, setPaying] = useState<PaymentTarget | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -341,6 +371,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
           <PaymentsTable caption="Receipts on this bill" payments={b.payments} />
         </Card>
       )}
+      {b.status === "FINAL" && (canLink || b.patientDueMinor > 0) && <PaymentLinksCard bill={b} canManage={canLink} />}
       <PaymentDialog target={paying} onClose={() => setPaying(null)} />
       <CancelDialog bill={b} open={cancelling} onClose={() => setCancelling(false)} />
       {b.status === "FINAL" && <CreditNoteDialog bill={b} open={crediting} onClose={() => setCrediting(false)} />}

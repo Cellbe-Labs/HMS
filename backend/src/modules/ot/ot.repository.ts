@@ -4,7 +4,10 @@ import { prisma, type Db } from '../../database/client.ts';
 import type { Prisma } from '../../database/generated/client.ts';
 import type { ListSurgeriesQuery } from './ot.schemas.ts';
 
-const withAddenda = { addenda: { orderBy: { createdAt: 'asc' } } } satisfies Prisma.OtSurgeryInclude;
+const withAddenda = {
+  addenda: { orderBy: { createdAt: 'asc' } },
+  items: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+} satisfies Prisma.OtSurgeryInclude;
 export type SurgeryRow = Prisma.OtSurgeryGetPayload<{ include: typeof withAddenda }>;
 
 export const otRepository = {
@@ -57,6 +60,20 @@ export const otRepository = {
   },
   async addAddendum(data: Prisma.OtAddendumUncheckedCreateInput, db: Db) {
     return db.otAddendum.create({ data });
+  },
+
+  // ---- Consumables and implants
+  async addItem(data: Prisma.OtSurgeryItemUncheckedCreateInput, db: Db) {
+    return db.otSurgeryItem.create({ data });
+  },
+  async findItem(surgeryId: string, id: string, db: Db) {
+    return db.otSurgeryItem.findFirst({ where: { id, surgeryId, deletedAt: null } });
+  },
+  async removeItem(id: string, updatedBy: string, db: Db) {
+    return db.otSurgeryItem.update({ where: { id }, data: { deletedAt: new Date(), updatedBy } });
+  },
+  async markItems(ids: string[], data: Prisma.OtSurgeryItemUncheckedUpdateManyInput, db: Db) {
+    if (ids.length > 0) await db.otSurgeryItem.updateMany({ where: { id: { in: ids } }, data });
   },
 
   // A day's bookings across theatres, cancelled ones included (shown struck out).

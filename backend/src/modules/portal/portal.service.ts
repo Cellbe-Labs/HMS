@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { auditService } from '../../audit/index.ts';
-import { AppError, notFound } from '../../common/errors.ts';
+import { AppError, businessRule, notFound } from '../../common/errors.ts';
 import type { AuthedContext, RequestContext } from '../../common/request-context.ts';
 import { env } from '../../config/env.ts';
-import { prisma } from '../../database/client.ts';
+import { prisma, type Db } from '../../database/client.ts';
 import type { PortalLink } from '../../database/generated/client.ts';
 import { appointmentsService } from '../appointments/index.ts';
 import { usersService } from '../auth/index.ts';
@@ -94,6 +94,7 @@ export const portalService = {
   // The token is random (256 bits), returned once, and kept only as a hash.
   async createLink(ctx: AuthedContext, patientId: string) {
     const patient = await patientsService.brief(ctx, patientId);
+    if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', `${patient.fullName}'s death is recorded. Give the family copies of the records instead of a patient link.`);
     const token = randomBytes(32).toString('base64url');
     const link = await prisma.$transaction(async (tx) => {
       const created = await repo.create(
@@ -116,6 +117,21 @@ export const portalService = {
       return created;
     });
     return { ...toLink(link, new Map([[ctx.user.id, ctx.user.name]])), token };
+  },
+
+  // On PatientsDeceased, inside the recording transaction: links shared with the patient stop
+  // working, so nobody opens the record of a deceased patient with an old link.
+  async revokeOnDeath(ctx: AuthedContext, patientId: string, tx: Db) {
+    const count = await repo.revokeAllForPatient(patientId, ctx.user.id, tx);
+    if (count > 0) {
+      await auditService.record(ctx, { action: 'update', entity: 'portal_link', entityId: patientId, patientId, summary: `Switched off ${count} shared link${count === 1 ? '' : 's'}: the patient's death is recorded` }, tx);
+    }
+    // Relatives' family links to this patient's records stop too.
+    const family = await repo.revokeFamilyForMember(patientId, ctx.user.id, tx);
+    if (family > 0) {
+      await auditService.record(ctx, { action: 'update', entity: 'portal_family_link', entityId: patientId, patientId, summary: `Switched off ${family} family link${family === 1 ? '' : 's'}: the patient's death is recorded` }, tx);
+    }
+    return count;
   },
 
   async revokeLink(ctx: AuthedContext, id: string) {

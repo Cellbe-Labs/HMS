@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingSchema, notesSchema } from "./ot-schemas";
+import { bookingSchema, itemSchema, notesSchema, toItemBody } from "./ot-schemas";
 
 const booking = { theatreId: "t1", surgeonId: "s1", anaesthetistId: "", procedureName: "Appendicectomy", anaesthesiaType: "GENERAL", priority: "ELECTIVE", plannedStart: "2026-12-07T09:00", plannedMinutes: "90" } as const;
 
@@ -27,5 +27,18 @@ describe("notesSchema", () => {
   it("checks ASA grade and the anaesthesia times", () => {
     expect(notesSchema.safeParse({ ...blank, asaGrade: "7" }).success).toBe(false);
     expect(notesSchema.safeParse({ ...blank, anaesthesiaStart: "2026-12-07T10:00", anaesthesiaEnd: "2026-12-07T09:00" }).success).toBe(false);
+  });
+});
+
+describe("itemSchema", () => {
+  const item = { kind: "CONSUMABLE", code: "gauze", name: "Gauze swab", quantity: "3", price: "", implantSerial: "", implantBatch: "" } as const;
+  it("sends rupees as paise, and no price as null", () => {
+    expect(itemSchema.parse({ ...item, price: "12.50" }).price).toBe(1250);
+    const body = toItemBody(itemSchema.parse(item));
+    expect(body).toMatchObject({ code: "GAUZE", quantity: 3, unitPriceMinor: null, serviceId: null, implantSerial: null });
+  });
+  it("refuses a zero quantity and a malformed price", () => {
+    expect(itemSchema.safeParse({ ...item, quantity: "0" }).success).toBe(false);
+    expect(itemSchema.safeParse({ ...item, price: "12.345" }).success).toBe(false);
   });
 });

@@ -146,8 +146,20 @@ export interface InsuranceClaimSettledEvent {
   hospitalId: string;
 }
 
+// A patient's death was recorded for the first time (emergency, mortuary). Runs inside the
+// recording transaction: IPD closes an open admission and frees the bed, the portal switches off
+// links shared with the patient.
+export interface PatientsDeceasedEvent {
+  name: 'PatientsDeceased';
+  patientId: string;
+  diedAt: Date;
+  branchId: string;
+  hospitalId: string;
+}
+
 export type DomainEvent =
   | PatientsMergedEvent
+  | PatientsDeceasedEvent
   | OpdVisitCompletedEvent
   | LabResultVerifiedEvent
   | LabCriticalResultEvent

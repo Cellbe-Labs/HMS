@@ -1,4 +1,5 @@
 import { auditService } from '../../audit/index.ts';
+import { publish } from '../../common/events.ts';
 import { businessRule, conflict, notFound } from '../../common/errors.ts';
 import { assertVersion, staleRecord } from '../../common/optimistic-lock.ts';
 import { toPage } from '../../common/pagination.ts';
@@ -372,6 +373,12 @@ export const bedsService = {
       },
       tx,
     );
+    // Housekeeping raises the discharge clean on its board, inside this transaction.
+    await publish(
+      ctx,
+      { name: 'BedsBedReleased', bedId: input.bedId, admissionId: input.admissionId, patientId: input.patientId ?? null, branchId: ctx.user.branchId, hospitalId: ctx.user.hospitalId },
+      tx,
+    );
   },
 
   // Closes the current assignment and opens one on the new bed; refused as a whole if the new bed
@@ -423,6 +430,11 @@ export const bedsService = {
           patientId: input.patientId,
           summary: `Transferred patient from bed ${input.fromBedId} to ${input.toBedId}`,
         },
+        tx,
+      );
+      await publish(
+        ctx,
+        { name: 'BedsBedReleased', bedId: input.fromBedId, admissionId: input.admissionId, patientId: input.patientId, branchId: ctx.user.branchId, hospitalId: ctx.user.hospitalId },
         tx,
       );
 
@@ -806,6 +818,7 @@ export const bedsService = {
       await repo.lockReservationPatient(input.patientId, tx);
       await this.expireOverdue(ctx, now, tx);
       const patient = await patientsService.brief(ctx, input.patientId, tx);
+      if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', `${patient.fullName} (${patient.mrn}) is recorded as deceased. A bed cannot be held.`);
       const existing = await repo.findHeldForPatient(ctx.user.branchId, input.patientId, tx);
       if (existing) {
         throw businessRule('ALREADY_RESERVED', `${patient.fullName} already has a bed held until ${isoDay(existing.expiresAt)}. Release it first.`);

@@ -5,6 +5,8 @@ import {
   checklistBody,
   createSurgeryBody,
   idParams,
+  itemBody,
+  itemParams,
   listSurgeriesQuery,
   listTheatresQuery,
   notesBody,
@@ -53,5 +55,11 @@ export const otController = {
   }),
   addendum: validate({ params: idParams, body: addendumBody }, async (req, res) => {
     res.status(201).json({ data: await otService.addAddendum(authed(req.ctx), req.valid.params.id, req.valid.body.note) });
+  }),
+  addItem: validate({ params: idParams, body: itemBody }, async (req, res) => {
+    res.status(201).json({ data: await otService.addItem(authed(req.ctx), req.valid.params.id, req.valid.body) });
+  }),
+  removeItem: validate({ params: itemParams }, async (req, res) => {
+    res.json({ data: await otService.removeItem(authed(req.ctx), req.valid.params.id, req.valid.params.itemId) });
   }),
 };

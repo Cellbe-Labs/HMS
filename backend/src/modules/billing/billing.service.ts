@@ -15,6 +15,7 @@ import { resolveTariff, type ResolvedTariff } from './tariffs.service.ts';
 import { applyPackageCoverage, packageIncludesOf, remainingIncludes } from './package-coverage.ts';
 import type { Prisma } from '../../database/client.ts';
 import { packagesRepository } from './packages.repository.ts';
+import { headTotals, payableSummary } from './bill-heads.ts';
 import type {
   BillItemInput,
   CancelBillInput,
@@ -151,6 +152,23 @@ function toSummary(bill: BillingBill & { _count: { items: number } }, patients: 
   };
 }
 
+// What of a bill's payments came from the patient's deposit (ADVANCE receipts, less refunds of them).
+function depositAppliedOf(payments: Pick<BillingPayment, 'mode' | 'kind' | 'amountMinor'>[]) {
+  return payments.reduce((sum, p) => (p.mode !== 'ADVANCE' ? sum : p.kind === 'PAYMENT' ? sum + p.amountMinor : p.kind === 'REFUND' ? sum - p.amountMinor : sum), 0);
+}
+
+// The bill grouped by head (room, doctor, medicines ...) with who pays what.
+function headSummary(bill: BillingBill & { items: BillingBillItem[] }, depositAppliedMinor: number) {
+  return {
+    heads: headTotals(bill.items),
+    payable: payableSummary({ totalMinor: bill.totalMinor, payerShareMinor: bill.payerShareMinor, creditedMinor: bill.creditedMinor, depositAppliedMinor, paidMinor: bill.paidMinor }),
+  };
+}
+
+// Lines a ward indent puts on a running bill (medicines, injections and IV fluids, consumables);
+// ward returns come off these.
+const WARD_SUPPLY_CATEGORIES = new Set(['PHARMACY', 'INJECTION_IV', 'CONSUMABLE']);
+
 function toItem({ hospitalId: _h, branchId: _b, billId: _bill, position: _p, createdAt: _c, updatedAt: _u, createdBy: _cb, updatedBy: _ub, ...item }: BillingBillItem) {
   return item;
 }
@@ -275,6 +293,9 @@ export interface AddChargeInput {
   note: string;
   // The module adding it, e.g. DIET, AMBULANCE, BLOODBANK, INSURANCE.
   source: string;
+  // The bill head the line goes under (a SERVICE_CATEGORIES value, e.g. DIET); the service's own
+  // category when left out.
+  category?: string;
 }
 
 // Finds a service of the master by id or exact code (active only).
@@ -340,6 +361,7 @@ export const billingService = {
         : null,
       items: bill.items.map(toItem),
       payments: payments.map((p) => toPayment(p, patients, names)),
+      ...headSummary(bill, depositAppliedOf(payments)),
     };
   },
 
@@ -393,6 +415,8 @@ export const billingService = {
         code: string;
         name: string;
         category?: string;
+        // HSN (medicines) or SAC code, printed on the invoice.
+        hsnSac?: string | null;
         quantity: number;
         unitPriceMinor: number;
         discountMinor?: number;
@@ -409,6 +433,7 @@ export const billingService = {
       code: i.code,
       name: i.name,
       category: i.category ?? 'PHARMACY',
+      hsnSac: i.hsnSac ?? null,
       quantity: i.quantity,
       unitPriceMinor: i.unitPriceMinor,
       discountMinor: i.discountMinor ?? 0,
@@ -733,16 +758,16 @@ export const billingService = {
   async runningBill(ctx: AuthedContext, billId: string, db: Db = prisma) {
     const bill = await billOrThrow(ctx, billId, db);
     const payments = await repo.paymentsForBill(bill.id, db);
-    const depositAppliedMinor = payments.reduce(
-      (sum, p) => (p.mode !== 'ADVANCE' ? sum : p.kind === 'PAYMENT' ? sum + p.amountMinor : p.kind === 'REFUND' ? sum - p.amountMinor : sum),
-      0,
-    );
+    const depositAppliedMinor = depositAppliedOf(payments);
     return {
       id: bill.id,
       patientId: bill.patientId,
       billNumber: bill.billNumber,
       status: bill.status,
-      items: bill.items.map((i) => ({ id: i.id, code: i.code, name: i.name, category: i.category, quantity: i.quantity, unitPriceMinor: i.unitPriceMinor, taxMinor: i.taxMinor, totalMinor: i.totalMinor })),
+      items: bill.items.map((i) => ({ id: i.id, code: i.code, name: i.name, category: i.category, quantity: i.quantity, unitPriceMinor: i.unitPriceMinor, discountMinor: i.discountMinor, taxMinor: i.taxMinor, totalMinor: i.totalMinor })),
+      payerShareMinor: bill.payerShareMinor,
+      payerName: bill.payerName,
+      creditedMinor: bill.creditedMinor,
       subtotalMinor: bill.subtotalMinor,
       discountMinor: bill.discountMinor,
       taxMinor: bill.taxMinor,
@@ -754,6 +779,13 @@ export const billingService = {
     };
   },
 
+  // What the bill's payer (insurer, company, scheme) would cover if the bill came to totalMinor,
+  // e.g. a running bill with the room charges counted so far. 0 for a self-pay bill.
+  async payerShareEstimate(ctx: AuthedContext, billId: string, totalMinor: number, db: Db = prisma) {
+    const bill = await billOrThrow(ctx, billId, db);
+    return payerShareFor(ctx, bill, totalMinor, db);
+  },
+
   // For Pharmacy ward indents, inside its transaction: adds medicine lines to a draft running bill
   // and takes returned medicines off it (from the newest matching PHARMACY lines). The bill row is
   // claimed before its lines are read, so this and an IPD finalise run one after the other.
@@ -763,7 +795,7 @@ export const billingService = {
     billId: string,
     change: {
       summary: string;
-      add?: { code: string; name: string; quantity: number; unitPriceMinor: number; tax: { name: string; rateBasisPoints: number } | null }[];
+      add?: { code: string; name: string; quantity: number; unitPriceMinor: number; tax: { name: string; rateBasisPoints: number } | null; hsnSac?: string | null; category?: string }[];
       credit?: { code: string; unitPriceMinor: number; quantity: number }[];
     },
     tx: Db,
@@ -791,7 +823,7 @@ export const billingService = {
       let left = c.quantity;
       for (let n = lines.length - 1; n >= 0 && left > 0; n--) {
         const l = lines[n]!;
-        if (l.category !== 'PHARMACY' || l.code !== c.code || l.unitPriceMinor !== c.unitPriceMinor || l.quantity === 0) continue;
+        if (!WARD_SUPPLY_CATEGORIES.has(l.category) || l.code !== c.code || l.unitPriceMinor !== c.unitPriceMinor || l.quantity === 0) continue;
         const take = Math.min(left, l.quantity);
         left -= take;
         const quantity = l.quantity - take;
@@ -801,7 +833,7 @@ export const billingService = {
       if (left > 0) throw businessRule('CREDIT_OVER_BILL', 'The running bill has fewer of these medicines than are being returned.');
     }
     lines = lines.filter((l) => l.quantity > 0);
-    for (const a of change.add ?? []) lines.push(priceLine({ id: null, code: a.code, name: a.name, category: 'PHARMACY', priceMinor: a.unitPriceMinor, tax: a.tax }, a.quantity, 0));
+    for (const a of change.add ?? []) lines.push(priceLine({ id: null, code: a.code, name: a.name, category: a.category ?? 'PHARMACY', hsnSac: a.hsnSac ?? null, priceMinor: a.unitPriceMinor, tax: a.tax }, a.quantity, 0));
     const totals = billTotals(lines);
     await repo.replaceItems(billId, lines.map((l, position) => ({ ...scope(ctx), ...stamp(ctx), ...l, billId, position })), tx);
     const after = await repo.updateBill(billId, { ...totals, payerShareMinor: await payerShareFor(ctx, before, totals.totalMinor, tx), updatedBy: ctx.user.id }, tx);
@@ -917,7 +949,9 @@ export const billingService = {
       const before = await repo.updateBill(billId, { updatedBy: ctx.user.id }, db);
       if (before.status !== 'DRAFT') throw businessRule('BILL_NOT_DRAFT', 'The patient\'s bill was just finalised. Try again to start a new one.');
       const tariff = before.tariffId ? await resolveTariff(ctx, null, before.tariffId, null, db, { keep: true }) : null;
-      const priced = await priceItems(ctx, [{ serviceId, quantity: input.quantity, discountMinor: 0 }], db, [], tariff?.rates);
+      const priced = (await priceItems(ctx, [{ serviceId, quantity: input.quantity, discountMinor: 0 }], db, [], tariff?.rates)).map((l) =>
+        input.category ? { ...l, category: input.category } : l,
+      );
       const added = coverLines({ ...before, packageIncludes: remainingIncludes(before.packageIncludes, before.items) as never }, priced);
       const after = await saveDraftLines(ctx, before, [...before.items.map(keptLine), ...added], {}, undefined, db);
       const what = added.map((l) => `${l.quantity} x ${l.name}${l.includedInPackage ? ' (in package)' : ''}`).join(', ');

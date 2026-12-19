@@ -280,3 +280,21 @@ describe('patientsService.search filters', () => {
     expect(searchPatientsQuery.safeParse({ registeredFrom: '10/12/2026' }).success).toBe(false);
   });
 });
+
+describe('patientsService.markDeceased', () => {
+  it('records the death once and tells other modules only the first time', async () => {
+    const { subscribe, clearSubscriptions } = await import('../../common/events.ts');
+    const heard = vi.fn(async () => {});
+    subscribe('PatientsDeceased', heard);
+    const at = new Date('2026-11-04T10:00:00Z');
+    vi.mocked(repo.findPatient).mockResolvedValueOnce(profileRow({ deceasedAt: null }) as never);
+    await patientsService.markDeceased(ctx, 'p1', at, {} as never);
+    expect(repo.update).toHaveBeenCalledWith('p1', expect.objectContaining({ deceasedAt: at }), expect.anything());
+    expect(heard).toHaveBeenCalledWith(ctx, expect.objectContaining({ name: 'PatientsDeceased', patientId: 'p1', diedAt: at }), expect.anything());
+
+    vi.mocked(repo.findPatient).mockResolvedValueOnce(profileRow({ deceasedAt: at }) as never);
+    await patientsService.markDeceased(ctx, 'p1', at, {} as never);
+    expect(heard).toHaveBeenCalledTimes(1);
+    clearSubscriptions();
+  });
+});

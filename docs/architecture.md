@@ -123,7 +123,8 @@ Responses:
 - **Creating a login:** for staff, use **Create login** on their staff profile; it creates the account and links it in one step, with the name and phone from the profile. People who are not on the staff list (for example IT support) are added under Users.
 - **Temporary passwords** can be typed by the admin or generated (`Kx7m-Pq4t-Rz9w`). A generated one is shown once and never stored in clear. Either way, the user must choose their own at first login.
 - **The user page** (`/settings/users/[id]`) shows the account, its linked staff profile, the devices it is logged in on, and its recent audit activity. Actions: edit, reset password, unlock, deactivate or reactivate, log out on one device or everywhere.
-- **When someone leaves**, mark them inactive on their staff profile and tick "also deactivate their login". They are logged out at once, and all their records and history are kept.
+- **When someone leaves**, mark them inactive on their staff profile. Their login is deactivated in the same step (server-side, `usersService.deactivateForStaff`) and they are logged out at once; all their records and history are kept. Reactivating the profile does not turn the login back on.
+- **Leave:** approving a full-day HR leave application puts it on the staff calendar (`staff_leave.hr_leave_id`), so appointments refuse bookings with a doctor on leave; cancelling the approved application frees the days.
 - **My account** (`/account`) lets every user see their details, change their password and theme, and log out their other devices.
 - **Permissions:** `users.read`, `users.create`, `users.update` (details, role, unlock), `users.deactivate`, `users.reset_password`, `users.sessions.manage` (see and end other users' sessions; Admin only by default).
 

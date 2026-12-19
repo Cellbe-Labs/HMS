@@ -79,7 +79,32 @@ export interface Tax {
   isActive: boolean;
 }
 
-export const SERVICE_CATEGORIES = ["CONSULTATION", "PROCEDURE", "ROOM", "LAB_TEST", "IMAGING", "NURSING", "OTHER"] as const;
+// The first seven are the original categories; the rest are the IPD bill heads.
+export const SERVICE_CATEGORIES = [
+  "CONSULTATION",
+  "PROCEDURE",
+  "ROOM",
+  "LAB_TEST",
+  "IMAGING",
+  "NURSING",
+  "OTHER",
+  "DOCTOR_VISIT",
+  "SURGEON_FEE",
+  "ANAESTHESIA",
+  "OT",
+  "ICU",
+  "PHARMACY",
+  "INJECTION_IV",
+  "CONSUMABLE",
+  "IMPLANT",
+  "BLOOD",
+  "DIET",
+  "EQUIPMENT",
+  "PHYSIOTHERAPY",
+  "AMBULANCE",
+  "REGISTRATION",
+  "MISC",
+] as const;
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];
 
 export const SERVICE_CATEGORY_LABELS: Record<ServiceCategory, string> = {
@@ -90,6 +115,22 @@ export const SERVICE_CATEGORY_LABELS: Record<ServiceCategory, string> = {
   IMAGING: "Imaging",
   NURSING: "Nursing",
   OTHER: "Other",
+  DOCTOR_VISIT: "Doctor visit",
+  SURGEON_FEE: "Surgeon fee",
+  ANAESTHESIA: "Anaesthesia",
+  OT: "Operation theatre",
+  ICU: "ICU",
+  PHARMACY: "Medicines",
+  INJECTION_IV: "Injection or IV fluid",
+  CONSUMABLE: "Consumable",
+  IMPLANT: "Implant",
+  BLOOD: "Blood product",
+  DIET: "Diet",
+  EQUIPMENT: "Equipment",
+  PHYSIOTHERAPY: "Physiotherapy",
+  AMBULANCE: "Ambulance",
+  REGISTRATION: "Registration",
+  MISC: "Miscellaneous",
 };
 
 export interface Service {

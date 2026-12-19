@@ -63,7 +63,7 @@ describe("BloodRequestDetailPage", () => {
   });
 
   it("records a transfusion reaction to an issued bag", async () => {
-    const issued = bloodRequest({ unitsIssued: 1, issuedUnits: [{ id: "unit-1", bagNumber: "BAG-2026-000001", bloodGroup: "O_NEG", component: "PRBC", issuedAt: "2026-12-06T05:10:00Z", issuedByName: "Meena Tech" }] });
+    const issued = bloodRequest({ unitsIssued: 1, issuedUnits: [{ id: "unit-1", bagNumber: "BAG-2026-000001", bloodGroup: "O_NEG", component: "PRBC", issuedAt: "2026-12-06T05:10:00Z", issuedByName: "Meena Tech", billId: null, chargeNote: null }] });
     const { user } = setup(issued);
     const record = vi.spyOn(bloodbankApi, "recordReaction").mockResolvedValue(issued);
     await user.click(await screen.findByRole("button", { name: "Record reaction" }));

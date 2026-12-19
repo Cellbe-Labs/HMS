@@ -23,6 +23,8 @@ export interface PharmacyMedicineSummary {
   unit: string;
   priceMinor: number;
   taxPercent: number;
+  // HSN code for GST invoices; null when not set.
+  hsnCode: string | null;
   reorderLevel: number;
   quantityOnHand: number;
   isActive: boolean;
@@ -166,6 +168,8 @@ export interface PharmacySaleLineDetail {
   returnedQuantity: number;
   unitPriceMinor: number;
   taxPercent: number;
+  // Copied from the medicine when sold.
+  hsnCode: string | null;
   taxMinor: number;
   totalMinor: number;
   substitutionReason?: string | null;
@@ -286,6 +290,7 @@ export interface MedicineBody {
   unit: string;
   priceMinor: number;
   taxPercent: number;
+  hsnCode: string | null;
   reorderLevel: number;
   schedule?: DrugSchedule | null;
 }

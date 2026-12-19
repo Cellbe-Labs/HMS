@@ -10,6 +10,7 @@ import { auditRoutes } from './audit/audit.routes.ts';
 import { errorHandler, notFoundHandler } from './common/error-handler.ts';
 import { logger, requestErrorObject, requestLogSerializers } from './common/logger.ts';
 import { registerPatientsMergedHandlers } from './common/patients-merged-handlers.ts';
+import { registerPatientDeceasedHandlers } from './common/patient-deceased-handlers.ts';
 import { requestContext } from './common/request-context.ts';
 import { env } from './config/env.ts';
 import { prisma } from './database/client.ts';
@@ -49,6 +50,8 @@ import { insuranceRoutes } from './modules/insurance/insurance.routes.ts';
 import { dietRoutes } from './modules/diet/diet.routes.ts';
 import { housekeepingRoutes } from './modules/housekeeping/housekeeping.routes.ts';
 import { registerHousekeepingBedReleased } from './modules/housekeeping/index.ts';
+import { registerBillingClaimSettled } from './modules/billing/index.ts';
+import { registerInsuranceBillCancelled } from './modules/insurance/index.ts';
 import { assetsRoutes } from './modules/assets/assets.routes.ts';
 import { ambulanceRoutes } from './modules/ambulance/ambulance.routes.ts';
 import { mortuaryRoutes } from './modules/mortuary/mortuary.routes.ts';
@@ -146,6 +149,8 @@ export function createApp(): Express {
   registerBillCancelledHandler();
   registerRadiologyOpdVisitCompleted();
   registerPatientsMergedHandlers();
+  // A recorded death closes the open IPD stay (bed freed) and switches off portal links.
+  registerPatientDeceasedHandlers();
   registerCrmFeedbackSource(async (ctx, query) => {
     const result = await portalService.listFeedback(ctx, query);
     return {
@@ -155,6 +160,10 @@ export function createApp(): Express {
   });
   // Housekeeping raises a discharge clean when a bed is released.
   registerHousekeepingBedReleased();
+  // Billing records the insurer's settlement as a payment on the claimed bill.
+  registerBillingClaimSettled();
+  // Insurance refuses to let a bill under a live claim be cancelled.
+  registerInsuranceBillCancelled();
 
   app.use(notFoundHandler);
   app.use(errorHandler);

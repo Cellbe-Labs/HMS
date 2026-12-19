@@ -7,13 +7,14 @@ import { dayRangeIn, todayIn } from '../../common/time-zone.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import type { OtTheatre } from '../../database/generated/client.ts';
 import { usersService } from '../auth/index.ts';
+import { billingService } from '../billing/index.ts';
 import { ipdService } from '../ipd/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { staffService } from '../staff/index.ts';
 import { CHECKLIST, CHECKLIST_PHASES, phaseComplete, phaseOf, type ChecklistState } from './checklist.ts';
 import { otRepository as repo, type SurgeryRow } from './ot.repository.ts';
-import type { CreateSurgeryInput, ListSurgeriesQuery, NotesInput, RescheduleInput, StatusInput, TheatreInput, UpdateTheatreInput } from './ot.schemas.ts';
+import type { CreateSurgeryInput, ItemInput, ListSurgeriesQuery, NotesInput, RescheduleInput, StatusInput, TheatreInput, UpdateTheatreInput } from './ot.schemas.ts';
 
 const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 const MINUTE = 60_000;
@@ -81,6 +82,22 @@ function toSurgery(
       writtenByName: s.notesBy ? (refs.users.get(s.notesBy) ?? null) : null,
     },
     addenda: s.addenda.map((a) => ({ id: a.id, note: a.note, authorName: refs.users.get(a.authorId) ?? null, createdAt: a.createdAt.toISOString() })),
+    items: s.items.map((i) => ({
+      id: i.id,
+      kind: i.kind,
+      code: i.code,
+      name: i.name,
+      quantity: i.quantity,
+      unitPriceMinor: i.unitPriceMinor,
+      taxName: i.taxName,
+      taxRateBasisPoints: i.taxRateBasisPoints,
+      implantSerial: i.implantSerial,
+      implantBatch: i.implantBatch,
+      billId: i.billId,
+      chargedAt: i.chargedAt?.toISOString() ?? null,
+      chargeNote: i.chargeNote,
+      createdAt: i.createdAt.toISOString(),
+    })),
     version: s.version,
   };
 }
@@ -105,6 +122,64 @@ async function surgeryOrThrow(ctx: AuthedContext, id: string, db: Db = prisma) {
   const s = await repo.findSurgery(ctx.user.branchId, id, db);
   if (!s) throw notFound('Surgery');
   return s;
+}
+
+const rupees = (minor: number) => `₹${(minor / 100).toFixed(2)}`;
+
+// The price of a consumable or implant: the service given, else a service with the typed code, else
+// the price typed in. Null price when none is found: the line is kept and not charged.
+async function priceItem(ctx: AuthedContext, input: ItemInput, db: Db) {
+  if (input.serviceId) {
+    const service = (await settingsService.pricedServices(ctx, [input.serviceId], db)).get(input.serviceId);
+    if (!service) throw notFound('Service');
+    if (!service.isActive) throw businessRule('SERVICE_INACTIVE', `${service.name} is no longer in use.`);
+    return { code: service.code, name: service.name, unitPriceMinor: service.priceMinor, tax: service.tax };
+  }
+  const code = input.code!;
+  if (input.unitPriceMinor !== null) return { code, name: input.name!, unitPriceMinor: input.unitPriceMinor, tax: null };
+  const page = await settingsService.listServices(ctx, { page: 1, pageSize: 20, search: code, isActive: true } as never);
+  const match = (page.data as { id: string; code: string }[]).find((s) => s.code.toUpperCase() === code);
+  const service = match ? (await settingsService.pricedServices(ctx, [match.id], db)).get(match.id) : undefined;
+  return service ? { code, name: input.name!, unitPriceMinor: service.priceMinor, tax: service.tax } : { code, name: input.name!, unitPriceMinor: null, tax: null };
+}
+
+// On completion: the priced lines go on the running bill of the patient's open admission, in the
+// completing transaction. Lines that cannot be charged keep a note saying why.
+async function chargeItems(ctx: AuthedContext, s: SurgeryRow, tx: Db) {
+  const items = s.items.filter((i) => !i.billId);
+  if (items.length === 0) return '';
+  const priced = items.filter((i) => i.unitPriceMinor !== null);
+  const unpriced = items.filter((i) => i.unitPriceMinor === null);
+  await repo.markItems(unpriced.map((i) => i.id), { chargeNote: 'No price in the service master: not charged. Add it to the bill by hand.', updatedBy: ctx.user.id }, tx);
+  const running = await ipdService.runningBillFor(ctx, s.patientId, tx);
+  if (!running) {
+    await repo.markItems(priced.map((i) => i.id), { chargeNote: 'Patient not admitted: bill at the counter.', updatedBy: ctx.user.id }, tx);
+    return priced.length ? ', items not charged (patient not admitted)' : '';
+  }
+  if (priced.length === 0) return ', no priced items to charge';
+  const charged = await billingService.changeRunningBill(
+    ctx,
+    running.billId,
+    {
+      summary: `OT items for ${s.surgeryNumber}`,
+      add: priced.map((i) => ({
+        code: i.code,
+        name: `${i.name}${i.kind === 'IMPLANT' && i.implantSerial ? ` (serial ${i.implantSerial})` : ''}`,
+        quantity: i.quantity,
+        unitPriceMinor: i.unitPriceMinor!,
+        category: i.kind === 'IMPLANT' ? 'IMPLANT' : 'CONSUMABLE',
+        tax: i.taxName ? { name: i.taxName, rateBasisPoints: i.taxRateBasisPoints } : null,
+      })),
+    },
+    tx,
+  );
+  if (!charged) {
+    await repo.markItems(priced.map((i) => i.id), { chargeNote: 'The running bill was already final: not charged. Add it to a new bill.', updatedBy: ctx.user.id }, tx);
+    return ', items not charged (running bill final)';
+  }
+  await repo.markItems(priced.map((i) => i.id), { billId: running.billId, chargedAt: new Date(), chargeNote: null, updatedBy: ctx.user.id }, tx);
+  const total = priced.reduce((sum, i) => sum + i.quantity * i.unitPriceMinor!, 0);
+  return `, ${priced.length} item${priced.length === 1 ? '' : 's'} (${rupees(total)} before tax) charged to the running bill of ${running.admissionNumber}`;
 }
 
 function busyMessage(clash: { surgeryNumber: string; plannedStart: Date; plannedMinutes: number }) {
@@ -271,6 +346,7 @@ export const otService = {
       const state = checklistOf(before);
       const now = new Date();
       let data: Record<string, unknown>;
+      let chargeText = '';
       if (input.status === 'IN_PROGRESS') {
         if (before.status !== 'SCHEDULED') throw businessRule('INVALID_STATUS_CHANGE', 'Only a scheduled surgery can start.');
         if (!phaseComplete(state, 'SIGN_IN') || !phaseComplete(state, 'TIME_OUT')) {
@@ -282,6 +358,7 @@ export const otService = {
         if (!phaseComplete(state, 'SIGN_OUT')) throw businessRule('CHECKLIST_INCOMPLETE', 'Complete the sign out of the safety checklist first.');
         if (!before.procedureDone) throw businessRule('NOTES_MISSING', 'Write the operative note (procedure done) before completing.');
         data = { status: 'COMPLETED', completedAt: now };
+        chargeText = await chargeItems(ctx, before, tx);
       } else {
         if (before.status !== 'SCHEDULED') throw businessRule('INVALID_STATUS_CHANGE', 'Only a surgery not yet started can be cancelled.');
         data = { status: 'CANCELLED', cancelledAt: now, cancelReason: input.reason };
@@ -295,7 +372,7 @@ export const otService = {
           entity: 'ot_surgery',
           entityId: id,
           patientId: before.patientId,
-          summary: `${words} surgery ${before.surgeryNumber}${input.status === 'CANCELLED' ? `: ${input.reason}` : ''}`,
+          summary: `${words} surgery ${before.surgeryNumber}${input.status === 'CANCELLED' ? `: ${input.reason}` : ''}${chargeText}`,
           changes: { status: { from: before.status, to: input.status } },
         },
         tx,
@@ -318,6 +395,54 @@ export const otService = {
       const after = await repo.updateSurgery(id, { ...notes, notesBy: ctx.user.id, updatedBy: ctx.user.id }, version, tx);
       await auditService.record(ctx, { action: 'update', entity: 'ot_surgery', entityId: id, patientId: before.patientId, summary: `Saved operative and anaesthesia notes of ${before.surgeryNumber}` }, tx);
       return after;
+    });
+    return one(ctx, row);
+  },
+
+  // ---- Consumables and implants ----------------------------------------------------------------
+
+  // A line used in the surgery, until it is completed. Charged on completion.
+  async addItem(ctx: AuthedContext, id: string, input: ItemInput) {
+    const row = await prisma.$transaction(async (tx) => {
+      const s = await surgeryOrThrow(ctx, id, tx);
+      if (s.status === 'COMPLETED' || s.status === 'CANCELLED') throw businessRule('SURGERY_CLOSED', 'Items can only be added before the surgery is completed.');
+      const price = await priceItem(ctx, input, tx);
+      const created = await repo.addItem(
+        {
+          hospitalId: ctx.user.hospitalId,
+          branchId: ctx.user.branchId,
+          ...stamp(ctx),
+          surgeryId: id,
+          kind: input.kind,
+          code: price.code,
+          name: price.name,
+          quantity: input.quantity,
+          unitPriceMinor: price.unitPriceMinor,
+          taxName: price.tax?.name ?? null,
+          taxRateBasisPoints: price.tax?.rateBasisPoints ?? 0,
+          implantSerial: input.implantSerial,
+          implantBatch: input.implantBatch,
+          chargeNote: price.unitPriceMinor === null ? 'No price in the service master: will not be charged.' : null,
+        },
+        tx,
+      );
+      const what = `${input.quantity} x ${price.name}${input.implantSerial ? ` (serial ${input.implantSerial})` : ''}`;
+      await auditService.record(ctx, { action: 'create', entity: 'ot_surgery_item', entityId: created.id, patientId: s.patientId, summary: `Added ${input.kind === 'IMPLANT' ? 'implant' : 'consumable'} ${what} to ${s.surgeryNumber}` }, tx);
+      return surgeryOrThrow(ctx, id, tx);
+    });
+    return one(ctx, row);
+  },
+
+  // A line added by mistake. Kept, marked removed.
+  async removeItem(ctx: AuthedContext, id: string, itemId: string) {
+    const row = await prisma.$transaction(async (tx) => {
+      const s = await surgeryOrThrow(ctx, id, tx);
+      if (s.status === 'COMPLETED' || s.status === 'CANCELLED') throw businessRule('SURGERY_CLOSED', 'Items can only be removed before the surgery is completed.');
+      const item = await repo.findItem(id, itemId, tx);
+      if (!item) throw notFound('Surgery item');
+      await repo.removeItem(item.id, ctx.user.id, tx);
+      await auditService.record(ctx, { action: 'delete', entity: 'ot_surgery_item', entityId: item.id, patientId: s.patientId, summary: `Removed ${item.quantity} x ${item.name} from ${s.surgeryNumber}` }, tx);
+      return surgeryOrThrow(ctx, id, tx);
     });
     return one(ctx, row);
   },

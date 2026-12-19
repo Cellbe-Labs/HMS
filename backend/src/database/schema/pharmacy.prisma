@@ -59,6 +59,8 @@ model PharmacyMedicine {
   unit           String                @default("unit")
   priceMinor     Int                   @map("price_minor")
   taxPercent     Int                   @default(0) @map("tax_percent")
+  // HSN code printed on GST invoices; copied onto each sale line when sold.
+  hsnCode        String?               @map("hsn_code")
   reorderLevel   Int                   @default(0) @map("reorder_level")
   quantityOnHand Int                   @default(0) @map("quantity_on_hand")
   isActive       Boolean               @default(true) @map("is_active")
@@ -204,6 +206,8 @@ model PharmacySaleLine {
   quantity           Int
   unitPriceMinor     Int      @map("unit_price_minor")
   taxPercent         Int      @default(0) @map("tax_percent")
+  // Copied from the medicine at sale time, so later edits never change an old invoice.
+  hsnCode            String?  @map("hsn_code")
   taxMinor           Int      @default(0) @map("tax_minor")
   totalMinor         Int      @map("total_minor")
   substitutionReason String?  @map("substitution_reason")

@@ -30,7 +30,15 @@ import {
   type LabResultFlag,
   type LabSampleType,
 } from "../types";
-import { awaitingOutsideReport, OutsourceDialog, outsourceCandidates, ReceiveOutsourcedDialog } from "./outsource-dialogs";
+import {
+  awaitingOutsideReport,
+  OutsideReportLink,
+  outsideReportTargets,
+  OutsourceDialog,
+  outsourceCandidates,
+  ReceiveOutsourcedDialog,
+  UploadOutsideReportDialog,
+} from "./outsource-dialogs";
 import { ResultsEntryForm } from "./results-entry-form";
 import { SampleBarcodeDialog } from "./sample-barcode-dialog";
 
@@ -68,6 +76,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   // Dialog states
   const [outsourceOpen, setOutsourceOpen] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState(false);
+  const [reportUploadOpen, setReportUploadOpen] = useState(false);
   const [barcodeOpen, setBarcodeOpen] = useState(false);
   const [resultsEntryOpen, setResultsEntryOpen] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
@@ -215,6 +224,12 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               </Button>
             )}
 
+            {canOutsource && order.status !== "CANCELLED" && outsideReportTargets(order).length > 0 && (
+              <Button variant="secondary" onClick={() => setReportUploadOpen(true)}>
+                Attach outside report
+              </Button>
+            )}
+
             {order.status === "RESULT_ENTERED" && canVerify && (
               <Button variant="primary" onClick={() => setVerifyOpen(true)} disabled={verifyMutation.isPending}>
                 Verify results
@@ -241,6 +256,12 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       {order.hasCritical && (
         <Alert tone="critical" title="Critical result">
           At least one result is in the critical range. Tell the doctor now.
+        </Alert>
+      )}
+
+      {order.chargeNote && (
+        <Alert tone="warning" title="Not charged">
+          {order.chargeNote}
         </Alert>
       )}
 
@@ -318,6 +339,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                     Received <span className="font-mono">{formatDateTime(item.outsource.receivedAt, hospital.timezone)}</span>
                   </span>
                 )}
+                {item.outsource.report && <OutsideReportLink orderId={order.id} itemId={item.id} report={item.outsource.report} />}
               </div>
             )}
 
@@ -399,6 +421,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       </div>
 
       {outsourceOpen && <OutsourceDialog order={order} open={outsourceOpen} onClose={() => setOutsourceOpen(false)} />}
+      {reportUploadOpen && <UploadOutsideReportDialog order={order} open={reportUploadOpen} onClose={() => setReportUploadOpen(false)} />}
       {receiveOpen && <ReceiveOutsourcedDialog order={order} open={receiveOpen} onClose={() => setReceiveOpen(false)} />}
 
       {/* Sample Barcode Dialog */}

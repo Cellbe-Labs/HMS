@@ -114,6 +114,9 @@ model StaffLeave {
   startDate  DateTime  @map("start_date") @db.Date
   endDate    DateTime  @map("end_date") @db.Date
   reason     String?
+  // Set when the leave comes from an approved HR leave application (hr module); cancelling the
+  // application takes it off the calendar too.
+  hrLeaveId  String?   @map("hr_leave_id") @db.Uuid
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy  String?   @map("created_by") @db.Uuid
@@ -124,6 +127,7 @@ model StaffLeave {
   staff StaffMember @relation(fields: [staffId], references: [id])
 
   @@index([staffId, startDate])
+  @@index([hrLeaveId])
   @@map("staff_leave")
   @@schema("staff")
 }

@@ -9,10 +9,133 @@ import { formatDate, formatMoney, formatRate } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { amountInWords, taxableValueOf, taxSummary } from "../gst";
 import { useBill } from "../hooks/use-billing";
-import { PAYMENT_KIND_LABELS, PAYMENT_MODE_LABELS, type BillDetail } from "../types";
+import { PAYMENT_KIND_LABELS, PAYMENT_MODE_LABELS, type BillDetail, type BillItem } from "../types";
+import { groupByHead } from "./bill-head-summary";
 
 const cell = "border border-border-strong px-1.5 py-1";
 const num = `${cell} text-right font-mono whitespace-nowrap`;
+
+function LineRow({ item, index, money }: { item: BillItem; index: number; money: (minor: number) => string }) {
+  return (
+    <tr>
+      <td className={`${cell} font-mono`}>{index}</td>
+      <td className={cell}>{item.name}</td>
+      <td className={`${cell} font-mono`}>{item.hsnSac ?? "—"}</td>
+      <td className={num}>{item.quantity}</td>
+      <td className={num}>{money(item.unitPriceMinor)}</td>
+      <td className={num}>{item.discountMinor > 0 ? money(item.discountMinor) : "—"}</td>
+      <td className={num}>{money(taxableValueOf(item))}</td>
+      <td className={num}>{item.taxRateBasisPoints > 0 ? formatRate(item.taxRateBasisPoints) : "Nil"}</td>
+      <td className={num}>{money(item.taxMinor)}</td>
+      <td className={num}>{money(item.totalMinor)}</td>
+    </tr>
+  );
+}
+
+// An inpatient bill: lines under each head (room, doctor, medicines ...) with the head's subtotal.
+function LinesByHead({ bill, money }: { bill: BillDetail; money: (minor: number) => string }) {
+  let n = 0;
+  return (
+    <table className="w-full border-collapse text-[9pt]" aria-label="Services billed">
+      <thead>
+        <tr className="text-left">
+          <th className={cell}>#</th>
+          <th className={cell}>Service</th>
+          <th className={cell}>HSN/SAC</th>
+          <th className={`${cell} text-right`}>Qty</th>
+          <th className={`${cell} text-right`}>Rate</th>
+          <th className={`${cell} text-right`}>Discount</th>
+          <th className={`${cell} text-right`}>Taxable value</th>
+          <th className={`${cell} text-right`}>GST</th>
+          <th className={`${cell} text-right`}>GST amount</th>
+          <th className={`${cell} text-right`}>Amount</th>
+        </tr>
+      </thead>
+      {groupByHead(bill.items, bill.heads).map((g) => (
+        <tbody key={g.head}>
+          <tr>
+            <th colSpan={10} scope="colgroup" className={`${cell} text-left font-bold uppercase`}>
+              {g.label}
+            </th>
+          </tr>
+          {g.items.map((item) => (
+            <LineRow key={item.id} item={item} index={++n} money={money} />
+          ))}
+          <tr className="font-bold">
+            <td className={cell} colSpan={9}>
+              Subtotal, {g.label.toLowerCase()}
+            </td>
+            <td className={num}>{money(bill.heads.find((h) => h.head === g.head)!.totalMinor)}</td>
+          </tr>
+        </tbody>
+      ))}
+    </table>
+  );
+}
+
+// Head-wise summary of an inpatient bill and who pays what.
+function HeadSummary({ bill, money }: { bill: BillDetail; money: (minor: number) => string }) {
+  const p = bill.payable;
+  return (
+    <table className="w-full border-collapse text-[9pt]" aria-label="Summary by head">
+      <caption className="pb-1 text-left text-[9pt] font-bold uppercase">Summary by head</caption>
+      <thead>
+        <tr>
+          <th className={`${cell} text-left`}>Head</th>
+          <th className={`${cell} text-right`}>Gross</th>
+          <th className={`${cell} text-right`}>Discount</th>
+          <th className={`${cell} text-right`}>GST</th>
+          <th className={`${cell} text-right`}>Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {bill.heads.map((h) => (
+          <tr key={h.head}>
+            <td className={cell}>{h.label}</td>
+            <td className={num}>{money(h.grossMinor)}</td>
+            <td className={num}>{h.discountMinor > 0 ? money(h.discountMinor) : "—"}</td>
+            <td className={num}>{money(h.taxMinor)}</td>
+            <td className={num}>{money(h.totalMinor)}</td>
+          </tr>
+        ))}
+        <tr className="font-bold">
+          <td className={cell} colSpan={4}>
+            Bill total
+          </td>
+          <td className={num}>{money(p.totalMinor)}</td>
+        </tr>
+        {p.payerShareMinor > 0 && (
+          <tr>
+            <td className={cell} colSpan={4}>
+              Payable by {bill.payer.name ?? "payer"}
+            </td>
+            <td className={num}>{money(p.payerShareMinor)}</td>
+          </tr>
+        )}
+        <tr>
+          <td className={cell} colSpan={4}>
+            Deposit used
+          </td>
+          <td className={num}>{money(p.depositAppliedMinor)}</td>
+        </tr>
+        {p.otherPaidMinor > 0 && (
+          <tr>
+            <td className={cell} colSpan={4}>
+              Other payments
+            </td>
+            <td className={num}>{money(p.otherPaidMinor)}</td>
+          </tr>
+        )}
+        <tr className="font-bold">
+          <td className={cell} colSpan={4}>
+            Payable by patient
+          </td>
+          <td className={num}>{money(p.patientPayableMinor)}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
 
 function Lines({ bill, money }: { bill: BillDetail; money: (minor: number) => string }) {
   return (
@@ -194,7 +317,8 @@ export function BillPrintPage({ billId }: { billId: string }) {
           </dl>
         </div>
 
-        <Lines bill={b} money={money} />
+        {b.source === "IPD" && b.heads.length > 0 ? <LinesByHead bill={b} money={money} /> : <Lines bill={b} money={money} />}
+        {b.source === "IPD" && b.heads.length > 0 && <HeadSummary bill={b} money={money} />}
 
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="min-w-0 flex-1">

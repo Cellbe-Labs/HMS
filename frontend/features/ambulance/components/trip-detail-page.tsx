@@ -275,7 +275,13 @@ export function AmbulanceTripDetailPage({ tripId }: { tripId: string }) {
           <DetailRow label="Attendant">{t.attendant?.fullName ?? null}</DetailRow>
           <DetailRow label="Charge">
             <span className="font-mono">{formatMoney(t.chargeMinor)}</span>
+            {t.billId && <span className="ml-2 text-ink-muted">On the patient&apos;s bill</span>}
           </DetailRow>
+          {t.chargeNote && (
+            <DetailRow label="Billing">
+              <span className="text-warning">{t.chargeNote}</span>
+            </DetailRow>
+          )}
           <DetailRow label="Odometer">{t.odometerStartKm !== null ? `${t.odometerStartKm} to ${t.odometerEndKm ?? "…"} km${t.distanceKm !== null ? ` (${t.distanceKm} km)` : ""}` : null}</DetailRow>
           <DetailRow label="Last known location">{t.lastKnownLocation ? <>{t.lastKnownLocation} at {time(t.locationUpdatedAt)}</> : null}</DetailRow>
           <DetailRow label="Note">{t.note}</DetailRow>

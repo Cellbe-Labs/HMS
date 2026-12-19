@@ -40,6 +40,7 @@ export const ID_SEQUENCES = {
   mortuary_case: { label: 'Mortuary case', prefix: 'MRT', resetRule: 'CALENDAR_YEAR', padding: 6 },
   quality_incident: { label: 'Incident report', prefix: 'INC', resetRule: 'CALENDAR_YEAR', padding: 6 },
   hr_payroll_run: { label: 'Payroll run', prefix: 'PAY', resetRule: 'CALENDAR_YEAR', padding: 6 },
+  diet_pantry_order: { label: 'Pantry order', prefix: 'PAN', resetRule: 'CALENDAR_YEAR', padding: 6 },
 } as const satisfies Record<string, { label: string; prefix: string; resetRule: ResetRule; padding: number; invoice?: boolean }>;
 
 export type IdSequenceKey = keyof typeof ID_SEQUENCES;

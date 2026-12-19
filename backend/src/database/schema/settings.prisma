@@ -120,6 +120,23 @@ enum ServiceCategory {
   IMAGING
   NURSING
   OTHER
+  // IPD bill heads (docs/plans/2026-12-18-ipd-bill-charge-heads.md).
+  DOCTOR_VISIT
+  SURGEON_FEE
+  ANAESTHESIA
+  OT
+  ICU
+  PHARMACY
+  INJECTION_IV
+  CONSUMABLE
+  IMPLANT
+  BLOOD
+  DIET
+  EQUIPMENT
+  PHYSIOTHERAPY
+  AMBULANCE
+  REGISTRATION
+  MISC
 
   @@map("settings_service_category")
   @@schema("settings")

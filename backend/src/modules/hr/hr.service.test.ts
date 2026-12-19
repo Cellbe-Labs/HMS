@@ -17,6 +17,8 @@ vi.mock('../staff/index.ts', () => ({
   staffService: {
     names: vi.fn(async (_ctx: unknown, ids: string[]) => new Map(ids.map((id) => [id, `Name ${id}`]))),
     list: vi.fn(async () => ({ data: [{ id: 'staff-me' }], meta: { page: 1, pageSize: 1, total: 1 } })),
+    addLeaveFromHr: vi.fn(),
+    cancelLeaveFromHr: vi.fn(),
   },
 }));
 
@@ -149,6 +151,29 @@ describe('leave', () => {
     const result = await hrService.decideLeave(ctx, 'leave-1', 1, 'APPROVED', null);
     expect(vi.mocked(repo.updateLeave).mock.calls[0]![1]).toMatchObject({ status: 'APPROVED', decidedBy: ctx.user.id });
     expect(result.status).toBe('APPROVED');
+  });
+
+  it('puts approved full-day leave on the staff calendar, so the doctor cannot be booked', async () => {
+    const { staffService } = await import('../staff/index.ts');
+    vi.mocked(staffService.addLeaveFromHr).mockClear();
+    await hrService.decideLeave(ctx, 'leave-1', 1, 'APPROVED', null);
+    expect(vi.mocked(staffService.addLeaveFromHr).mock.calls[0]![1]).toMatchObject({ hrLeaveId: 'leave-1', staffId: 'staff-other', startDate: '2026-12-10', endDate: '2026-12-11' });
+  });
+
+  it('does not block the day for a rejected or half-day leave', async () => {
+    const { staffService } = await import('../staff/index.ts');
+    vi.mocked(staffService.addLeaveFromHr).mockClear();
+    await hrService.decideLeave(ctx, 'leave-1', 1, 'REJECTED', null);
+    vi.mocked(repo.findLeave).mockResolvedValueOnce(leave({ halfDay: true }) as never);
+    await hrService.decideLeave(ctx, 'leave-1', 1, 'APPROVED', null);
+    expect(staffService.addLeaveFromHr).not.toHaveBeenCalled();
+  });
+
+  it('frees the calendar when approved leave is cancelled', async () => {
+    const { staffService } = await import('../staff/index.ts');
+    vi.mocked(repo.findLeave).mockResolvedValueOnce(leave({ status: 'APPROVED', staffId: 'staff-me' }) as never);
+    await hrService.cancelLeave(ctx, 'leave-1', 1);
+    expect(staffService.cancelLeaveFromHr).toHaveBeenCalledWith(ctx, 'leave-1', expect.anything());
   });
 
   it('refuses deciding a leave that is not pending', async () => {

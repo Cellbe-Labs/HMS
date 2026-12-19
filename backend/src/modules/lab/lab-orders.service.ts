@@ -4,6 +4,7 @@ import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import { auditService, diffChanges } from '../../audit/index.ts';
 import { billingService } from '../billing/index.ts';
+import { ipdService } from '../ipd/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { usersService } from '../auth/index.ts';
@@ -11,6 +12,21 @@ import { staffService } from '../staff/index.ts';
 import { labRepository as repo } from './lab.repository.ts';
 import { stamp, scope, canSeeUnverified, currentResults, orderForUpdate, outsourceSummary, outsourceDetail, isCritical } from './lab-helpers.ts';
 import type { CancelLabOrderInput, CollectSampleInput, CreateLabOrderInput, ListLabOrdersQuery } from './lab.schemas.ts';
+
+// An inpatient order goes on the admission's running bill, inside the ordering transaction, priced
+// on the bill's tariff by billing. A final bill (or a stay without one) leaves the order uncharged
+// with a note, so the tests are never held up by billing.
+async function chargeRunningBill(ctx: AuthedContext, patientId: string, admissionId: string, serviceIds: string[], orderNumber: string, tx: Db) {
+  const running = await ipdService.runningBillFor(ctx, patientId, tx);
+  if (!running) return { billId: null, chargeNote: 'The admission has no running bill. Add the tests to the bill by hand.' };
+  if ((await billingService.runningBill(ctx, running.billId, tx)).status !== 'DRAFT') {
+    return { billId: null, chargeNote: 'The running bill is already final. Add the tests to a new bill.' };
+  }
+  for (const serviceId of serviceIds) {
+    await billingService.addCharge(ctx, { patientId, admissionId, serviceId, quantity: 1, note: `Lab order ${orderNumber}`, source: 'LAB' }, tx);
+  }
+  return { billId: running.billId, chargeNote: null };
+}
 
 export const labOrdersService = {
   async listOrders(ctx: AuthedContext, query: ListLabOrdersQuery) {
@@ -85,7 +101,7 @@ export const labOrdersService = {
       usersService.names(ctx, [
         ...order.items.flatMap((i) => i.results.map((r) => r.enteredBy)),
         ...order.items.map((i) => i.sample?.collectedBy).filter((id): id is string => Boolean(id)),
-        ...order.items.flatMap((i) => [i.outsourcedBy, i.outsourceReceivedBy]).filter((id): id is string => Boolean(id)),
+        ...order.items.flatMap((i) => [i.outsourcedBy, i.outsourceReceivedBy, i.outsideReportUploadedBy]).filter((id): id is string => Boolean(id)),
       ]),
     ]);
 
@@ -121,6 +137,7 @@ export const labOrdersService = {
       createdAt: order.createdAt.toISOString(),
       verifiedAt: order.verifiedAt?.toISOString() ?? null,
       billId: order.billId,
+      chargeNote: order.chargeNote ?? null,
       itemCount: order.items.length,
       hasAbnormal: visibleOrderResults.some((r) => r.flag && r.flag !== 'NORMAL'),
       hasCritical: visibleOrderResults.some((r) => isCritical(r.flag)),
@@ -175,6 +192,8 @@ export const labOrdersService = {
   // marked with the package. A test ordered on its own as well as in a package is done and billed
   // once, as part of the package.
   async createOrder(ctx: AuthedContext, input: CreateLabOrderInput) {
+    const patient = await patientsService.brief(ctx, input.patientId);
+    if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', 'This patient has died. Lab tests cannot be ordered.');
     const packageIds = [...new Set(input.packageIds)];
     const packages = await repo.findPackagesByIds(ctx.user.branchId, packageIds);
     if (packages.length !== packageIds.length) throw notFound('One or more selected lab packages');
@@ -207,7 +226,12 @@ export const labOrdersService = {
       const orderNumber = await settingsService.nextId(ctx, 'lab_order', tx);
 
       let billId: string | null = null;
-      if (input.source === 'WALK_IN') {
+      let chargeNote: string | null = null;
+      if (input.source === 'IPD') {
+        const admissionId = await ipdService.openAdmissionId(ctx, input.patientId, tx);
+        if (!admissionId) throw businessRule('NOT_ADMITTED', `${patient.fullName} is not admitted. Order the tests as a walk-in.`);
+        ({ billId, chargeNote } = await chargeRunningBill(ctx, input.patientId, admissionId, billedServiceIds, orderNumber, tx));
+      } else if (input.source === 'WALK_IN') {
         billId = await billingService.createVisitBill(
           ctx,
           {
@@ -231,6 +255,7 @@ export const labOrdersService = {
           orderingDoctorId: input.orderingDoctorId,
           status: 'ORDERED',
           billId,
+          chargeNote,
         },
         testIds.map((testId) => {
           const t = testById.get(testId)!;
@@ -254,7 +279,7 @@ export const labOrdersService = {
       const packageNote = packages.length > 0 ? ` with package ${packages.map((p) => services.get(p.serviceId)?.name ?? 'Lab package').join(', ')}` : '';
       await auditService.record(
         ctx,
-        { action: 'create', entity: 'lab_order', entityId: order.id, patientId: input.patientId, summary: `Placed lab order ${orderNumber}${packageNote}` },
+        { action: 'create', entity: 'lab_order', entityId: order.id, patientId: input.patientId, summary: `Placed lab order ${orderNumber}${packageNote}${chargeNote ? `. Not charged: ${chargeNote}` : input.source === 'IPD' ? '. Charged to the running bill' : ''}` },
         tx,
       );
       return order.id;
@@ -265,7 +290,7 @@ export const labOrdersService = {
   },
 
   async cancelOrder(ctx: AuthedContext, id: string, input: CancelLabOrderInput) {
-    await prisma.$transaction(async (tx) => {
+    const cancelled = await prisma.$transaction(async (tx) => {
       const order = await orderForUpdate(ctx, id, input.version, tx);
       if (order.status !== 'ORDERED') {
         throw conflict('An order cannot be cancelled once its sample has been collected.');
@@ -283,7 +308,16 @@ export const labOrdersService = {
         { action: 'update', entity: 'lab_order', entityId: id, patientId: order.patientId, summary: `Cancelled lab order ${order.orderNumber}: ${input.reason}` },
         tx,
       );
+      return order;
     });
+    // A walk-in order's own draft bill goes with it, so the patient is not asked to pay for tests
+    // never done. A bill already final or paid stays for the billing desk to refund or cancel.
+    if (cancelled.source === 'WALK_IN' && cancelled.billId) {
+      const bill = await billingService.runningBill(ctx, cancelled.billId);
+      if (bill.status === 'DRAFT' && bill.paidMinor === 0) {
+        await billingService.cancelBill(ctx, cancelled.billId, { reason: `Lab order ${cancelled.orderNumber} cancelled: ${input.reason}`, version: bill.version });
+      }
+    }
     return labOrdersService.getOrder(ctx, id);
   },
 

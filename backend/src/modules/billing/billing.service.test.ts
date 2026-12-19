@@ -188,6 +188,17 @@ describe('bills', () => {
     expect(vi.mocked(repo.createBill).mock.calls.map(([data]) => data.source)).toEqual(['OPD', 'IPD', 'PHARMACY', undefined]);
   });
 
+  it('copies the HSN code of a pharmacy sale line onto the bill item', async () => {
+    const tx = { __tx: true } as never;
+    const line = { code: 'PCM', name: 'Paracetamol', quantity: 2, unitPriceMinor: 100, taxName: 'GST 5%', taxRateBasisPoints: 500, taxMinor: 10, totalMinor: 210 };
+    await billingService.createSaleBill(cashier, { patientId: 'patient-1', note: 'Pharmacy sale PH-2', items: [{ ...line, hsnSac: '3004' }, { ...line, code: 'ORS' }] }, tx);
+    const created = vi.mocked(repo.createBill).mock.calls.at(-1)![0].items as { create: { code: string; hsnSac: string | null }[] };
+    expect(created.create.map((i) => [i.code, i.hsnSac])).toEqual([
+      ['PCM', '3004'],
+      ['ORS', null],
+    ]);
+  });
+
   it('leaves an inpatient running bill to IPD discharge: no finalising or cancelling here', async () => {
     vi.mocked(repo.findBill).mockResolvedValue(bill({ source: 'IPD' }) as never);
     await expect(billingService.finaliseBill(manager, 'bill-1', { version: 2 })).rejects.toMatchObject({ code: 'IPD_BILL' });

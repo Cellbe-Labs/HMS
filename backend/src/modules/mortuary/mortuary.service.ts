@@ -208,10 +208,12 @@ export const mortuaryService = {
   async admit(ctx: AuthedContext, input: AdmitInput) {
     if (input.timeOfDeath.getTime() > Date.now() + 60_000) throw businessRule('INVALID_TIME', 'The time of death cannot be in the future.');
     const patient = input.patientId ? await patientsService.brief(ctx, input.patientId) : null;
+    // Any Emergency case of the same patient can be linked; an MLC one makes the body medico-legal.
+    let erIsMlc = false;
     if (input.emergencyCaseId) {
       const { data: er } = await emergencyService.getCase(ctx, input.emergencyCaseId);
-      if (!er.isMlc) throw businessRule('NOT_MLC_CASE', `Emergency case ${er.caseNumber} is not a medico-legal case.`);
       if (!input.patientId || er.patientId !== input.patientId) throw businessRule('CASE_PATIENT_MISMATCH', `Emergency case ${er.caseNumber} is for a different patient.`);
+      erIsMlc = er.isMlc;
     }
     const row = await prisma.$transaction(async (tx) => {
       if (patient) {
@@ -230,7 +232,7 @@ export const mortuaryService = {
           timeOfDeath: input.timeOfDeath,
           causeOfDeath: input.causeOfDeath,
           source: input.source,
-          isMlc: input.isMlc || !!input.emergencyCaseId,
+          isMlc: input.isMlc || erIsMlc,
           policeStation: input.policeStation,
           firNumber: input.firNumber,
           emergencyCaseId: input.emergencyCaseId,
@@ -239,7 +241,10 @@ export const mortuaryService = {
         },
         tx,
       );
-      if (patient) await patientsService.markDeceased(ctx, patient.id, input.timeOfDeath, tx);
+      if (patient) {
+        await patientsService.markDeceased(ctx, patient.id, input.timeOfDeath, tx);
+        await emergencyService.closeOnDeath(ctx, patient.id, input.timeOfDeath, tx);
+      }
       await audit(ctx, created, 'create', `Admitted body ${caseNumber} (${patient ? `${patient.fullName}, ${patient.mrn}` : 'unknown person'}) to the mortuary`, tx);
       return created;
     });

@@ -42,7 +42,7 @@ Same name on both sides: `frontend/features/<module>` and `backend/src/modules/<
 | Accounts | `accounts` | chart of accounts, ledgers, vouchers, trial balance, day-end posting | + |
 | HR & payroll | `hr` | shifts, duty roster, attendance, leave, credentials, payroll | + |
 | Housekeeping | `housekeeping` | checklists, cleaning requests, discharge bed release | + |
-| Diet & kitchen | `diet` | diet types, inpatient diet orders, ward meal list | + |
+| Diet & kitchen | `diet` | diet types, inpatient diet orders, ward meal list, pantry orders to the bed (menu, queue, charged to the running bill on delivery; NBM and diet-tag checks) | + |
 | Ambulance | `ambulance` | fleet, crew, dispatch trips | + |
 | Assets | `assets` | biomedical register, PM schedules, breakdowns, calibration | + |
 | Mortuary | `mortuary` | cold chambers, body register, release | + |
@@ -175,10 +175,10 @@ A basic emergency flow belongs in v1; full OT and ICU tooling can come later.
 | Medico-legal case (MLC) flag and police intimation details | v1 (built: MLC number, never removed only marked in error, police intimations with FIR number later, MLC register, printable intimation) | Emergency doctors |
 | OT scheduling (theatre, surgeon, anaesthetist, date) | v1 (built, `ot` module: day schedule per theatre, no overlapping bookings, admission linked automatically, cancel with reason) | OT coordinator |
 | Pre-op checklist, surgery notes, anaesthesia record | v1 (built: WHO sign in / time out / sign out ticked in order, notes required to complete, locked after completion with addenda) | Surgeons |
-| OT consumables and implants charged to bill | Later | OT staff |
+| OT consumables and implants charged to bill | v1 (built, `ot` module: consumable and implant lines with serial/batch on the surgery page, priced from the service master or typed; charged to the admission's running bill on completion; unpriced, outpatient or final-bill lines kept with a note) | OT staff |
 | ICU charting (hourly vitals, ventilator settings) | v1 (built, `icu` module: flowsheet by day, MAP computed, out-of-range readings flagged Low/High, entries marked entered in error) | ICU nurses |
 | Ambulance booking and tracking | Later | Front desk |
-| Blood bank (donors, stock, cross-match, issue) | v1 (built, `bloodbank` module: donor eligibility, bags per component with expiry and screening, requests, cross-match, issue, reactions; issue not yet charged to the bill) | Blood bank |
+| Blood bank (donors, stock, cross-match, issue) | v1 (built, `bloodbank` module: donor eligibility, bags per component with expiry and screening, requests, cross-match, issue, reactions; an issued bag is charged to an admitted patient's running bill from service code BB-<component> or BB-ISSUE; outpatient or unpriced bags are noted, not charged) | Blood bank |
 
 ## 8. Pharmacy (`pharmacy`)
 
@@ -202,7 +202,7 @@ A basic emergency flow belongs in v1; full OT and ICU tooling can come later.
 | Feature | Priority | Main users |
 |---|---|---|
 | Test master: test name, price, sample type, normal ranges | v1 (built) | Lab admin |
-| Receive test orders from OPD, IPD, or walk-in | v1 (built) | Lab staff |
+| Receive test orders from OPD, IPD, or walk-in (inpatient orders charged to the admission's running bill on order, a final bill leaves a note; cancelling a walk-in order cancels its unpaid draft bill; no orders for a deceased patient) | v1 (built) | Lab staff |
 | Sample collection with sample ID / barcode label | v1 (built) | Lab staff |
 | Result entry with abnormal values highlighted | v1 (built) | Lab technician |
 | Verify and approve results before release | v1 (built) | Pathologist |
@@ -210,9 +210,9 @@ A basic emergency flow belongs in v1; full OT and ICU tooling can come later.
 | Results visible to the ordering doctor | v1 (built) | Doctors |
 | Test packages / panels (e.g. full body checkup), one package price from the service master | v1 (built) | Lab admin |
 | Direct import from lab machines (analyzer interface) | Later | Lab staff |
-| Radiology orders and report writing (X-ray, CT, MRI, USG) | v1 (built, `radiology` module: worklist, draft report, verify by a second person, addenda; inpatient studies not yet charged to the running bill) | Radiologists |
+| Radiology orders and report writing (X-ray, CT, MRI, USG) | v1 (built, `radiology` module: worklist, draft report, verify by a second person, addenda; inpatient studies charged to the admission's running bill on order; a final bill leaves a note on the order) | Radiologists |
 | Image viewing via PACS / DICOM | v1 (built as a viewer link: `PACS_VIEWER_URL` with the accession number; no image storage of our own) | Radiologists |
-| Outsourced test tracking: outside lab, sent, expected and received times, their reference; worklist filter for outsourced and overdue (report upload not yet) | v1 (built) | Lab staff |
+| Outsourced test tracking: outside lab, sent, expected and received times, their reference; worklist filter for outsourced and overdue; the outside report file (PDF, JPEG or PNG, type checked by content) attached once received, opened from the order (audited) and noted on the printed report | v1 (built) | Lab staff |
 
 ## 10. Billing, payments, and insurance (`billing`)
 
@@ -223,14 +223,14 @@ A basic emergency flow belongs in v1; full OT and ICU tooling can come later.
 | Payment modes: cash, card, UPI, bank transfer, cheque | v1 (built) | Billing |
 | Advance deposits and refunds | v1 (built) | Billing |
 | Discounts with approval and reason | v1 (built) | Billing, admin |
-| Receipts and invoices with tax (e.g. GST) | v1 (built, with print and GST summary; HSN/SAC codes not yet) | Billing |
+| Receipts and invoices with tax (e.g. GST) | v1 (built, with print and GST summary; HSN/SAC codes on bill lines, the printed bill and receipt, IPD running-bill lines and pharmacy invoices) | Billing |
 | Daily cash collection / shift closing report | v1 (built) | Billing, accounts |
 | Insurance / TPA: policy details, pre-authorization, claim tracking | Later | Insurance desk |
 | Tariffs (rate lists) by patient category, chosen on the bill with a reason when different | v1 (built) | Billing, admin |
 | Corporate and government scheme billing: corporate clients with credit terms, payer share on the bill | v1 (built) | Billing |
 | Credit notes on a final bill, with a reason | v1 (built) | Billing |
-| Package billing (fixed-price surgeries) | v1 (backend built: package master, apply/remove on a draft bill, included services at zero up to the quantity within validity; screens not built yet) | Billing |
-| Online payment links | Later (table and PAYMENT_GATEWAY_ENABLED switch ready; service and screens not built) | Patients |
+| Package billing (fixed-price surgeries) | v1 (built: package master screen at Billing > Packages (services, quantities, validity, price, tax), apply/remove on a draft bill from the bill page, included services at zero up to the quantity within validity) | Billing |
+| Online payment links | v1 core built: on a final bill, make a link for the patient balance, list, cancel, and mark paid by hand (records a normal receipt in the same transaction). PAYMENT_GATEWAY_ENABLED is off by default: links are kept as not sent (decision 0021); no gateway driver yet, so with the switch on, making a link is refused. No public pay page | Patients |
 | Export to accounting software (Tally, QuickBooks) | Later | Accounts |
 
 ## 11. Inventory and procurement, non-pharmacy (`inventory`)
@@ -311,7 +311,7 @@ Health data is sensitive, so access control is part of v1, not an add-on.
 
 | Feature | Priority | Main users |
 |---|---|---|
-| Hospital profile: name, logo, address, tax number (used on all prints) | v1 (built; OPD, lab and pharmacy prints do not show the logo yet) | Admin |
+| Hospital profile: name, logo, address, tax number (used on all prints) | v1 (built; every print uses the shared print layout with the logo) | Admin |
 | Master data setup: departments, services, prices, taxes, ID formats | v1 (built) | Admin |
 | Print templates for bills, prescriptions, reports, discharge summary | v1 (built as fixed print pages; not editable by the admin) | Admin |
 | Multi-branch support (one system, several hospitals or clinics) | Later | Admin |

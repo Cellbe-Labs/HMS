@@ -98,6 +98,13 @@ describe('reserve', () => {
     expect(repo.createReservation).not.toHaveBeenCalled();
   });
 
+  it('refuses to hold a bed for a deceased patient', async () => {
+    const { patientsService } = await import('../patients/index.ts');
+    vi.mocked(patientsService.brief).mockResolvedValueOnce({ id: 'patient-1', mrn: 'MRN-1', fullName: 'Asha Rao', gender: 'FEMALE', deceasedAt: new Date() } as never);
+    await expect(bedsService.reserve(ctx, input)).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    expect(repo.createReservation).not.toHaveBeenCalled();
+  });
+
   it('allows one held reservation per patient', async () => {
     vi.mocked(repo.findHeldForPatient).mockResolvedValue(reservation());
     await expect(bedsService.reserve(ctx, input)).rejects.toMatchObject({ code: 'ALREADY_RESERVED' });

@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { CACHE, POLL } from "@/shared/lib/query-policy";
-import { otApi, type StatusBody, type SurgeryBody, type TheatreBody } from "../api/ot-api";
+import { otApi, type ItemBody, type StatusBody, type SurgeryBody, type TheatreBody } from "../api/ot-api";
 import type { OtNotes, OtSurgery } from "../types";
 
 export const otKeys = {
@@ -89,4 +89,21 @@ export function useSaveTheatre() {
       queryClient.invalidateQueries({ queryKey: ["ot", "theatres"] });
     },
   });
+}
+
+export function useAddItem(id: string) {
+  const idem = useIdempotencyKey();
+  const store = useStore();
+  return useMutation({
+    mutationFn: (body: ItemBody) => otApi.addItem(id, body, idem.keyFor(body)),
+    onSuccess: (s) => {
+      idem.reset();
+      store(s);
+    },
+  });
+}
+
+export function useRemoveItem(id: string) {
+  const store = useStore();
+  return useMutation({ mutationFn: (itemId: string) => otApi.removeItem(id, itemId), onSuccess: store, meta: { invalidates: [otKeys.surgery(id)] } });
 }

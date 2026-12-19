@@ -2499,7 +2499,7 @@ paths:
     post:
       tags: [ Billing ]
       summary: Cancel a bill
-      description: 'Permission: billing.bills.create for a draft; billing.bills.cancel for a final bill (403 otherwise). A final bill must be fully refunded first (422 BILL_HAS_PAYMENTS). An inpatient running bill cannot be cancelled here (422 IPD_BILL). Cancelling an OPD visit bill lets the visit be billed again. Cancelled bills are kept with the reason.'
+      description: 'Permission: billing.bills.create for a draft; billing.bills.cancel for a final bill (403 otherwise). A final bill must be fully refunded first (422 BILL_HAS_PAYMENTS). An inpatient running bill cannot be cancelled here (422 IPD_BILL). Cancelling an OPD visit bill lets the visit be billed again. A bill under a live insurance claim cannot be cancelled (422 BILL_UNDER_CLAIM). Cancelled bills are kept with the reason.'
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -3053,7 +3053,7 @@ paths:
         - SCHEDULED needs a time that is one of the doctor's free slots that day (422 SLOT_TAKEN, NOT_A_SLOT, SLOT_IN_PAST, DOCTOR_ON_LEAVE).
         - WALK_IN is for today only, has no time, and joins the queue checked in.
         Each gets the next token number for that doctor and day. 422 ALREADY_BOOKED if the patient already has an open appointment with the doctor that day.
-        422 SESSION_ENDED when the doctor has ended that day's OPD; WALK_IN_LIMIT when walk-ins have reached OPD_WALK_IN_LIMIT (when set).
+        422 SESSION_ENDED when the doctor has ended that day's OPD; WALK_IN_LIMIT when walk-ins have reached OPD_WALK_IN_LIMIT (when set). 422 PATIENT_DECEASED when the patient's death is recorded (also on check-in and linking a phone booking).
         Booking today with a doctor who has not checked in yet is allowed; the response then carries a plain-words `warning` (null otherwise).
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
@@ -3455,7 +3455,7 @@ paths:
     post:
       tags: [ Portal ]
       summary: Make a link the patient can open to see their bills, receipts and appointments
-      description: 'Permission: portal.links.manage. The link (token) is returned once and only its hash is kept. It expires after PORTAL_LINK_DAYS (default 7). Opening it needs the patient''s date of birth and the last 4 digits of their phone. Audited.'
+      description: 'Permission: portal.links.manage. The link (token) is returned once and only its hash is kept. It expires after PORTAL_LINK_DAYS (default 7). Opening it needs the patient''s date of birth and the last 4 digits of their phone. 422 PATIENT_DECEASED when the patient''s death is recorded. Audited.'
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -3804,7 +3804,7 @@ paths:
     post:
       tags: [ Lab ]
       summary: Place a walk-in lab order
-      description: 'Permission: lab.orders.create. Give testIds, packageIds or both. A package is billed as one line at its package price (its service); its tests become order items marked with the package. A test also in an ordered package is done and billed once, with the package. Walk-in orders open a draft bill. 422 PACKAGE_INACTIVE, TEST_INACTIVE.'
+      description: 'Permission: lab.orders.create. Give testIds, packageIds or both. A package is billed as one line at its package price (its service); its tests become order items marked with the package. A test also in an ordered package is done and billed once, with the package. Walk-in orders open a draft bill. Inpatient orders (source IPD) go on the running bill of the open admission in the same transaction; a final bill leaves the order uncharged with a chargeNote. 422 PACKAGE_INACTIVE, TEST_INACTIVE, PATIENT_DECEASED, NOT_ADMITTED.'
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -3845,7 +3845,7 @@ paths:
     post:
       tags: [ Lab ]
       summary: Cancel an order before sample collection
-      description: 'Permission: lab.orders.create'
+      description: 'Permission: lab.orders.create. Only before the sample is collected. A walk-in order''s unpaid draft bill is cancelled with it; a final or paid bill stays for the billing desk.'
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -4051,6 +4051,56 @@ paths:
                   data: { $ref: '#/components/schemas/LabOrderDetail' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+
+  /lab/orders/{id}/items/{itemId}/outside-report:
+    parameters:
+      - $ref: '#/components/parameters/id'
+      - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [ Lab ]
+      summary: Attach the outside lab's report (PDF, JPEG or PNG) to an outsourced test
+      description: |
+        Permission: lab.outsource.manage. Only after the test is recorded as received from the outside lab (422 NOT_RECEIVED).
+        The file type is checked from its contents, not its name (422 UNSUPPORTED_FILE_TYPE); 413 FILE_TOO_LARGE above the
+        upload size limit (10 MB by default); 422 FILE_REQUIRED without a file. Uploading again replaces the attached report
+        (the old file stays in storage). Cancelled orders: 409. Audited.
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ file ]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Attached
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/LabOrderDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [ Lab ]
+      summary: Open the attached outside lab report
+      description: 'Permission: lab.read. Audited as a read of the patient record. Sent with Cache-Control: private, no-store. 404 when no report is attached.'
+      parameters:
+        - { name: download, in: query, description: 'true to download instead of viewing in the browser', schema: { type: string, enum: [ 'true', 'false' ] } }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/pdf: {}
+            image/jpeg: {}
+            image/png: {}
+        '404': { $ref: '#/components/responses/Error' }
 
   /lab/packages:
     get:
@@ -4410,7 +4460,7 @@ paths:
     post:
       tags: [ Pharmacy ]
       summary: Dispense medicines against prescription
-      description: 'Permission: pharmacy.dispense. Deducts stock (FEFO), warns on allergy, creates billing bill and sales record. A scheduled medicine (H, H1, X, NDPS) needs the prescriber''s name and registration number for the controlled-drug register. When they are not sent, the visit doctor''s staff record is used, and 422 PRESCRIBER_REQUIRED follows when it has none.'
+      description: 'Permission: pharmacy.dispense. Deducts stock (FEFO), warns on allergy, creates billing bill and sales record. A scheduled medicine (H, H1, X, NDPS) needs the prescriber''s name and registration number for the controlled-drug register. When they are not sent, the visit doctor''s staff record is used, and 422 PRESCRIBER_REQUIRED follows when it has none. 422 PATIENT_DECEASED for a patient recorded as dead.'
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
@@ -5479,7 +5529,7 @@ paths:
     post:
       tags: [ Emergency ]
       summary: Quick registration
-      description: 'Permission: emergency.register. Either `patientId` of a registered patient, or `newPatient` with whatever is known: for an unconscious patient only gender and an approximate age. A new patient without a name gets the placeholder "Unknown ER-000123", no phone, and a birth date estimated from the age; the case then has `detailsIncomplete` until the desk completes them.'
+      description: 'Permission: emergency.register. Either `patientId` of a registered patient, or `newPatient` with whatever is known: for an unconscious patient only gender and an approximate age. A new patient without a name gets the placeholder "Unknown ER-000123", no phone, and a birth date estimated from the age; the case then has `detailsIncomplete` until the desk completes them. 422 PATIENT_DECEASED when the registered patient is recorded as deceased.'
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
@@ -5619,7 +5669,7 @@ paths:
     patch:
       tags: [ Emergency ]
       summary: Start treatment, discharge or transfer
-      description: 'Permission: emergency.disposition. WAITING -> IN_TREATMENT -> DISCHARGED or TRANSFERRED (a waiting patient may also leave directly). Closed cases cannot reopen: 422 INVALID_STATUS_CHANGE. Discharge and transfer need a `disposition`. Admission uses /admit.'
+      description: 'Permission: emergency.disposition. WAITING -> IN_TREATMENT -> DISCHARGED or TRANSFERRED (a waiting patient may also leave directly). Closed cases cannot reopen: 422 INVALID_STATUS_CHANGE. Discharge and transfer need a `disposition`, and may carry an `outcome` (DISCHARGED: SENT_HOME, LAMA, ABSCONDED, DIED; TRANSFERRED: REFERRED). DIED records the death on the patient (at `diedAt`, default now) in the same transaction, which also closes an open IPD admission and switches off portal links; 422 INVALID_TIME when diedAt is before arrival or in the future. Admission uses /admit.'
       parameters:
         - $ref: '#/components/parameters/id'
       requestBody:
@@ -6678,7 +6728,7 @@ paths:
     post:
       tags: [ Operation theatre ]
       summary: Start, complete or cancel a surgery
-      description: 'Permission: ot.record. Start needs sign in and time out complete; complete needs sign out and the procedure done written (422 CHECKLIST_INCOMPLETE, NOTES_MISSING). Cancel needs a reason, SCHEDULED only.'
+      description: 'Permission: ot.record. Start needs sign in and time out complete; complete needs sign out and the procedure done written (422 CHECKLIST_INCOMPLETE, NOTES_MISSING). Cancel needs a reason, SCHEDULED only. On completion the priced consumable and implant lines go on the running bill of the patient''s admission, in the same transaction; a line without a price, an outpatient, or a final bill leaves the line uncharged with a chargeNote.'
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
@@ -6762,6 +6812,58 @@ paths:
                 required: [ data ]
                 properties:
                   data: { $ref: '#/components/schemas/OtSurgery' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /ot/surgeries/{id}/items:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Operation theatre ]
+      summary: Add a consumable or implant used in the surgery
+      description: |
+        Permission: ot.record. Before completion only (422 SURGERY_CLOSED). Audited.
+        With serviceId, code, name, price and tax come from the service master. Without it, code and name are typed and
+        unitPriceMinor may be given; with neither a price nor a service the line is kept and not charged.
+        Charged to the admission's running bill when the surgery is completed.
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OtSurgeryItemInput' }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/OtSurgery' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /ot/surgeries/{id}/items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+      - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [ Operation theatre ]
+      summary: Remove a consumable or implant line added by mistake
+      description: 'Permission: ot.record. Before completion only (422 SURGERY_CLOSED). The line is kept, marked removed. Audited.'
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/OtSurgery' }
+        '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
   /icu/patients:
@@ -6893,7 +6995,8 @@ paths:
       description: |
         Permission: radiology.orders.create. Audited.
         One order per study (one accession number). serviceId must be an active IMAGING service from the price master.
-        WALK_IN opens a draft bill for the study. IPD links the open admission (no bill here).
+        WALK_IN opens a draft bill for the study. IPD links the open admission and adds the study to its running bill
+        in the same transaction; if the running bill is already final the order is still made and chargeNote says why.
         OPD orders are not made here: they come from the finished OPD visit, already on its bill.
         modality is taken from the service code/name when omitted.
         422 NOT_IMAGING, SERVICE_INACTIVE, NOT_ADMITTED, PATIENT_DECEASED, ID_FORMAT_MISSING.
@@ -6998,7 +7101,7 @@ paths:
     post:
       tags: [ Radiology ]
       summary: Cancel a study not yet performed, with the reason
-      description: 'Permission: radiology.orders.create. The order is kept. 409 STALE_RECORD, 422 INVALID_STATUS_CHANGE.'
+      description: 'Permission: radiology.orders.create. The order is kept. A walk-in study''s unpaid draft bill is cancelled with it; a final or paid bill stays for the billing desk. 409 STALE_RECORD, 422 INVALID_STATUS_CHANGE.'
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
@@ -7528,6 +7631,8 @@ paths:
       summary: Issue a cross-matched compatible bag to the patient
       description: |
         Permission: bloodbank.issue. The bag becomes ISSUED; the request is FULFILLED with its last unit.
+        For an admitted patient the bag is charged to the admission's running bill in the same transaction, priced from the
+        service master code BB-<component> (e.g. BB-PRBC, else BB-ISSUE). No price: the bag is issued, not charged, with a chargeNote.
         422 REQUEST_CLOSED, REQUEST_FULFILLED, UNIT_NOT_AVAILABLE, UNIT_EXPIRED, NOT_CROSSMATCHED,
         CROSSMATCH_INCOMPATIBLE. 409 when the request version is stale.
       parameters:
@@ -10270,7 +10375,7 @@ paths:
       summary: Record the payer's settlement
       description: |
         Permission: insurance.manage. Settled + TDS + disallowed may not exceed the claim; fully SETTLED when they add up to it with nothing disallowed, else PARTIALLY_SETTLED.
-        Publishes InsuranceClaimSettled for billing. 422 CLAIM_CLOSED, SETTLEMENT_TOO_HIGH, INVALID_DATE. 409 when the version is stale.
+        Publishes InsuranceClaimSettled: billing records the settled amount plus TDS (capped at the balance due) as a bank-transfer payment on the claimed bill, with its own receipt. 422 CLAIM_CLOSED, SETTLEMENT_TOO_HIGH, INVALID_DATE. 409 when the version is stale.
       requestBody:
         required: true
         content:
@@ -11581,8 +11686,10 @@ paths:
       summary: Complete a trip (the vehicle is AVAILABLE again)
       description: |
         Permission: ambulance.manage.
-        Stores the end odometer on the trip and the vehicle. With a linked patient and a charge, publishes
-        AmbulanceTripCompleted so billing adds the charge. 409 stale version, 422 INVALID_TRIP_STATUS, INVALID_ODOMETER.
+        Stores the end odometer on the trip and the vehicle. With a linked patient and a charge, the charge goes
+        on the patient's bill in the same transaction: a tariff trip through the service master (running IPD bill,
+        else the open OPD draft, else a new one); a typed charge only on an admitted patient's running bill.
+        Otherwise, or when billing refuses, the trip completes with `chargeNote` saying why. 409 stale version, 422 INVALID_TRIP_STATUS, INVALID_ODOMETER.
       requestBody:
         required: true
         content:
@@ -11772,11 +11879,14 @@ paths:
         Permission: mortuary.manage.
         Either a registered patient (patientId; the patient is marked deceased at timeOfDeath) or an
         unknown or brought-dead person (unknownDescription). A medico-legal body needs the police
-        station; emergencyCaseId links the emergency MLC and must belong to the same patient and be MLC.
+        station; emergencyCaseId links the patient's emergency case (an MLC one makes the body medico-legal)
+        and must belong to the same patient. The patient's open emergency case, if any, is closed as DIED.
+        Recording the death also closes an open IPD admission (bill finalised where it can be, bed to
+        cleaning, reason kept on the admission) and switches off the patient's portal links.
         The chamber, if given, must be free; it becomes occupied in the same transaction.
         Numbered from the mortuary_case sequence (MRT, resets each calendar year).
         422 PATIENT_REQUIRED, ALREADY_IN_MORTUARY (the patient already has a body in storage),
-        CHAMBER_NOT_FREE, NOT_MLC_CASE, CASE_PATIENT_MISMATCH, INVALID_TIME (time of death in the future).
+        CHAMBER_NOT_FREE, CASE_PATIENT_MISMATCH, INVALID_TIME (time of death in the future).
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
@@ -14454,6 +14564,378 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/BillDetail' }
 
+  /billing/bills/{id}/payment-links:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Billing ]
+      summary: Online payment links on a bill, newest first
+      description: 'Permission: billing.read. gatewayEnabled says whether PAYMENT_GATEWAY_ENABLED is on (decision 0021). A CREATED link past its expiry is shown as EXPIRED. Audited as a read of the patient''s record.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data, gatewayEnabled ]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/PaymentLink' } }
+                  gatewayEnabled: { type: boolean }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [ Billing ]
+      summary: Make a payment link for what the patient owes on a final bill
+      description: 'Permission: billing.payment_links.manage. amountMinor defaults to the patient''s balance and cannot be more. With the gateway off the link is kept as not sent (provider none, no url) and is marked paid by hand. Errors: BILL_NOT_FINAL, NOTHING_DUE, AMOUNT_OVER_BALANCE, LINK_ALREADY_OPEN, PAYMENT_GATEWAY_NOT_SET_UP (switch on but no gateway driver).'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amountMinor: { type: integer, minimum: 1, maximum: 1000000000 }
+                expiresInDays: { type: integer, minimum: 1, maximum: 30, default: 7 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PaymentLink' }
+        '422': { $ref: '#/components/responses/Error' }
+  /billing/payment-links/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Billing ]
+      summary: Cancel an open payment link
+      description: 'Permission: billing.payment_links.manage. Errors: LINK_CLOSED, STALE_RECORD.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Versioned' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PaymentLink' }
+        '422': { $ref: '#/components/responses/Error' }
+  /billing/payment-links/{id}/mark-paid:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Billing ]
+      summary: Mark a payment link paid by hand
+      description: 'Permission: billing.payment_links.manage. Records a normal PAYMENT receipt on the bill for the link amount in the same transaction and closes the link. Errors: LINK_CLOSED (paid, cancelled or expired), AMOUNT_OVER_BALANCE (the patient now owes less), STALE_RECORD.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  properties:
+                    mode: { type: string, enum: [ CARD, UPI, BANK_TRANSFER ], default: UPI }
+                    reference: { type: string, nullable: true, maxLength: 60, description: The gateway or bank reference }
+                - $ref: '#/components/schemas/Versioned'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PaymentLink' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /diet/pantry/items:
+    get:
+      tags: [ Diet ]
+      summary: Pantry menu
+      description: 'Permission: diet.read, diet.pantry.order or diet.pantry.manage. Available items only unless includeUnavailable=true. Search by code or name.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/PantryCategory' } }
+        - { name: includeUnavailable, in: query, schema: { type: string, enum: [ 'true', 'false' ] } }
+        - { name: sort, in: query, description: "Column to sort by, with a leading - for descending. Without it the list is by category, then name.", schema: { type: string, enum: [ code, -code, name, -name, category, -category, priceMinor, -priceMinor ] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [ data ]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PantryItem' } }
+    post:
+      tags: [ Diet ]
+      summary: Add a pantry menu item
+      description: 'Permission: diet.pantry.manage. 422 DUPLICATE_PANTRY_ITEM, SERVICE_NOT_FOUND.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PantryItemInput' }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PantryItem' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/Error' }
+  /diet/pantry/items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    patch:
+      tags: [ Diet ]
+      summary: Edit or switch off a pantry menu item
+      description: 'Permission: diet.pantry.manage. Items are never deleted: set isAvailable false. A new price applies to new orders only. 409 when the version is stale.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PantryItemInput'
+                - type: object
+                  required: [ version, isAvailable ]
+                  properties:
+                    version: { type: integer }
+                    isAvailable: { type: boolean }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PantryItem' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /diet/pantry/admitted:
+    get:
+      tags: [ Diet ]
+      summary: Admitted patients to order pantry items for
+      description: 'Permission: diet.pantry.order or diet.pantry.manage. Search by patient name, MRN, phone or admission number.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [ data ]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PantryAdmittedPatient' } }
+  /diet/pantry/admissions/{admissionId}:
+    parameters:
+      - { name: admissionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [ Diet ]
+      summary: Bed, allergies and the diet in force, for a new pantry order
+      description: 'Permission: diet.pantry.order or diet.pantry.manage. Audited with the patientId.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PantryOrderContext' }
+        '404': { $ref: '#/components/responses/Error' }
+  /diet/pantry/admissions/{admissionId}/orders:
+    parameters:
+      - { name: admissionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [ Diet ]
+      summary: Order pantry items to an admitted patient's bed
+      description: |
+        Permission: diet.pantry.order. Name, price and tax are copied from the menu onto the lines.
+        422 ADMISSION_NOT_ACTIVE, PATIENT_DECEASED, PANTRY_ITEM_UNAVAILABLE,
+        NIL_BY_MOUTH (patient food or drink while the diet is nil by mouth; attendant orders are allowed),
+        DIET_CONFLICT (details.conflicts lists items missing a diet tag; resend with dietOverride true),
+        OVERRIDE_REASON_REQUIRED.
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PantryOrderInput' }
+      responses:
+        '201':
+          description: Placed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PantryOrder' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /diet/pantry/orders:
+    get:
+      tags: [ Diet ]
+      summary: Pantry order queue
+      description: 'Permission: diet.read, diet.pantry.order or diet.pantry.manage. Waiting orders oldest first, finished ones newest first. Search by order number, ward or bed. Audited per patient.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/PantryOrderStatus' } }
+        - { name: admissionId, in: query, schema: { type: string, format: uuid } }
+        - { name: sort, in: query, schema: { type: string, enum: [ createdAt, -createdAt, bedCode, -bedCode ] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [ data ]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PantryOrder' } }
+  /diet/pantry/orders/{id}/preparing:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Diet ]
+      summary: Start preparing a pantry order
+      description: 'Permission: diet.pantry.manage. 409 when the version is stale; 422 PANTRY_ORDER_NOT_PLACED.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ version ]
+              properties:
+                version: { type: integer }
+      responses:
+        '200':
+          description: Preparing
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PantryOrder' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /diet/pantry/orders/{id}/delivered:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Diet ]
+      summary: Mark a pantry order delivered to the bed
+      description: |
+        Permission: diet.pantry.manage. Adds the lines to the stay's running bill in the same transaction (once).
+        When the stay has no running bill or it is already final, the order is still delivered and chargeNote says why it was not charged.
+        409 when the version is stale; 422 PANTRY_ORDER_CLOSED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ version ]
+              properties:
+                version: { type: integer }
+      responses:
+        '200':
+          description: Delivered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PantryOrder' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /diet/pantry/orders/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Diet ]
+      summary: Cancel a pantry order before delivery
+      description: 'Permission: diet.pantry.order or diet.pantry.manage. Cancelled orders are never charged. 409 when the version is stale; 422 PANTRY_ORDER_CLOSED.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ version, reason ]
+              properties:
+                version: { type: integer }
+                reason: { type: string, minLength: 3, maxLength: 300 }
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PantryOrder' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     cookieAuth: { type: apiKey, in: cookie, name: hs_access }
@@ -14516,7 +14998,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [ LAB_RESULT, LAB_CRITICAL, PHARMACY_STOCK_LOW, INVENTORY_STOCK_LOW, IPD_ADMISSION, CSSD_RECALL ]
+      enum: [ LAB_RESULT, LAB_CRITICAL, PHARMACY_STOCK_LOW, INVENTORY_STOCK_LOW, IPD_ADMISSION, CSSD_RECALL, BED_TO_CLEAN ]
 
     Notification:
       type: object
@@ -14895,12 +15377,13 @@ components:
 
     ServiceCategory:
       type: string
-      enum: [ CONSULTATION, PROCEDURE, ROOM, LAB_TEST, IMAGING, NURSING, OTHER ]
+      description: 'The first seven are the original categories; the rest are the IPD bill heads (docs/plans/2026-12-18-ipd-bill-charge-heads.md).'
+      enum: [ CONSULTATION, PROCEDURE, ROOM, LAB_TEST, IMAGING, NURSING, OTHER, DOCTOR_VISIT, SURGEON_FEE, ANAESTHESIA, OT, ICU, PHARMACY, INJECTION_IV, CONSUMABLE, IMPLANT, BLOOD, DIET, EQUIPMENT, PHYSIOTHERAPY, AMBULANCE, REGISTRATION, MISC ]
 
     BillItemCategory:
       type: string
-      description: The service category, or PHARMACY for medicines the pharmacy sold or dispensed to a ward
-      enum: [ CONSULTATION, PROCEDURE, ROOM, LAB_TEST, IMAGING, NURSING, OTHER, PHARMACY ]
+      description: 'The service category. Pharmacy sales are PHARMACY; ward indents are PHARMACY, INJECTION_IV or CONSUMABLE by the medicine''s form; OT items CONSUMABLE or IMPLANT; blood bags BLOOD; diet DIET.'
+      enum: [ CONSULTATION, PROCEDURE, ROOM, LAB_TEST, IMAGING, NURSING, OTHER, DOCTOR_VISIT, SURGEON_FEE, ANAESTHESIA, OT, ICU, PHARMACY, INJECTION_IV, CONSUMABLE, IMPLANT, BLOOD, DIET, EQUIPMENT, PHYSIOTHERAPY, AMBULANCE, REGISTRATION, MISC ]
 
     ServiceInput:
       type: object
@@ -16143,6 +16626,8 @@ components:
             cancelReason: { type: string, nullable: true }
             items: { type: array, items: { $ref: '#/components/schemas/BillItem' } }
             payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+            heads: { type: array, description: 'The lines grouped by bill head, in print order; only heads with lines.', items: { $ref: '#/components/schemas/BillHeadTotal' } }
+            payable: { $ref: '#/components/schemas/BillPayableSummary' }
             package:
               type: object
               nullable: true
@@ -16151,6 +16636,31 @@ components:
                 name: { type: string }
                 validUntil: { type: string, format: date-time, nullable: true }
                 includes: { type: array, items: { type: object, properties: { serviceId: { type: string, format: uuid }, quantity: { type: integer } } } }
+
+    BillHeadTotal:
+      type: object
+      required: [ head, label, itemCount, grossMinor, discountMinor, taxMinor, totalMinor ]
+      properties:
+        head: { type: string, enum: [ REGISTRATION, ROOM, ICU, NURSING, DOCTOR, SURGEON_FEE, ANAESTHESIA, OT, PROCEDURE, LAB, IMAGING, PHARMACY, INJECTION_IV, CONSUMABLE, IMPLANT, BLOOD, DIET, EQUIPMENT, PHYSIOTHERAPY, AMBULANCE, MISC ], description: 'DOCTOR holds CONSULTATION and DOCTOR_VISIT lines, LAB holds LAB_TEST, MISC holds OTHER, MISC and any unknown category.' }
+        label: { type: string }
+        itemCount: { type: integer }
+        grossMinor: { type: integer, description: 'Quantity x price, before discount and tax.' }
+        discountMinor: { type: integer }
+        taxMinor: { type: integer }
+        totalMinor: { type: integer }
+
+    BillPayableSummary:
+      type: object
+      description: 'Who pays what on the bill.'
+      required: [ totalMinor, payerShareMinor, creditedMinor, patientShareMinor, depositAppliedMinor, otherPaidMinor, patientPayableMinor ]
+      properties:
+        totalMinor: { type: integer }
+        payerShareMinor: { type: integer, description: 'Insurer, company or scheme share.' }
+        creditedMinor: { type: integer, description: 'Credit notes against the bill.' }
+        patientShareMinor: { type: integer, description: 'total - payer share - credited.' }
+        depositAppliedMinor: { type: integer, description: 'Paid from the patient''s deposit (for a draft IPD bill: what would be used).' }
+        otherPaidMinor: { type: integer, description: 'Paid other than from the deposit.' }
+        patientPayableMinor: { type: integer, description: 'What the patient still has to pay.' }
 
     PaymentInput:
       type: object
@@ -16808,6 +17318,7 @@ components:
                 phone: { type: string, nullable: true }
             cancelReason: { type: string, nullable: true }
             cancelledAt: { type: string, format: date-time, nullable: true }
+            chargeNote: { type: string, nullable: true, description: 'Why an inpatient order was not charged to the running bill.' }
             items:
               type: array
               items: { $ref: '#/components/schemas/LabOrderItemDetail' }
@@ -16854,6 +17365,17 @@ components:
         receivedAt: { type: string, format: date-time, nullable: true }
         receivedBy: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string } } }
         overdue: { type: boolean, description: 'Not received and past expectedAt' }
+        report: { oneOf: [ { $ref: '#/components/schemas/LabOutsideReport' }, { type: 'null' } ], description: 'The outside lab report file, once attached' }
+
+    LabOutsideReport:
+      type: object
+      required: [ fileName, mimeType, sizeBytes, uploadedAt ]
+      properties:
+        fileName: { type: string }
+        mimeType: { type: string, enum: [ application/pdf, image/jpeg, image/png ] }
+        sizeBytes: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+        uploadedBy: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string } } }
 
     OutsourceLabItemsInput:
       type: object
@@ -16924,7 +17446,7 @@ components:
 
     PharmacyMedicineSummary:
       type: object
-      required: [ id, code, name, form, unit, priceMinor, taxPercent, reorderLevel, quantityOnHand, isActive, batchesCount ]
+      required: [ id, code, name, form, unit, priceMinor, taxPercent, hsnCode, reorderLevel, quantityOnHand, isActive, batchesCount ]
       properties:
         schedule: { type: string, enum: [ H, H1, X, NDPS ], nullable: true, description: Controlled-drug schedule; null when not controlled }
         id: { type: string, format: uuid }
@@ -16937,6 +17459,7 @@ components:
         unit: { type: string }
         priceMinor: { type: integer }
         taxPercent: { type: integer }
+        hsnCode: { type: string, nullable: true, description: HSN code printed on GST invoices (4 to 8 digits) }
         reorderLevel: { type: integer }
         quantityOnHand: { type: integer }
         isActive: { type: boolean }
@@ -16998,6 +17521,7 @@ components:
         unit: { type: string, default: 'unit', maxLength: 20 }
         priceMinor: { type: integer, minimum: 0 }
         taxPercent: { type: integer, minimum: 0, default: 0 }
+        hsnCode: { type: string, nullable: true, pattern: '^\d{4,8}$', description: 'HSN code, 4 to 8 digits (e.g. 3004)' }
         reorderLevel: { type: integer, minimum: 0, default: 0 }
 
     UpdatePharmacyMedicineInput:
@@ -17014,6 +17538,7 @@ components:
         unit: { type: string, maxLength: 20 }
         priceMinor: { type: integer, minimum: 0 }
         taxPercent: { type: integer, minimum: 0 }
+        hsnCode: { type: string, nullable: true, pattern: '^\d{4,8}$', description: 'HSN code, 4 to 8 digits; null clears it' }
         reorderLevel: { type: integer, minimum: 0 }
         isActive: { type: boolean }
 
@@ -17212,7 +17737,7 @@ components:
 
     PharmacySaleLineDetail:
       type: object
-      required: [ id, medicineId, medicineName, batchId, batchNumber, expiryDate, quantity, returnedQuantity, unitPriceMinor, taxPercent, taxMinor, totalMinor ]
+      required: [ id, medicineId, medicineName, batchId, batchNumber, expiryDate, quantity, returnedQuantity, unitPriceMinor, taxPercent, hsnCode, taxMinor, totalMinor ]
       properties:
         id: { type: string, format: uuid }
         medicineId: { type: string, format: uuid }
@@ -17224,6 +17749,7 @@ components:
         returnedQuantity: { type: integer, description: Already returned on this line; at most quantity minus this can still be returned }
         unitPriceMinor: { type: integer }
         taxPercent: { type: integer }
+        hsnCode: { type: string, nullable: true, description: HSN code copied from the medicine when sold; later edits to the medicine do not change it }
         taxMinor: { type: integer }
         totalMinor: { type: integer }
         substitutionReason: { type: string, nullable: true }
@@ -17838,7 +18364,7 @@ components:
     IpdRunningBillDetail:
       type: object
       description: 'Before the bill is final: lines on the running bill, room charges counted up to now (one day per midnight in a bed, minimum one, tariff of that day), and the deposit that would be used. Once final: the bill as finalised and the deposit actually used.'
-      required: [ admissionId, patientId, admissionVersion, billStatus, items, itemsTotalMinor, roomCharges, roomChargesTotalMinor, estimatedTotalMinor, paidMinor, depositBalanceMinor, depositAppliedMinor, balanceDueMinor ]
+      required: [ admissionId, patientId, admissionVersion, billStatus, items, itemsTotalMinor, roomCharges, roomChargesTotalMinor, estimatedTotalMinor, paidMinor, depositBalanceMinor, depositAppliedMinor, balanceDueMinor, heads, payable ]
       properties:
         admissionId: { type: string, format: uuid }
         patientId: { type: string, format: uuid }
@@ -17883,6 +18409,8 @@ components:
         depositBalanceMinor: { type: integer, description: 'Deposit the patient still holds.' }
         depositAppliedMinor: { type: integer, description: 'Deposit used on the final bill, or that would be used (draft).' }
         balanceDueMinor: { type: integer }
+        heads: { type: array, description: 'The stay by bill head, room charges so far included (draft).', items: { $ref: '#/components/schemas/BillHeadTotal' } }
+        payable: { $ref: '#/components/schemas/BillPayableSummary' }
 
     FinaliseIpdBillInput:
       type: object
@@ -17930,7 +18458,7 @@ components:
 
     EmergencyCaseSummary:
       type: object
-      required: [ id, caseNumber, version, patientId, patientName, mrn, detailsIncomplete, arrivalTime, triageLevel, triageName, targetMinutes, waitMinutes, overdue, overdueText, chiefComplaint, assignedDoctorId, assignedDoctorName, status, treatmentStartedAt, disposition, dischargedAt, admissionId, isMlc ]
+      required: [ id, caseNumber, version, patientId, patientName, mrn, detailsIncomplete, arrivalTime, triageLevel, triageName, targetMinutes, waitMinutes, overdue, overdueText, chiefComplaint, assignedDoctorId, assignedDoctorName, status, treatmentStartedAt, disposition, outcome, diedAt, dischargedAt, admissionId, isMlc ]
       properties:
         id: { type: string, format: uuid }
         caseNumber: { type: string }
@@ -17952,6 +18480,8 @@ components:
         status: { $ref: '#/components/schemas/EmergencyCaseStatus' }
         treatmentStartedAt: { type: string, format: date-time, nullable: true }
         disposition: { type: string, nullable: true }
+        outcome: { allOf: [ { $ref: '#/components/schemas/EmergencyOutcome' } ], nullable: true }
+        diedAt: { type: string, format: date-time, nullable: true }
         dischargedAt: { type: string, format: date-time, nullable: true }
         admissionId: { type: string, format: uuid, nullable: true }
         isMlc: { type: boolean, description: 'Marked as a medico-legal case (and not marked in error).' }
@@ -18048,7 +18578,14 @@ components:
         doctorId: { type: string, format: uuid, nullable: true, description: "IN_TREATMENT: the treating doctor's login (must be a doctor). Left out: the user, only if they are a doctor." }
         disposition: { type: string, nullable: true, maxLength: 300, description: 'Required for DISCHARGED and TRANSFERRED.' }
         dispositionNotes: { type: string, nullable: true, maxLength: 1000 }
+        outcome: { allOf: [ { $ref: '#/components/schemas/EmergencyOutcome' } ], nullable: true, description: 'DISCHARGED or TRANSFERRED only, matching the status.' }
+        diedAt: { type: string, format: date-time, nullable: true, description: 'outcome DIED: the time of death. Default now.' }
         version: { type: integer }
+
+    EmergencyOutcome:
+      type: string
+      enum: [ SENT_HOME, LAMA, ABSCONDED, REFERRED, DIED ]
+      description: How a discharged or transferred case ended. LAMA is left against medical advice.
 
     AdmitEmergencyCaseInput:
       type: object
@@ -18413,7 +18950,7 @@ components:
 
     OtSurgery:
       type: object
-      required: [ id, surgeryNumber, patient, admissionId, theatre, surgeon, anaesthetist, procedureName, anaesthesiaType, priority, plannedStart, plannedEnd, plannedMinutes, status, startedAt, completedAt, cancelledAt, cancelReason, checklist, notes, addenda, version ]
+      required: [ id, surgeryNumber, patient, admissionId, theatre, surgeon, anaesthetist, procedureName, anaesthesiaType, priority, plannedStart, plannedEnd, plannedMinutes, status, startedAt, completedAt, cancelledAt, cancelReason, checklist, notes, addenda, items, version ]
       properties:
         id: { type: string, format: uuid }
         surgeryNumber: { type: string }
@@ -18471,6 +19008,10 @@ components:
               note: { type: string }
               authorName: { type: [ string, 'null' ] }
               createdAt: { type: string, format: date-time }
+        items:
+          type: array
+          description: Consumables and implants used, removed lines left out.
+          items: { $ref: '#/components/schemas/OtSurgeryItem' }
         version: { type: integer }
 
     OtSchedule:
@@ -18660,7 +19201,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/RadiologyOrderSummary'
         - type: object
-          required: [ opdVisitId, admissionId, serviceId, clinicalNotes, orderingDoctorId, performedBy, technicianNote, cancelledAt, cancelReason, billId, report, addenda ]
+          required: [ opdVisitId, admissionId, serviceId, clinicalNotes, orderingDoctorId, performedBy, technicianNote, cancelledAt, cancelReason, billId, chargeNote, report, addenda ]
           properties:
             opdVisitId: { type: string, format: uuid, nullable: true }
             admissionId: { type: string, format: uuid, nullable: true }
@@ -18671,7 +19212,8 @@ components:
             technicianNote: { type: string, nullable: true }
             cancelledAt: { type: string, format: date-time, nullable: true }
             cancelReason: { type: string, nullable: true }
-            billId: { type: string, format: uuid, nullable: true, description: 'Draft bill of a walk-in order. Null for OPD (on the visit bill) and IPD.' }
+            billId: { type: string, format: uuid, nullable: true, description: 'Draft bill of a walk-in order, or the running bill an inpatient (IPD) study was charged to. Null for OPD (on the visit bill).' }
+            chargeNote: { type: string, nullable: true, description: 'Why an inpatient study was not charged to the running bill.' }
             report: { allOf: [ { $ref: '#/components/schemas/RadiologyReport' } ], nullable: true, description: 'Null before a report is written, and for a draft when the caller lacks radiology.reports.write/verify.' }
             addenda: { type: array, items: { $ref: '#/components/schemas/RadiologyAddendum' } }
 
@@ -18829,7 +19371,7 @@ components:
           type: array
           items:
             type: object
-            required: [ id, bagNumber, bloodGroup, component, issuedAt, issuedByName ]
+            required: [ id, bagNumber, bloodGroup, component, issuedAt, issuedByName, billId, chargeNote ]
             properties:
               id: { type: string, format: uuid }
               bagNumber: { type: string }
@@ -18837,6 +19379,8 @@ components:
               component: { $ref: '#/components/schemas/BloodComponent' }
               issuedAt: { type: string, format: date-time, nullable: true }
               issuedByName: { type: string, nullable: true }
+              billId: { type: string, format: uuid, nullable: true, description: 'Running bill of the admission the bag was charged to.' }
+              chargeNote: { type: string, nullable: true, description: 'Why the bag was not charged: outpatient (bill at the counter), no price in the service master, or the bill is final.' }
         reactions:
           type: array
           items:
@@ -20842,7 +21386,7 @@ components:
 
     AmbulanceTrip:
       type: object
-      required: [ id, tripNumber, tripType, status, callerName, callerPhone, pickupAddress, dropToHospital, dropAddress, patient, patientName, serviceId, chargeMinor, vehicle, driver, attendant, requestedAt, dispatchedAt, pickedAt, completedAt, cancelledAt, cancelReason, odometerStartKm, odometerEndKm, distanceKm, lastKnownLocation, locationUpdatedAt, note, version ]
+      required: [ id, tripNumber, tripType, status, callerName, callerPhone, pickupAddress, dropToHospital, dropAddress, patient, patientName, serviceId, chargeMinor, billId, chargeNote, vehicle, driver, attendant, requestedAt, dispatchedAt, pickedAt, completedAt, cancelledAt, cancelReason, odometerStartKm, odometerEndKm, distanceKm, lastKnownLocation, locationUpdatedAt, note, version ]
       properties:
         id: { type: string, format: uuid }
         tripNumber: { type: string, example: AMB-2026-000123 }
@@ -20864,6 +21408,8 @@ components:
         patientName: { type: string, nullable: true }
         serviceId: { type: string, format: uuid, nullable: true }
         chargeMinor: { type: integer, description: Paise }
+        billId: { type: string, format: uuid, nullable: true, description: The bill the charge went on at completion }
+        chargeNote: { type: string, nullable: true, description: Why a completed trip's charge was not put on a bill }
         vehicle:
           type: object
           nullable: true
@@ -22111,3 +22657,195 @@ components:
           required: [ code, name, priceMinor ]
           properties:
             code: { type: string, maxLength: 20 }
+
+    PaymentLink:
+      type: object
+      required: [ id, billId, amountMinor, status, expiresAt, provider, url, notSentReason, paidAt, paymentId, gatewayPaymentRef, cancelledAt, cancelledBy, createdAt, createdBy, version ]
+      properties:
+        id: { type: string, format: uuid }
+        billId: { type: string, format: uuid }
+        amountMinor: { type: integer, description: Paise }
+        status: { type: string, enum: [ CREATED, PAID, EXPIRED, CANCELLED ] }
+        expiresAt: { type: string, format: date-time }
+        provider: { type: string, description: "The gateway driver; 'none' means not sent (gateway off)" }
+        url: { type: string, nullable: true }
+        notSentReason: { type: string, nullable: true }
+        paidAt: { type: string, format: date-time, nullable: true }
+        paymentId: { type: string, format: uuid, nullable: true, description: The receipt recorded when it was paid }
+        gatewayPaymentRef: { type: string, nullable: true }
+        cancelledAt: { type: string, format: date-time, nullable: true }
+        cancelledBy: { $ref: '#/components/schemas/PersonRef' }
+        createdAt: { type: string, format: date-time }
+        createdBy: { $ref: '#/components/schemas/PersonRef' }
+        version: { type: integer }
+
+    OtSurgeryItemInput:
+      type: object
+      required: [ kind, quantity ]
+      properties:
+        kind: { type: string, enum: [ CONSUMABLE, IMPLANT ] }
+        serviceId: { type: [ string, 'null' ], format: uuid, description: 'An active service from the service master; its code, name, price and tax are copied.' }
+        code: { type: [ string, 'null' ], maxLength: 40, description: Required without serviceId. }
+        name: { type: [ string, 'null' ], maxLength: 200, description: Required without serviceId. }
+        quantity: { type: integer, minimum: 1, maximum: 1000 }
+        unitPriceMinor: { type: [ integer, 'null' ], minimum: 0, maximum: 1000000000, description: 'Paise. Only without serviceId.' }
+        implantSerial: { type: [ string, 'null' ], maxLength: 100 }
+        implantBatch: { type: [ string, 'null' ], maxLength: 100 }
+
+    OtSurgeryItem:
+      type: object
+      required: [ id, kind, code, name, quantity, unitPriceMinor, taxName, taxRateBasisPoints, implantSerial, implantBatch, billId, chargedAt, chargeNote, createdAt ]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [ CONSUMABLE, IMPLANT ] }
+        code: { type: string }
+        name: { type: string }
+        quantity: { type: integer }
+        unitPriceMinor: { type: [ integer, 'null' ], description: 'Paise. Null: no price, not charged.' }
+        taxName: { type: [ string, 'null' ] }
+        taxRateBasisPoints: { type: integer }
+        implantSerial: { type: [ string, 'null' ] }
+        implantBatch: { type: [ string, 'null' ] }
+        billId: { type: [ string, 'null' ], format: uuid, description: Running bill charged on completion. }
+        chargedAt: { type: [ string, 'null' ], format: date-time }
+        chargeNote: { type: [ string, 'null' ], description: 'Why the line was not charged.' }
+        createdAt: { type: string, format: date-time }
+
+    PantryCategory:
+      type: string
+      enum: [ FOOD, BEVERAGE, ATTENDANT_MEAL, TOILETRY, OTHER ]
+    PantryOrderStatus:
+      type: string
+      enum: [ PLACED, PREPARING, DELIVERED, CANCELLED ]
+    PantryDietTag:
+      type: string
+      enum: [ SUGAR_FREE, SOFT, LIQUID, LOW_SALT, LOW_FAT, HIGH_PROTEIN ]
+    PantryItemInput:
+      type: object
+      required: [ code, name, category, priceMinor ]
+      properties:
+        code: { type: string, maxLength: 30, example: TEA }
+        name: { type: string, minLength: 2, maxLength: 120, example: Tea (sugar free) }
+        category: { $ref: '#/components/schemas/PantryCategory' }
+        priceMinor: { type: integer, minimum: 0, description: Price in paise }
+        taxName: { type: [ string, 'null' ], maxLength: 40 }
+        taxRateBasisPoints: { type: integer, minimum: 0, maximum: 10000, default: 0 }
+        serviceId: { type: [ string, 'null' ], format: uuid, description: The settings service whose bill category and HSN/SAC the lines use }
+        isVeg: { type: boolean, default: true }
+        dietTags: { type: array, items: { $ref: '#/components/schemas/PantryDietTag' } }
+    PantryItem:
+      type: object
+      required: [ id, code, name, category, priceMinor, taxName, taxRateBasisPoints, serviceId, isVeg, dietTags, isAvailable, version ]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/PantryCategory' }
+        priceMinor: { type: integer }
+        taxName: { type: [ string, 'null' ] }
+        taxRateBasisPoints: { type: integer }
+        serviceId: { type: [ string, 'null' ], format: uuid }
+        isVeg: { type: boolean }
+        dietTags: { type: array, items: { $ref: '#/components/schemas/PantryDietTag' } }
+        isAvailable: { type: boolean }
+        version: { type: integer }
+    PantryAdmittedPatient:
+      type: object
+      required: [ admissionId, admissionNumber, patientId, patientName, mrn, wardName, bedCode ]
+      properties:
+        admissionId: { type: string, format: uuid }
+        admissionNumber: { type: string }
+        patientId: { type: string, format: uuid }
+        patientName: { type: string }
+        mrn: { type: string }
+        wardName: { type: string }
+        bedCode: { type: string }
+    PantryOrderContext:
+      type: object
+      required: [ admissionId, admissionNumber, patientId, patientName, mrn, admitted, wardName, bedCode, allergies, diet ]
+      properties:
+        admissionId: { type: string, format: uuid }
+        admissionNumber: { type: string }
+        patientId: { type: string, format: uuid }
+        patientName: { type: string }
+        mrn: { type: string }
+        admitted: { type: boolean, description: False when discharged or deceased; orders are refused }
+        wardName: { type: string }
+        bedCode: { type: string }
+        allergies: { type: array, items: { type: string } }
+        diet:
+          description: The diet order in force, read as pantry rules; null when none.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [ dietName, nilByMouth, needs ]
+              properties:
+                dietName: { type: string }
+                nilByMouth: { type: boolean }
+                needs: { type: array, items: { $ref: '#/components/schemas/PantryDietTag' }, description: Tags a patient food or drink must carry }
+    PantryOrderInput:
+      type: object
+      required: [ lines ]
+      properties:
+        orderedFor: { type: string, enum: [ PATIENT, ATTENDANT ], default: PATIENT }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            required: [ itemId, quantity ]
+            properties:
+              itemId: { type: string, format: uuid }
+              quantity: { type: integer, minimum: 1, maximum: 50 }
+        notes: { type: [ string, 'null' ], maxLength: 300 }
+        dietOverride: { type: boolean, default: false, description: Order items that do not suit the diet (not nil by mouth) }
+        dietOverrideReason: { type: [ string, 'null' ], maxLength: 300 }
+    PantryOrder:
+      type: object
+      required: [ id, orderNumber, admissionId, patientId, patientName, mrn, allergies, wardName, bedCode, orderedFor, notes, status, lines, totalMinor, dietOverrideReason, placedBy, placedAt, preparingAt, deliveredAt, deliveredByName, cancelledAt, cancelReason, billId, chargeNote, version ]
+      properties:
+        id: { type: string, format: uuid }
+        orderNumber: { type: [ string, 'null' ] }
+        admissionId: { type: string, format: uuid }
+        patientId: { type: string, format: uuid }
+        patientName: { type: string }
+        mrn: { type: string }
+        allergies: { type: array, items: { type: string } }
+        wardName: { type: string }
+        bedCode: { type: string }
+        orderedFor: { type: string, enum: [ PATIENT, ATTENDANT ] }
+        notes: { type: [ string, 'null' ] }
+        status: { $ref: '#/components/schemas/PantryOrderStatus' }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [ id, itemId, code, name, category, quantity, unitPriceMinor, taxMinor, totalMinor ]
+            properties:
+              id: { type: string, format: uuid }
+              itemId: { type: string, format: uuid }
+              code: { type: string }
+              name: { type: string }
+              category: { $ref: '#/components/schemas/PantryCategory' }
+              quantity: { type: integer }
+              unitPriceMinor: { type: integer, description: Copied from the menu when the order was placed }
+              taxMinor: { type: integer }
+              totalMinor: { type: integer }
+        totalMinor: { type: integer }
+        dietOverrideReason: { type: [ string, 'null' ] }
+        placedBy:
+          type: object
+          required: [ id, name ]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: [ string, 'null' ] }
+        placedAt: { type: string, format: date-time }
+        preparingAt: { type: [ string, 'null' ], format: date-time }
+        deliveredAt: { type: [ string, 'null' ], format: date-time }
+        deliveredByName: { type: [ string, 'null' ] }
+        cancelledAt: { type: [ string, 'null' ], format: date-time }
+        cancelReason: { type: [ string, 'null' ] }
+        billId: { type: [ string, 'null' ], format: uuid, description: Running bill charged on delivery }
+        chargeNote: { type: [ string, 'null' ], description: Why a delivered order was not charged }
+        version: { type: integer }

@@ -124,6 +124,10 @@ export const staffRepository = {
     return db.staffLeave.findFirst({ where: { id, staffId, deletedAt: null } });
   },
 
+  async findLeaveByHrLeaveId(hrLeaveId: string, db: Db = prisma) {
+    return db.staffLeave.findFirst({ where: { hrLeaveId, deletedAt: null } });
+  },
+
   async createLeave(data: Prisma.StaffLeaveUncheckedCreateInput, db: Db = prisma) {
     return db.staffLeave.create({ data });
   },

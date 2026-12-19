@@ -6,6 +6,7 @@ import { useState } from "react";
 import { usePatientSearch } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
+import { Field, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatMoney } from "@/shared/lib/format";
 import { useCreateLabOrder, useLabPackages, useLabTests } from "../hooks/use-lab";
@@ -43,6 +44,7 @@ export function WalkInOrderPage() {
   const [selectedPackages, setSelectedPackages] = useState<LabPackage[]>([]);
 
   const createOrderMutation = useCreateLabOrder();
+  const [source, setSource] = useState<"WALK_IN" | "IPD">("WALK_IN");
 
   const activeTests = testsQuery.data?.data ?? [];
   const activePackages = packagesQuery.data?.data ?? [];
@@ -68,6 +70,7 @@ export function WalkInOrderPage() {
     createOrderMutation.mutate(
       {
         patientId: selectedPatient.id,
+        source,
         testIds: selectedTests.map((t) => t.id),
         packageIds: selectedPackages.map((p) => p.id),
       },
@@ -261,9 +264,22 @@ export function WalkInOrderPage() {
             </span>
           </div>
 
-          <Alert tone="info" title="Draft bill">
-            Placing this walk-in order will create the lab order and immediately generate a draft bill for this patient in the billing department.
-          </Alert>
+          <Field label="Patient is" htmlFor="lab-source">
+            <Select id="lab-source" value={source} onChange={(e) => setSource(e.target.value as "WALK_IN" | "IPD")}>
+              <option value="WALK_IN">Walk-in</option>
+              <option value="IPD">Admitted</option>
+            </Select>
+          </Field>
+
+          {source === "IPD" ? (
+            <Alert tone="info" title="Running bill">
+              The tests go on the running bill of the patient&apos;s current admission.
+            </Alert>
+          ) : (
+            <Alert tone="info" title="Draft bill">
+              Placing this walk-in order will create the lab order and immediately generate a draft bill for this patient in the billing department.
+            </Alert>
+          )}
 
           {createOrderMutation.isError && (
             <Alert tone="critical" title="Could not create order">
@@ -278,7 +294,7 @@ export function WalkInOrderPage() {
               type="submit"
               disabled={!selectedPatient || nothingChosen || createOrderMutation.isPending}
             >
-              {createOrderMutation.isPending ? "Placing order…" : "Place order and open the bill"}
+              {createOrderMutation.isPending ? "Placing order…" : source === "IPD" ? "Place order" : "Place order and open the bill"}
             </Button>
           </div>
         </div>

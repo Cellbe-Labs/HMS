@@ -28,6 +28,22 @@ export const portalRepository = {
     return db.portalLink.update({ where: { id }, data });
   },
 
+  // Switches off every link of the patient not already switched off. Returns how many.
+  async revokeAllForPatient(patientId: string, revokedBy: string, db: Db) {
+    const now = new Date();
+    const result = await db.portalLink.updateMany({ where: { patientId, revokedAt: null }, data: { revokedAt: now, revokedBy, updatedBy: revokedBy } });
+    return result.count;
+  },
+
+  // Switches off approved or pending family links that show this patient's records to someone else.
+  async revokeFamilyForMember(memberPatientId: string, decidedBy: string, db: Db) {
+    const result = await db.portalFamilyLink.updateMany({
+      where: { memberPatientId, status: { in: ['REQUESTED', 'APPROVED'] } },
+      data: { status: 'REVOKED', decidedAt: new Date(), decidedBy, decisionNote: 'The patient\'s death is recorded', updatedBy: decidedBy, ...bumpVersion },
+    });
+    return result.count;
+  },
+
   // Counts a wrong try in one statement (so parallel guesses all count) and locks the link at the limit.
   async recordFailure(id: string, maxAttempts: number) {
     const [row] = await prisma.$queryRaw<{ locked_at: Date | null }[]>`

@@ -68,4 +68,23 @@ describe('packagesService', () => {
     vi.mocked(billing.billOrThrow).mockResolvedValueOnce(draft as never);
     await expect(packagesService.applyPackage(ctx, 'bill-1', { packageId: 'pkg-1', version: 1 })).rejects.toMatchObject({ code: 'STALE_RECORD' });
   });
+
+  it('refuses a second package, and one that is switched off', async () => {
+    vi.mocked(billing.billOrThrow).mockResolvedValueOnce({ ...draft, packageId: 'pkg-0', packageName: 'Old' } as never);
+    await expect(packagesService.applyPackage(ctx, 'bill-1', { packageId: 'pkg-1', version: 2 })).rejects.toMatchObject({ code: 'PACKAGE_ALREADY_APPLIED' });
+    vi.mocked(billing.billOrThrow).mockResolvedValueOnce(draft as never);
+    vi.mocked(repo.findPackage).mockResolvedValueOnce({ ...pkg, isActive: false } as never);
+    await expect(packagesService.applyPackage(ctx, 'bill-1', { packageId: 'pkg-1', version: 2 })).rejects.toMatchObject({ code: 'PACKAGE_INACTIVE' });
+    expect(billing.saveDraftLines).not.toHaveBeenCalled();
+  });
+
+  it('removes a package: drops its line and clears the snapshot', async () => {
+    const applied = { ...draft, packageId: 'pkg-1', packageName: 'Normal delivery', items: [{ ...draft.items[0], serviceId: null, code: 'PKG-NDEL', name: 'Package', totalMinor: 2_500_000 }] };
+    vi.mocked(billing.billOrThrow).mockResolvedValueOnce(applied as never);
+    vi.mocked(repo.findPackage).mockResolvedValueOnce(pkg as never);
+    await packagesService.removePackage(ctx, 'bill-1', { version: 2 });
+    const [, , lines, data] = vi.mocked(billing.saveDraftLines).mock.calls[0]!;
+    expect(lines).toEqual([]);
+    expect(data).toMatchObject({ packageId: null, packageName: null });
+  });
 });

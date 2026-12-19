@@ -31,6 +31,8 @@ vi.mock('../patients/index.ts', () => ({
   },
 }));
 
+vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
+
 vi.mock('../settings/index.ts', () => ({
   settingsService: { getHospitalSummary: vi.fn(async () => ({ timezone: 'Asia/Kolkata' })) },
 }));
@@ -64,6 +66,7 @@ vi.mock('./beds.repository.ts', () => ({
 
 import { bedsRepository as repo } from './beds.repository.ts';
 import { bedsService } from './beds.service.ts';
+import { publish } from '../../common/events.ts';
 
 describe('BedsService', () => {
   const ctx = makeCtx();
@@ -148,6 +151,8 @@ describe('BedsService', () => {
 
       expect(repo.conditionalUpdateBedStatus).toHaveBeenCalledWith(ctx.user.branchId, 'bed-1', 'OCCUPIED', 'CLEANING', expect.anything());
       expect(repo.closeActiveAssignment).toHaveBeenCalledWith('bed-1', 'adm-1', expect.any(Date), expect.anything());
+      // Housekeeping gets the bed on its board through this event.
+      expect(publish).toHaveBeenCalledWith(ctx, expect.objectContaining({ name: 'BedsBedReleased', bedId: 'bed-1', admissionId: 'adm-1' }), expect.anything());
     });
 
     it('refuses to release a bed the admission no longer holds', async () => {
@@ -190,6 +195,7 @@ describe('BedsService', () => {
       expect(repo.conditionalUpdateBedStatus).toHaveBeenCalledWith(ctx.user.branchId, 'bed-1', 'OCCUPIED', 'CLEANING', expect.anything());
       expect(repo.closeActiveAssignment).toHaveBeenCalledWith('bed-1', 'adm-1', expect.any(Date), expect.anything());
       expect(repo.conditionalUpdateBedStatus).toHaveBeenCalledWith(ctx.user.branchId, 'bed-2', 'FREE', 'OCCUPIED', expect.anything());
+      expect(publish).toHaveBeenCalledWith(ctx, expect.objectContaining({ name: 'BedsBedReleased', bedId: 'bed-1', patientId: 'patient-1' }), expect.anything());
     });
 
     it("refuses a move into a ward kept for the other gender", async () => {

@@ -8,7 +8,7 @@ vi.mock('../../common/field-encryption.ts', () => ({ encryptField: vi.fn((v: str
 vi.mock('../settings/index.ts', () => ({ settingsService: { nextId: vi.fn(async () => 'MRT-2026-000001') } }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map()) } }));
 vi.mock('../emergency/index.ts', () => ({
-  emergencyService: { getCase: vi.fn(async () => ({ data: { caseNumber: 'ER-1', patientId: 'patient-1', isMlc: true } })) },
+  emergencyService: { getCase: vi.fn(async () => ({ data: { caseNumber: 'ER-1', patientId: 'patient-1', isMlc: true } })), closeOnDeath: vi.fn(async () => null) },
 }));
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
@@ -153,6 +153,21 @@ describe('admit', () => {
 
   it('links an emergency MLC only for the same patient', async () => {
     await expect(mortuaryService.admit(ctx, { ...admitInput, patientId: 'other', emergencyCaseId: 'er-1' })).rejects.toMatchObject({ code: 'CASE_PATIENT_MISMATCH' });
+  });
+
+  it('links a non-MLC emergency case without making the body medico-legal', async () => {
+    const { emergencyService } = await import('../emergency/index.ts');
+    vi.mocked(repo.findInStorageForPatient).mockResolvedValue(null as never);
+    vi.mocked(emergencyService.getCase).mockResolvedValueOnce({ data: { caseNumber: 'ER-2', patientId: 'patient-1', isMlc: false } } as never);
+    await mortuaryService.admit(ctx, { ...admitInput, emergencyCaseId: 'er-2' });
+    expect(repo.createCase).toHaveBeenCalledWith(expect.objectContaining({ emergencyCaseId: 'er-2', isMlc: false }), expect.anything());
+  });
+
+  it('closes the patient\'s open emergency case as died, in the admission transaction', async () => {
+    const { emergencyService } = await import('../emergency/index.ts');
+    vi.mocked(repo.findInStorageForPatient).mockResolvedValue(null as never);
+    await mortuaryService.admit(ctx, admitInput);
+    expect(emergencyService.closeOnDeath).toHaveBeenCalledWith(ctx, 'patient-1', admitInput.timeOfDeath, expect.anything());
   });
 });
 

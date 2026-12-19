@@ -50,6 +50,15 @@ describe('changeRunningBill', () => {
     expect(vi.mocked(repo.updateBill).mock.calls[1]![1]).toMatchObject({ subtotalMinor: 102000, taxMinor: 5100, totalMinor: 107100 });
   });
 
+  it('stores the HSN code given with an added line, and none when it is left out', async () => {
+    vi.mocked(repo.findBill).mockResolvedValue(draft([]) as never);
+    const tax = { name: 'GST 5%', rateBasisPoints: 500 };
+    await billingService.changeRunningBill(pharmacist, 'bill-1', { summary: 'Indent', add: [{ code: 'PCM', name: 'Paracetamol', quantity: 1, unitPriceMinor: 200, tax, hsnSac: '3004' }, { code: 'ORS', name: 'ORS', quantity: 1, unitPriceMinor: 100, tax }] }, tx as never);
+    const lines = vi.mocked(repo.replaceItems).mock.calls[0]![1];
+    expect(lines[1]).toMatchObject({ code: 'PCM', hsnSac: '3004' });
+    expect(lines[2]).toMatchObject({ code: 'ORS', hsnSac: null });
+  });
+
   it('takes returned medicines off the newest matching lines and drops emptied lines', async () => {
     vi.mocked(repo.updateBill).mockResolvedValueOnce(draft([item('PCM', 4, 200), item('PCM', 6, 200), item('PCM', 5, 300)]) as never);
     vi.mocked(repo.findBill).mockResolvedValue(draft([]) as never);

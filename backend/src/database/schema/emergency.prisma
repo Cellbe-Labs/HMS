@@ -11,8 +11,21 @@ enum EmergencyCaseStatus {
   @@schema("emergency")
 }
 
+// How a discharged or transferred case ended. LAMA and DIED are recorded so the patient record
+// and the mortuary can act on them. Null on admitted cases and cases closed before this existed.
+enum EmergencyOutcome {
+  SENT_HOME
+  LAMA
+  ABSCONDED
+  REFERRED
+  DIED
+
+  @@map("emergency_outcome")
+  @@schema("emergency")
+}
+
 model EmergencyCase {
-  id                 String              @id @default(uuid(7)) @db.Uuid
+  id                String              @id @default(uuid(7)) @db.Uuid
   hospitalId         String              @map("hospital_id") @db.Uuid
   branchId           String              @map("branch_id") @db.Uuid
   caseNumber         String              @map("case_number")
@@ -34,6 +47,9 @@ model EmergencyCase {
   admissionId        String?             @map("admission_id") @db.Uuid
   disposition        String?
   dispositionNotes   String?             @map("disposition_notes")
+  outcome            EmergencyOutcome?
+  // DIED: the time of death recorded on the case.
+  diedAt             DateTime?           @map("died_at") @db.Timestamptz(3)
   dischargedAt       DateTime?           @map("discharged_at") @db.Timestamptz(3)
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)

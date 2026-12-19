@@ -2,6 +2,7 @@ import { createRouter } from '../../common/router.ts';
 import { billingController as c } from './billing.controller.ts';
 import { tariffsController as t } from './tariffs.controller.ts';
 import { packagesController as p } from './packages.controller.ts';
+import { paymentLinksController as l } from './payment-links.controller.ts';
 
 const r = createRouter();
 const read = { permission: 'billing.read' } as const;
@@ -53,5 +54,12 @@ r.get('/billing/packages/:id', read, p.getPackage);
 r.patch('/billing/packages/:id', packages, p.updatePackage);
 r.post('/billing/bills/:id/package', makeBills, p.applyPackage);
 r.post('/billing/bills/:id/package/remove', makeBills, p.removePackage);
+
+// Online payment links for a final bill's balance (decision 0021). Marking one paid records a receipt.
+const links = { permission: 'billing.payment_links.manage' } as const;
+r.get('/billing/bills/:id/payment-links', read, l.listForBill);
+r.post('/billing/bills/:id/payment-links', links, l.createLink);
+r.post('/billing/payment-links/:id/cancel', links, l.cancelLink);
+r.post('/billing/payment-links/:id/mark-paid', links, l.markPaid);
 
 export const billingRoutes = r.router;

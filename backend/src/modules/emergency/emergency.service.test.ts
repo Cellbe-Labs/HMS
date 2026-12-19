@@ -19,6 +19,7 @@ vi.mock('../patients/index.ts', () => ({
     registerEmergency: vi.fn(async () => ({ id: 'patient-1', mrn: 'MRN-1', fullName: 'Unknown ER-000001', version: 1 })),
     getProfile: vi.fn(async () => ({ id: 'patient-1', version: 4, phone: '' })),
     update: vi.fn(),
+    markDeceased: vi.fn(),
     listVitals: vi.fn(async () => ({ data: [], meta: { page: 1, pageSize: 1, total: 0 } })),
   },
 }));
@@ -36,6 +37,7 @@ vi.mock('./emergency.repository.ts', () => ({
   emergencyRepository: {
     createCase: vi.fn(async (data: Record<string, unknown>) => ({ id: 'case-1', ...data })),
     findCaseById: vi.fn(),
+    findOpenForPatient: vi.fn(async () => null),
     listCases: vi.fn(),
     updateCase: vi.fn(async () => ({})),
     createNote: vi.fn(async (data: Record<string, unknown>) => ({ id: 'note-1', version: 1, createdAt: new Date(), isEnteredInError: false, errorReason: null, errorMarkedBy: null, errorMarkedAt: null, ...data })),
@@ -76,6 +78,8 @@ function emergencyCase(over: Record<string, unknown> = {}) {
     admissionId: null,
     disposition: null,
     dispositionNotes: null,
+    outcome: null,
+    diedAt: null,
     dischargedAt: null,
     version: 2,
     notes: [],
@@ -116,6 +120,12 @@ describe('quick registration', () => {
       tx,
     );
     expect(auditService.record).toHaveBeenCalledWith(ctx, expect.objectContaining({ entity: 'emergency_case', patientId: 'patient-1' }), tx);
+  });
+
+  it('refuses a new case for a patient recorded as deceased', async () => {
+    vi.mocked(patientsService.brief).mockResolvedValueOnce({ id: 'patient-1', mrn: 'MRN-1', fullName: 'Asha Rao', deceasedAt: new Date('2026-11-01') } as never);
+    await expect(emergencyService.createCase(ctx, { patientId: 'patient-1', newPatient: null, chiefComplaint: 'Fall', triageLevel: 4, triageNotes: null })).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    expect(repo.createCase).not.toHaveBeenCalled();
   });
 
   it('uses a registered patient as is, with complete details', async () => {
@@ -228,37 +238,81 @@ describe('status', () => {
   });
 
   it('starts treatment with the doctor chosen', async () => {
-    await emergencyService.updateStatus(ctx, 'case-1', { status: 'IN_TREATMENT', doctorId: 'doctor-2', disposition: null, dispositionNotes: null, version: 2 });
+    await emergencyService.updateStatus(ctx, 'case-1', { status: 'IN_TREATMENT', doctorId: 'doctor-2', disposition: null, dispositionNotes: null, outcome: null, diedAt: null, version: 2 });
     expect(repo.updateCase).toHaveBeenCalledWith('case-1', expect.objectContaining({ status: 'IN_TREATMENT', treatmentStartedAt: NOW, assignedDoctorId: 'doctor-2' }), 2, tx);
   });
 
   it('records the user as the doctor only when they are one', async () => {
     // The test user is not a doctor: treatment starts with no doctor named.
-    await emergencyService.updateStatus(ctx, 'case-1', { status: 'IN_TREATMENT', disposition: null, dispositionNotes: null, version: 2 });
+    await emergencyService.updateStatus(ctx, 'case-1', { status: 'IN_TREATMENT', disposition: null, dispositionNotes: null, outcome: null, diedAt: null, version: 2 });
     expect(repo.updateCase).toHaveBeenCalledWith('case-1', expect.objectContaining({ status: 'IN_TREATMENT', assignedDoctorId: null }), 2, tx);
 
     const doctor = { ...ctx, user: { ...ctx.user, id: 'doctor-user' } };
-    await emergencyService.updateStatus(doctor, 'case-1', { status: 'IN_TREATMENT', disposition: null, dispositionNotes: null, version: 2 });
+    await emergencyService.updateStatus(doctor, 'case-1', { status: 'IN_TREATMENT', disposition: null, dispositionNotes: null, outcome: null, diedAt: null, version: 2 });
     expect(repo.updateCase).toHaveBeenLastCalledWith('case-1', expect.objectContaining({ assignedDoctorId: 'doctor-user' }), 2, tx);
   });
 
   it('refuses someone who is not a doctor as the treating doctor', async () => {
     await expect(
-      emergencyService.updateStatus(ctx, 'case-1', { status: 'IN_TREATMENT', doctorId: 'nurse-user', disposition: null, dispositionNotes: null, version: 2 }),
+      emergencyService.updateStatus(ctx, 'case-1', { status: 'IN_TREATMENT', doctorId: 'nurse-user', disposition: null, dispositionNotes: null, outcome: null, diedAt: null, version: 2 }),
     ).rejects.toMatchObject({ code: 'NOT_A_DOCTOR' });
   });
 
   it('discharges with the disposition and closing time', async () => {
     vi.mocked(repo.findCaseById).mockResolvedValue(emergencyCase({ status: 'IN_TREATMENT' }));
-    await emergencyService.updateStatus(ctx, 'case-1', { status: 'DISCHARGED', disposition: 'Home with advice', dispositionNotes: null, version: 2 });
+    await emergencyService.updateStatus(ctx, 'case-1', { status: 'DISCHARGED', disposition: 'Home with advice', dispositionNotes: null, outcome: null, diedAt: null, version: 2 });
     expect(repo.updateCase).toHaveBeenCalledWith('case-1', expect.objectContaining({ status: 'DISCHARGED', disposition: 'Home with advice', dischargedAt: NOW }), 2, tx);
+  });
+
+  it('records LAMA as the outcome without touching the patient record', async () => {
+    vi.mocked(repo.findCaseById).mockResolvedValue(emergencyCase({ status: 'IN_TREATMENT' }));
+    await emergencyService.updateStatus(ctx, 'case-1', { status: 'DISCHARGED', outcome: 'LAMA', diedAt: null, disposition: 'Left against advice, form signed', dispositionNotes: null, version: 2 });
+    expect(repo.updateCase).toHaveBeenCalledWith('case-1', expect.objectContaining({ status: 'DISCHARGED', outcome: 'LAMA', diedAt: null }), 2, tx);
+    expect(patientsService.markDeceased).not.toHaveBeenCalled();
+  });
+
+  it('records a death in Emergency on the patient, in the same transaction', async () => {
+    vi.mocked(repo.findCaseById).mockResolvedValue(emergencyCase({ status: 'IN_TREATMENT' }));
+    const at = new Date(NOW.getTime() - 5 * 60_000);
+    await emergencyService.updateStatus(ctx, 'case-1', { status: 'DISCHARGED', outcome: 'DIED', diedAt: at, disposition: 'Declared dead', dispositionNotes: null, version: 2 });
+    expect(repo.updateCase).toHaveBeenCalledWith('case-1', expect.objectContaining({ outcome: 'DIED', diedAt: at }), 2, tx);
+    expect(patientsService.markDeceased).toHaveBeenCalledWith(ctx, 'patient-1', at, tx);
+  });
+
+  it('refuses a time of death before arrival', async () => {
+    vi.mocked(repo.findCaseById).mockResolvedValue(emergencyCase({ status: 'IN_TREATMENT' }));
+    await expect(
+      emergencyService.updateStatus(ctx, 'case-1', { status: 'DISCHARGED', outcome: 'DIED', diedAt: new Date(NOW.getTime() - 3 * 3600_000), disposition: 'Declared dead', dispositionNotes: null, version: 2 }),
+    ).rejects.toMatchObject({ code: 'INVALID_TIME' });
+    expect(patientsService.markDeceased).not.toHaveBeenCalled();
+  });
+
+  it('accepts an outcome only with its status', async () => {
+    const { updateEmergencyStatusSchema } = await import('./emergency.schemas.ts');
+    expect(updateEmergencyStatusSchema.safeParse({ status: 'TRANSFERRED', outcome: 'REFERRED', disposition: 'City Hospital', version: 1 }).success).toBe(true);
+    expect(updateEmergencyStatusSchema.safeParse({ status: 'TRANSFERRED', outcome: 'DIED', disposition: 'x', version: 1 }).success).toBe(false);
+    expect(updateEmergencyStatusSchema.safeParse({ status: 'IN_TREATMENT', outcome: 'LAMA', version: 1 }).success).toBe(false);
   });
 
   it('refuses to reopen a closed case', async () => {
     vi.mocked(repo.findCaseById).mockResolvedValue(emergencyCase({ status: 'TRANSFERRED' }));
     await expect(
-      emergencyService.updateStatus(ctx, 'case-1', { status: 'IN_TREATMENT', disposition: null, dispositionNotes: null, version: 2 }),
+      emergencyService.updateStatus(ctx, 'case-1', { status: 'IN_TREATMENT', disposition: null, dispositionNotes: null, outcome: null, diedAt: null, version: 2 }),
     ).rejects.toMatchObject({ code: 'INVALID_STATUS_CHANGE' });
+  });
+});
+
+describe('death recorded elsewhere', () => {
+  it('closes the patient\'s open case as died when the mortuary admits the body', async () => {
+    vi.mocked(repo.findOpenForPatient).mockResolvedValueOnce(emergencyCase({ status: 'IN_TREATMENT' }));
+    const at = new Date(NOW.getTime() - 60_000);
+    expect(await emergencyService.closeOnDeath(ctx, 'patient-1', at, tx as never)).toBe('case-1');
+    expect(repo.updateCase).toHaveBeenCalledWith('case-1', expect.objectContaining({ status: 'DISCHARGED', outcome: 'DIED', diedAt: at }), 2, tx);
+  });
+
+  it('does nothing when the patient has no open case', async () => {
+    expect(await emergencyService.closeOnDeath(ctx, 'patient-1', NOW, tx as never)).toBeNull();
+    expect(repo.updateCase).not.toHaveBeenCalled();
   });
 });
 

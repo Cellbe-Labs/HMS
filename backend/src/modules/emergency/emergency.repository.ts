@@ -22,8 +22,8 @@ export const emergencyRepository = {
     return new Map(rows.map((r) => [r.id, r.caseNumber]));
   },
 
-  async findOpenForPatient(branchId: string, patientId: string) {
-    return prisma.emergencyCase.findFirst({ where: { branchId, patientId, status: { in: ['WAITING', 'IN_TREATMENT'] } }, orderBy: { arrivalTime: 'desc' } });
+  async findOpenForPatient(branchId: string, patientId: string, db: Db = prisma) {
+    return db.emergencyCase.findFirst({ where: { branchId, patientId, status: { in: ['WAITING', 'IN_TREATMENT'] } }, orderBy: { arrivalTime: 'desc' } });
   },
 
   // The board: most urgent level first, then the longest wait (earliest arrival).

@@ -15,6 +15,7 @@ import { ApiError } from '@/shared/lib/api-client';
 import { formatDateTime, formatMoney } from '@/shared/lib/format';
 import { applyApiErrors } from '@/shared/lib/forms';
 import { useSessionInfo } from '@/shared/lib/session-context';
+import { BillHeadSummary } from '@/features/billing';
 import { toast } from '@/shared/lib/toast';
 import { useAdmissionBill, useDischarge, useFinaliseStayBill, useSaveDischargeSummary } from '../hooks/use-ipd';
 import {
@@ -204,6 +205,8 @@ function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: I
 
       <StayBillTotals bill={bill} />
 
+      <StayHeadSummary bill={bill} />
+
       {formError && (
         <Alert tone="critical" title="The patient was not discharged">
           {formError}
@@ -278,6 +281,18 @@ function Discharged({ admission, depositHeldMinor }: { admission: IpdAdmissionDe
 
 // The Discharge tab, in the order the hospital follows: signed summary, final bill, deposit
 // applied, clearance. Clearing releases the bed to cleaning.
+// The stay by bill head (room, doctor, medicines ...) and who pays what, from billing.
+function StayHeadSummary({ bill }: { bill: IpdRunningBillDetail }) {
+  return (
+    <section aria-labelledby="stay-heads-title" className="flex flex-col gap-2">
+      <h3 id="stay-heads-title" className="text-label font-semibold">
+        Summary by head
+      </h3>
+      <BillHeadSummary heads={bill.heads} payable={bill.payable} final={bill.billStatus === 'FINAL'} />
+    </section>
+  );
+}
+
 export function DischargePanel({ admission }: { admission: IpdAdmissionDetail }) {
   const canSign = usePermission('ipd.discharge.summary');
   const canClear = usePermission('ipd.discharge.clear');
@@ -319,6 +334,7 @@ export function DischargePanel({ admission }: { admission: IpdAdmissionDetail })
         ) : (
           <>
             <StayBillTotals bill={bill} />
+            <StayHeadSummary bill={bill} />
             <p className="text-caption text-ink-muted">Billing or the ward in-charge makes the final bill and clears the patient.</p>
           </>
         )}

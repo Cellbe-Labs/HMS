@@ -82,6 +82,8 @@ export interface RadiologyOrder extends RadiologyOrderSummary {
   cancelledAt: string | null;
   cancelReason: string | null;
   billId: string | null;
+  // Why an inpatient study was not charged to the running bill.
+  chargeNote: string | null;
   // Drafts are only shown to radiology staff; null otherwise.
   report: RadiologyReport | null;
   addenda: RadiologyAddendum[];

@@ -1,4 +1,5 @@
 import type {
+  BedsBedReleasedEvent,
   CssdLoadRecalledEvent,
   InventoryStockLowEvent,
   IpdPatientAdmittedEvent,
@@ -15,7 +16,7 @@ import { staffService } from '../staff/index.ts';
 import { notificationsRepository as repo, type NewNotification } from './notifications.repository.ts';
 import type { ListNotificationsQuery } from './notifications.schemas.ts';
 
-export const NOTIFICATION_KINDS = ['LAB_RESULT', 'LAB_CRITICAL', 'PHARMACY_STOCK_LOW', 'INVENTORY_STOCK_LOW', 'IPD_ADMISSION', 'CSSD_RECALL'] as const;
+export const NOTIFICATION_KINDS = ['LAB_RESULT', 'LAB_CRITICAL', 'PHARMACY_STOCK_LOW', 'INVENTORY_STOCK_LOW', 'IPD_ADMISSION', 'CSSD_RECALL', 'BED_TO_CLEAN'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 interface Message {
@@ -213,6 +214,26 @@ export const notificationsService = {
           body: out > 0 ? `${e.setIds.length} sets need reprocessing; ${out} still out at a department: ${e.issuedSets.map((s) => s.code).join(', ')}.` : `${e.setIds.length} sets need reprocessing.`,
           link: `/cssd/cycles/${e.cycleId}`,
         }),
+      },
+      tx,
+    );
+  },
+
+  // A bed left by a discharge or transfer waits for a terminal clean before the next patient can
+  // have it: housekeeping supervisors are told, so the bed is not left dirty and unseen.
+  async onBedReleased(ctx: AuthedContext, e: BedsBedReleasedEvent, tx: Db) {
+    const supervisors = await usersService.idsWithPermission(ctx, e.branchId, 'housekeeping.manage', tx);
+    await deliver(
+      ctx,
+      {
+        kind: 'BED_TO_CLEAN',
+        recipients: supervisors,
+        entityId: e.bedId,
+        branchId: e.branchId,
+        hospitalId: e.hospitalId,
+        skipActor: true,
+        skipIfUnread: true,
+        message: () => ({ title: 'Bed to clean', body: 'A patient has left a bed. Clean it so it can be given to the next patient.', link: '/housekeeping' }),
       },
       tx,
     );

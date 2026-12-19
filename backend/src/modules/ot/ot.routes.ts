@@ -20,5 +20,7 @@ r.post('/ot/surgeries/:id/checklist', record, c.checklist);
 r.post('/ot/surgeries/:id/status', record, c.status);
 r.put('/ot/surgeries/:id/notes', record, c.notes);
 r.post('/ot/surgeries/:id/addenda', record, c.addendum);
+r.post('/ot/surgeries/:id/items', record, c.addItem);
+r.delete('/ot/surgeries/:id/items/:itemId', record, c.removeItem);
 
 export const otRoutes = r.router;

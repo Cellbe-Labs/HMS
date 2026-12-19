@@ -8,6 +8,8 @@ import { todayIn } from '../../common/time-zone.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import type { BloodbankDonation, BloodbankDonor, BloodbankUnit } from '../../database/generated/client.ts';
 import { usersService } from '../auth/index.ts';
+import { billingService } from '../billing/index.ts';
+import { ipdService } from '../ipd/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { bloodbankRepository as repo, type RequestWithDetail } from './bloodbank.repository.ts';
@@ -200,7 +202,7 @@ function toRequest(r: RequestWithDetail, patient: PatientRef | undefined, names:
       testedAt: c.testedAt,
       note: c.note,
     })),
-    issuedUnits: r.units.map((u) => ({ id: u.id, bagNumber: u.bagNumber, bloodGroup: u.bloodGroup, component: u.component, issuedAt: u.issuedAt, issuedByName: u.issuedBy ? (names.get(u.issuedBy) ?? null) : null })),
+    issuedUnits: r.units.map((u) => ({ id: u.id, bagNumber: u.bagNumber, bloodGroup: u.bloodGroup, component: u.component, issuedAt: u.issuedAt, issuedByName: u.issuedBy ? (names.get(u.issuedBy) ?? null) : null, billId: u.billId, chargeNote: u.chargeNote })),
     reactions: r.reactions.map((x) => ({ id: x.id, unitId: x.unitId, bagNumber: x.unit.bagNumber, reaction: x.reaction, severity: x.severity, occurredAt: x.occurredAt, note: x.note })),
     version: r.version,
   };
@@ -213,6 +215,31 @@ async function presentRequests(ctx: AuthedContext, rows: RequestWithDetail[]) {
 }
 
 const presentRequest = async (ctx: AuthedContext, row: RequestWithDetail) => (await presentRequests(ctx, [row]))[0]!;
+
+// The service-master price of an issued bag: BB-<component> (e.g. BB-PRBC), else BB-ISSUE.
+async function bagService(ctx: AuthedContext, component: Component, db: Db) {
+  for (const code of [`BB-${component.replace('_', '-')}`, 'BB-ISSUE']) {
+    const page = await settingsService.listServices(ctx, { page: 1, pageSize: 20, search: code, isActive: true } as never);
+    const match = (page.data as { id: string; code: string }[]).find((s) => s.code.toUpperCase() === code);
+    const service = match ? (await settingsService.pricedServices(ctx, [match.id], db)).get(match.id) : undefined;
+    if (service?.isActive) return service;
+  }
+  return null;
+}
+
+async function chargeIssuedBag(ctx: AuthedContext, patientId: string, unit: BloodbankUnit, requestNumber: string, tx: Db) {
+  const running = await ipdService.runningBillFor(ctx, patientId, tx);
+  if (!running) return { billId: null, chargeNote: 'Patient not admitted: bill the bag at the counter.' };
+  const service = await bagService(ctx, unit.component, tx);
+  if (!service) return { billId: null, chargeNote: `No BB-${unit.component.replace('_', '-')} or BB-ISSUE service in the service master: add the bag to the bill by hand.` };
+  const charged = await billingService.changeRunningBill(
+    ctx,
+    running.billId,
+    { summary: `Blood bag ${unit.bagNumber} issued on ${requestNumber}`, add: [{ code: service.code, name: `${service.name} (bag ${unit.bagNumber})`, quantity: 1, unitPriceMinor: service.priceMinor, tax: service.tax, category: 'BLOOD' }] },
+    tx,
+  );
+  return charged ? { billId: running.billId, chargeNote: null } : { billId: null, chargeNote: 'The running bill is already final: add the bag to a new bill.' };
+}
 
 async function donorOrThrow(ctx: AuthedContext, id: string, db: Db = prisma) {
   const row = await repo.findDonor(ctx.user.branchId, id, db);
@@ -620,10 +647,10 @@ export const bloodbankService = {
       if (claimed === 0) throw businessRule('UNIT_NOT_AVAILABLE', `Bag ${unit.bagNumber} was just issued by someone else.`);
       const issued = request.unitsIssued + 1;
       const after = await repo.updateRequest(requestId, { unitsIssued: issued, status: issued >= request.unitsRequested ? 'FULFILLED' : 'OPEN', updatedBy: ctx.user.id }, version, tx);
-      // TODO(billing): billing has no general "add a charge to this patient's bill" API yet
-      // (changeRunningBill needs an IPD running bill id and prices lines as PHARMACY;
-      // createSaleBill is pharmacy-only). Billing should subscribe to this event and add the
-      // charge.
+      // An admitted patient's bag goes on the running bill now, in this transaction. An outpatient
+      // pays at the counter; the note on the bag says why it was not charged.
+      const charge = await chargeIssuedBag(ctx, request.patientId, unit, request.requestNumber, tx);
+      await repo.updateUnit(unitId, charge, undefined, tx);
       await publish(
         ctx,
         {
@@ -647,7 +674,7 @@ export const bloodbankService = {
           entity: 'blood_unit',
           entityId: unitId,
           patientId: request.patientId,
-          summary: `Issued bag ${unit.bagNumber} (${GROUP_WORDS[unit.bloodGroup]} ${COMPONENT_WORDS[unit.component]}) on request ${request.requestNumber}`,
+          summary: `Issued bag ${unit.bagNumber} (${GROUP_WORDS[unit.bloodGroup]} ${COMPONENT_WORDS[unit.component]}) on request ${request.requestNumber}${charge.billId ? ', charged to the running bill' : `. Not charged: ${charge.chargeNote}`}`,
           changes: { status: { from: 'AVAILABLE', to: 'ISSUED' } },
         },
         tx,

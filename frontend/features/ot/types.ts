@@ -1,4 +1,4 @@
-// Matches backend/openapi.yaml: OtTheatre, OtSurgery, OtSchedule, OtChecklistPhase.
+// Matches backend/openapi.yaml: OtTheatre, OtSurgery, OtSchedule, OtChecklistPhase, OtSurgeryItem.
 
 export const SURGERY_STATUSES = ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
 export type SurgeryStatus = (typeof SURGERY_STATUSES)[number];
@@ -75,6 +75,7 @@ export interface OtSurgery {
   checklist: OtChecklistPhase[];
   notes: OtNotes & { writtenByName: string | null };
   addenda: { id: string; note: string; authorName: string | null; createdAt: string }[];
+  items: OtSurgeryItem[];
   version: number;
 }
 
@@ -83,4 +84,25 @@ export interface OtSchedule {
   timezone: string;
   theatres: OtTheatre[];
   surgeries: OtSurgery[];
+}
+
+export const ITEM_KINDS = ["CONSUMABLE", "IMPLANT"] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
+export const ITEM_KIND_LABELS: Record<ItemKind, string> = { CONSUMABLE: "Consumable", IMPLANT: "Implant" };
+
+export interface OtSurgeryItem {
+  id: string;
+  kind: ItemKind;
+  code: string;
+  name: string;
+  quantity: number;
+  unitPriceMinor: number | null;
+  taxName: string | null;
+  taxRateBasisPoints: number;
+  implantSerial: string | null;
+  implantBatch: string | null;
+  billId: string | null;
+  chargedAt: string | null;
+  chargeNote: string | null;
+  createdAt: string;
 }

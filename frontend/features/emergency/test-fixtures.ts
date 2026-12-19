@@ -39,6 +39,8 @@ export function emergencyCase(overrides: Partial<EmergencyCaseDetail> = {}): Eme
     status: "WAITING",
     treatmentStartedAt: null,
     disposition: null,
+    outcome: null,
+    diedAt: null,
     dischargedAt: null,
     admissionId: null,
     isMlc: false,

@@ -9,6 +9,7 @@ Many hospital features depend on someone else's service: ABDM (ABHA numbers), SM
 ## Decision
 
 - Each outside service has one switch in `backend/src/config/env.ts`, off by default: `ABDM_ENABLED`, `MESSAGING_PROVIDER` (`none` or `console`), `VIDEO_PROVIDER` (`none` or `jitsi`), `LAB_ANALYSER_IMPORT`, `PACS_VIEWER_URL`, `AI_FEATURES_ENABLED`.
+- Online payment links follow the same rule with `PAYMENT_GATEWAY_ENABLED` (off): a link is kept as not sent and staff mark it paid by hand, which records a normal receipt. No gateway driver exists yet, so with the switch on, making a link is refused with PAYMENT_GATEWAY_NOT_SET_UP.
 - The feature is complete without the service. A message is saved in the outbox as "not sent (messaging off)" and can be resent once a provider is set. Staff paste a video link by hand. ABHA numbers are typed in.
 - A provider is a small driver behind one function (for example `messaging.send(message)`), chosen by the switch. A real gateway is a new driver, not a change to the modules that send.
 - Turning a switch on never sends patient data anywhere new without that switch. AI helpers also need `ANTHROPIC_API_KEY`, and send patient data only while `AI_FEATURES_ENABLED` is true.

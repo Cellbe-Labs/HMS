@@ -1,4 +1,4 @@
-import { apiRequest, type Page } from "@/shared/lib/api-client";
+import { apiRequest, apiUrl, type Page } from "@/shared/lib/api-client";
 import type {
   CancelOrderForm,
   CollectSampleForm,
@@ -56,7 +56,7 @@ export const labApi = {
       method: "POST",
       body: {
         ...body,
-        source: "WALK_IN" as const,
+        source: body.source ?? "WALK_IN",
       },
       idempotencyKey,
     }).then(unwrap),
@@ -110,6 +110,15 @@ export const labApi = {
       body,
       idempotencyKey,
     }).then(unwrap),
+
+  uploadOutsideReport: (id: string, itemId: string, file: File, idempotencyKey?: string) => {
+    const form = new FormData();
+    form.set("file", file);
+    return apiRequest<{ data: LabOrderDetail }>(`/lab/orders/${id}/items/${itemId}/outside-report`, { method: "POST", body: form, idempotencyKey }).then(unwrap);
+  },
+
+  // Opened by the browser in a new tab, so it is a URL rather than a request.
+  outsideReportUrl: (id: string, itemId: string) => apiUrl(`/lab/orders/${id}/items/${itemId}/outside-report`),
 
   // Packages / panels
   listPackages: (query: LabPackagesQuery) =>

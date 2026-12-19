@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { SurgeryBody } from "../api/ot-api";
-import { ANAESTHESIA_TYPES, PRIORITIES, type OtNotes } from "../types";
+import type { ItemBody, SurgeryBody } from "../api/ot-api";
+import { ANAESTHESIA_TYPES, ITEM_KINDS, PRIORITIES, type OtNotes } from "../types";
 
 const optional = (max: number) =>
   z
@@ -100,3 +100,35 @@ export const theatreSchema = z.object({
   isActive: z.boolean(),
 });
 export type TheatreFormValues = z.infer<typeof theatreSchema>;
+
+// A consumable or implant typed in. The price (rupees) is optional: without it the API looks the
+// code up in the service master, and a line with no price is kept but not charged.
+export const itemSchema = z.object({
+  kind: z.enum(ITEM_KINDS),
+  code: z.string().trim().min(1, "Enter the item code").max(40),
+  name: z.string().trim().min(2, "Enter the item name").max(200),
+  quantity: z
+    .string()
+    .regex(/^\d{1,4}$/, "Enter a whole number")
+    .transform(Number)
+    .refine((n) => n >= 1 && n <= 1000, "Between 1 and 1000"),
+  price: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || /^\d{1,9}(\.\d{1,2})?$/.test(v), "Enter a price like 1250 or 1250.50")
+    .transform((v) => (v === "" ? null : Math.round(Number(v) * 100))),
+  implantSerial: optional(100),
+  implantBatch: optional(100),
+});
+export type ItemFormInput = z.input<typeof itemSchema>;
+export type ItemFormValues = z.output<typeof itemSchema>;
+export const toItemBody = (v: ItemFormValues): ItemBody => ({
+  kind: v.kind,
+  serviceId: null,
+  code: v.code.toUpperCase(),
+  name: v.name,
+  quantity: v.quantity,
+  unitPriceMinor: v.price,
+  implantSerial: v.kind === "IMPLANT" ? v.implantSerial : null,
+  implantBatch: v.kind === "IMPLANT" ? v.implantBatch : null,
+});

@@ -339,6 +339,10 @@ async function placeInLine(branchId: string, row: Appointment, db: Db) {
 
 const doctorFirst = () => businessRule('DOCTOR_FIRST', 'Choose the doctor first (Assign doctor), then check the patient in.');
 const needsRecord = () => businessRule('REGISTER_FIRST', 'This booking was made by phone. Register the patient first, then check them in.');
+// A patient whose death is recorded cannot be booked, linked or checked in.
+function assertAlive(patient: { fullName: string; deceasedAt: Date | null }) {
+  if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', `${patient.fullName}'s death is recorded. Appointments cannot be made for them.`);
+}
 
 // ---- Service ---------------------------------------------------------------------------------
 
@@ -486,6 +490,7 @@ export const appointmentsService = {
 
   async book(ctx: AuthedContext, input: CreateAppointmentInput) {
     const patient = input.patientId ? await patientsService.brief(ctx, input.patientId) : null;
+    if (patient) assertAlive(patient);
     const guestName = patient ? null : (input.guestName ?? null);
     const guestPhone = patient ? null : (input.guestPhone ?? null);
     const who = patient ? `${patient.fullName} (${patient.mrn})` : `${guestName} (phone booking, ${guestPhone})`;
@@ -656,6 +661,7 @@ export const appointmentsService = {
       if (input.status === 'CHECKED_IN' && !before.patientId) throw needsRecord();
       if (input.status === 'CHECKED_IN' && !before.doctorId) throw doctorFirst();
       if (input.status === 'CHECKED_IN') await assertSessionOpen(ctx, before.doctorId!, isoDate(before.date), null, tx);
+      if (input.status === 'CHECKED_IN') assertAlive(await patientsService.brief(ctx, before.patientId!, tx));
       if (input.status === 'NO_SHOW' && before.startAt) {
         // Grace period after the slot, longer by any delay the doctor announced (decision 0025).
         const session = before.doctorId ? await repo.findSession(ctx.user.branchId, before.doctorId, isoDate(before.date), tx) : null;
@@ -788,6 +794,7 @@ export const appointmentsService = {
       if (before.patientId) throw businessRule('ALREADY_LINKED', 'This appointment already has a patient.');
       if (before.status !== 'BOOKED') throw businessRule('INVALID_STATUS_CHANGE', 'Only a booked appointment can be linked to a patient.');
       const patient = await patientsService.brief(ctx, input.patientId, tx);
+      assertAlive(patient);
       const checkInNow = input.checkIn !== false;
       if (checkInNow && !before.doctorId) throw doctorFirst();
       const clash = before.doctorId ? await repo.findOpenFor(patient.id, before.doctorId, isoDate(before.date), before.id, tx) : null;

@@ -18,7 +18,7 @@ import type { BillDetail } from "../types";
 import { BillTotals } from "./bill-totals";
 
 // Finds services in the service master as the user types; a click adds one to the bill.
-function ServicePicker({ onPick, rates }: { onPick: (line: BillLineInput) => void; rates?: Map<string, number> }) {
+export function ServicePicker({ onPick, rates }: { onPick: (line: BillLineInput) => void; rates?: Map<string, number> }) {
   const { hospital } = useSessionInfo();
   const [search, setSearch] = useState("");
   const term = useDebouncedValue(search.trim());
@@ -67,6 +67,7 @@ export function linesOf(bill: BillDetail): BillLineInput[] {
     name: i.name,
     unitPriceMinor: i.unitPriceMinor,
     taxRateBasisPoints: i.taxRateBasisPoints,
+    includedInPackage: i.includedInPackage ?? false,
     quantity: String(i.quantity),
     discount: i.discountMinor > 0 ? minorToInput(i.discountMinor) : "",
   }));
@@ -140,7 +141,7 @@ export function BillEditor({
               <div className="flex flex-col gap-1">
                 <span className="font-medium">{line.name}</span>
                 <span className="text-caption text-ink-muted">
-                  {formatMoney(line.unitPriceMinor, hospital.currency)} each{line.taxRateBasisPoints > 0 ? `, tax ${formatRate(line.taxRateBasisPoints)}` : ", no tax"}
+                  {line.includedInPackage ? "Included in the package, at zero" : <>{formatMoney(line.unitPriceMinor, hospital.currency)} each{line.taxRateBasisPoints > 0 ? `, tax ${formatRate(line.taxRateBasisPoints)}` : ", no tax"}</>}
                 </span>
               </div>
               <Field label="Quantity" htmlFor={`l-${index}-qty`} error={e?.quantity?.message}>

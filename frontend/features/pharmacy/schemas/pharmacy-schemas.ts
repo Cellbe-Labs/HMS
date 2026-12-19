@@ -58,6 +58,13 @@ export const medicineSchema = z.object({
   unit: required(20, "Enter the unit it is sold by, like strip"),
   price: rupees(false),
   taxPercent: wholeNumber(0, 100, "Enter 0 to 100"),
+  // Optional HSN code for GST invoices: 4 to 8 digits.
+  hsnCode: z
+    .string()
+    .trim()
+    .regex(/^(\d{4,8})?$/, "Enter the HSN code as 4 to 8 digits")
+    .default("")
+    .transform((v) => v || null),
   reorderLevel: wholeNumber(0, 1_000_000, "Enter 0 or more"),
   // "" for a medicine that is not a controlled drug.
   schedule: z.enum(["", "H", "H1", "X", "NDPS"]).default("").transform((v): DrugSchedule | null => (v === "" ? null : v)),
@@ -415,4 +422,24 @@ export type SupplierCreditValues = z.output<SupplierCreditSchema>;
 
 export function supplierCreditToBody(values: SupplierCreditValues, version: number): CreditSupplierReturnBody {
   return { version, creditAmountMinor: values.credit, creditNoteNumber: values.creditNoteNumber };
+}
+
+// HSN-wise GST summary for the pharmacy invoice, from the lines as sold (HSN, rate and tax are
+// stored on each line). Intra-state: each row's tax is split into CGST and SGST, the odd paisa
+// to CGST, so the halves always add up to the tax charged.
+export function hsnSummary(lines: readonly { hsnCode: string | null; taxPercent: number; quantity: number; unitPriceMinor: number; taxMinor: number }[]) {
+  const rows = new Map<string, { hsnCode: string | null; taxPercent: number; taxableMinor: number; taxMinor: number }>();
+  for (const l of lines) {
+    const key = `${l.hsnCode ?? ""}|${l.taxPercent}`;
+    const row = rows.get(key) ?? { hsnCode: l.hsnCode, taxPercent: l.taxPercent, taxableMinor: 0, taxMinor: 0 };
+    row.taxableMinor += l.quantity * l.unitPriceMinor;
+    row.taxMinor += l.taxMinor;
+    rows.set(key, row);
+  }
+  return [...rows.values()]
+    .sort((a, b) => Number(a.hsnCode === null) - Number(b.hsnCode === null) || (a.hsnCode ?? "").localeCompare(b.hsnCode ?? "") || a.taxPercent - b.taxPercent)
+    .map((r) => {
+      const cgstMinor = Math.ceil(r.taxMinor / 2);
+      return { ...r, cgstMinor, sgstMinor: r.taxMinor - cgstMinor };
+    });
 }

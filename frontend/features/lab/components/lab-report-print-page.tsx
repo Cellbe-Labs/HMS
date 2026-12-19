@@ -132,6 +132,11 @@ export function LabReportPrintPage({ orderId }: { orderId: string }) {
                   <tr className="bg-surface-sunken font-bold">
                     <td colSpan={5} className="py-1 px-1 text-[10pt] uppercase tracking-wide">
                       {item.testName}
+                      {item.outsource?.report && (
+                        <span className="ml-2 font-normal normal-case tracking-normal text-[8pt] text-ink-muted">
+                          Outside lab report attached ({item.outsource.labName})
+                        </span>
+                      )}
                     </td>
                   </tr>
 

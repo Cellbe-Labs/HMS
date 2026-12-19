@@ -11,6 +11,7 @@ import { ApiError } from "@/shared/lib/api-client";
 import { formatDate, formatDateTime, formatMoney } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { useSale } from "../hooks/use-pharmacy";
+import { hsnSummary } from "../schemas/pharmacy-schemas";
 
 const cell = "border border-black/40 px-1.5 py-1";
 const num = `${cell} text-right font-mono whitespace-nowrap`;
@@ -90,6 +91,7 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
             <tr className="text-left">
               <th className={cell}>#</th>
               <th className={cell}>Medicine</th>
+              <th className={cell}>HSN</th>
               <th className={cell}>Batch</th>
               <th className={cell}>Expiry</th>
               <th className={`${cell} text-right`}>Qty</th>
@@ -107,6 +109,7 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
                   {l.medicineName}
                   {l.substitutionReason && <span className="block text-[8pt]">Given in place of the prescribed medicine: {l.substitutionReason}</span>}
                 </td>
+                <td className={`${cell} font-mono`}>{l.hsnCode ?? "—"}</td>
                 <td className={`${cell} font-mono`}>{l.batchNumber}</td>
                 <td className={`${cell} font-mono`}>{formatDate(l.expiryDate, "UTC")}</td>
                 <td className={num}>{l.quantity}</td>
@@ -118,6 +121,34 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
             ))}
           </tbody>
         </table>
+
+        {s.taxMinor > 0 && (
+          <table className="w-full border-collapse text-[9pt]" aria-label="HSN-wise GST summary">
+            <caption className="pb-1 text-left text-[9pt] font-bold uppercase">HSN-wise GST summary</caption>
+            <thead>
+              <tr>
+                <th className={`${cell} text-left`}>HSN</th>
+                <th className={`${cell} text-right`}>GST rate</th>
+                <th className={`${cell} text-right`}>Taxable value</th>
+                <th className={`${cell} text-right`}>CGST</th>
+                <th className={`${cell} text-right`}>SGST</th>
+                <th className={`${cell} text-right`}>Total tax</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hsnSummary(s.lines).map((r) => (
+                <tr key={`${r.hsnCode ?? ""}|${r.taxPercent}`}>
+                  <td className={`${cell} font-mono`}>{r.hsnCode ?? "Not set"}</td>
+                  <td className={num}>{r.taxPercent > 0 ? `${r.taxPercent}%` : "Nil"}</td>
+                  <td className={num}>{money(r.taxableMinor)}</td>
+                  <td className={num}>{money(r.cgstMinor)}</td>
+                  <td className={num}>{money(r.sgstMinor)}</td>
+                  <td className={num}>{money(r.taxMinor)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
 
         <dl className="ml-auto flex min-w-64 flex-col gap-0.5 text-[9.5pt]" aria-label="Sale totals">
           <div className="flex justify-between gap-6">

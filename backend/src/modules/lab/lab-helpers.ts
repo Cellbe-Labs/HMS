@@ -93,8 +93,18 @@ export function outsourceSummary(items: OutsourceRow[], now: Date = new Date()) 
   };
 }
 
+export type OutsideReportRow = {
+  outsideReportKey?: string | null;
+  outsideReportFileName?: string | null;
+  outsideReportMimeType?: string | null;
+  outsideReportSizeBytes?: number | null;
+  outsideReportUploadedAt?: Date | null;
+  outsideReportUploadedBy?: string | null;
+};
+
 export function outsourceDetail(
-  item: OutsourceRow & { outsourceLabName: string | null; outsourceReference: string | null; outsourcedBy: string | null; outsourceReceivedBy: string | null },
+  item: OutsourceRow &
+    OutsideReportRow & { outsourceLabName: string | null; outsourceReference: string | null; outsourcedBy: string | null; outsourceReceivedBy: string | null },
   userNames: Map<string, string>,
   now: Date = new Date(),
 ) {
@@ -109,6 +119,17 @@ export function outsourceDetail(
     receivedAt: item.outsourceReceivedAt?.toISOString() ?? null,
     receivedBy: who(item.outsourceReceivedBy),
     overdue: isOverdue(item, now),
+    // The storage key never leaves the API; the file is opened through its own endpoint.
+    report:
+      item.outsideReportKey && item.outsideReportUploadedAt
+        ? {
+            fileName: item.outsideReportFileName ?? 'report',
+            mimeType: item.outsideReportMimeType ?? 'application/pdf',
+            sizeBytes: item.outsideReportSizeBytes ?? 0,
+            uploadedAt: item.outsideReportUploadedAt.toISOString(),
+            uploadedBy: who(item.outsideReportUploadedBy ?? null),
+          }
+        : null,
   };
 }
 

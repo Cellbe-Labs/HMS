@@ -3,7 +3,7 @@ import { AppError, businessRule } from '../../common/errors.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import { bedsService } from '../beds/index.ts';
-import { billingService } from '../billing/index.ts';
+import { billingService, headTotals, payableSummary } from '../billing/index.ts';
 import { ipdRepository as repo } from './ipd.repository.ts';
 import type { CreateIpdDischargeSummaryInput, DischargeIpdAdmissionInput, FinaliseIpdBillInput } from './ipd.schemas.ts';
 import { admissionOrThrow, assertOpen, claimFailed, readAudit, rupees, scope, stamp, type Admission } from './ipd.shared.ts';
@@ -52,6 +52,20 @@ export const dischargeService = {
     // Before finalising, the deposit that would be used; after, what was used.
     const depositAppliedMinor = final ? bill.depositAppliedMinor : Math.min(depositBalanceMinor, totalMinor);
     const balanceDueMinor = final ? bill.dueMinor : Math.max(0, totalMinor - depositAppliedMinor);
+    // The bill by head (room, doctor, medicines ...) and who pays what. Before finalising, room
+    // charges so far count under Room and the deposit that would be used counts as paid.
+    const roomHeadLines = final
+      ? []
+      : rooms.lines.map((l) => ({ category: 'ROOM', quantity: l.days, unitPriceMinor: l.dailyRateMinor, taxMinor: l.amountMinor - l.days * l.dailyRateMinor, totalMinor: l.amountMinor }));
+    const payerShareMinor = !bill ? 0 : final ? bill.payerShareMinor : await billingService.payerShareEstimate(ctx, bill.id, totalMinor, db);
+    const heads = headTotals([...items, ...roomHeadLines]);
+    const payable = payableSummary({
+      totalMinor,
+      payerShareMinor,
+      creditedMinor: bill?.creditedMinor ?? 0,
+      depositAppliedMinor,
+      paidMinor: final ? paidMinor : paidMinor + depositAppliedMinor,
+    });
 
     return {
       admissionId: admission.id,
@@ -80,6 +94,8 @@ export const dischargeService = {
       depositBalanceMinor,
       depositAppliedMinor,
       balanceDueMinor,
+      heads,
+      payable,
     };
   },
 
@@ -235,5 +251,44 @@ export const dischargeService = {
 
       return { data: await admissionsService.detail(ctx, await admissionOrThrow(ctx, id, tx)) };
     });
+  },
+
+  // On PatientsDeceased (emergency or mortuary recorded the death), inside that transaction: the
+  // open stay is closed as died, the bed goes to cleaning, and the running bill is finalised with
+  // the room charges and deposit so billing can settle it with the family. A bill that cannot be
+  // finalised here (cancelled, discount waiting for approval) is left as it is and the reason is
+  // written on the admission; the death is never blocked by billing. Returns the admission id.
+  async closeOnDeath(ctx: AuthedContext, patientId: string, diedAt: Date, tx: Db) {
+    const open = await repo.findOpenAdmissionForPatient(ctx.user.branchId, patientId, tx);
+    if (!open) return null;
+    if (!(await repo.claimOpenAdmission(ctx.user.branchId, open.id, open.version, { updatedBy: ctx.user.id }, tx))) await claimFailed(ctx, open.id, tx);
+    const admission = await admissionOrThrow(ctx, open.id, tx);
+
+    let billNote: string;
+    try {
+      const { bill } = await this.finaliseInTx(ctx, admission, tx);
+      billNote = bill.dueMinor > 0 ? `${rupees(bill.dueMinor)} unpaid on ${bill.billNumber}` : `${bill.billNumber} paid in full`;
+    } catch (error) {
+      if (!(error instanceof AppError) || error.status >= 500) throw error;
+      billNote = `bill not finalised: ${error.message}`;
+    }
+
+    const dischargedAt = new Date();
+    await bedsService.release(ctx, { bedId: admission.bedId, admissionId: admission.id, patientId, releasedAt: dischargedAt }, tx);
+    const reason = `Died ${diedAt.toISOString()}; ${billNote}`.slice(0, 500);
+    await repo.updateAdmission(admission.id, { status: 'DISCHARGED', dischargedAt, dischargedBy: ctx.user.id, dischargeReason: reason, updatedBy: ctx.user.id }, tx);
+    await auditService.record(
+      ctx,
+      {
+        action: 'update',
+        entity: 'ipd_admission',
+        entityId: admission.id,
+        patientId,
+        summary: `Closed admission ${admission.admissionNumber}: the patient died (${billNote})`,
+        changes: { status: { from: 'ADMITTED', to: 'DISCHARGED' } },
+      },
+      tx,
+    );
+    return admission.id;
   },
 };

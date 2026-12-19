@@ -84,7 +84,10 @@ model RadiologyOrder {
   cancelledBy      String?              @map("cancelled_by") @db.Uuid
   cancelReason     String?              @map("cancel_reason")
   // Draft bill made for walk-in orders. OPD orders are charged on the visit's bill.
+  // For an inpatient study (IPD): the admission's running bill the study was charged to.
   billId           String?              @map("bill_id") @db.Uuid
+  // Why an inpatient study was not charged to the running bill (e.g. it is already final).
+  chargeNote       String?              @map("charge_note")
   version          Int                  @default(1)
   createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)

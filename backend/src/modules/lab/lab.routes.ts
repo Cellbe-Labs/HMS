@@ -1,7 +1,11 @@
+import multer from 'multer';
+import { env } from '../../config/env.ts';
 import { createRouter } from '../../common/router.ts';
 import { labController as c } from './lab.controller.ts';
 
 const r = createRouter();
+// Outside lab reports are held in memory only long enough to check their type and store them.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: env.UPLOAD_MAX_MB * 1024 * 1024, files: 1 } });
 
 // Tests master
 r.get('/lab/tests', { permission: 'lab.read' }, c.listTests);
@@ -26,6 +30,8 @@ r.post('/lab/orders/:id/verify', { permission: 'lab.results.verify' }, c.verifyO
 r.post('/lab/orders/:id/correct', { permission: 'lab.results.verify' }, c.correctResult);
 r.post('/lab/orders/:id/outsource', { permission: 'lab.outsource.manage' }, c.outsourceItems);
 r.post('/lab/orders/:id/outsource/receive', { permission: 'lab.outsource.manage' }, c.receiveOutsourced);
+r.post('/lab/orders/:id/items/:itemId/outside-report', { permission: 'lab.outsource.manage' }, upload.single('file'), c.uploadOutsideReport);
+r.get('/lab/orders/:id/items/:itemId/outside-report', { permission: 'lab.read' }, c.openOutsideReport);
 
 export const labRoutes = r.router;
 

@@ -29,6 +29,7 @@ export const admissionsService = {
         );
       }
       const patient = await patientsService.brief(ctx, input.patientId, tx);
+      if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', `${patient.fullName} (${patient.mrn}) is recorded as deceased and cannot be admitted.`);
       const admissionNumber = await settingsService.nextId(ctx, 'ipd_admission', tx);
 
       // The running bill: one open draft per admission. Room charges are added when it is finalised.
@@ -150,6 +151,14 @@ export const admissionsService = {
   // For visitor passes: is this patient admitted right now?
   async openAdmissionId(ctx: AuthedContext, patientId: string, db: Db = prisma) {
     return (await repo.findOpenAdmissionForPatient(ctx.user.branchId, patientId, db))?.id ?? null;
+  },
+
+  // For radiology, OT and blood bank: the running bill of the patient's open admission, to charge
+  // inside the caller's transaction. Null when the patient is not admitted (or the stay has no bill).
+  async runningBillFor(ctx: AuthedContext, patientId: string, db: Db = prisma) {
+    const admission = await repo.findOpenAdmissionForPatient(ctx.user.branchId, patientId, db);
+    if (!admission?.billId) return null;
+    return { admissionId: admission.id, admissionNumber: admission.admissionNumber, billId: admission.billId };
   },
 
   async detail(ctx: AuthedContext, admission: Admission) {

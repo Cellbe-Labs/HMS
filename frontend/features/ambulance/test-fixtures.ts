@@ -16,6 +16,8 @@ export function trip(overrides: Partial<AmbulanceTrip> = {}): AmbulanceTrip {
     patientName: "Asha Rao",
     serviceId: null,
     chargeMinor: 150000,
+    billId: null,
+    chargeNote: null,
     vehicle: null,
     driver: null,
     attendant: null,

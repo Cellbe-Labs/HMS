@@ -224,7 +224,9 @@ export const patientsService = {
   // it is reading or writing, with this patientId.
   async brief(ctx: AuthedContext, id: string, db: Db = prisma) {
     const row = await repo.findPatient(ctx.user.hospitalId, id, db);
-    if (!row) throw notFound('Patient');
+    // A merged-away record says which MRN to use instead (still a 404), so a booking, bill or
+    // order made from an old link tells staff where the patient's record is now.
+    if (!row) return notFoundOrMerged(ctx, id);
     return {
       id: row.id,
       mrn: row.mrn,
@@ -242,13 +244,15 @@ export const patientsService = {
     };
   },
 
-  // Called by IPD (death summary), emergency and mortuary. Idempotent.
+  // Called by emergency and mortuary. Idempotent: only the first record publishes PatientsDeceased,
+  // on which IPD closes an open stay (bed freed) and the portal switches off the patient's links.
   async markDeceased(ctx: AuthedContext, id: string, at: Date, db: Db) {
     const row = await repo.findPatient(ctx.user.hospitalId, id, db);
     if (!row) throw notFound('Patient');
     if (row.deceasedAt) return;
     await repo.update(id, { deceasedAt: at, updatedBy: ctx.user.id }, db);
     await auditService.record(ctx, { action: 'update', entity: 'patient', entityId: id, patientId: id, summary: `Recorded death of ${row.fullName} (${row.mrn})` }, db);
+    await publish(ctx, { name: 'PatientsDeceased', patientId: id, diedAt: at, branchId: ctx.user.branchId, hospitalId: ctx.user.hospitalId }, db);
   },
 
   // id -> { id, mrn, fullName } for lists.

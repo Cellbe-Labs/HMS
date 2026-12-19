@@ -172,6 +172,8 @@ export const PERMISSIONS = {
   'diet.orders.manage': { module: 'diet', description: 'Order or stop the diet of an admitted patient (a new order replaces the current one)' },
   'diet.kitchen.manage': { module: 'diet', description: 'Mark meals served to patients on the kitchen meal list' },
   'diet.masters.manage': { module: 'diet', description: 'Add and edit diet types and their daily charge' },
+  'diet.pantry.order': { module: 'diet', description: 'Order pantry food and items (tea, snacks, water, toiletries, attendant meals) to an admitted patient\'s bed, and cancel them before delivery' },
+  'diet.pantry.manage': { module: 'diet', description: 'Keep the pantry menu and work the pantry queue: prepare, deliver (charges the running bill) and cancel orders' },
 
   'housekeeping.read': { module: 'housekeeping', description: 'View the housekeeping board, cleaning requests and checklists' },
   'housekeeping.request': { module: 'housekeeping', description: 'Ask housekeeping to clean a bed or an area, and cancel the request' },
@@ -343,6 +345,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'specialty.manage',
       'diet.read',
       'diet.orders.manage',
+      'diet.pantry.order',
       'housekeeping.read',
       'housekeeping.request',
       'assets.report',
@@ -388,6 +391,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'emergency.read',
       'emergency.register',
       'ipd.read',
+      'diet.pantry.order',
       'ipd.admit',
       'ipd.transfer',
       'staff.schedules.manage',
@@ -512,8 +516,8 @@ export const DEFAULT_ROLES: ReadonlyArray<{
   {
     key: 'dietitian',
     name: 'Dietitian',
-    description: 'Diet types, diet orders of admitted patients and the kitchen meal list.',
-    permissions: ['settings.read', 'patients.read', 'ipd.read', 'diet.read', 'diet.orders.manage', 'diet.kitchen.manage', 'diet.masters.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+    description: 'Diet types, diet orders of admitted patients, the kitchen meal list and the pantry.',
+    permissions: ['settings.read', 'patients.read', 'ipd.read', 'diet.read', 'diet.orders.manage', 'diet.kitchen.manage', 'diet.masters.manage', 'diet.pantry.order', 'diet.pantry.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
   },
   {
     key: 'mortuary',

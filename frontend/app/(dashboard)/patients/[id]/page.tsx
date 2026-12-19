@@ -30,6 +30,7 @@ async function Profile({ params }: { params: PageProps<"/patients/[id]">["params
           <QuickActionLink permission="appointments.book" href={`/appointments/new?patientId=${id}`} label="Book appointment" />
           <AdmitPatientAction patientId={id} />
           <QuickActionLink permission="billing.bills.create" href={`/billing/new?patientId=${id}`} label="Create bill" />
+          <QuickActionLink permission="insurance.read" href={`/insurance/policies?patientId=${id}`} label="Insurance policies" />
         </>
       }
       extraTabs={[

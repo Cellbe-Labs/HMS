@@ -4,6 +4,8 @@ import { LAB_SAMPLE_TYPES } from "../types";
 export const createWalkInOrderSchema = z
   .object({
     patientId: z.string().uuid("Select a patient"),
+    // IPD: an admitted patient; the tests go on the stay's running bill instead of a new draft.
+    source: z.enum(["WALK_IN", "IPD"]).default("WALK_IN"),
     testIds: z.array(z.string().uuid()).default([]),
     packageIds: z.array(z.string().uuid()).default([]),
   })

@@ -139,7 +139,7 @@ backend/
     │   ├── bloodbank/       Donors, screening, component bag inventory, cross-match, issue and reactions
     │   ├── crm/             Enquiries, follow-ups, campaigns, referral sources and complaints desk
     │   ├── cssd/            Sterile instrument sets, autoclave steriliser cycles, indicators and load recall
-    │   ├── diet/            Diet masters, inpatient diet orders and ward-wise kitchen meal tracking
+    │   ├── diet/            Diet masters, inpatient diet orders, ward-wise kitchen meal tracking and pantry orders (pantry.service.ts)
     │   ├── emergency/       Quick registration, Manchester triage (1-5), notes, disposition, MLC register, nurse tasks
     │   ├── emr/             Longitudinal patient clinical summary and active problem list
     │   ├── frontdesk/       Hospital enquiry desk, visitor and attendant passes

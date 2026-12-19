@@ -83,8 +83,9 @@ vi.mock('./pharmacy.repository.ts', () => ({
   },
 }));
 
-const { pharmacyService, allocateFirstExpiry, allergyMatches, returnedPerLine } = await import('./pharmacy.service.ts');
+const { pharmacyService, allocateFirstExpiry, allergyMatches, returnedPerLine, wardBillCategory } = await import('./pharmacy.service.ts');
 const { pharmacyRepository: repo } = await import('./pharmacy.repository.ts');
+const { createMedicineBody, updateMedicineBody } = await import('./pharmacy.schemas.ts');
 const { auditService } = await import('../../audit/index.ts');
 const { billingService } = await import('../billing/index.ts');
 const { opdService } = await import('../opd/index.ts');
@@ -139,6 +140,24 @@ describe('pharmacyService', () => {
     });
   });
 
+  describe('medicine HSN code', () => {
+    const base = { code: 'M1', name: 'Med', form: 'Tablet', priceMinor: 100 };
+    it('accepts 4 to 8 digits and turns blank into null', () => {
+      expect(createMedicineBody.parse({ ...base, hsnCode: '3004' }).hsnCode).toBe('3004');
+      expect(createMedicineBody.parse({ ...base, hsnCode: '30049099' }).hsnCode).toBe('30049099');
+      expect(createMedicineBody.parse({ ...base, hsnCode: ' ' }).hsnCode).toBeNull();
+      expect(createMedicineBody.parse(base).hsnCode).toBeNull();
+    });
+    it('refuses too short, too long or non-digit codes', () => {
+      for (const hsnCode of ['300', '300490991', '30A4']) expect(createMedicineBody.safeParse({ ...base, hsnCode }).success).toBe(false);
+    });
+    it('leaves HSN unchanged on update when omitted, and clears it with null', () => {
+      expect(updateMedicineBody.parse({ version: 1 }).hsnCode).toBeUndefined();
+      expect(updateMedicineBody.parse({ version: 1, hsnCode: null }).hsnCode).toBeNull();
+      expect(updateMedicineBody.safeParse({ version: 1, hsnCode: '12' }).success).toBe(false);
+    });
+  });
+
   describe('createMedicine', () => {
     it('creates a new medicine and records audit', async () => {
       vi.mocked(repo.findMedicineByCode).mockResolvedValue(null);
@@ -155,6 +174,7 @@ describe('pharmacyService', () => {
         unit: 'strip',
         priceMinor: 2000,
         taxPercent: 5,
+        hsnCode: null,
         reorderLevel: 50,
         schedule: null,
         quantityOnHand: 0,
@@ -177,6 +197,7 @@ describe('pharmacyService', () => {
         unit: 'strip',
         priceMinor: 2000,
         taxPercent: 5,
+        hsnCode: null,
         reorderLevel: 50,
         schedule: null,
       });
@@ -200,6 +221,7 @@ describe('pharmacyService', () => {
           unit: 'strip',
           priceMinor: 2000,
           taxPercent: 5,
+          hsnCode: null,
           reorderLevel: 50,
           schedule: null,
         }),
@@ -259,6 +281,14 @@ describe('pharmacyService', () => {
       vi.mocked(repo.findSaleById).mockResolvedValue({ id: 'sale-1', saleNumber: 'PHARMACY_SALE-0001', patientId: 'patient-1', createdAt: new Date(), lines: [] } as never);
     });
 
+    it('refuses to dispense to a patient who has died', async () => {
+      const { patientsService } = await import('../patients/index.ts');
+      vi.mocked(patientsService.brief).mockResolvedValueOnce({ id: 'patient-1', mrn: 'MRN-1', fullName: 'Patient Name', deceasedAt: new Date() } as never);
+      await expect(pharmacyService.dispense(pharmacist, dispenseBody([line]))).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+      expect(repo.changeStock).not.toHaveBeenCalled();
+      expect(billingService.createSaleBill).not.toHaveBeenCalled();
+    });
+
     it('refuses an expired batch', async () => {
       vi.mocked(repo.findBatchById).mockResolvedValue({ ...batch, batchNumber: 'B-OLD', expiryDate: inDays(-10) } as never);
       await expect(pharmacyService.dispense(pharmacist, dispenseBody([line]))).rejects.toMatchObject({ code: 'EXPIRED_BATCH' });
@@ -315,6 +345,19 @@ describe('pharmacyService', () => {
       await expect(
         pharmacyService.createSale(pharmacist, { patientId: 'patient-1', note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', quantity: 1 }] }),
       ).rejects.toMatchObject({ code: 'ALLERGY_WARNING' });
+    });
+
+    it('copies the medicine HSN code onto the sale line and the bill line', async () => {
+      vi.mocked(repo.findMedicineById).mockResolvedValue({ ...medicine, hsnCode: '3004' } as never);
+      await pharmacyService.createSale(pharmacist, { patientId: 'patient-1', note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', quantity: 1 }] });
+      expect(vi.mocked(repo.createSale).mock.calls[0]![1][0]).toMatchObject({ hsnCode: '3004', taxPercent: 5 });
+      const bill = vi.mocked(billingService.createSaleBill).mock.calls[0]![1];
+      expect(bill.items[0]).toMatchObject({ hsnSac: '3004' });
+    });
+
+    it('keeps a sale line without HSN as null', async () => {
+      await pharmacyService.createSale(pharmacist, { patientId: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', quantity: 1 }] });
+      expect(vi.mocked(repo.createSale).mock.calls[0]![1][0]).toMatchObject({ hsnCode: null });
     });
 
     it('sells to a walk-in customer without a bill', async () => {
@@ -635,5 +678,17 @@ describe('pharmacyService', () => {
       await pharmacyService.getIndent(pharmacist, 'ind-1');
       expect(vi.mocked(auditService.record).mock.calls.at(-1)![1]).toMatchObject({ action: 'read', patientId: 'patient-1' });
     });
+  });
+});
+
+describe('wardBillCategory', () => {
+  it('puts injections and IV fluids, consumables and medicines under their own bill heads', () => {
+    expect(wardBillCategory({ form: 'Injection' })).toBe('INJECTION_IV');
+    expect(wardBillCategory({ form: 'IV fluid' })).toBe('INJECTION_IV');
+    expect(wardBillCategory({ form: 'Vial', category: 'Antibiotics' })).toBe('INJECTION_IV');
+    expect(wardBillCategory({ form: 'Syringe' })).toBe('CONSUMABLE');
+    expect(wardBillCategory({ form: 'Unit', category: 'Surgical consumables' })).toBe('CONSUMABLE');
+    expect(wardBillCategory({ form: 'Tablet', category: 'Analgesics' })).toBe('PHARMACY');
+    expect(wardBillCategory({ form: 'Syrup' })).toBe('PHARMACY');
   });
 });

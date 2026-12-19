@@ -4656,7 +4656,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a bill
-         * @description Permission: billing.bills.create for a draft; billing.bills.cancel for a final bill (403 otherwise). A final bill must be fully refunded first (422 BILL_HAS_PAYMENTS). An inpatient running bill cannot be cancelled here (422 IPD_BILL). Cancelling an OPD visit bill lets the visit be billed again. Cancelled bills are kept with the reason.
+         * @description Permission: billing.bills.create for a draft; billing.bills.cancel for a final bill (403 otherwise). A final bill must be fully refunded first (422 BILL_HAS_PAYMENTS). An inpatient running bill cannot be cancelled here (422 IPD_BILL). Cancelling an OPD visit bill lets the visit be billed again. A bill under a live insurance claim cannot be cancelled (422 BILL_UNDER_CLAIM). Cancelled bills are kept with the reason.
          */
         post: {
             parameters: {
@@ -5704,7 +5704,7 @@ export interface paths {
          *     - SCHEDULED needs a time that is one of the doctor's free slots that day (422 SLOT_TAKEN, NOT_A_SLOT, SLOT_IN_PAST, DOCTOR_ON_LEAVE).
          *     - WALK_IN is for today only, has no time, and joins the queue checked in.
          *     Each gets the next token number for that doctor and day. 422 ALREADY_BOOKED if the patient already has an open appointment with the doctor that day.
-         *     422 SESSION_ENDED when the doctor has ended that day's OPD; WALK_IN_LIMIT when walk-ins have reached OPD_WALK_IN_LIMIT (when set).
+         *     422 SESSION_ENDED when the doctor has ended that day's OPD; WALK_IN_LIMIT when walk-ins have reached OPD_WALK_IN_LIMIT (when set). 422 PATIENT_DECEASED when the patient's death is recorded (also on check-in and linking a phone booking).
          *     Booking today with a doctor who has not checked in yet is allowed; the response then carries a plain-words `warning` (null otherwise).
          */
         post: {
@@ -6301,6 +6301,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/my-opd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The logged-in doctor's OPD today
+         * @description Permission: appointments.session.run. data is null when this login is not linked to an active doctor, or the doctor has no OPD session and is not on leave today.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DoctorDay"] | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/appointments/opd-session/delay": {
         parameters: {
             query?: never;
@@ -6438,7 +6479,7 @@ export interface paths {
         put?: never;
         /**
          * Make a link the patient can open to see their bills, receipts and appointments
-         * @description Permission: portal.links.manage. The link (token) is returned once and only its hash is kept. It expires after PORTAL_LINK_DAYS (default 7). Opening it needs the patient's date of birth and the last 4 digits of their phone. Audited.
+         * @description Permission: portal.links.manage. The link (token) is returned once and only its hash is kept. It expires after PORTAL_LINK_DAYS (default 7). Opening it needs the patient's date of birth and the last 4 digits of their phone. 422 PATIENT_DECEASED when the patient's death is recorded. Audited.
          */
         post: {
             parameters: {
@@ -7135,7 +7176,7 @@ export interface paths {
         put?: never;
         /**
          * Place a walk-in lab order
-         * @description Permission: lab.orders.create. Give testIds, packageIds or both. A package is billed as one line at its package price (its service); its tests become order items marked with the package. A test also in an ordered package is done and billed once, with the package. Walk-in orders open a draft bill. 422 PACKAGE_INACTIVE, TEST_INACTIVE.
+         * @description Permission: lab.orders.create. Give testIds, packageIds or both. A package is billed as one line at its package price (its service); its tests become order items marked with the package. A test also in an ordered package is done and billed once, with the package. Walk-in orders open a draft bill. Inpatient orders (source IPD) go on the running bill of the open admission in the same transaction; a final bill leaves the order uncharged with a chargeNote. 422 PACKAGE_INACTIVE, TEST_INACTIVE, PATIENT_DECEASED, NOT_ADMITTED.
          */
         post: {
             parameters: {
@@ -7230,7 +7271,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel an order before sample collection
-         * @description Permission: lab.orders.create
+         * @description Permission: lab.orders.create. Only before the sample is collected. A walk-in order's unpaid draft bill is cancelled with it; a final or paid bill stays for the billing desk.
          */
         post: {
             parameters: {
@@ -7593,6 +7634,101 @@ export interface paths {
                     };
                 };
                 409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lab/orders/{id}/items/{itemId}/outside-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the attached outside lab report
+         * @description Permission: lab.read. Audited as a read of the patient record. Sent with Cache-Control: private, no-store. 404 when no report is attached.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description true to download instead of viewing in the browser */
+                    download?: "true" | "false";
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                    itemId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": unknown;
+                        "image/jpeg": unknown;
+                        "image/png": unknown;
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /**
+         * Attach the outside lab's report (PDF, JPEG or PNG) to an outsourced test
+         * @description Permission: lab.outsource.manage. Only after the test is recorded as received from the outside lab (422 NOT_RECEIVED).
+         *     The file type is checked from its contents, not its name (422 UNSUPPORTED_FILE_TYPE); 413 FILE_TOO_LARGE above the
+         *     upload size limit (10 MB by default); 422 FILE_REQUIRED without a file. Uploading again replaces the attached report
+         *     (the old file stays in storage). Cancelled orders: 409. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                    itemId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Attached */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["LabOrderDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                413: components["responses"]["Error"];
                 422: components["responses"]["Error"];
             };
         };
@@ -8279,7 +8415,7 @@ export interface paths {
         put?: never;
         /**
          * Dispense medicines against prescription
-         * @description Permission: pharmacy.dispense. Deducts stock (FEFO), warns on allergy, creates billing bill and sales record. A scheduled medicine (H, H1, X, NDPS) needs the prescriber's name and registration number for the controlled-drug register. When they are not sent, the visit doctor's staff record is used, and 422 PRESCRIBER_REQUIRED follows when it has none.
+         * @description Permission: pharmacy.dispense. Deducts stock (FEFO), warns on allergy, creates billing bill and sales record. A scheduled medicine (H, H1, X, NDPS) needs the prescriber's name and registration number for the controlled-drug register. When they are not sent, the visit doctor's staff record is used, and 422 PRESCRIBER_REQUIRED follows when it has none. 422 PATIENT_DECEASED for a patient recorded as dead.
          */
         post: {
             parameters: {
@@ -10253,7 +10389,7 @@ export interface paths {
         put?: never;
         /**
          * Quick registration
-         * @description Permission: emergency.register. Either `patientId` of a registered patient, or `newPatient` with whatever is known: for an unconscious patient only gender and an approximate age. A new patient without a name gets the placeholder "Unknown ER-000123", no phone, and a birth date estimated from the age; the case then has `detailsIncomplete` until the desk completes them.
+         * @description Permission: emergency.register. Either `patientId` of a registered patient, or `newPatient` with whatever is known: for an unconscious patient only gender and an approximate age. A new patient without a name gets the placeholder "Unknown ER-000123", no phone, and a birth date estimated from the age; the case then has `detailsIncomplete` until the desk completes them. 422 PATIENT_DECEASED when the registered patient is recorded as deceased.
          */
         post: {
             parameters: {
@@ -10549,7 +10685,7 @@ export interface paths {
         head?: never;
         /**
          * Start treatment, discharge or transfer
-         * @description Permission: emergency.disposition. WAITING -> IN_TREATMENT -> DISCHARGED or TRANSFERRED (a waiting patient may also leave directly). Closed cases cannot reopen: 422 INVALID_STATUS_CHANGE. Discharge and transfer need a `disposition`. Admission uses /admit.
+         * @description Permission: emergency.disposition. WAITING -> IN_TREATMENT -> DISCHARGED or TRANSFERRED (a waiting patient may also leave directly). Closed cases cannot reopen: 422 INVALID_STATUS_CHANGE. Discharge and transfer need a `disposition`, and may carry an `outcome` (DISCHARGED: SENT_HOME, LAMA, ABSCONDED, DIED; TRANSFERRED: REFERRED). DIED records the death on the patient (at `diedAt`, default now) in the same transaction, which also closes an open IPD admission and switches off portal links; 422 INVALID_TIME when diedAt is before arrival or in the future. Admission uses /admit.
          */
         patch: {
             parameters: {
@@ -12711,7 +12847,7 @@ export interface paths {
         put?: never;
         /**
          * Start, complete or cancel a surgery
-         * @description Permission: ot.record. Start needs sign in and time out complete; complete needs sign out and the procedure done written (422 CHECKLIST_INCOMPLETE, NOTES_MISSING). Cancel needs a reason, SCHEDULED only.
+         * @description Permission: ot.record. Start needs sign in and time out complete; complete needs sign out and the procedure done written (422 CHECKLIST_INCOMPLETE, NOTES_MISSING). Cancel needs a reason, SCHEDULED only. On completion the priced consumable and implant lines go on the running bill of the patient's admission, in the same transaction; a line without a price, an outpatient, or a final bill leaves the line uncharged with a chargeNote.
          */
         post: {
             parameters: {
@@ -12858,6 +12994,112 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ot/surgeries/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a consumable or implant used in the surgery
+         * @description Permission: ot.record. Before completion only (422 SURGERY_CLOSED). Audited.
+         *     With serviceId, code, name, price and tax come from the service master. Without it, code and name are typed and
+         *     unitPriceMinor may be given; with neither a price nor a service the line is kept and not charged.
+         *     Charged to the admission's running bill when the surgery is completed.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OtSurgeryItemInput"];
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["OtSurgery"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ot/surgeries/{id}/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a consumable or implant line added by mistake
+         * @description Permission: ot.record. Before completion only (422 SURGERY_CLOSED). The line is kept, marked removed. Audited.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                    itemId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["OtSurgery"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -13097,7 +13339,8 @@ export interface paths {
          * Order an imaging study for a walk-in or admitted patient
          * @description Permission: radiology.orders.create. Audited.
          *     One order per study (one accession number). serviceId must be an active IMAGING service from the price master.
-         *     WALK_IN opens a draft bill for the study. IPD links the open admission (no bill here).
+         *     WALK_IN opens a draft bill for the study. IPD links the open admission and adds the study to its running bill
+         *     in the same transaction; if the running bill is already final the order is still made and chargeNote says why.
          *     OPD orders are not made here: they come from the finished OPD visit, already on its bill.
          *     modality is taken from the service code/name when omitted.
          *     422 NOT_IMAGING, SERVICE_INACTIVE, NOT_ADMITTED, PATIENT_DECEASED, ID_FORMAT_MISSING.
@@ -13313,7 +13556,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a study not yet performed, with the reason
-         * @description Permission: radiology.orders.create. The order is kept. 409 STALE_RECORD, 422 INVALID_STATUS_CHANGE.
+         * @description Permission: radiology.orders.create. The order is kept. A walk-in study's unpaid draft bill is cancelled with it; a final or paid bill stays for the billing desk. 409 STALE_RECORD, 422 INVALID_STATUS_CHANGE.
          */
         post: {
             parameters: {
@@ -14292,6 +14535,8 @@ export interface paths {
         /**
          * Issue a cross-matched compatible bag to the patient
          * @description Permission: bloodbank.issue. The bag becomes ISSUED; the request is FULFILLED with its last unit.
+         *     For an admitted patient the bag is charged to the admission's running bill in the same transaction, priced from the
+         *     service master code BB-<component> (e.g. BB-PRBC, else BB-ISSUE). No price: the bag is issued, not charged, with a chargeNote.
          *     422 REQUEST_CLOSED, REQUEST_FULFILLED, UNIT_NOT_AVAILABLE, UNIT_EXPIRED, NOT_CROSSMATCHED,
          *     CROSSMATCH_INCOMPATIBLE. 409 when the request version is stale.
          */
@@ -19553,7 +19798,7 @@ export interface paths {
         /**
          * Record the payer's settlement
          * @description Permission: insurance.manage. Settled + TDS + disallowed may not exceed the claim; fully SETTLED when they add up to it with nothing disallowed, else PARTIALLY_SETTLED.
-         *     Publishes InsuranceClaimSettled for billing. 422 CLAIM_CLOSED, SETTLEMENT_TOO_HIGH, INVALID_DATE. 409 when the version is stale.
+         *     Publishes InsuranceClaimSettled: billing records the settled amount plus TDS (capped at the balance due) as a bank-transfer payment on the claimed bill, with its own receipt. 422 CLAIM_CLOSED, SETTLEMENT_TOO_HIGH, INVALID_DATE. 409 when the version is stale.
          */
         post: {
             parameters: {
@@ -22006,8 +22251,10 @@ export interface paths {
         /**
          * Complete a trip (the vehicle is AVAILABLE again)
          * @description Permission: ambulance.manage.
-         *     Stores the end odometer on the trip and the vehicle. With a linked patient and a charge, publishes
-         *     AmbulanceTripCompleted so billing adds the charge. 409 stale version, 422 INVALID_TRIP_STATUS, INVALID_ODOMETER.
+         *     Stores the end odometer on the trip and the vehicle. With a linked patient and a charge, the charge goes
+         *     on the patient's bill in the same transaction: a tariff trip through the service master (running IPD bill,
+         *     else the open OPD draft, else a new one); a typed charge only on an admitted patient's running bill.
+         *     Otherwise, or when billing refuses, the trip completes with `chargeNote` saying why. 409 stale version, 422 INVALID_TRIP_STATUS, INVALID_ODOMETER.
          */
         post: {
             parameters: {
@@ -22341,11 +22588,14 @@ export interface paths {
          * @description Permission: mortuary.manage.
          *     Either a registered patient (patientId; the patient is marked deceased at timeOfDeath) or an
          *     unknown or brought-dead person (unknownDescription). A medico-legal body needs the police
-         *     station; emergencyCaseId links the emergency MLC and must belong to the same patient and be MLC.
+         *     station; emergencyCaseId links the patient's emergency case (an MLC one makes the body medico-legal)
+         *     and must belong to the same patient. The patient's open emergency case, if any, is closed as DIED.
+         *     Recording the death also closes an open IPD admission (bill finalised where it can be, bed to
+         *     cleaning, reason kept on the admission) and switches off the patient's portal links.
          *     The chamber, if given, must be free; it becomes occupied in the same transaction.
          *     Numbered from the mortuary_case sequence (MRT, resets each calendar year).
          *     422 PATIENT_REQUIRED, ALREADY_IN_MORTUARY (the patient already has a body in storage),
-         *     CHAMBER_NOT_FREE, NOT_MLC_CASE, CASE_PATIENT_MISMATCH, INVALID_TIME (time of death in the future).
+         *     CHAMBER_NOT_FREE, CASE_PATIENT_MISMATCH, INVALID_TIME (time of death in the future).
          */
         post: {
             parameters: {
@@ -27771,6 +28021,711 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/bills/{id}/payment-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Online payment links on a bill, newest first
+         * @description Permission: billing.read. gatewayEnabled says whether PAYMENT_GATEWAY_ENABLED is on (decision 0021). A CREATED link past its expiry is shown as EXPIRED. Audited as a read of the patient's record.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PaymentLink"][];
+                            gatewayEnabled: boolean;
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /**
+         * Make a payment link for what the patient owes on a final bill
+         * @description Permission: billing.payment_links.manage. amountMinor defaults to the patient's balance and cannot be more. With the gateway off the link is kept as not sent (provider none, no url) and is marked paid by hand. Errors: BILL_NOT_FINAL, NOTHING_DUE, AMOUNT_OVER_BALANCE, LINK_ALREADY_OPEN, PAYMENT_GATEWAY_NOT_SET_UP (switch on but no gateway driver).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        amountMinor?: number;
+                        /** @default 7 */
+                        expiresInDays?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PaymentLink"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/payment-links/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an open payment link
+         * @description Permission: billing.payment_links.manage. Errors: LINK_CLOSED, STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PaymentLink"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/payment-links/{id}/mark-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a payment link paid by hand
+         * @description Permission: billing.payment_links.manage. Records a normal PAYMENT receipt on the bill for the link amount in the same transaction and closes the link. Errors: LINK_CLOSED (paid, cancelled or expired), AMOUNT_OVER_BALANCE (the patient now owes less), STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @default UPI
+                         * @enum {string}
+                         */
+                        mode?: "CARD" | "UPI" | "BANK_TRANSFER";
+                        /** @description The gateway or bank reference */
+                        reference?: string | null;
+                    } & components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PaymentLink"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diet/pantry/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pantry menu
+         * @description Permission: diet.read, diet.pantry.order or diet.pantry.manage. Available items only unless includeUnavailable=true. Search by code or name.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    category?: components["schemas"]["PantryCategory"];
+                    includeUnavailable?: "true" | "false";
+                    /** @description Column to sort by, with a leading - for descending. Without it the list is by category, then name. */
+                    sort?: "code" | "-code" | "name" | "-name" | "category" | "-category" | "priceMinor" | "-priceMinor";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data: components["schemas"]["PantryItem"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a pantry menu item
+         * @description Permission: diet.pantry.manage. 422 DUPLICATE_PANTRY_ITEM, SERVICE_NOT_FOUND.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PantryItemInput"];
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PantryItem"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diet/pantry/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit or switch off a pantry menu item
+         * @description Permission: diet.pantry.manage. Items are never deleted: set isAvailable false. A new price applies to new orders only. 409 when the version is stale.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PantryItemInput"] & {
+                        version: number;
+                        isAvailable: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PantryItem"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/diet/pantry/admitted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admitted patients to order pantry items for
+         * @description Permission: diet.pantry.order or diet.pantry.manage. Search by patient name, MRN, phone or admission number.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data: components["schemas"]["PantryAdmittedPatient"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diet/pantry/admissions/{admissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                admissionId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Bed, allergies and the diet in force, for a new pantry order
+         * @description Permission: diet.pantry.order or diet.pantry.manage. Audited with the patientId.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    admissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PantryOrderContext"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diet/pantry/admissions/{admissionId}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                admissionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order pantry items to an admitted patient's bed
+         * @description Permission: diet.pantry.order. Name, price and tax are copied from the menu onto the lines.
+         *     422 ADMISSION_NOT_ACTIVE, PATIENT_DECEASED, PANTRY_ITEM_UNAVAILABLE,
+         *     NIL_BY_MOUTH (patient food or drink while the diet is nil by mouth; attendant orders are allowed),
+         *     DIET_CONFLICT (details.conflicts lists items missing a diet tag; resend with dietOverride true),
+         *     OVERRIDE_REASON_REQUIRED.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    admissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PantryOrderInput"];
+                };
+            };
+            responses: {
+                /** @description Placed */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PantryOrder"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diet/pantry/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pantry order queue
+         * @description Permission: diet.read, diet.pantry.order or diet.pantry.manage. Waiting orders oldest first, finished ones newest first. Search by order number, ward or bed. Audited per patient.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    status?: components["schemas"]["PantryOrderStatus"];
+                    admissionId?: string;
+                    sort?: "createdAt" | "-createdAt" | "bedCode" | "-bedCode";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data: components["schemas"]["PantryOrder"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diet/pantry/orders/{id}/preparing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start preparing a pantry order
+         * @description Permission: diet.pantry.manage. 409 when the version is stale; 422 PANTRY_ORDER_NOT_PLACED.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Preparing */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PantryOrder"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diet/pantry/orders/{id}/delivered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a pantry order delivered to the bed
+         * @description Permission: diet.pantry.manage. Adds the lines to the stay's running bill in the same transaction (once).
+         *     When the stay has no running bill or it is already final, the order is still delivered and chargeNote says why it was not charged.
+         *     409 when the version is stale; 422 PANTRY_ORDER_CLOSED.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Delivered */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PantryOrder"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diet/pantry/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a pantry order before delivery
+         * @description Permission: diet.pantry.order or diet.pantry.manage. Cancelled orders are never charged. 409 when the version is stale; 422 PANTRY_ORDER_CLOSED.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Cancelled */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PantryOrder"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -27791,7 +28746,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        NotificationKind: "LAB_RESULT" | "LAB_CRITICAL" | "PHARMACY_STOCK_LOW" | "INVENTORY_STOCK_LOW" | "IPD_ADMISSION" | "CSSD_RECALL";
+        NotificationKind: "LAB_RESULT" | "LAB_CRITICAL" | "PHARMACY_STOCK_LOW" | "INVENTORY_STOCK_LOW" | "IPD_ADMISSION" | "CSSD_RECALL" | "BED_TO_CLEAN";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -28138,13 +29093,16 @@ export interface components {
             /** @description Goes up by one on every save. Send it back when editing. */
             version?: number;
         };
-        /** @enum {string} */
-        ServiceCategory: "CONSULTATION" | "PROCEDURE" | "ROOM" | "LAB_TEST" | "IMAGING" | "NURSING" | "OTHER";
         /**
-         * @description The service category, or PHARMACY for medicines the pharmacy sold or dispensed to a ward
+         * @description The first seven are the original categories; the rest are the IPD bill heads (docs/plans/2026-12-18-ipd-bill-charge-heads.md).
          * @enum {string}
          */
-        BillItemCategory: "CONSULTATION" | "PROCEDURE" | "ROOM" | "LAB_TEST" | "IMAGING" | "NURSING" | "OTHER" | "PHARMACY";
+        ServiceCategory: "CONSULTATION" | "PROCEDURE" | "ROOM" | "LAB_TEST" | "IMAGING" | "NURSING" | "OTHER" | "DOCTOR_VISIT" | "SURGEON_FEE" | "ANAESTHESIA" | "OT" | "ICU" | "PHARMACY" | "INJECTION_IV" | "CONSUMABLE" | "IMPLANT" | "BLOOD" | "DIET" | "EQUIPMENT" | "PHYSIOTHERAPY" | "AMBULANCE" | "REGISTRATION" | "MISC";
+        /**
+         * @description The service category. Pharmacy sales are PHARMACY; ward indents are PHARMACY, INJECTION_IV or CONSUMABLE by the medicine's form; OT items CONSUMABLE or IMPLANT; blood bags BLOOD; diet DIET.
+         * @enum {string}
+         */
+        BillItemCategory: "CONSULTATION" | "PROCEDURE" | "ROOM" | "LAB_TEST" | "IMAGING" | "NURSING" | "OTHER" | "DOCTOR_VISIT" | "SURGEON_FEE" | "ANAESTHESIA" | "OT" | "ICU" | "PHARMACY" | "INJECTION_IV" | "CONSUMABLE" | "IMPLANT" | "BLOOD" | "DIET" | "EQUIPMENT" | "PHYSIOTHERAPY" | "AMBULANCE" | "REGISTRATION" | "MISC";
         ServiceInput: {
             code: string;
             name: string;
@@ -29350,6 +30308,9 @@ export interface components {
             cancelReason?: string | null;
             items?: components["schemas"]["BillItem"][];
             payments?: components["schemas"]["Payment"][];
+            /** @description The lines grouped by bill head, in print order; only heads with lines. */
+            heads?: components["schemas"]["BillHeadTotal"][];
+            payable?: components["schemas"]["BillPayableSummary"];
             package?: {
                 /** Format: uuid */
                 id?: string;
@@ -29362,6 +30323,36 @@ export interface components {
                     quantity?: number;
                 }[];
             } | null;
+        };
+        BillHeadTotal: {
+            /**
+             * @description DOCTOR holds CONSULTATION and DOCTOR_VISIT lines, LAB holds LAB_TEST, MISC holds OTHER, MISC and any unknown category.
+             * @enum {string}
+             */
+            head: "REGISTRATION" | "ROOM" | "ICU" | "NURSING" | "DOCTOR" | "SURGEON_FEE" | "ANAESTHESIA" | "OT" | "PROCEDURE" | "LAB" | "IMAGING" | "PHARMACY" | "INJECTION_IV" | "CONSUMABLE" | "IMPLANT" | "BLOOD" | "DIET" | "EQUIPMENT" | "PHYSIOTHERAPY" | "AMBULANCE" | "MISC";
+            label: string;
+            itemCount: number;
+            /** @description Quantity x price, before discount and tax. */
+            grossMinor: number;
+            discountMinor: number;
+            taxMinor: number;
+            totalMinor: number;
+        };
+        /** @description Who pays what on the bill. */
+        BillPayableSummary: {
+            totalMinor: number;
+            /** @description Insurer, company or scheme share. */
+            payerShareMinor: number;
+            /** @description Credit notes against the bill. */
+            creditedMinor: number;
+            /** @description total - payer share - credited. */
+            patientShareMinor: number;
+            /** @description Paid from the patient's deposit (for a draft IPD bill: what would be used). */
+            depositAppliedMinor: number;
+            /** @description Paid other than from the deposit. */
+            otherPaidMinor: number;
+            /** @description What the patient still has to pay. */
+            patientPayableMinor: number;
         };
         PaymentInput: {
             /** Format: uuid */
@@ -30086,6 +31077,8 @@ export interface components {
             cancelReason?: string | null;
             /** Format: date-time */
             cancelledAt?: string | null;
+            /** @description Why an inpatient order was not charged to the running bill. */
+            chargeNote?: string | null;
             items: components["schemas"]["LabOrderItemDetail"][];
             samples: components["schemas"]["LabSampleDetail"][];
         };
@@ -30134,6 +31127,21 @@ export interface components {
             } | null;
             /** @description Not received and past expectedAt */
             overdue: boolean;
+            /** @description The outside lab report file, once attached */
+            report?: components["schemas"]["LabOutsideReport"] | null;
+        };
+        LabOutsideReport: {
+            fileName: string;
+            /** @enum {string} */
+            mimeType: "application/pdf" | "image/jpeg" | "image/png";
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+            uploadedBy?: {
+                /** Format: uuid */
+                id?: string;
+                name?: string;
+            } | null;
         };
         OutsourceLabItemsInput: {
             orderItemIds: string[];
@@ -30216,6 +31224,8 @@ export interface components {
             unit: string;
             priceMinor: number;
             taxPercent: number;
+            /** @description HSN code printed on GST invoices (4 to 8 digits) */
+            hsnCode: string | null;
             reorderLevel: number;
             quantityOnHand: number;
             isActive: boolean;
@@ -30271,6 +31281,8 @@ export interface components {
             priceMinor: number;
             /** @default 0 */
             taxPercent: number;
+            /** @description HSN code, 4 to 8 digits (e.g. 3004) */
+            hsnCode?: string | null;
             /** @default 0 */
             reorderLevel: number;
         };
@@ -30286,6 +31298,8 @@ export interface components {
             unit?: string;
             priceMinor?: number;
             taxPercent?: number;
+            /** @description HSN code, 4 to 8 digits; null clears it */
+            hsnCode?: string | null;
             reorderLevel?: number;
             isActive?: boolean;
         };
@@ -30485,6 +31499,8 @@ export interface components {
             returnedQuantity: number;
             unitPriceMinor: number;
             taxPercent: number;
+            /** @description HSN code copied from the medicine when sold; later edits to the medicine do not change it */
+            hsnCode: string | null;
             taxMinor: number;
             totalMinor: number;
             substitutionReason?: string | null;
@@ -31164,6 +32180,9 @@ export interface components {
             /** @description Deposit used on the final bill, or that would be used (draft). */
             depositAppliedMinor: number;
             balanceDueMinor: number;
+            /** @description The stay by bill head, room charges so far included (draft). */
+            heads: components["schemas"]["BillHeadTotal"][];
+            payable: components["schemas"]["BillPayableSummary"];
         };
         FinaliseIpdBillInput: {
             version: number;
@@ -31230,6 +32249,9 @@ export interface components {
             /** Format: date-time */
             treatmentStartedAt: string | null;
             disposition: string | null;
+            outcome: components["schemas"]["EmergencyOutcome"] | null;
+            /** Format: date-time */
+            diedAt: string | null;
             /** Format: date-time */
             dischargedAt: string | null;
             /** Format: uuid */
@@ -31318,8 +32340,20 @@ export interface components {
             /** @description Required for DISCHARGED and TRANSFERRED. */
             disposition?: string | null;
             dispositionNotes?: string | null;
+            /** @description DISCHARGED or TRANSFERRED only, matching the status. */
+            outcome?: components["schemas"]["EmergencyOutcome"] | null;
+            /**
+             * Format: date-time
+             * @description outcome DIED: the time of death. Default now.
+             */
+            diedAt?: string | null;
             version: number;
         };
+        /**
+         * @description How a discharged or transferred case ended. LAMA is left against medical advice.
+         * @enum {string}
+         */
+        EmergencyOutcome: "SENT_HOME" | "LAMA" | "ABSCONDED" | "REFERRED" | "DIED";
         AdmitEmergencyCaseInput: {
             /** Format: uuid */
             admittingDoctorId: string;
@@ -31697,6 +32731,8 @@ export interface components {
                 /** Format: date-time */
                 createdAt: string;
             }[];
+            /** @description Consumables and implants used, removed lines left out. */
+            items: components["schemas"]["OtSurgeryItem"][];
             version: number;
         };
         OtSchedule: {
@@ -31891,9 +32927,11 @@ export interface components {
             cancelReason: string | null;
             /**
              * Format: uuid
-             * @description Draft bill of a walk-in order. Null for OPD (on the visit bill) and IPD.
+             * @description Draft bill of a walk-in order, or the running bill an inpatient (IPD) study was charged to. Null for OPD (on the visit bill).
              */
             billId: string | null;
+            /** @description Why an inpatient study was not charged to the running bill. */
+            chargeNote: string | null;
             /** @description Null before a report is written, and for a draft when the caller lacks radiology.reports.write/verify. */
             report: components["schemas"]["RadiologyReport"] | null;
             addenda: components["schemas"]["RadiologyAddendum"][];
@@ -32063,6 +33101,13 @@ export interface components {
                 /** Format: date-time */
                 issuedAt: string | null;
                 issuedByName: string | null;
+                /**
+                 * Format: uuid
+                 * @description Running bill of the admission the bag was charged to.
+                 */
+                billId: string | null;
+                /** @description Why the bag was not charged: outpatient (bill at the counter), no price in the service master, or the bill is final. */
+                chargeNote: string | null;
             }[];
             reactions: {
                 /** Format: uuid */
@@ -34010,6 +35055,13 @@ export interface components {
             serviceId: string | null;
             /** @description Paise */
             chargeMinor: number;
+            /**
+             * Format: uuid
+             * @description The bill the charge went on at completion
+             */
+            billId: string | null;
+            /** @description Why a completed trip's charge was not put on a bill */
+            chargeNote: string | null;
             vehicle: {
                 /** Format: uuid */
                 id: string;
@@ -35191,6 +36243,231 @@ export interface components {
         };
         BillingPackageInput: components["schemas"]["BillingPackageChanges"] & {
             code: string;
+        };
+        PaymentLink: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            billId: string;
+            /** @description Paise */
+            amountMinor: number;
+            /** @enum {string} */
+            status: "CREATED" | "PAID" | "EXPIRED" | "CANCELLED";
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description The gateway driver; 'none' means not sent (gateway off) */
+            provider: string;
+            url: string | null;
+            notSentReason: string | null;
+            /** Format: date-time */
+            paidAt: string | null;
+            /**
+             * Format: uuid
+             * @description The receipt recorded when it was paid
+             */
+            paymentId: string | null;
+            gatewayPaymentRef: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelledBy: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
+            version: number;
+        };
+        OtSurgeryItemInput: {
+            /** @enum {string} */
+            kind: "CONSUMABLE" | "IMPLANT";
+            /**
+             * Format: uuid
+             * @description An active service from the service master; its code, name, price and tax are copied.
+             */
+            serviceId?: string | null;
+            /** @description Required without serviceId. */
+            code?: string | null;
+            /** @description Required without serviceId. */
+            name?: string | null;
+            quantity: number;
+            /** @description Paise. Only without serviceId. */
+            unitPriceMinor?: number | null;
+            implantSerial?: string | null;
+            implantBatch?: string | null;
+        };
+        OtSurgeryItem: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "CONSUMABLE" | "IMPLANT";
+            code: string;
+            name: string;
+            quantity: number;
+            /** @description Paise. Null: no price, not charged. */
+            unitPriceMinor: number | null;
+            taxName: string | null;
+            taxRateBasisPoints: number;
+            implantSerial: string | null;
+            implantBatch: string | null;
+            /**
+             * Format: uuid
+             * @description Running bill charged on completion.
+             */
+            billId: string | null;
+            /** Format: date-time */
+            chargedAt: string | null;
+            /** @description Why the line was not charged. */
+            chargeNote: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {string} */
+        PantryCategory: "FOOD" | "BEVERAGE" | "ATTENDANT_MEAL" | "TOILETRY" | "OTHER";
+        /** @enum {string} */
+        PantryOrderStatus: "PLACED" | "PREPARING" | "DELIVERED" | "CANCELLED";
+        /** @enum {string} */
+        PantryDietTag: "SUGAR_FREE" | "SOFT" | "LIQUID" | "LOW_SALT" | "LOW_FAT" | "HIGH_PROTEIN";
+        PantryItemInput: {
+            /** @example TEA */
+            code: string;
+            /** @example Tea (sugar free) */
+            name: string;
+            category: components["schemas"]["PantryCategory"];
+            /** @description Price in paise */
+            priceMinor: number;
+            taxName?: string | null;
+            /** @default 0 */
+            taxRateBasisPoints: number;
+            /**
+             * Format: uuid
+             * @description The settings service whose bill category and HSN/SAC the lines use
+             */
+            serviceId?: string | null;
+            /** @default true */
+            isVeg: boolean;
+            dietTags?: components["schemas"]["PantryDietTag"][];
+        };
+        PantryItem: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            category: components["schemas"]["PantryCategory"];
+            priceMinor: number;
+            taxName: string | null;
+            taxRateBasisPoints: number;
+            /** Format: uuid */
+            serviceId: string | null;
+            isVeg: boolean;
+            dietTags: components["schemas"]["PantryDietTag"][];
+            isAvailable: boolean;
+            version: number;
+        };
+        PantryAdmittedPatient: {
+            /** Format: uuid */
+            admissionId: string;
+            admissionNumber: string;
+            /** Format: uuid */
+            patientId: string;
+            patientName: string;
+            mrn: string;
+            wardName: string;
+            bedCode: string;
+        };
+        PantryOrderContext: {
+            /** Format: uuid */
+            admissionId: string;
+            admissionNumber: string;
+            /** Format: uuid */
+            patientId: string;
+            patientName: string;
+            mrn: string;
+            /** @description False when discharged or deceased; orders are refused */
+            admitted: boolean;
+            wardName: string;
+            bedCode: string;
+            allergies: string[];
+            /** @description The diet order in force, read as pantry rules; null when none. */
+            diet: null | {
+                dietName: string;
+                nilByMouth: boolean;
+                /** @description Tags a patient food or drink must carry */
+                needs: components["schemas"]["PantryDietTag"][];
+            };
+        };
+        PantryOrderInput: {
+            /**
+             * @default PATIENT
+             * @enum {string}
+             */
+            orderedFor: "PATIENT" | "ATTENDANT";
+            lines: {
+                /** Format: uuid */
+                itemId: string;
+                quantity: number;
+            }[];
+            notes?: string | null;
+            /**
+             * @description Order items that do not suit the diet (not nil by mouth)
+             * @default false
+             */
+            dietOverride: boolean;
+            dietOverrideReason?: string | null;
+        };
+        PantryOrder: {
+            /** Format: uuid */
+            id: string;
+            orderNumber: string | null;
+            /** Format: uuid */
+            admissionId: string;
+            /** Format: uuid */
+            patientId: string;
+            patientName: string;
+            mrn: string;
+            allergies: string[];
+            wardName: string;
+            bedCode: string;
+            /** @enum {string} */
+            orderedFor: "PATIENT" | "ATTENDANT";
+            notes: string | null;
+            status: components["schemas"]["PantryOrderStatus"];
+            lines: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                itemId: string;
+                code: string;
+                name: string;
+                category: components["schemas"]["PantryCategory"];
+                quantity: number;
+                /** @description Copied from the menu when the order was placed */
+                unitPriceMinor: number;
+                taxMinor: number;
+                totalMinor: number;
+            }[];
+            totalMinor: number;
+            dietOverrideReason: string | null;
+            placedBy: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+            };
+            /** Format: date-time */
+            placedAt: string;
+            /** Format: date-time */
+            preparingAt: string | null;
+            /** Format: date-time */
+            deliveredAt: string | null;
+            deliveredByName: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelReason: string | null;
+            /**
+             * Format: uuid
+             * @description Running bill charged on delivery
+             */
+            billId: string | null;
+            /** @description Why a delivered order was not charged */
+            chargeNote: string | null;
+            version: number;
         };
     };
     responses: {

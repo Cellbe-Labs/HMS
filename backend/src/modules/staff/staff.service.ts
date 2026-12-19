@@ -177,7 +177,7 @@ export const staffService = {
 
   async update(ctx: AuthedContext, id: string, input: UpdateStaffInput) {
     await assertDepartment(ctx, input.departmentId);
-    await prisma.$transaction(async (tx) => {
+    const loggedOut = await prisma.$transaction(async (tx) => {
       const before = await staffOrThrow(ctx, id, tx);
       assertVersion('staff profile', before, input.version);
       await assertLinkableUser(ctx, input.userId, id, tx);
@@ -193,7 +193,14 @@ export const staffService = {
         const action = before.isActive === after.isActive ? 'update' : after.isActive ? 'reactivate' : 'deactivate';
         await auditService.record(ctx, { action, entity: 'staff', entityId: id, summary: `Updated staff profile of ${after.fullName}`, changes }, tx);
       }
+      // Someone who has left cannot keep logging in: deactivating the profile deactivates the login.
+      // Reactivating the profile leaves the login off; Admin turns it back on from the user page.
+      if (before.isActive && !after.isActive && after.userId) {
+        return (await usersService.deactivateForStaff(ctx, after.userId, tx)) ? after.userId : null;
+      }
+      return null;
     });
+    if (loggedOut) usersService.forget(loggedOut);
     return this.get(ctx, id);
   },
 
@@ -290,6 +297,36 @@ export const staffService = {
       await auditService.record(ctx, { action: 'create', entity: 'staff_leave', entityId: leave.id, summary: `Added leave for ${staff.fullName}: ${input.startDate} to ${input.endDate}` }, tx);
     });
     return this.get(ctx, id);
+  },
+
+  // For the hr module: approved leave goes on the staff member's calendar, so appointments refuse
+  // bookings with a doctor on leave. Runs in HR's transaction. A half day does not block the day.
+  async addLeaveFromHr(ctx: AuthedContext, input: { hrLeaveId: string; staffId: string; startDate: string; endDate: string; reason: string | null }, tx: Db) {
+    const staff = await staffOrThrow(ctx, input.staffId, tx);
+    if (await repo.findLeaveByHrLeaveId(input.hrLeaveId, tx)) return;
+    const leave = await repo.createLeave(
+      {
+        staffId: staff.id,
+        startDate: toDate(input.startDate),
+        endDate: toDate(input.endDate),
+        reason: input.reason,
+        hrLeaveId: input.hrLeaveId,
+        hospitalId: ctx.user.hospitalId,
+        branchId: ctx.user.branchId,
+        createdBy: ctx.user.id,
+        updatedBy: ctx.user.id,
+      },
+      tx,
+    );
+    await auditService.record(ctx, { action: 'create', entity: 'staff_leave', entityId: leave.id, summary: `Added approved leave for ${staff.fullName}: ${input.startDate} to ${input.endDate}` }, tx);
+  },
+
+  // For the hr module: an approved application was cancelled, so its days are free again.
+  async cancelLeaveFromHr(ctx: AuthedContext, hrLeaveId: string, tx: Db) {
+    const leave = await repo.findLeaveByHrLeaveId(hrLeaveId, tx);
+    if (!leave) return;
+    await repo.updateLeave(leave.id, { deletedAt: new Date(), updatedBy: ctx.user.id }, tx);
+    await auditService.record(ctx, { action: 'delete', entity: 'staff_leave', entityId: leave.id, summary: `Cancelled approved leave: ${isoDate(leave.startDate)} to ${isoDate(leave.endDate)}` }, tx);
   },
 
   async cancelLeave(ctx: AuthedContext, id: string, leaveId: string) {

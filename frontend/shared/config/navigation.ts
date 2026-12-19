@@ -1,4 +1,5 @@
 import {
+  Coffee,
   BarChart3,
   Bed,
   BedDouble,
@@ -56,6 +57,7 @@ import {
   LayoutGrid,
   ListOrdered,
   PackageCheck,
+  PackageOpen,
   Percent,
   Pill,
   Receipt,
@@ -169,6 +171,7 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/cssd", label: "Instrument sets", icon: SprayCan, description: "Sterile sets on the shelf, issued, returned and in cycle", permission: "cssd.read" },
       { href: "/cssd/cycles", label: "Steriliser cycles", icon: History, description: "Autoclave loads and their indicator results; a fail recalls the load", permission: "cssd.read" },
       { href: "/diet/kitchen", label: "Kitchen meals", icon: Utensils, description: "Today's meals by ward with counts per diet, and mark served", permission: "diet.read" },
+      { href: "/diet/pantry", label: "Pantry orders", icon: Coffee, description: "Tea, snacks and items ordered to a bed: prepare, deliver and charge", permission: "diet.pantry.order" },
     ],
   },
   {
@@ -270,6 +273,7 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/billing/payments", label: "Receipts", icon: Wallet, description: "Payments, deposits, refunds and the day's collection", permission: "billing.read" },
       { href: "/billing/tariffs", label: "Tariffs", icon: Tags, description: "Rate lists for cash, corporate, insurance and scheme patients", permission: "billing.tariffs.manage" },
       { href: "/billing/corporates", label: "Corporate clients", icon: Briefcase, description: "Companies that pay for their staff, and their credit terms", permission: "billing.corporates.manage" },
+      { href: "/billing/packages", label: "Packages", icon: PackageOpen, description: "Fixed-price surgeries and bundles, applied to draft bills", permission: "billing.packages.manage" },
     ],
   },
   {
@@ -335,6 +339,7 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.read" },
       { href: "/settings/id-formats", label: "ID formats", icon: Hash, description: "How MRNs and bill numbers are made", permission: "settings.read" },
       { href: "/diet/types", label: "Diet types", icon: Salad, description: "Diets that can be ordered and their daily charge", permission: "diet.masters.manage" },
+      { href: "/diet/pantry/menu", label: "Pantry menu", icon: Coffee, description: "Pantry items, prices and the diets they suit", permission: "diet.pantry.manage" },
     ],
   },
   {

@@ -6,8 +6,15 @@ vi.mock('../../database/client.ts', () => mockDbModule());
 vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() }, diffChanges: vi.fn(() => null) }));
 vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
 vi.mock('../settings/index.ts', () => ({
-  settingsService: { getHospitalSummary: vi.fn(async () => ({ name: 'City Hospital', timezone: 'Asia/Kolkata' })), nextId: vi.fn(async (_ctx: unknown, key: string) => `${key}-1`) },
+  settingsService: {
+    getHospitalSummary: vi.fn(async () => ({ name: 'City Hospital', timezone: 'Asia/Kolkata' })),
+    nextId: vi.fn(async (_ctx: unknown, key: string) => `${key}-1`),
+    listServices: vi.fn(async () => ({ data: [{ id: 'svc-prbc', code: 'BB-PRBC' }] })),
+    pricedServices: vi.fn(async () => new Map([['svc-prbc', { id: 'svc-prbc', code: 'BB-PRBC', name: 'Packed red cells issue', isActive: true, priceMinor: 150000, tax: null }]])),
+  },
 }));
+vi.mock('../ipd/index.ts', () => ({ ipdService: { runningBillFor: vi.fn(async () => ({ admissionId: 'adm-1', admissionNumber: 'IP-1', billId: 'run-1' })) } }));
+vi.mock('../billing/index.ts', () => ({ billingService: { changeRunningBill: vi.fn(async () => true) } }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map([['tech-1', 'Meena Tech']])) } }));
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
@@ -149,6 +156,8 @@ const { bloodbankRepository: repo } = await import('./bloodbank.repository.ts');
 const { auditService } = await import('../../audit/index.ts');
 const { publish } = await import('../../common/events.ts');
 const { settingsService } = await import('../settings/index.ts');
+const { billingService } = await import('../billing/index.ts');
+const { ipdService } = await import('../ipd/index.ts');
 
 const staff = makeCtx(['bloodbank.read', 'bloodbank.donors.manage', 'bloodbank.stock.manage', 'bloodbank.crossmatch', 'bloodbank.issue']);
 
@@ -271,6 +280,23 @@ describe('requests, cross-match and issue', () => {
     expect(repo.updateRequest).toHaveBeenCalledWith('req-1', expect.objectContaining({ unitsIssued: 1, status: 'OPEN' }), 1, expect.anything());
     expect(publish).toHaveBeenCalledWith(staff, expect.objectContaining({ name: 'BloodbankUnitIssued', bagNumber: 'BAG-1', patientId: 'patient-1' }), expect.anything());
     expect(auditService.record).toHaveBeenCalledWith(staff, expect.objectContaining({ patientId: 'patient-1', entity: 'blood_unit' }), expect.anything());
+  });
+
+  it('charges the issued bag to the running bill of an admitted patient', async () => {
+    await bloodbankService.issue(staff, 'req-1', 1, 'unit-1');
+    expect(billingService.changeRunningBill).toHaveBeenCalledWith(staff, 'run-1', expect.objectContaining({ add: [expect.objectContaining({ code: 'BB-PRBC', quantity: 1, unitPriceMinor: 150000 })] }), expect.anything());
+    expect(repo.updateUnit).toHaveBeenCalledWith('unit-1', { billId: 'run-1', chargeNote: null }, undefined, expect.anything());
+  });
+
+  it('does not charge an outpatient, and notes a missing price instead of failing', async () => {
+    vi.mocked(ipdService.runningBillFor).mockResolvedValueOnce(null);
+    await bloodbankService.issue(staff, 'req-1', 1, 'unit-1');
+    expect(billingService.changeRunningBill).not.toHaveBeenCalled();
+    expect(repo.updateUnit).toHaveBeenCalledWith('unit-1', expect.objectContaining({ billId: null, chargeNote: expect.stringContaining('not admitted') }), undefined, expect.anything());
+    vi.mocked(settingsService.listServices).mockResolvedValue({ data: [] } as never);
+    await bloodbankService.issue(staff, 'req-1', 1, 'unit-1');
+    expect(billingService.changeRunningBill).not.toHaveBeenCalled();
+    expect(repo.updateUnit).toHaveBeenCalledWith('unit-1', expect.objectContaining({ billId: null, chargeNote: expect.stringContaining('service master') }), undefined, expect.anything());
   });
 
   it('fulfils the request with its last unit', async () => {

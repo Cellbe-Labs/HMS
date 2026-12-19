@@ -37,6 +37,8 @@ const lineSchema = z
     name: z.string(),
     unitPriceMinor: z.number(),
     taxRateBasisPoints: z.number(),
+    // Shown only: the API decides what the bill's package covers.
+    includedInPackage: z.boolean().optional(),
     quantity: z
       .string()
       .trim()

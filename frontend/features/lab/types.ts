@@ -148,6 +148,16 @@ export interface LabOutsourceDetail {
   receivedAt?: string | null;
   receivedBy?: { id: string; name: string } | null;
   overdue: boolean;
+  /** The outside lab's report file, once attached. */
+  report?: LabOutsideReport | null;
+}
+
+export interface LabOutsideReport {
+  fileName: string;
+  mimeType: "application/pdf" | "image/jpeg" | "image/png";
+  sizeBytes: number;
+  uploadedAt: string;
+  uploadedBy?: { id: string; name: string } | null;
 }
 
 export interface LabPackageTestSummary {
@@ -215,6 +225,8 @@ export interface LabOrderDetail extends LabOrderSummary {
   };
   cancelReason?: string | null;
   cancelledAt?: string | null;
+  /** Why an inpatient order was not charged to the running bill. */
+  chargeNote?: string | null;
   items: LabOrderItemDetail[];
   samples: LabSampleDetail[];
 }

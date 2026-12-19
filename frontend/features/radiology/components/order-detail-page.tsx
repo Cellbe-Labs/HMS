@@ -327,6 +327,7 @@ function OrderView({ order }: { order: RadiologyOrder }) {
             )}
           </DetailRow>
           {order.status === "CANCELLED" && <DetailRow label="Cancelled because">{order.cancelReason}</DetailRow>}
+          {order.chargeNote && <DetailRow label="Not charged">{order.chargeNote}</DetailRow>}
           {order.billId && (
             <DetailRow label="Bill">
               <Link href={`/billing/${order.billId}`} className="text-primary hover:underline">

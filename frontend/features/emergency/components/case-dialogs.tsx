@@ -11,7 +11,7 @@ import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
-import { DatePicker } from "@/shared/components/date-picker";
+import { DatePicker, DateTimePicker } from "@/shared/components/date-picker";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
@@ -29,7 +29,7 @@ import {
   type StatusFormInput,
   type StatusValues,
 } from "../schemas/emergency-schemas";
-import type { EmergencyCaseDetail, EmergencyNote } from "../types";
+import { EMERGENCY_OUTCOME_LABELS, OUTCOMES_FOR, type EmergencyCaseDetail, type EmergencyNote } from "../types";
 
 type Close = { onClose: () => void };
 
@@ -54,7 +54,7 @@ export function StartTreatmentDialog({ c, open, onClose }: { c: EmergencyCaseDet
     event.preventDefault();
     if (!doctorId) return setError("Choose the doctor treating the patient.");
     start.mutate(
-      { status: "IN_TREATMENT", doctorId, disposition: null, dispositionNotes: null, version: c.version },
+      { status: "IN_TREATMENT", doctorId, disposition: null, dispositionNotes: null, outcome: null, diedAt: null, version: c.version },
       {
         onSuccess: () => {
           toast("Treatment started");
@@ -186,22 +186,24 @@ export function LeaveDialog({ c, status, onClose }: { c: EmergencyCaseDetail; st
     register,
     handleSubmit,
     setError,
+    watch,
     formState: { errors },
   } = useForm<StatusFormInput, unknown, StatusValues>({
     resolver: zodResolver(statusSchema),
-    values: { status: status ?? "DISCHARGED", disposition: "", dispositionNotes: "" },
+    values: { status: status ?? "DISCHARGED", disposition: "", dispositionNotes: "", outcome: status === "TRANSFERRED" ? "REFERRED" : "", diedAt: "" },
   });
   const discharge = status === "DISCHARGED";
+  const died = watch("outcome") === "DIED";
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
     save.mutate(
       { ...values, version: c.version },
       {
         onSuccess: () => {
-          toast(discharge ? "Patient discharged" : "Patient transferred");
+          toast(values.outcome === "DIED" ? "Death recorded" : discharge ? "Patient discharged" : "Patient transferred");
           onClose();
         },
-        onError: (error) => setFormError(applyApiErrors(error, setError, ["disposition", "dispositionNotes"])),
+        onError: (error) => setFormError(applyApiErrors(error, setError, ["disposition", "dispositionNotes", "outcome", "diedAt"])),
       },
     );
   });
@@ -218,6 +220,26 @@ export function LeaveDialog({ c, status, onClose }: { c: EmergencyCaseDetail; st
           <Alert tone="critical" title="Not saved">
             {formError}
           </Alert>
+        )}
+        <Field label="Outcome" htmlFor="er-outcome" error={errors.outcome?.message}>
+          <Select id="er-outcome" invalid={!!errors.outcome} {...register("outcome")}>
+            {discharge && <option value="">Not recorded</option>}
+            {OUTCOMES_FOR[discharge ? "DISCHARGED" : "TRANSFERRED"].map((o) => (
+              <option key={o} value={o}>
+                {EMERGENCY_OUTCOME_LABELS[o]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {died && (
+          <>
+            <Alert tone="critical" title="The death is recorded on the patient">
+              The patient record is marked deceased, an open admission is closed and the bed freed, and shared patient links stop working.
+            </Alert>
+            <Field label="Time of death" htmlFor="er-died-at" hint="Leave empty for now" error={errors.diedAt?.message}>
+              <DateTimePicker id="er-died-at" className="font-mono" invalid={!!errors.diedAt} {...register("diedAt")} />
+            </Field>
+          </>
         )}
         <Field label={discharge ? "How they left" : "Sent to"} htmlFor="er-disposition" required error={errors.disposition?.message}>
           <Input id="er-disposition" placeholder={discharge ? "Sent home with advice" : "City Heart Institute"} invalid={!!errors.disposition} {...register("disposition")} />

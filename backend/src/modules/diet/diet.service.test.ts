@@ -6,6 +6,7 @@ vi.mock('../../database/client.ts', () => mockDbModule());
 vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() }, diffChanges: vi.fn(() => null) }));
 vi.mock('../settings/index.ts', () => ({ settingsService: { getHospitalSummary: vi.fn(async () => ({ name: 'City Hospital', timezone: 'Asia/Kolkata' })) } }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map()) } }));
+vi.mock('../billing/index.ts', () => ({ billingService: { addCharge: vi.fn(async () => ({ billId: 'bill-1', lines: [] })) } }));
 vi.mock('../ipd/index.ts', () => ({ ipdService: { admissionBrief: vi.fn() } }));
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
@@ -27,12 +28,14 @@ vi.mock('./diet.repository.ts', () => ({
     activeOrdersBetween: vi.fn(),
     servingsOn: vi.fn(),
     findServing: vi.fn(),
+    countServingsOn: vi.fn(async () => 0),
     createServing: vi.fn(),
   },
 }));
 
 const { auditService } = await import('../../audit/index.ts');
 const { ipdService } = await import('../ipd/index.ts');
+const { billingService } = await import('../billing/index.ts');
 const { dietRepository: repo } = await import('./diet.repository.ts');
 const { dietService } = await import('./diet.service.ts');
 
@@ -129,6 +132,29 @@ describe('kitchen', () => {
     expect(result.meal).toBe('LUNCH');
     vi.mocked(repo.findServing).mockResolvedValue({ id: 's1' } as never);
     await expect(dietService.markServed(ctx, { orderId: 'order-1', meal: 'LUNCH', date: '2026-12-05' })).rejects.toMatchObject({ code: 'ALREADY_SERVED' });
+  });
+
+  it('bills one day of a linked diet with the first meal of the day only', async () => {
+    vi.mocked(repo.findOrder).mockResolvedValue(order() as never);
+    vi.mocked(repo.findServing).mockResolvedValue(null);
+    vi.mocked(repo.findType).mockResolvedValue(type({ serviceId: 'svc-diet' }) as never);
+    vi.mocked(repo.createServing).mockImplementation(async (data) => ({ ...data, id: 's1' }) as never);
+    await dietService.markServed(ctx, { orderId: 'order-1', meal: 'LUNCH', date: '2026-12-05' });
+    expect(billingService.addCharge).toHaveBeenCalledWith(ctx, expect.objectContaining({ admissionId: 'adm-1', serviceId: 'svc-diet', quantity: 1, source: 'DIET' }), expect.anything());
+
+    vi.mocked(billingService.addCharge).mockClear();
+    vi.mocked(repo.countServingsOn).mockResolvedValueOnce(1);
+    await dietService.markServed(ctx, { orderId: 'order-1', meal: 'BREAKFAST', date: '2026-12-05' });
+    expect(billingService.addCharge).not.toHaveBeenCalled();
+  });
+
+  it('still serves the meal when the stay has no open running bill', async () => {
+    vi.mocked(repo.findOrder).mockResolvedValue(order() as never);
+    vi.mocked(repo.findServing).mockResolvedValue(null);
+    vi.mocked(repo.findType).mockResolvedValue(type({ serviceId: 'svc-diet' }) as never);
+    vi.mocked(repo.createServing).mockImplementation(async (data) => ({ ...data, id: 's1' }) as never);
+    vi.mocked(billingService.addCharge).mockRejectedValueOnce(Object.assign(new Error('no bill'), { code: 'NO_RUNNING_BILL' }));
+    await expect(dietService.markServed(ctx, { orderId: 'order-1', meal: 'LUNCH', date: '2026-12-05' })).resolves.toMatchObject({ meal: 'LUNCH' });
   });
 
   it('refuses a meal that is not on the order', async () => {

@@ -52,6 +52,14 @@ describe("statusSchema", () => {
     expect(errors(statusSchema.safeParse({ status: "DISCHARGED", disposition: "", dispositionNotes: "" }))).toHaveProperty("disposition");
     expect(statusSchema.safeParse({ status: "IN_TREATMENT", disposition: "", dispositionNotes: "" }).success).toBe(true);
   });
+
+  it("accepts an outcome only with its status, and sends the time of death only for DIED", () => {
+    expect(errors(statusSchema.safeParse({ status: "TRANSFERRED", disposition: "City", dispositionNotes: "", outcome: "DIED" }))).toHaveProperty("outcome");
+    const died = statusSchema.parse({ status: "DISCHARGED", disposition: "Declared dead", dispositionNotes: "", outcome: "DIED", diedAt: "2026-11-12T09:41" });
+    expect(died).toMatchObject({ outcome: "DIED", diedAt: new Date("2026-11-12T09:41").toISOString() });
+    const lama = statusSchema.parse({ status: "DISCHARGED", disposition: "Left", dispositionNotes: "", outcome: "LAMA", diedAt: "2026-11-12T09:41" });
+    expect(lama).toMatchObject({ outcome: "LAMA", diedAt: null });
+  });
 });
 
 describe("other emergency forms", () => {

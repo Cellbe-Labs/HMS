@@ -90,7 +90,23 @@ describe("EmergencyCasePage", () => {
     await user.type(within(dialog).getByLabelText(/How they left/), "Sent home with advice");
     await user.click(within(dialog).getByRole("button", { name: "Discharge patient" }));
     await vi.waitFor(() =>
-      expect(update).toHaveBeenCalledWith("case-1", { status: "DISCHARGED", disposition: "Sent home with advice", dispositionNotes: null, version: 2 }),
+      expect(update).toHaveBeenCalledWith("case-1", { status: "DISCHARGED", disposition: "Sent home with advice", dispositionNotes: null, outcome: null, diedAt: null, version: 2 }),
+    );
+  });
+
+  it("records a death in Emergency with the outcome and time of death", async () => {
+    vi.spyOn(emergencyApi, "getCase").mockResolvedValue(emergencyCase({ status: "IN_TREATMENT", overdue: false }));
+    const update = vi.spyOn(emergencyApi, "updateStatus").mockResolvedValue(emergencyCase({ status: "DISCHARGED" }));
+    renderWithApp(<EmergencyCasePage caseId="case-1" />, { permissions: erDoctor });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Discharge" }));
+    const dialog = screen.getByRole("dialog", { name: "Discharge patient" });
+    await user.selectOptions(within(dialog).getByLabelText(/Outcome/), "DIED");
+    expect(within(dialog).getByText("The death is recorded on the patient")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/How they left/), "Declared dead");
+    await user.click(within(dialog).getByRole("button", { name: "Discharge patient" }));
+    await vi.waitFor(() =>
+      expect(update).toHaveBeenCalledWith("case-1", expect.objectContaining({ status: "DISCHARGED", outcome: "DIED", diedAt: null, disposition: "Declared dead" })),
     );
   });
 

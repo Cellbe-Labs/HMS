@@ -133,6 +133,11 @@ export function AdmitBodyDialog({ onClose }: { onClose: () => void }) {
           <Field label="Cause of death (optional)" htmlFor="adm-cause">
             <Textarea id="adm-cause" rows={2} {...register("causeOfDeath")} />
           </Field>
+          {patient && (
+            <Field label="Emergency case id (optional)" htmlFor="adm-er" error={errors.emergencyCaseId?.message} hint="Links the patient's emergency case; an MLC case makes the body medico-legal">
+              <Input id="adm-er" className="font-mono" invalid={!!errors.emergencyCaseId} {...register("emergencyCaseId")} />
+            </Field>
+          )}
           <Checkbox id="adm-pm" label="Post-mortem requested" {...register("postMortemRequested")} />
           <Checkbox id="adm-mlc" label="Medico-legal case" description="Police details are needed, and a police NOC before release." {...register("isMlc")} />
           {isMlc && (
@@ -143,11 +148,6 @@ export function AdmitBodyDialog({ onClose }: { onClose: () => void }) {
               <Field label="FIR number (optional)" htmlFor="adm-fir">
                 <Input id="adm-fir" className="font-mono" {...register("firNumber")} />
               </Field>
-              {patient && (
-                <Field label="Emergency case id (optional)" htmlFor="adm-er" error={errors.emergencyCaseId?.message} hint="Links the emergency MLC record">
-                  <Input id="adm-er" className="font-mono" invalid={!!errors.emergencyCaseId} {...register("emergencyCaseId")} />
-                </Field>
-              )}
             </div>
           )}
         </form>

@@ -51,6 +51,8 @@ function toSummary(c: CaseRow, patient: Brief, names: Map<string, string>, now: 
     status: c.status,
     treatmentStartedAt: c.treatmentStartedAt?.toISOString() ?? null,
     disposition: c.disposition,
+    outcome: c.outcome,
+    diedAt: c.diedAt?.toISOString() ?? null,
     dischargedAt: c.dischargedAt?.toISOString() ?? null,
     admissionId: c.admissionId,
     isMlc: mlcCases.has(c.id),
@@ -92,6 +94,25 @@ export const emergencyService = {
     return c ? { caseId: c.id, caseNumber: c.caseNumber, status: c.status as 'WAITING' | 'IN_TREATMENT', arrivalTime: c.arrivalTime.toISOString() } : null;
   },
 
+  // For the mortuary, inside its admission transaction: a body admitted while the patient still has
+  // an open Emergency case closes that case as DIED, so the board no longer shows them waiting.
+  async closeOnDeath(ctx: AuthedContext, patientId: string, diedAt: Date, tx: Db) {
+    const open = await repo.findOpenForPatient(ctx.user.branchId, patientId, tx);
+    if (!open) return null;
+    await repo.updateCase(
+      open.id,
+      { status: 'DISCHARGED', outcome: 'DIED', diedAt, disposition: 'Died; body moved to the mortuary', dischargedAt: new Date(), updatedBy: ctx.user.id },
+      open.version,
+      tx,
+    );
+    await auditService.record(
+      ctx,
+      { action: 'update', entity: 'emergency_case', entityId: open.id, patientId, summary: `Emergency case ${open.caseNumber} closed: the patient died and was moved to the mortuary`, changes: { status: { from: open.status, to: 'DISCHARGED' } } },
+      tx,
+    );
+    return open.id;
+  },
+
   // The live board: most urgent first, then the longest wait; patients past their target are flagged.
   async listCases(ctx: AuthedContext, query: ListEmergencyCasesQuery) {
     const matches = query.search ? await patientsService.search(ctx, { search: query.search, page: 1, pageSize: 50, sort: undefined }) : null;
@@ -108,6 +129,7 @@ export const emergencyService = {
   // Quick registration, in seconds: an existing patient, or a new one with whatever is known.
   async createCase(ctx: AuthedContext, input: CreateEmergencyCaseInput) {
     const existing = input.patientId ? await patientsService.brief(ctx, input.patientId) : null;
+    if (existing?.deceasedAt) throw businessRule('PATIENT_DECEASED', `${existing.fullName} (${existing.mrn}) is recorded as deceased. Check the record, or register the arrival as a new patient.`);
 
     const id = await prisma.$transaction(async (tx) => {
       const caseNumber = await settingsService.nextId(ctx, 'emergency_case', tx);
@@ -297,6 +319,11 @@ export const emergencyService = {
     assertVersion('emergency case', c, input.version);
     const now = new Date();
     const ending = input.status !== 'IN_TREATMENT';
+    const died = ending && input.outcome === 'DIED';
+    const diedAt = died ? (input.diedAt ?? now) : null;
+    if (diedAt && (diedAt < c.arrivalTime || diedAt.getTime() > now.getTime() + 60_000)) {
+      throw businessRule('INVALID_TIME', 'The time of death must be after arrival and not in the future.');
+    }
     // The treating doctor is a doctor: the one chosen, or the user when they are one. A nurse or
     // an administrator starting treatment does not become the patient's doctor.
     let doctorId = c.assignedDoctorId;
@@ -316,12 +343,14 @@ export const emergencyService = {
         {
           status: input.status,
           ...(input.status === 'IN_TREATMENT' ? { treatmentStartedAt: c.treatmentStartedAt ?? now, assignedDoctorId: doctorId } : {}),
-          ...(ending ? { disposition: input.disposition, dispositionNotes: input.dispositionNotes, dischargedAt: now } : {}),
+          ...(ending ? { disposition: input.disposition, dispositionNotes: input.dispositionNotes, outcome: input.outcome, diedAt, dischargedAt: now } : {}),
           updatedBy: ctx.user.id,
         },
         input.version,
         tx,
       );
+      // A death in Emergency is recorded on the patient, so no module books, admits or bills them as alive.
+      if (diedAt) await patientsService.markDeceased(ctx, c.patientId, diedAt, tx);
       await auditService.record(
         ctx,
         {
@@ -329,7 +358,7 @@ export const emergencyService = {
           entity: 'emergency_case',
           entityId: id,
           patientId: c.patientId,
-          summary: `Emergency case ${c.caseNumber} moved from ${c.status} to ${input.status}${input.disposition ? ` (${input.disposition})` : ''}`,
+          summary: `Emergency case ${c.caseNumber} moved from ${c.status} to ${input.status}${input.outcome ? `, outcome ${input.outcome}` : ''}${input.disposition ? ` (${input.disposition})` : ''}`,
           changes: { status: { from: c.status, to: input.status } },
         },
         tx,

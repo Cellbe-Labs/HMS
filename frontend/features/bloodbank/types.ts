@@ -148,7 +148,7 @@ export interface BloodRequest {
     testedAt: string;
     note: string | null;
   }[];
-  issuedUnits: { id: string; bagNumber: string; bloodGroup: BloodGroup; component: BloodComponent; issuedAt: string | null; issuedByName: string | null }[];
+  issuedUnits: { id: string; bagNumber: string; bloodGroup: BloodGroup; component: BloodComponent; issuedAt: string | null; issuedByName: string | null; billId: string | null; chargeNote: string | null }[];
   reactions: { id: string; unitId: string; bagNumber: string; reaction: string; severity: ReactionSeverity; occurredAt: string; note: string | null }[];
   version: number;
 }

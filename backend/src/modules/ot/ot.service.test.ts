@@ -6,11 +6,17 @@ import { CHECKLIST } from './checklist.ts';
 vi.mock('../../database/client.ts', () => mockDbModule());
 vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() } }));
 vi.mock('../settings/index.ts', () => ({
-  settingsService: { nextId: vi.fn(async () => 'SRG-2026-000001'), getHospitalSummary: vi.fn(async () => ({ timezone: 'Asia/Kolkata' })) },
+  settingsService: {
+    nextId: vi.fn(async () => 'SRG-2026-000001'),
+    getHospitalSummary: vi.fn(async () => ({ timezone: 'Asia/Kolkata' })),
+    listServices: vi.fn(async () => ({ data: [] })),
+    pricedServices: vi.fn(async () => new Map([['svc-mesh', { id: 'svc-mesh', code: 'IMP-MESH', name: 'Prolene mesh', isActive: true, priceMinor: 250000, tax: { name: 'GST 12%', rateBasisPoints: 1200 } }]])),
+  },
 }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map()) } }));
 vi.mock('../staff/index.ts', () => ({ staffService: { names: vi.fn(async () => new Map([['surgeon-1', 'Dr Mehta']])) } }));
-vi.mock('../ipd/index.ts', () => ({ ipdService: { openAdmissionId: vi.fn(async () => 'adm-1') } }));
+vi.mock('../ipd/index.ts', () => ({ ipdService: { openAdmissionId: vi.fn(async () => 'adm-1'), runningBillFor: vi.fn(async () => ({ admissionId: 'adm-1', admissionNumber: 'IP-1', billId: 'bill-1' })) } }));
+vi.mock('../billing/index.ts', () => ({ billingService: { changeRunningBill: vi.fn(async () => true) } }));
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
     brief: vi.fn(async (_c: unknown, id: string) => ({ id, mrn: 'MRN-1', fullName: 'Asha Rao', deceasedAt: null })),
@@ -32,7 +38,7 @@ function surgery(over: Record<string, unknown> = {}) {
     plannedStart: new Date(NOW.getTime() + 3_600_000), plannedMinutes: 90, status: 'SCHEDULED', startedAt: null, completedAt: null,
     cancelledAt: null, cancelReason: null, checklist: {}, findings: null, procedureDone: null, implants: null, bloodLossMl: null,
     complications: null, asaGrade: null, airway: null, anaesthesiaDrugs: null, anaesthesiaStart: null, anaesthesiaEnd: null, notesBy: null,
-    version: 1, createdAt: NOW, updatedAt: NOW, createdBy: null, updatedBy: null, addenda: [], ...over,
+    version: 1, createdAt: NOW, updatedAt: NOW, createdBy: null, updatedBy: null, addenda: [], items: [], ...over,
   };
 }
 
@@ -49,12 +55,18 @@ vi.mock('./ot.repository.ts', () => ({
     updateSurgery: vi.fn(async (_id: string, d: Record<string, unknown>) => surgery(d)),
     addAddendum: vi.fn(async (d: Record<string, unknown>) => ({ id: 'a-1', createdAt: NOW, ...d })),
     listBetween: vi.fn(async () => [surgery()]),
+    addItem: vi.fn(async (d: Record<string, unknown>) => ({ id: 'item-1', ...d })),
+    findItem: vi.fn(async () => null),
+    removeItem: vi.fn(),
+    markItems: vi.fn(),
   },
 }));
 
 const { otService } = await import('./ot.service.ts');
 const { otRepository: repo } = await import('./ot.repository.ts');
 const { auditService } = await import('../../audit/index.ts');
+const { billingService } = await import('../billing/index.ts');
+const { ipdService } = await import('../ipd/index.ts');
 
 const ctx = makeCtx(['ot.read', 'ot.schedule', 'ot.record']);
 const booking = (over: Record<string, unknown> = {}) =>
@@ -127,5 +139,47 @@ describe('notes', () => {
     vi.mocked(repo.findSurgery).mockResolvedValue(surgery({ status: 'COMPLETED' }) as never);
     await otService.addAddendum(ctx, 's-1', 'Drain removed day 2');
     expect(repo.addAddendum).toHaveBeenCalledWith(expect.objectContaining({ surgeryId: 's-1', note: 'Drain removed day 2', authorId: ctx.user.id }), expect.anything());
+  });
+});
+
+const item = (over: Record<string, unknown> = {}) => ({
+  id: 'item-1', surgeryId: 's-1', kind: 'IMPLANT', code: 'IMP-MESH', name: 'Prolene mesh', quantity: 1, unitPriceMinor: 250000, taxName: 'GST 12%', taxRateBasisPoints: 1200,
+  implantSerial: 'SN-9', implantBatch: null, billId: null, chargedAt: null, chargeNote: null, createdAt: NOW, deletedAt: null, ...over,
+});
+const ready = (over: Record<string, unknown> = {}) =>
+  surgery({ status: 'IN_PROGRESS', procedureDone: 'Hernia repair', checklist: { ...allDone('SIGN_IN'), ...allDone('TIME_OUT'), ...allDone('SIGN_OUT') }, ...over });
+
+describe('consumables and implants', () => {
+  beforeEach(() => vi.mocked(repo.findSurgery).mockResolvedValue(surgery() as never));
+  it('adds a line priced from the service master, only before completion', async () => {
+    await otService.addItem(ctx, 's-1', { kind: 'IMPLANT', serviceId: 'svc-mesh', code: null, name: null, quantity: 1, unitPriceMinor: null, implantSerial: 'SN-9', implantBatch: 'B1' });
+    expect(repo.addItem).toHaveBeenCalledWith(expect.objectContaining({ code: 'IMP-MESH', unitPriceMinor: 250000, taxRateBasisPoints: 1200, implantSerial: 'SN-9' }), expect.anything());
+    vi.mocked(repo.findSurgery).mockResolvedValueOnce(surgery({ status: 'COMPLETED' }) as never);
+    await expect(otService.addItem(ctx, 's-1', { kind: 'CONSUMABLE', serviceId: null, code: 'GAUZE', name: 'Gauze', quantity: 2, unitPriceMinor: null, implantSerial: null, implantBatch: null })).rejects.toMatchObject({ code: 'SURGERY_CLOSED' });
+  });
+
+  it('keeps a line with no price found, with a note, instead of failing', async () => {
+    await otService.addItem(ctx, 's-1', { kind: 'CONSUMABLE', serviceId: null, code: 'GAUZE', name: 'Gauze', quantity: 2, unitPriceMinor: null, implantSerial: null, implantBatch: null });
+    expect(repo.addItem).toHaveBeenCalledWith(expect.objectContaining({ unitPriceMinor: null, chargeNote: expect.stringContaining('No price') }), expect.anything());
+  });
+
+  it('charges priced lines to the running bill on completion for an admitted patient', async () => {
+    vi.mocked(repo.findSurgery).mockResolvedValueOnce(ready({ items: [item(), item({ id: 'item-2', unitPriceMinor: null, code: 'GAUZE', name: 'Gauze' })] }) as never);
+    await otService.setStatus(ctx, 's-1', { status: 'COMPLETED', version: 1 });
+    expect(billingService.changeRunningBill).toHaveBeenCalledWith(
+      ctx, 'bill-1',
+      expect.objectContaining({ add: [expect.objectContaining({ code: 'IMP-MESH', quantity: 1, unitPriceMinor: 250000, tax: { name: 'GST 12%', rateBasisPoints: 1200 } })] }),
+      expect.anything(),
+    );
+    expect(repo.markItems).toHaveBeenCalledWith(['item-1'], expect.objectContaining({ billId: 'bill-1' }), expect.anything());
+    expect(repo.markItems).toHaveBeenCalledWith(['item-2'], expect.objectContaining({ chargeNote: expect.stringContaining('No price') }), expect.anything());
+  });
+
+  it('does not charge an outpatient surgery; notes why', async () => {
+    vi.mocked(ipdService.runningBillFor).mockResolvedValueOnce(null);
+    vi.mocked(repo.findSurgery).mockResolvedValueOnce(ready({ admissionId: null, items: [item()] }) as never);
+    await otService.setStatus(ctx, 's-1', { status: 'COMPLETED', version: 1 });
+    expect(billingService.changeRunningBill).not.toHaveBeenCalled();
+    expect(repo.markItems).toHaveBeenCalledWith(['item-1'], expect.objectContaining({ chargeNote: expect.stringContaining('not admitted') }), expect.anything());
   });
 });

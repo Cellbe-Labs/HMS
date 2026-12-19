@@ -120,3 +120,143 @@ model DietServing {
   @@map("diet_serving")
   @@schema("diet")
 }
+
+// ---- Pantry ----------------------------------------------------------------------------------
+// Food and other items (tea, snacks, water, toiletries, attendant meals) ordered for an admitted
+// patient's bed. The pantry prepares and delivers them; delivery charges the lines to the stay's
+// running bill at the price and tax copied onto the order when it was placed.
+
+enum PantryCategory {
+  FOOD
+  BEVERAGE
+  ATTENDANT_MEAL
+  TOILETRY
+  OTHER
+
+  @@map("diet_pantry_category")
+  @@schema("diet")
+}
+
+enum PantryOrderStatus {
+  PLACED
+  PREPARING
+  DELIVERED
+  CANCELLED
+
+  @@map("diet_pantry_order_status")
+  @@schema("diet")
+}
+
+enum PantryOrderFor {
+  PATIENT
+  ATTENDANT
+
+  @@map("diet_pantry_order_for")
+  @@schema("diet")
+}
+
+// The pantry menu. Never deleted: switched off (isAvailable false).
+model PantryItem {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  hospitalId         String         @map("hospital_id") @db.Uuid
+  branchId           String         @map("branch_id") @db.Uuid
+  code               String
+  name               String
+  category           PantryCategory
+  priceMinor         Int            @map("price_minor")
+  // Copied onto each order line; null name means no tax.
+  taxName            String?        @map("tax_name")
+  taxRateBasisPoints Int            @default(0) @map("tax_rate_basis_points")
+  // The settings service the item bills as (its category and HSN/SAC go on the bill), if linked.
+  serviceId          String?        @map("service_id") @db.Uuid
+  billCategory       String         @default("DIET") @map("bill_category")
+  hsnSac             String?        @map("hsn_sac")
+  isVeg              Boolean        @default(true) @map("is_veg")
+  // SUGAR_FREE, SOFT, LIQUID, LOW_SALT, LOW_FAT ... matched against the patient's diet order.
+  dietTags           String[]       @default([]) @map("diet_tags")
+  isAvailable        Boolean        @default(true) @map("is_available")
+  version            Int            @default(1)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy          String?        @map("created_by") @db.Uuid
+  updatedBy          String?        @map("updated_by") @db.Uuid
+
+  @@unique([branchId, code])
+  @@index([branchId, isAvailable])
+  @@map("diet_pantry_item")
+  @@schema("diet")
+}
+
+model PantryOrder {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  hospitalId         String            @map("hospital_id") @db.Uuid
+  branchId           String            @map("branch_id") @db.Uuid
+  // From the diet_pantry_order ID format; null when no format is set up.
+  orderNumber        String?           @map("order_number")
+  admissionId        String            @map("admission_id") @db.Uuid
+  patientId          String            @map("patient_id") @db.Uuid
+  // Where to deliver, copied when the order was placed.
+  wardName           String            @map("ward_name")
+  bedCode            String            @map("bed_code")
+  orderedFor         PantryOrderFor    @default(PATIENT) @map("ordered_for")
+  notes              String?
+  status             PantryOrderStatus @default(PLACED)
+  totalMinor         Int               @map("total_minor")
+  // Set when staff ordered items that do not match the patient's diet, with the reason.
+  dietOverrideReason String?           @map("diet_override_reason")
+  placedBy           String            @map("placed_by") @db.Uuid
+  preparingAt        DateTime?         @map("preparing_at") @db.Timestamptz(3)
+  preparingBy        String?           @map("preparing_by") @db.Uuid
+  deliveredAt        DateTime?         @map("delivered_at") @db.Timestamptz(3)
+  deliveredBy        String?           @map("delivered_by") @db.Uuid
+  cancelledAt        DateTime?         @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy        String?           @map("cancelled_by") @db.Uuid
+  cancelReason       String?           @map("cancel_reason")
+  // The running bill the lines were charged to on delivery, or why they were not.
+  billId             String?           @map("bill_id") @db.Uuid
+  chargeNote         String?           @map("charge_note")
+  version            Int               @default(1)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy          String?           @map("created_by") @db.Uuid
+  updatedBy          String?           @map("updated_by") @db.Uuid
+
+  lines PantryOrderLine[]
+
+  @@unique([branchId, orderNumber])
+  @@index([branchId, status, createdAt])
+  @@index([admissionId, createdAt])
+  @@index([patientId])
+  @@map("diet_pantry_order")
+  @@schema("diet")
+}
+
+// One item on a pantry order, with the menu's name, price and tax copied at order time.
+model PantryOrderLine {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  hospitalId         String         @map("hospital_id") @db.Uuid
+  branchId           String         @map("branch_id") @db.Uuid
+  orderId            String         @map("order_id") @db.Uuid
+  itemId             String         @map("item_id") @db.Uuid
+  code               String
+  name               String
+  category           PantryCategory
+  billCategory       String         @default("DIET") @map("bill_category")
+  hsnSac             String?        @map("hsn_sac")
+  quantity           Int
+  unitPriceMinor     Int            @map("unit_price_minor")
+  taxName            String?        @map("tax_name")
+  taxRateBasisPoints Int            @default(0) @map("tax_rate_basis_points")
+  taxMinor           Int            @map("tax_minor")
+  totalMinor         Int            @map("total_minor")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy          String?        @map("created_by") @db.Uuid
+  updatedBy          String?        @map("updated_by") @db.Uuid
+
+  order PantryOrder @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+  @@map("diet_pantry_order_line")
+  @@schema("diet")
+}

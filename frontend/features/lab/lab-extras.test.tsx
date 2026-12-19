@@ -21,6 +21,10 @@ describe("lab extras schemas", () => {
   it("a walk-in order needs a test or a package", () => {
     expect(createWalkInOrderSchema.safeParse({ patientId: uuid(1), testIds: [], packageIds: [] }).success).toBe(false);
     expect(createWalkInOrderSchema.safeParse({ patientId: uuid(1), packageIds: [uuid(2)] }).success).toBe(true);
+    // Walk-in unless the patient is admitted, when the tests go on the stay's running bill.
+    expect(createWalkInOrderSchema.parse({ patientId: uuid(1), testIds: [uuid(2)] }).source).toBe("WALK_IN");
+    expect(createWalkInOrderSchema.parse({ patientId: uuid(1), testIds: [uuid(2)], source: "IPD" }).source).toBe("IPD");
+    expect(createWalkInOrderSchema.safeParse({ patientId: uuid(1), testIds: [uuid(2)], source: "OPD" }).success).toBe(false);
   });
 
   it("a package needs a service and at least two tests", () => {
@@ -60,7 +64,7 @@ describe("WalkInOrderPage with packages", () => {
 
     await user.click(screen.getByRole("button", { name: "Place order and open the bill" }));
     await vi.waitFor(() =>
-      expect(create).toHaveBeenCalledWith({ patientId: uuid(9), testIds: [], packageIds: [FIXTURE_LAB_PACKAGE.id] }, expect.any(String)),
+      expect(create).toHaveBeenCalledWith({ patientId: uuid(9), source: "WALK_IN", testIds: [], packageIds: [FIXTURE_LAB_PACKAGE.id] }, expect.any(String)),
     );
     expect(push).toHaveBeenCalledWith("/lab/orders/ord-9");
   });
@@ -84,7 +88,7 @@ describe("WalkInOrderPage with packages", () => {
 
     expect(screen.getByTestId("walk-in-total")).toHaveTextContent("800");
     await user.click(screen.getByRole("button", { name: "Place order and open the bill" }));
-    await vi.waitFor(() => expect(create).toHaveBeenCalledWith({ patientId: uuid(9), testIds: [uuid(20), uuid(21)], packageIds: [] }, expect.any(String)));
+    await vi.waitFor(() => expect(create).toHaveBeenCalledWith({ patientId: uuid(9), source: "WALK_IN", testIds: [uuid(20), uuid(21)], packageIds: [] }, expect.any(String)));
   });
 });
 
@@ -155,5 +159,72 @@ describe("OrderDetailPage outsourced tests", () => {
     renderWithApp(<OrderDetailPage orderId="ord-1" />, { permissions: ["lab.read", "patients.read"] });
     expect(await screen.findByRole("heading", { name: "Lab order" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send to outside lab" })).not.toBeInTheDocument();
+  });
+});
+
+describe("outside lab report upload", () => {
+  const received: LabOrderDetail = {
+    ...FIXTURE_LAB_ORDER_COLLECTED,
+    items: [
+      {
+        ...FIXTURE_LAB_ORDER_COLLECTED.items[0]!,
+        id: uuid(5),
+        outsource: { labName: "City Reference Lab", sentAt: "2026-12-01T09:00:00Z", receivedAt: "2026-12-02T09:00:00Z", overdue: false, report: null },
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(patientsApi, "get").mockResolvedValue({ id: "pat-1", mrn: "MRN-0001", fullName: "Aarav Sharma", gender: "MALE", allergies: [], noKnownAllergies: true } as never);
+  });
+
+  it("attaches the chosen file to the received test", async () => {
+    vi.spyOn(labApi, "getOrder").mockResolvedValue(received);
+    const upload = vi.spyOn(labApi, "uploadOutsideReport").mockResolvedValue(received);
+    const user = userEvent.setup();
+    renderWithApp(<OrderDetailPage orderId="ord-1" />, { permissions: ["lab.read", "lab.outsource.manage", "patients.read"] });
+
+    await user.click(await screen.findByRole("button", { name: "Attach outside report" }));
+    const dialog = screen.getByRole("dialog");
+    const file = new File(["%PDF-1.7"], "crl.pdf", { type: "application/pdf" });
+    await user.upload(within(dialog).getByLabelText(/Report file/), file);
+    await user.click(within(dialog).getByRole("button", { name: "Attach report" }));
+
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledWith("ord-1", uuid(5), file, expect.any(String)));
+  });
+
+  it("asks for a file before uploading", async () => {
+    vi.spyOn(labApi, "getOrder").mockResolvedValue(received);
+    const upload = vi.spyOn(labApi, "uploadOutsideReport").mockResolvedValue(received);
+    const user = userEvent.setup();
+    renderWithApp(<OrderDetailPage orderId="ord-1" />, { permissions: ["lab.read", "lab.outsource.manage", "patients.read"] });
+
+    await user.click(await screen.findByRole("button", { name: "Attach outside report" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Attach report" }));
+    expect(await screen.findByText("Choose a file to upload.")).toBeInTheDocument();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("offers no upload before the report is received, and links an attached report", async () => {
+    const pending: LabOrderDetail = { ...received, items: [{ ...received.items[0]!, outsource: { ...received.items[0]!.outsource!, receivedAt: null } }] };
+    vi.spyOn(labApi, "getOrder").mockResolvedValueOnce(pending);
+    const first = renderWithApp(<OrderDetailPage orderId="ord-1" />, { permissions: ["lab.read", "lab.outsource.manage", "patients.read"] });
+    expect(await screen.findByRole("button", { name: "Record report received" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Attach outside report" })).not.toBeInTheDocument();
+    first.unmount();
+
+    const attached: LabOrderDetail = {
+      ...received,
+      items: [
+        {
+          ...received.items[0]!,
+          outsource: { ...received.items[0]!.outsource!, report: { fileName: "crl.pdf", mimeType: "application/pdf", sizeBytes: 2048, uploadedAt: "2026-12-02T10:00:00Z" } },
+        },
+      ],
+    };
+    vi.spyOn(labApi, "getOrder").mockResolvedValue(attached);
+    renderWithApp(<OrderDetailPage orderId="ord-1" />, { permissions: ["lab.read", "patients.read"] });
+    expect(await screen.findByRole("button", { name: /Open outside lab report/ })).toBeInTheDocument();
   });
 });

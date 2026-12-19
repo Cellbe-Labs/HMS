@@ -173,6 +173,15 @@ type SaleItem = { medicineId: string; batchId: string; quantity: number; prescri
 // from the medicine master and keeps that price and tax; expired batches are refused; a recorded
 // drug allergy stops the sale until a reason is given; stock is taken with conditional updates
 // so two counters can never sell the same units.
+// The bill head a ward indent line goes under, from the medicine's form and category: injections
+// and IV fluids, consumables (syringes, gloves, dressings ...), else medicines.
+export function wardBillCategory(medicine: { form: string; category?: string | null }) {
+  const text = `${medicine.form} ${medicine.category ?? ''}`;
+  if (/\b(inj|injection|infusion|iv|i\.v\.|vial|ampoule|ampule|amp)\b/i.test(text)) return 'INJECTION_IV';
+  if (/\b(consumables?|surgical|disposables?|syringe|needle|gloves?|dressing|gauze|bandage|catheter|cannula|tube|suture|kit)\b/i.test(text)) return 'CONSUMABLE';
+  return 'PHARMACY';
+}
+
 async function sellLines(
   ctx: AuthedContext,
   items: SaleItem[],
@@ -240,6 +249,7 @@ async function sellLines(
       quantity: item.quantity,
       unitPriceMinor: medicine.priceMinor,
       taxPercent: medicine.taxPercent,
+      hsnCode: medicine.hsnCode ?? null,
       taxMinor: lineTax,
       totalMinor: gross + lineTax,
       substitutionReason: item.substitutionReason ?? null,
@@ -248,6 +258,8 @@ async function sellLines(
       code: medicine.code,
       name: medicine.name,
       category: 'PHARMACY',
+      wardCategory: wardBillCategory(medicine),
+      hsnSac: medicine.hsnCode ?? null,
       quantity: item.quantity,
       unitPriceMinor: medicine.priceMinor,
       taxName: medicine.taxPercent > 0 ? `GST ${medicine.taxPercent}%` : null,
@@ -375,6 +387,7 @@ export const pharmacyService = {
       unit: r.unit,
       priceMinor: r.priceMinor,
       taxPercent: r.taxPercent,
+      hsnCode: r.hsnCode,
       reorderLevel: r.reorderLevel,
       quantityOnHand: r.quantityOnHand,
       isActive: r.isActive,
@@ -400,6 +413,7 @@ export const pharmacyService = {
       unit: medicine.unit,
       priceMinor: medicine.priceMinor,
       taxPercent: medicine.taxPercent,
+      hsnCode: medicine.hsnCode,
       reorderLevel: medicine.reorderLevel,
       quantityOnHand: medicine.quantityOnHand,
       isActive: medicine.isActive,
@@ -458,6 +472,7 @@ export const pharmacyService = {
         unit: medicine.unit,
         priceMinor: medicine.priceMinor,
         taxPercent: medicine.taxPercent,
+        hsnCode: medicine.hsnCode,
         reorderLevel: medicine.reorderLevel,
         quantityOnHand: medicine.quantityOnHand,
         isActive: medicine.isActive,
@@ -485,7 +500,7 @@ export const pharmacyService = {
           entity: 'pharmacy_medicine',
           entityId: updated.id,
           summary: `Updated medicine ${updated.name} (${updated.code})`,
-          changes: diffChanges(existing, updated, ['name', 'genericName', 'strength', 'priceMinor', 'taxPercent', 'reorderLevel', 'isActive', 'schedule']),
+          changes: diffChanges(existing, updated, ['name', 'genericName', 'strength', 'priceMinor', 'taxPercent', 'hsnCode', 'reorderLevel', 'isActive', 'schedule']),
         },
         tx,
       );
@@ -953,6 +968,7 @@ export const pharmacyService = {
       patientsService.allergies(ctx, input.patientId),
       prescriberFor(ctx, input, visit.doctorId),
     ]);
+    if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', 'This patient has died. Medicines cannot be dispensed to them.');
 
     return prisma.$transaction(async (tx) => {
       const saleNumber = await settingsService.nextId(ctx, 'pharmacy_sale', tx);
@@ -1076,6 +1092,7 @@ export const pharmacyService = {
         returnedQuantity: returned.get(l.id) ?? 0,
         unitPriceMinor: l.unitPriceMinor,
         taxPercent: l.taxPercent,
+        hsnCode: l.hsnCode,
         taxMinor: l.taxMinor,
         totalMinor: l.totalMinor,
         substitutionReason: l.substitutionReason,
@@ -1515,6 +1532,8 @@ export const pharmacyService = {
             quantity: b.quantity,
             unitPriceMinor: b.unitPriceMinor,
             tax: b.taxName ? { name: b.taxName, rateBasisPoints: b.taxRateBasisPoints } : null,
+            hsnSac: b.hsnSac,
+            category: b.wardCategory,
           })),
         },
         tx,

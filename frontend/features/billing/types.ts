@@ -35,7 +35,32 @@ export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = {
   ADVANCE: "From deposit",
 };
 
-export const SERVICE_CATEGORIES = ["CONSULTATION", "PROCEDURE", "ROOM", "LAB_TEST", "IMAGING", "NURSING", "OTHER"] as const;
+// The first seven are the original categories; the rest are the IPD bill heads.
+export const SERVICE_CATEGORIES = [
+  "CONSULTATION",
+  "PROCEDURE",
+  "ROOM",
+  "LAB_TEST",
+  "IMAGING",
+  "NURSING",
+  "OTHER",
+  "DOCTOR_VISIT",
+  "SURGEON_FEE",
+  "ANAESTHESIA",
+  "OT",
+  "ICU",
+  "PHARMACY",
+  "INJECTION_IV",
+  "CONSUMABLE",
+  "IMPLANT",
+  "BLOOD",
+  "DIET",
+  "EQUIPMENT",
+  "PHYSIOTHERAPY",
+  "AMBULANCE",
+  "REGISTRATION",
+  "MISC",
+] as const;
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];
 export const SERVICE_CATEGORY_LABELS: Record<ServiceCategory, string> = {
   CONSULTATION: "Consultation",
@@ -45,11 +70,99 @@ export const SERVICE_CATEGORY_LABELS: Record<ServiceCategory, string> = {
   IMAGING: "Imaging",
   NURSING: "Nursing",
   OTHER: "Other",
+  DOCTOR_VISIT: "Doctor visit",
+  SURGEON_FEE: "Surgeon fee",
+  ANAESTHESIA: "Anaesthesia",
+  OT: "Operation theatre",
+  ICU: "ICU",
+  PHARMACY: "Medicines",
+  INJECTION_IV: "Injection or IV fluid",
+  CONSUMABLE: "Consumable",
+  IMPLANT: "Implant",
+  BLOOD: "Blood product",
+  DIET: "Diet",
+  EQUIPMENT: "Equipment",
+  PHYSIOTHERAPY: "Physiotherapy",
+  AMBULANCE: "Ambulance",
+  REGISTRATION: "Registration",
+  MISC: "Miscellaneous",
 };
 
-// A bill line is a service, or medicines the pharmacy sold or dispensed to a ward.
-export type BillItemCategory = ServiceCategory | "PHARMACY";
-export const BILL_ITEM_CATEGORY_LABELS: Record<BillItemCategory, string> = { ...SERVICE_CATEGORY_LABELS, PHARMACY: "Medicines" };
+// A bill line's category: a service category (PHARMACY for medicines the pharmacy sold).
+export type BillItemCategory = ServiceCategory;
+export const BILL_ITEM_CATEGORY_LABELS: Record<BillItemCategory, string> = SERVICE_CATEGORY_LABELS;
+
+// The sections an inpatient bill is grouped and printed in (backend billing/bill-heads.ts).
+export type BillHead =
+  | "REGISTRATION"
+  | "ROOM"
+  | "ICU"
+  | "NURSING"
+  | "DOCTOR"
+  | "SURGEON_FEE"
+  | "ANAESTHESIA"
+  | "OT"
+  | "PROCEDURE"
+  | "LAB"
+  | "IMAGING"
+  | "PHARMACY"
+  | "INJECTION_IV"
+  | "CONSUMABLE"
+  | "IMPLANT"
+  | "BLOOD"
+  | "DIET"
+  | "EQUIPMENT"
+  | "PHYSIOTHERAPY"
+  | "AMBULANCE"
+  | "MISC";
+
+// Which head a line's category falls under, for grouping lines on screen and in print.
+const HEAD_OF_CATEGORY: Partial<Record<string, BillHead>> = {
+  REGISTRATION: "REGISTRATION",
+  ROOM: "ROOM",
+  ICU: "ICU",
+  NURSING: "NURSING",
+  CONSULTATION: "DOCTOR",
+  DOCTOR_VISIT: "DOCTOR",
+  SURGEON_FEE: "SURGEON_FEE",
+  ANAESTHESIA: "ANAESTHESIA",
+  OT: "OT",
+  PROCEDURE: "PROCEDURE",
+  LAB_TEST: "LAB",
+  IMAGING: "IMAGING",
+  PHARMACY: "PHARMACY",
+  INJECTION_IV: "INJECTION_IV",
+  CONSUMABLE: "CONSUMABLE",
+  IMPLANT: "IMPLANT",
+  BLOOD: "BLOOD",
+  DIET: "DIET",
+  EQUIPMENT: "EQUIPMENT",
+  PHYSIOTHERAPY: "PHYSIOTHERAPY",
+  AMBULANCE: "AMBULANCE",
+};
+export const headOfCategory = (category: string): BillHead => HEAD_OF_CATEGORY[category] ?? "MISC";
+
+export interface BillHeadTotal {
+  head: BillHead;
+  label: string;
+  itemCount: number;
+  // Quantity x price, before discount and tax.
+  grossMinor: number;
+  discountMinor: number;
+  taxMinor: number;
+  totalMinor: number;
+}
+
+// Who pays what on a bill.
+export interface BillPayableSummary {
+  totalMinor: number;
+  payerShareMinor: number;
+  creditedMinor: number;
+  patientShareMinor: number;
+  depositAppliedMinor: number;
+  otherPaidMinor: number;
+  patientPayableMinor: number;
+}
 
 type Person = { id: string; name: string | null };
 
@@ -127,6 +240,9 @@ export interface BillDetail extends BillSummary {
   cancelReason: string | null;
   items: BillItem[];
   payments: Payment[];
+  // The lines by bill head, in print order, and who pays what.
+  heads: BillHeadTotal[];
+  payable: BillPayableSummary;
   package?: { id: string; name: string; validUntil: string | null; includes: { serviceId: string; quantity: number }[] } | null;
 }
 
@@ -269,4 +385,59 @@ export interface CreditNote {
   amountMinor: number;
   reason: string;
   issuedAt: string;
+}
+
+// ---- Packages ----
+
+export interface BillingPackageService {
+  serviceId: string;
+  code: string;
+  name: string;
+  quantity: number;
+}
+
+export interface BillingPackage {
+  id: string;
+  code: string;
+  name: string;
+  priceMinor: number;
+  taxName: string | null;
+  taxRateBasisPoints: number;
+  validityDays: number;
+  exclusions: string | null;
+  isActive: boolean;
+  services: BillingPackageService[];
+  version: number;
+}
+
+// ---- Online payment links ----
+
+export const PAYMENT_LINK_STATUSES = ["CREATED", "PAID", "EXPIRED", "CANCELLED"] as const;
+export type PaymentLinkStatus = (typeof PAYMENT_LINK_STATUSES)[number];
+export const PAYMENT_LINK_STATUS: Record<PaymentLinkStatus, { label: string; tone: Tone }> = {
+  CREATED: { label: "Open", tone: "info" },
+  PAID: { label: "Paid", tone: "success" },
+  EXPIRED: { label: "Expired", tone: "neutral" },
+  CANCELLED: { label: "Cancelled", tone: "neutral" },
+};
+export const PAYMENT_LINK_MODES = ["UPI", "CARD", "BANK_TRANSFER"] as const;
+export type PaymentLinkMode = (typeof PAYMENT_LINK_MODES)[number];
+
+export interface PaymentLink {
+  id: string;
+  billId: string;
+  amountMinor: number;
+  status: PaymentLinkStatus;
+  expiresAt: string;
+  provider: string;
+  url: string | null;
+  notSentReason: string | null;
+  paidAt: string | null;
+  paymentId: string | null;
+  gatewayPaymentRef: string | null;
+  cancelledAt: string | null;
+  cancelledBy: Person | null;
+  createdAt: string;
+  createdBy: Person | null;
+  version: number;
 }

@@ -25,6 +25,8 @@ vi.mock('./portal.repository.ts', () => ({
     update: vi.fn(async (_id: string, data: Record<string, unknown>) => link(data)),
     recordFailure: vi.fn(async () => ({ lockedAt: null })),
     recordOpen: vi.fn(),
+    revokeAllForPatient: vi.fn(async () => 0),
+    revokeFamilyForMember: vi.fn(async () => 0),
   },
 }));
 
@@ -130,5 +132,30 @@ describe("the patient's view", () => {
     await expect(portalService.view(visitor, signPortalSession('link-1'))).rejects.toMatchObject({ status: 401, code: 'PORTAL_SESSION_ENDED' });
     await expect(portalService.view(visitor, 'not-a-token')).rejects.toMatchObject({ status: 401 });
     await expect(portalService.view(visitor, undefined)).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe('sharing a link for a patient who has died', () => {
+  it('refuses, and stores nothing', async () => {
+    const { patientsService } = await import('../patients/index.ts');
+    vi.mocked(patientsService.brief).mockResolvedValueOnce({ id: 'patient-1', mrn: 'MRN-2026-000001', fullName: 'Asha Rao', firstName: 'Asha', phone: '98765 43210', dateOfBirth: '1984-03-14', deceasedAt: new Date() } as never);
+    await expect(portalService.createLink(desk, 'patient-1')).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('death recorded', () => {
+  it('switches off the patient\'s links, in the recording transaction, and audits it', async () => {
+    const tx = {} as never;
+    vi.mocked(repo.revokeAllForPatient).mockResolvedValueOnce(2);
+    expect(await portalService.revokeOnDeath(desk, 'patient-1', tx)).toBe(2);
+    expect(repo.revokeAllForPatient).toHaveBeenCalledWith('patient-1', desk.user.id, tx);
+    expect(repo.revokeFamilyForMember).toHaveBeenCalledWith('patient-1', desk.user.id, tx);
+    expect(auditService.record).toHaveBeenCalledWith(desk, expect.objectContaining({ entity: 'portal_link', patientId: 'patient-1' }), tx);
+  });
+
+  it('audits nothing when there was no live link', async () => {
+    expect(await portalService.revokeOnDeath(desk, 'patient-1', {} as never)).toBe(0);
+    expect(auditService.record).not.toHaveBeenCalled();
   });
 });

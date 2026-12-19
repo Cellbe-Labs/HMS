@@ -221,3 +221,21 @@ export type UpdatePackageInput = z.infer<typeof updatePackageBody>;
 export type ListPackagesQuery = z.infer<typeof listPackagesQuery>;
 export type ApplyPackageInput = z.infer<typeof applyPackageBody>;
 export type RemovePackageInput = z.infer<typeof removePackageBody>;
+
+// ---- Online payment links (decision 0021: behind PAYMENT_GATEWAY_ENABLED) --------------------
+
+export const PAYMENT_LINK_PAID_MODES = ['CARD', 'UPI', 'BANK_TRANSFER'] as const;
+
+// The amount defaults to what the patient still owes on the bill, and cannot be more.
+export const createPaymentLinkBody = z.object({ amountMinor: money.positive('Enter an amount above 0').optional(), expiresInDays: z.number().int().min(1).max(30).default(7) });
+// Marked paid by hand: staff saw the money arrive (gateway off, or a webhook that never came).
+export const markPaymentLinkPaidBody = z.object({
+  mode: z.enum(PAYMENT_LINK_PAID_MODES).default('UPI'),
+  reference: optionalText(60),
+  version,
+});
+export const cancelPaymentLinkBody = z.object({ version });
+
+export type CreatePaymentLinkInput = z.infer<typeof createPaymentLinkBody>;
+export type MarkPaymentLinkPaidInput = z.infer<typeof markPaymentLinkPaidBody>;
+export type CancelPaymentLinkInput = z.infer<typeof cancelPaymentLinkBody>;

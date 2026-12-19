@@ -1,8 +1,9 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
 import type { BillBody, PaymentBody } from "../schemas/billing-schemas";
-import type { BillDetail, BillsQuery, BillSummary, Collections, Corporate, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, ShiftCash, Tariff, TariffDetail, TariffRate } from "../types";
+import type { BillDetail, BillingPackage, BillsQuery, BillSummary, PaymentLink, PaymentLinkMode, Collections, Corporate, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, ShiftCash, Tariff, TariffDetail, TariffRate } from "../types";
 
 export type TariffBody = Pick<Tariff, "code" | "name" | "payerKind" | "categories" | "payerShareBasisPoints" | "isActive" | "note"> & { corporateId: string | null };
+export type PackageBody = Omit<BillingPackage, "id" | "version" | "services"> & { services: { serviceId: string; quantity: number }[] };
 export type CorporateBody = Omit<Corporate, "id" | "version">;
 
 const unwrap = <T,>(res: { data: T }) => res.data;
@@ -48,4 +49,21 @@ export const billingApi = {
   issueCreditNote: (billId: string, body: { amountMinor: number; reason: string; version: number }, idempotencyKey?: string) =>
     apiRequest<{ data: CreditNote }>(`/billing/bills/${billId}/credit-notes`, { method: "POST", body, idempotencyKey }).then(unwrap),
   listCreditNotes: (query: { page: number; pageSize: number; billId?: string; patientId?: string }) => apiRequest<Page<CreditNote>>("/billing/credit-notes", { query: { ...query } }),
+
+  listPackages: (query: { page: number; pageSize: number; search?: string; active?: "true" | "false" }) => apiRequest<Page<BillingPackage>>("/billing/packages", { query: { ...query } }),
+  createPackage: (body: PackageBody, idempotencyKey?: string) => apiRequest<{ data: BillingPackage }>("/billing/packages", { method: "POST", body, idempotencyKey }).then(unwrap),
+  updatePackage: (id: string, body: Partial<Omit<PackageBody, "code">> & { version: number }) =>
+    apiRequest<{ data: BillingPackage }>(`/billing/packages/${id}`, { method: "PATCH", body }).then(unwrap),
+  applyPackage: (billId: string, body: { packageId: string; version: number }, idempotencyKey?: string) =>
+    apiRequest<{ data: BillDetail }>(`/billing/bills/${billId}/package`, { method: "POST", body, idempotencyKey }).then(unwrap),
+  removePackage: (billId: string, version: number, idempotencyKey?: string) =>
+    apiRequest<{ data: BillDetail }>(`/billing/bills/${billId}/package/remove`, { method: "POST", body: { version }, idempotencyKey }).then(unwrap),
+
+  listPaymentLinks: (billId: string) => apiRequest<{ data: PaymentLink[]; gatewayEnabled: boolean }>(`/billing/bills/${billId}/payment-links`),
+  createPaymentLink: (billId: string, body: { amountMinor?: number; expiresInDays?: number }, idempotencyKey?: string) =>
+    apiRequest<{ data: PaymentLink }>(`/billing/bills/${billId}/payment-links`, { method: "POST", body, idempotencyKey }).then(unwrap),
+  cancelPaymentLink: (id: string, version: number, idempotencyKey?: string) =>
+    apiRequest<{ data: PaymentLink }>(`/billing/payment-links/${id}/cancel`, { method: "POST", body: { version }, idempotencyKey }).then(unwrap),
+  markPaymentLinkPaid: (id: string, body: { mode: PaymentLinkMode; reference: string | null; version: number }, idempotencyKey?: string) =>
+    apiRequest<{ data: PaymentLink }>(`/billing/payment-links/${id}/mark-paid`, { method: "POST", body, idempotencyKey }).then(unwrap),
 };

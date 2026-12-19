@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Gender } from "../types";
+import { EMERGENCY_OUTCOMES, OUTCOMES_FOR, type Gender } from "../types";
 
 // Form schemas for emergency. Inputs arrive as strings from the form; each schema turns them into
 // the body the API expects (numbers, nulls for empty fields).
@@ -114,17 +114,35 @@ export type CompleteDetailsBody = CompleteDetailsValues & { version: number };
 
 // ---- Leaving the department ------------------------------------------------
 
+// <input type="datetime-local"> value, or empty.
+const localDateTime = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v), "Enter the date and time")
+  .refine((v) => v === "" || new Date(v).getTime() <= Date.now() + 60_000, "Cannot be in the future");
+
 export const statusSchema = z
   .object({
     status: z.enum(["IN_TREATMENT", "DISCHARGED", "TRANSFERRED"]),
     disposition: orNull(300),
     dispositionNotes: orNull(1000),
+    // Empty: no outcome recorded.
+    outcome: z
+      .union([z.enum(EMERGENCY_OUTCOMES), z.literal("")])
+      .optional()
+      .transform((v) => v || null),
+    // outcome DIED: the time of death; empty means now.
+    diedAt: localDateTime.optional().transform((v) => (v ? new Date(v).toISOString() : null)),
   })
   .superRefine((v, ctx) => {
     if (v.status !== "IN_TREATMENT" && !v.disposition) {
       ctx.addIssue({ code: "custom", path: ["disposition"], message: v.status === "DISCHARGED" ? "Say how they left, like Sent home with advice" : "Say where they were sent" });
     }
-  });
+    if (v.outcome && (v.status === "IN_TREATMENT" || !OUTCOMES_FOR[v.status].includes(v.outcome))) {
+      ctx.addIssue({ code: "custom", path: ["outcome"], message: "This outcome does not go with that status" });
+    }
+  })
+  .transform((v) => ({ ...v, diedAt: v.outcome === "DIED" ? v.diedAt : null }));
 export type StatusFormInput = z.input<typeof statusSchema>;
 export type StatusValues = z.output<typeof statusSchema>;
 // doctorId: when starting treatment, the treating doctor's login.

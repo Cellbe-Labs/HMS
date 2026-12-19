@@ -323,6 +323,17 @@ export const labRepository = {
     return db.labOrderItem.updateMany({ where: { id: { in: itemIds } }, data });
   },
 
+  async setOutsideReport(
+    itemId: string,
+    data: Pick<
+      Prisma.LabOrderItemUncheckedUpdateInput,
+      'outsideReportKey' | 'outsideReportFileName' | 'outsideReportMimeType' | 'outsideReportSizeBytes' | 'outsideReportUploadedAt' | 'outsideReportUploadedBy' | 'updatedBy'
+    >,
+    db: Db,
+  ) {
+    return db.labOrderItem.update({ where: { id: itemId }, data });
+  },
+
   // ---- Packages / panels ---------------------------------------------------
 
   async findPackageById(branchId: string, id: string, db: Db = prisma) {

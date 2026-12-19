@@ -12,6 +12,10 @@ vi.mock('../auth/index.ts', () => ({
 }));
 vi.mock('../staff/index.ts', () => ({ staffService: { names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
 vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
+vi.mock('../../common/file-storage.ts', async () => {
+  const actual = await vi.importActual<typeof import('../../common/file-storage.ts')>('../../common/file-storage.ts');
+  return { detectFileType: actual.detectFileType, fileStorage: { put: vi.fn(), read: vi.fn() } };
+});
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
     brief: vi.fn(async (_ctx: unknown, id: string) => ({
@@ -41,7 +45,20 @@ vi.mock('../settings/index.ts', () => ({
     ),
   },
 }));
-vi.mock('../billing/index.ts', () => ({ billingService: { createVisitBill: vi.fn(async () => 'bill-1') } }));
+vi.mock('../billing/index.ts', () => ({
+  billingService: {
+    createVisitBill: vi.fn(async () => 'bill-1'),
+    runningBill: vi.fn(async () => ({ status: 'DRAFT', paidMinor: 0, version: 3 })),
+    addCharge: vi.fn(async () => ({ billId: 'run-1', lines: [] })),
+    cancelBill: vi.fn(),
+  },
+}));
+vi.mock('../ipd/index.ts', () => ({
+  ipdService: {
+    openAdmissionId: vi.fn(async () => 'adm-1'),
+    runningBillFor: vi.fn(async () => ({ admissionId: 'adm-1', admissionNumber: 'IP-1', billId: 'run-1' })),
+  },
+}));
 vi.mock('./lab.repository.ts', () => ({
   labRepository: {
     findTestById: vi.fn(),
@@ -68,6 +85,7 @@ vi.mock('./lab.repository.ts', () => ({
     createCorrectedResult: vi.fn(async (data: Record<string, unknown>) => ({ id: 'result-corrected', ...data })),
     listOrders: vi.fn(),
     setOutsource: vi.fn(),
+    setOutsideReport: vi.fn(),
     findPackageById: vi.fn(),
     findPackagesByIds: vi.fn(async () => []),
     findPackageByServiceId: vi.fn(async () => null),
@@ -82,8 +100,11 @@ vi.mock('./lab.repository.ts', () => ({
 const { labService } = await import('./lab.service.ts');
 const { labRepository: repo } = await import('./lab.repository.ts');
 const { billingService } = await import('../billing/index.ts');
+const { ipdService } = await import('../ipd/index.ts');
+const { patientsService } = await import('../patients/index.ts');
 const { settingsService } = await import('../settings/index.ts');
 const { auditService } = await import('../../audit/index.ts');
+const { fileStorage } = await import('../../common/file-storage.ts');
 
 const labStaff = makeCtx(['lab.read', 'lab.tests.manage', 'lab.orders.create', 'lab.samples.collect', 'lab.results.enter', 'lab.results.verify']);
 const clinician = makeCtx(['lab.read', 'lab.orders.create']);
@@ -210,6 +231,53 @@ describe('labService', () => {
       );
       expect(repo.createOrder).toHaveBeenCalled();
       expect(result.orderNumber).toBe('LAB-000001');
+    });
+  });
+
+  describe('cross-module rules on orders', () => {
+    const order = (source: 'IPD' | 'WALK_IN') => ({ patientId: 'patient-1', source, sourceId: null, orderingDoctorId: null, testIds: ['test-1'], packageIds: [] });
+    beforeEach(() => {
+      vi.mocked(repo.findTestsByIds).mockResolvedValue([testDef()] as never);
+      vi.mocked(repo.findOrderById).mockResolvedValue(orderDef() as never);
+    });
+
+    it('refuses tests for a patient who has died', async () => {
+      vi.mocked(patientsService.brief).mockResolvedValueOnce({ id: 'patient-1', mrn: 'MRN-1', fullName: 'Asha Rao', deceasedAt: new Date() } as never);
+      await expect(labService.createOrder(labStaff, order('WALK_IN'))).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+      expect(repo.createOrder).not.toHaveBeenCalled();
+    });
+
+    it('charges an inpatient order to the running bill of the stay', async () => {
+      await labService.createOrder(labStaff, order('IPD'));
+      expect(billingService.addCharge).toHaveBeenCalledWith(labStaff, expect.objectContaining({ patientId: 'patient-1', admissionId: 'adm-1', serviceId: 'svc-cbc', quantity: 1, source: 'LAB' }), expect.anything());
+      expect(billingService.createVisitBill).not.toHaveBeenCalled();
+      expect(vi.mocked(repo.createOrder).mock.calls[0]![0]).toMatchObject({ billId: 'run-1', chargeNote: null });
+    });
+
+    it('leaves an inpatient order uncharged with a note when the running bill is final', async () => {
+      vi.mocked(billingService.runningBill).mockResolvedValueOnce({ status: 'FINAL' } as never);
+      await labService.createOrder(labStaff, order('IPD'));
+      expect(billingService.addCharge).not.toHaveBeenCalled();
+      expect(vi.mocked(repo.createOrder).mock.calls[0]![0]).toMatchObject({ billId: null, chargeNote: expect.stringContaining('final') });
+    });
+
+    it('refuses an inpatient order for a patient who is not admitted', async () => {
+      vi.mocked(ipdService.openAdmissionId).mockResolvedValueOnce(null as never);
+      await expect(labService.createOrder(labStaff, order('IPD'))).rejects.toMatchObject({ code: 'NOT_ADMITTED' });
+      expect(repo.createOrder).not.toHaveBeenCalled();
+    });
+
+    it('cancels the unpaid draft bill of a cancelled walk-in order', async () => {
+      vi.mocked(repo.findOrderById).mockResolvedValue(orderDef({ status: 'ORDERED', billId: 'bill-1' }) as never);
+      await labService.cancelOrder(labStaff, 'order-1', { reason: 'Patient left', version: 1 });
+      expect(billingService.cancelBill).toHaveBeenCalledWith(labStaff, 'bill-1', expect.objectContaining({ version: 3 }));
+    });
+
+    it('keeps a paid walk-in bill when the order is cancelled', async () => {
+      vi.mocked(repo.findOrderById).mockResolvedValue(orderDef({ status: 'ORDERED', billId: 'bill-1' }) as never);
+      vi.mocked(billingService.runningBill).mockResolvedValueOnce({ status: 'FINAL', paidMinor: 45000, version: 2 } as never);
+      await labService.cancelOrder(labStaff, 'order-1', { reason: 'Patient left', version: 1 });
+      expect(billingService.cancelBill).not.toHaveBeenCalled();
     });
   });
 
@@ -754,5 +822,63 @@ describe('outsourced tests', () => {
     const local = { outsourcedAt: null, outsourceReceivedAt: null, outsourceExpectedAt: null };
     expect(outsourceSummary([sent, onTime, back, local], now)).toEqual({ outsourcedCount: 2, outsourceOverdue: true });
     expect(outsourceSummary([onTime, back], now)).toEqual({ outsourcedCount: 1, outsourceOverdue: false });
+  });
+});
+
+describe('outside lab report file', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const pdf = { buffer: Buffer.from('%PDF-1.7 report'), originalname: 'CRL report.pdf', size: 15 };
+  const received = (overrides: Record<string, unknown> = {}) =>
+    collectedItem({
+      outsourcedAt: new Date('2026-12-01T09:00:00Z'),
+      outsourceLabName: 'City Lab',
+      outsourceReceivedAt: new Date('2026-12-02T09:00:00Z'),
+      ...overrides,
+    });
+
+  it('stores a received report by key, inside the transaction, audited with the patient', async () => {
+    vi.mocked(repo.findOrderById).mockResolvedValue(orderDef({ status: 'COLLECTED', items: [received()] }) as never);
+    await labService.uploadOutsideReport(labStaff, 'order-1', 'item-1', pdf);
+    const key = vi.mocked(fileStorage.put).mock.calls[0]![0];
+    expect(key).toMatch(/^lab\/order-1\/item-1\/.+\.pdf$/);
+    expect(repo.setOutsideReport).toHaveBeenCalledWith(
+      'item-1',
+      expect.objectContaining({ outsideReportKey: key, outsideReportFileName: 'CRL report.pdf', outsideReportMimeType: 'application/pdf', outsideReportUploadedBy: labStaff.user.id }),
+      expect.anything(),
+    );
+    expect(auditService.record).toHaveBeenCalledWith(labStaff, expect.objectContaining({ entity: 'lab_order', patientId: 'patient-1', action: 'update' }), expect.anything());
+  });
+
+  it('refuses a file that is not PDF, JPEG or PNG, judged by its content', async () => {
+    vi.mocked(repo.findOrderById).mockResolvedValue(orderDef({ status: 'COLLECTED', items: [received()] }) as never);
+    const exe = { buffer: Buffer.from('MZ\x90\x00 not a pdf'), originalname: 'report.pdf', size: 20 };
+    await expect(labService.uploadOutsideReport(labStaff, 'order-1', 'item-1', exe)).rejects.toMatchObject({ code: 'UNSUPPORTED_FILE_TYPE' });
+    await expect(labService.uploadOutsideReport(labStaff, 'order-1', 'item-1', undefined)).rejects.toMatchObject({ code: 'FILE_REQUIRED' });
+    expect(fileStorage.put).not.toHaveBeenCalled();
+  });
+
+  it('refuses a report before it is recorded as received, or for a test not sent out', async () => {
+    vi.mocked(repo.findOrderById).mockResolvedValueOnce(orderDef({ status: 'COLLECTED', items: [received({ outsourceReceivedAt: null })] }) as never);
+    await expect(labService.uploadOutsideReport(labStaff, 'order-1', 'item-1', pdf)).rejects.toMatchObject({ code: 'NOT_RECEIVED' });
+    vi.mocked(repo.findOrderById).mockResolvedValueOnce(orderDef({ status: 'COLLECTED', items: [collectedItem()] }) as never);
+    await expect(labService.uploadOutsideReport(labStaff, 'order-1', 'item-1', pdf)).rejects.toMatchObject({ code: 'NOT_RECEIVED' });
+    expect(fileStorage.put).not.toHaveBeenCalled();
+    expect(repo.setOutsideReport).not.toHaveBeenCalled();
+  });
+
+  it('audits opening the report as a read of the patient record', async () => {
+    const withReport = received({ outsideReportKey: 'lab/order-1/item-1/x.pdf', outsideReportFileName: 'CRL report.pdf', outsideReportMimeType: 'application/pdf', outsideReportSizeBytes: 15 });
+    vi.mocked(repo.findOrderById).mockResolvedValue(orderDef({ status: 'COLLECTED', items: [withReport] }) as never);
+    vi.mocked(fileStorage.read).mockResolvedValueOnce({ pipe: vi.fn() } as never);
+    const file = await labService.openOutsideReport(clinician, 'order-1', 'item-1');
+    expect(fileStorage.read).toHaveBeenCalledWith('lab/order-1/item-1/x.pdf');
+    expect(file).toMatchObject({ mimeType: 'application/pdf', fileName: 'CRL report.pdf', sizeBytes: 15 });
+    expect(auditService.record).toHaveBeenCalledWith(clinician, expect.objectContaining({ action: 'read', entity: 'lab_order', patientId: 'patient-1' }));
+  });
+
+  it('answers 404 when no report is attached, without auditing a read', async () => {
+    vi.mocked(repo.findOrderById).mockResolvedValue(orderDef({ status: 'COLLECTED', items: [received()] }) as never);
+    await expect(labService.openOutsideReport(labStaff, 'order-1', 'item-1')).rejects.toMatchObject({ status: 404 });
+    expect(auditService.record).not.toHaveBeenCalled();
   });
 });

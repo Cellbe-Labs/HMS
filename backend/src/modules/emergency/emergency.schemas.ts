@@ -6,6 +6,15 @@ import { optionalPhoneSchema } from '../../common/phone.ts';
 export const EMERGENCY_STATUSES = ['WAITING', 'IN_TREATMENT', 'ADMITTED', 'DISCHARGED', 'TRANSFERRED'] as const;
 export type EmergencyCaseStatus = (typeof EMERGENCY_STATUSES)[number];
 
+// How a discharged or transferred case ended. DIED records the death on the patient record.
+export const EMERGENCY_OUTCOMES = ['SENT_HOME', 'LAMA', 'ABSCONDED', 'REFERRED', 'DIED'] as const;
+export type EmergencyOutcome = (typeof EMERGENCY_OUTCOMES)[number];
+// Which outcomes go with which closing status.
+export const OUTCOMES_FOR = {
+  DISCHARGED: ['SENT_HOME', 'LAMA', 'ABSCONDED', 'DIED'],
+  TRANSFERRED: ['REFERRED'],
+} as const satisfies Record<'DISCHARGED' | 'TRANSFERRED', readonly EmergencyOutcome[]>;
+
 const GENDERS = ['MALE', 'FEMALE', 'OTHER', 'UNKNOWN'] as const;
 
 const text = (max: number) =>
@@ -97,11 +106,19 @@ export const updateEmergencyStatusSchema = z
     doctorId: z.string().uuid().nullish(),
     disposition: text(300),
     dispositionNotes: text(1000),
+    // DISCHARGED or TRANSFERRED: how the case ended (see OUTCOMES_FOR).
+    outcome: z.enum(EMERGENCY_OUTCOMES).nullish().transform((v) => v ?? null),
+    // DIED: the time of death; defaults to now.
+    diedAt: z.coerce.date().nullish().transform((v) => v ?? null),
     version,
   })
   .refine((v) => v.status === 'IN_TREATMENT' || v.disposition !== null, {
     message: 'Say where the patient went or why they left',
     path: ['disposition'],
+  })
+  .refine((v) => v.outcome === null || (v.status !== 'IN_TREATMENT' && (OUTCOMES_FOR[v.status] as readonly string[]).includes(v.outcome)), {
+    message: 'This outcome does not go with that status',
+    path: ['outcome'],
   });
 export type UpdateEmergencyStatusInput = z.infer<typeof updateEmergencyStatusSchema>;
 

@@ -131,7 +131,33 @@ export type UpdateTaxInput = z.infer<typeof updateTaxBody>;
 
 // ---- Services (charge master) -----------------------------------------------
 
-export const SERVICE_CATEGORIES = ['CONSULTATION', 'PROCEDURE', 'ROOM', 'LAB_TEST', 'IMAGING', 'NURSING', 'OTHER'] as const;
+// The first seven are the original categories; the rest are the IPD bill heads
+// (docs/plans/2026-12-18-ipd-bill-charge-heads.md). Billing groups bill lines by these.
+export const SERVICE_CATEGORIES = [
+  'CONSULTATION',
+  'PROCEDURE',
+  'ROOM',
+  'LAB_TEST',
+  'IMAGING',
+  'NURSING',
+  'OTHER',
+  'DOCTOR_VISIT',
+  'SURGEON_FEE',
+  'ANAESTHESIA',
+  'OT',
+  'ICU',
+  'PHARMACY',
+  'INJECTION_IV',
+  'CONSUMABLE',
+  'IMPLANT',
+  'BLOOD',
+  'DIET',
+  'EQUIPMENT',
+  'PHYSIOTHERAPY',
+  'AMBULANCE',
+  'REGISTRATION',
+  'MISC',
+] as const;
 
 export const listServicesQuery = paginationQuery.extend({
   category: z.enum(SERVICE_CATEGORIES).optional(),

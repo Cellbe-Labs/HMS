@@ -1,23 +1,28 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { FileText } from "lucide-react";
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
-import { Checkbox, Field, Input } from "@/shared/components/field";
+import { Checkbox, Field, Input, Select } from "@/shared/components/field";
 import { DateTimePicker } from "@/shared/components/date-picker";
+import { ApiError, ensureSession } from "@/shared/lib/api-client";
+import { formatFileSize } from "@/shared/lib/format";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { toast } from "@/shared/lib/toast";
-import { useOutsourceTests, useReceiveOutsourced } from "../hooks/use-lab";
+import { labApi } from "../api/lab-api";
+import { useOutsourceTests, useReceiveOutsourced, useUploadOutsideReport } from "../hooks/use-lab";
 import {
   outsourceSchema,
   receiveOutsourcedSchema,
   type OutsourceForm,
   type ReceiveOutsourcedForm,
 } from "../schemas/lab-schemas";
-import type { LabOrderDetail } from "../types";
+import type { LabOrderDetail, LabOutsideReport } from "../types";
 
 type ItemChoice = { id: string; testName: string };
 
@@ -180,5 +185,105 @@ export function ReceiveOutsourcedDialog({ order, open, onClose }: { order: LabOr
         </Field>
       </form>
     </Dialog>
+  );
+}
+
+// Matches the API default (UPLOAD_MAX_MB); the API has the final say.
+const REPORT_MAX_MB = 10;
+const REPORT_ACCEPT = "application/pdf,image/jpeg,image/png";
+
+// Tests whose outside report was recorded as received, so its file can be attached.
+export function outsideReportTargets(order: LabOrderDetail): ItemChoice[] {
+  return order.items
+    .filter((i) => i.outsource?.receivedAt && i.status !== "CANCELLED")
+    .map((i) => ({ id: i.id, testName: i.testName }));
+}
+
+export function UploadOutsideReportDialog({ order, open, onClose }: { order: LabOrderDetail; open: boolean; onClose: () => void }) {
+  const mutation = useUploadOutsideReport();
+  const targets = outsideReportTargets(order);
+  const [itemId, setItemId] = useState(targets[0]?.id ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const replacing = order.items.find((i) => i.id === itemId)?.outsource?.report;
+
+  const submit = () => {
+    if (!itemId) return setProblem("Choose the test this report is for.");
+    if (!file) return setProblem("Choose a file to upload.");
+    if (file.size > REPORT_MAX_MB * 1024 * 1024) return setProblem(`The file is larger than ${REPORT_MAX_MB} MB. Scan at a lower resolution.`);
+    setProblem(null);
+    mutation.mutate(
+      { id: order.id, itemId, file },
+      {
+        onSuccess: () => {
+          onClose();
+          toast("Outside lab report attached");
+        },
+      },
+    );
+  };
+
+  const error = problem ?? (mutation.error instanceof ApiError ? mutation.error.message : mutation.error ? "Upload failed. Try again." : null);
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Attach outside lab report"
+      description={`PDF, JPEG or PNG, up to ${REPORT_MAX_MB} MB.`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={mutation.isPending}>
+            {mutation.isPending ? "Uploading…" : "Attach report"}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {error && (
+          <Alert tone="critical" title="Not uploaded">
+            {error}
+          </Alert>
+        )}
+        <Field label="Test" htmlFor="report-item" required>
+          <Select id="report-item" value={itemId} onChange={(e) => setItemId(e.target.value)}>
+            {targets.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.testName}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Report file" htmlFor="report-file" required hint={replacing ? `Replaces ${replacing.fileName}` : undefined}>
+          <input
+            id="report-file"
+            type="file"
+            accept={REPORT_ACCEPT}
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="text-label file:mr-3 file:rounded-sm file:border file:border-border-strong file:bg-surface file:px-3 file:py-2 file:font-semibold file:text-primary"
+          />
+        </Field>
+      </div>
+    </Dialog>
+  );
+}
+
+// Opens the attached report in a new tab. The read is audited by the API.
+export function OutsideReportLink({ orderId, itemId, report }: { orderId: string; itemId: string; report: LabOutsideReport }) {
+  const open = async () => {
+    // The new tab cannot refresh an expired session, so make sure it is fresh first.
+    const tab = window.open("about:blank", "_blank");
+    await ensureSession().catch(() => undefined);
+    if (tab) tab.location.href = labApi.outsideReportUrl(orderId, itemId);
+  };
+  return (
+    <button type="button" onClick={open} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+      <FileText size={16} aria-hidden />
+      Open outside lab report
+      <span className="font-normal text-ink-muted">({formatFileSize(report.sizeBytes)})</span>
+    </button>
   );
 }

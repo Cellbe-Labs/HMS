@@ -24,7 +24,46 @@ const hospital = {
 };
 vi.mock("@/features/settings", () => ({ useHospital: () => ({ isPending: false, isError: false, data: hospital }) }));
 
+
+const ipdLines = () =>
+  bill({
+    source: "IPD",
+    status: "FINAL",
+    subtotalMinor: 470000,
+    taxMinor: 1000,
+    totalMinor: 471000,
+    paidMinor: 300000,
+    dueMinor: 171000,
+    patientDueMinor: 21000,
+    payer: { kind: "INSURANCE", name: "Star Health", corporateId: null, shareMinor: 150000 },
+    items: [
+      { id: "l1", serviceId: null, code: "ROOM-GENERAL", name: "Room charge, General bed G-01", category: "ROOM", quantity: 4, unitPriceMinor: 100000, discountMinor: 0, taxName: null, taxRateBasisPoints: 0, taxMinor: 0, totalMinor: 400000 },
+      { id: "l2", serviceId: null, code: "PCM", name: "Paracetamol 500 mg", category: "PHARMACY", quantity: 10, unitPriceMinor: 2000, discountMinor: 0, taxName: null, taxRateBasisPoints: 0, taxMinor: 0, totalMinor: 20000 },
+      { id: "l3", serviceId: null, code: "NS500", name: "Normal saline 500 ml", category: "INJECTION_IV", quantity: 2, unitPriceMinor: 5000, discountMinor: 0, taxName: "GST 10%", taxRateBasisPoints: 1000, taxMinor: 1000, totalMinor: 11000 },
+      { id: "l4", serviceId: null, code: "VISIT", name: "Doctor visit", category: "DOCTOR_VISIT", quantity: 4, unitPriceMinor: 10000, discountMinor: 0, taxName: null, taxRateBasisPoints: 0, taxMinor: 0, totalMinor: 40000 },
+    ],
+    heads: [
+      { head: "ROOM", label: "Room charges", itemCount: 1, grossMinor: 400000, discountMinor: 0, taxMinor: 0, totalMinor: 400000 },
+      { head: "DOCTOR", label: "Doctor visits and consultation", itemCount: 1, grossMinor: 40000, discountMinor: 0, taxMinor: 0, totalMinor: 40000 },
+      { head: "PHARMACY", label: "Medicines", itemCount: 1, grossMinor: 20000, discountMinor: 0, taxMinor: 0, totalMinor: 20000 },
+      { head: "INJECTION_IV", label: "Injections and IV fluids", itemCount: 1, grossMinor: 10000, discountMinor: 0, taxMinor: 1000, totalMinor: 11000 },
+    ],
+    payable: { totalMinor: 471000, payerShareMinor: 150000, creditedMinor: 0, patientShareMinor: 321000, depositAppliedMinor: 300000, otherPaidMinor: 0, patientPayableMinor: 21000 },
+  });
+
 describe("BillPrintPage", () => {
+  it("prints an inpatient bill under each head with subtotals and the head-wise summary", async () => {
+    vi.spyOn(billingApi, "getBill").mockResolvedValue(ipdLines());
+    renderWithApp(<BillPrintPage billId="bill-1" />, { permissions: ["billing.read"] });
+    const lines = await screen.findByRole("table", { name: "Services billed" });
+    expect(within(lines).getByRole("columnheader", { name: "Injections and IV fluids" })).toBeInTheDocument();
+    expect(within(lines).getByText("Subtotal, room charges").closest("tr")).toHaveTextContent("₹4,000.00");
+    const summary = screen.getByRole("table", { name: "Summary by head" });
+    expect(within(summary).getByText("Payable by Star Health").closest("tr")).toHaveTextContent("₹1,500.00");
+    expect(within(summary).getByText("Deposit used").closest("tr")).toHaveTextContent("₹3,000.00");
+    expect(within(summary).getByText("Payable by patient").closest("tr")).toHaveTextContent("₹210.00");
+  });
+
   it("prints the hospital header, the lines with taxable value and the GST summary split into CGST and SGST", async () => {
     vi.spyOn(billingApi, "getBill").mockResolvedValue(bill());
     const { container } = renderWithApp(<BillPrintPage billId="bill-1" />, { permissions: ["billing.read"] });

@@ -27,8 +27,10 @@ vi.mock('../patients/index.ts', () => ({
 }));
 vi.mock('../staff/index.ts', () => ({ staffService: { names: vi.fn(async () => new Map([['doc-1', 'Dr Mehta']])) } }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map([['rad-1', 'Dr Iyer']])) } }));
-vi.mock('../billing/index.ts', () => ({ billingService: { createVisitBill: vi.fn(async () => 'bill-1') } }));
-vi.mock('../ipd/index.ts', () => ({ ipdService: { openAdmissionId: vi.fn(async () => 'adm-1') } }));
+vi.mock('../billing/index.ts', () => ({
+  billingService: { createVisitBill: vi.fn(async () => 'bill-1'), runningBill: vi.fn(async () => ({ status: 'DRAFT' })), addCharge: vi.fn(async () => ({ billId: 'run-1', lines: [] })), cancelBill: vi.fn() },
+}));
+vi.mock('../ipd/index.ts', () => ({ ipdService: { openAdmissionId: vi.fn(async () => 'adm-1'), runningBillFor: vi.fn(async () => ({ admissionId: 'adm-1', admissionNumber: 'IP-1', billId: 'run-1' })) } }));
 
 const NOW = new Date('2026-12-06T06:00:00Z');
 
@@ -154,12 +156,26 @@ describe('ordering', () => {
     expect(created.status).toBe('ORDERED');
   });
 
-  it('links an inpatient study to the admission and makes no bill', async () => {
+  it('links an inpatient study to the admission and charges its running bill in the same transaction', async () => {
     await radiologyService.createOrder(staff, input({ source: 'IPD' }));
-    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ admissionId: 'adm-1', billId: null }), tx);
+    expect(billingService.addCharge).toHaveBeenCalledWith(staff, expect.objectContaining({ patientId: 'patient-1', admissionId: 'adm-1', serviceId: 'svc-xray', quantity: 1 }), tx);
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ admissionId: 'adm-1', billId: 'run-1', chargeNote: null }), tx);
     expect(billingService.createVisitBill).not.toHaveBeenCalled();
     vi.mocked(ipdService.openAdmissionId).mockResolvedValueOnce(null as never);
     await expect(radiologyService.createOrder(staff, input({ source: 'IPD' }))).rejects.toMatchObject({ code: 'NOT_ADMITTED' });
+  });
+
+  it('still orders the study when the running bill is final, with a note', async () => {
+    vi.mocked(billingService.runningBill).mockResolvedValueOnce({ status: 'FINAL' } as never);
+    await radiologyService.createOrder(staff, input({ source: 'IPD' }));
+    expect(billingService.addCharge).not.toHaveBeenCalled();
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ billId: null, chargeNote: expect.stringContaining('final') }), tx);
+  });
+
+  it('does not charge a running bill for a walk-in (outpatient) study', async () => {
+    await radiologyService.createOrder(staff, input());
+    expect(billingService.addCharge).not.toHaveBeenCalled();
+    expect(ipdService.runningBillFor).not.toHaveBeenCalled();
   });
 
   it('refuses a service that is not imaging', async () => {
@@ -199,6 +215,19 @@ describe('the worklist', () => {
     vi.mocked(repo.find).mockResolvedValueOnce(order({ status: 'PERFORMED' }) as never);
     await expect(radiologyService.cancel(staff, 'order-1', { version: 1, reason: 'Patient left' })).rejects.toMatchObject({ code: 'INVALID_STATUS_CHANGE' });
     await expect(radiologyService.perform(staff, 'order-1', { version: 7, note: null })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('cancels the unpaid draft bill of a cancelled walk-in study, never a paid one', async () => {
+    vi.mocked(repo.update).mockResolvedValueOnce(order({ status: 'CANCELLED', billId: 'bill-1' }) as never);
+    vi.mocked(billingService.runningBill).mockResolvedValueOnce({ status: 'DRAFT', paidMinor: 0, version: 2 } as never);
+    await radiologyService.cancel(staff, 'order-1', { version: 1, reason: 'Patient left' });
+    expect(billingService.cancelBill).toHaveBeenCalledWith(staff, 'bill-1', expect.objectContaining({ version: 2 }));
+
+    vi.mocked(billingService.cancelBill).mockClear();
+    vi.mocked(repo.update).mockResolvedValueOnce(order({ status: 'CANCELLED', billId: 'bill-1' }) as never);
+    vi.mocked(billingService.runningBill).mockResolvedValueOnce({ status: 'FINAL', paidMinor: 50000, version: 4 } as never);
+    await radiologyService.cancel(staff, 'order-1', { version: 1, reason: 'Patient left' });
+    expect(billingService.cancelBill).not.toHaveBeenCalled();
   });
 
   it('audits a patient list read', async () => {

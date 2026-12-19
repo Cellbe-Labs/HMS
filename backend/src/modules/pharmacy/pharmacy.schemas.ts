@@ -20,6 +20,13 @@ export const listMedicinesQuery = paginationQuery.extend({
 // Drugs and Cosmetics Rules schedule, or NDPS. Null: not a controlled drug.
 export const drugSchedule = z.enum(['H', 'H1', 'X', 'NDPS']);
 
+// HSN code for GST invoices: 4 to 8 digits. Blank means none.
+const hsnCodeText = z
+  .string()
+  .trim()
+  .regex(/^(\d{4,8})?$/, 'Enter the HSN code as 4 to 8 digits.');
+const hsnCode = hsnCodeText.nullish().transform((v) => v || null);
+
 export const createMedicineBody = z.object({
   code: z.string().trim().min(1).max(30),
   name: z.string().trim().min(1).max(120),
@@ -30,6 +37,7 @@ export const createMedicineBody = z.object({
   unit: z.string().trim().max(20).default('unit'),
   priceMinor: z.coerce.number().int().min(0),
   taxPercent: z.coerce.number().int().min(0).max(100).default(0),
+  hsnCode,
   reorderLevel: z.coerce.number().int().min(0).default(0),
   schedule: drugSchedule.nullish().transform((v) => v ?? null),
 });
@@ -44,6 +52,7 @@ export const updateMedicineBody = z.object({
   unit: z.string().trim().max(20).optional(),
   priceMinor: z.coerce.number().int().min(0).optional(),
   taxPercent: z.coerce.number().int().min(0).max(100).optional(),
+  hsnCode: hsnCodeText.nullish().transform((v) => (v === undefined ? undefined : v || null)),
   reorderLevel: z.coerce.number().int().min(0).optional(),
   isActive: z.boolean().optional(),
   schedule: drugSchedule.nullable().optional(),

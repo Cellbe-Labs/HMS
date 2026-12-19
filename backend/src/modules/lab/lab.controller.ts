@@ -9,6 +9,8 @@ import {
   createLabTestBody,
   enterResultsBody,
   idParams,
+  openFileQuery,
+  orderItemParams,
   listLabOrdersQuery,
   listLabPackagesQuery,
   listLabTestsQuery,
@@ -75,6 +77,21 @@ export const labController = {
 
   receiveOutsourced: validate({ params: idParams, body: receiveOutsourcedBody }, async (req, res) => {
     res.json({ data: await labService.receiveOutsourced(authed(req.ctx), req.valid.params.id, req.valid.body) });
+  }),
+
+  // multipart/form-data: file "file" (parsed by multer in the route).
+  uploadOutsideReport: validate({ params: orderItemParams }, async (req, res) => {
+    res.status(201).json({ data: await labService.uploadOutsideReport(authed(req.ctx), req.valid.params.id, req.valid.params.itemId, req.file) });
+  }),
+
+  openOutsideReport: validate({ params: orderItemParams, query: openFileQuery }, async (req, res) => {
+    const file = await labService.openOutsideReport(authed(req.ctx), req.valid.params.id, req.valid.params.itemId);
+    res.setHeader('Content-Type', file.mimeType);
+    if (file.sizeBytes) res.setHeader('Content-Length', String(file.sizeBytes));
+    res.setHeader('Content-Disposition', `${req.valid.query.download === 'true' ? 'attachment' : 'inline'}; filename="${file.fileName}"`);
+    // Patient reports must not stay in shared browser or proxy caches.
+    res.setHeader('Cache-Control', 'private, no-store');
+    file.stream.pipe(res);
   }),
 
   listPackages: validate({ query: listLabPackagesQuery }, async (req, res) => {

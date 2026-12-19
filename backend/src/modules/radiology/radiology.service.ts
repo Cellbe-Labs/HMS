@@ -61,6 +61,7 @@ function present(ctx: AuthedContext, row: RadiologyOrderRow, patient: PatientRef
     cancelledAt: row.cancelledAt?.toISOString() ?? null,
     cancelReason: row.cancelReason,
     billId: row.billId,
+    chargeNote: row.chargeNote,
     report:
       showReport && row.report
         ? {
@@ -123,6 +124,19 @@ async function imagingService(ctx: AuthedContext, serviceId: string, db: Db = pr
   return service;
 }
 
+// An inpatient study on the admission's running bill, inside the ordering transaction, priced on
+// the bill's tariff by billing. A stay without an open running bill leaves the order uncharged with
+// a note, so the study is never held up by billing.
+async function chargeRunningBill(ctx: AuthedContext, patientId: string, admissionId: string, serviceId: string, accessionNumber: string, tx: Db) {
+  const running = await ipdService.runningBillFor(ctx, patientId, tx);
+  if (!running) return { billId: null, chargeNote: 'The admission has no running bill. Add the study to the bill by hand.' };
+  if ((await billingService.runningBill(ctx, running.billId, tx)).status !== 'DRAFT') {
+    return { billId: null, chargeNote: 'The running bill is already final. Add the study to a new bill.' };
+  }
+  const charged = await billingService.addCharge(ctx, { patientId, admissionId, serviceId, quantity: 1, note: `Imaging ${accessionNumber}`, source: 'RADIOLOGY' }, tx);
+  return { billId: charged.billId, chargeNote: null };
+}
+
 export const radiologyService = {
   async listOrders(ctx: AuthedContext, query: ListOrdersQuery) {
     const matches = query.search ? await patientsService.search(ctx, { search: query.search, page: 1, pageSize: 50, sort: undefined }) : null;
@@ -155,9 +169,10 @@ export const radiologyService = {
   },
 
   // Walk-in and inpatient orders. A walk-in order opens a draft bill for the study, like a walk-in
-  // lab order. An inpatient study is not billed here yet (the stay's running bill takes it by
-  // hand until IPD exposes its bill id). OPD orders
-  // come from the finished visit (events/opd-visit-completed.ts), already on the visit's bill.
+  // lab order. An inpatient study goes on the admission's running bill in the same transaction,
+  // priced on the bill's tariff; if that bill cannot take it (already final, no running bill) the
+  // order is still made and chargeNote says why. OPD orders come from the finished visit
+  // (events/opd-visit-completed.ts), already on the visit's bill.
   async createOrder(ctx: AuthedContext, input: CreateOrderInput) {
     const patient = await patientsService.brief(ctx, input.patientId);
     if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', 'This patient has died. Imaging cannot be ordered.');
@@ -167,10 +182,13 @@ export const radiologyService = {
       const admissionId = input.source === 'IPD' ? await ipdService.openAdmissionId(ctx, patient.id, tx) : null;
       if (input.source === 'IPD' && !admissionId) throw businessRule('NOT_ADMITTED', `${patient.fullName} is not admitted. Order it as a walk-in study.`);
       const accessionNumber = await settingsService.nextId(ctx, 'radiology_accession', tx);
-      const billId =
-        input.source === 'WALK_IN'
-          ? await billingService.createVisitBill(ctx, { patientId: patient.id, note: `Imaging ${accessionNumber}`, fee: null, serviceIds: [service.id] }, tx)
-          : null;
+      let billId: string | null = null;
+      let chargeNote: string | null = null;
+      if (input.source === 'WALK_IN') {
+        billId = await billingService.createVisitBill(ctx, { patientId: patient.id, note: `Imaging ${accessionNumber}`, fee: null, serviceIds: [service.id] }, tx);
+      } else if (input.source === 'IPD') {
+        ({ billId, chargeNote } = await chargeRunningBill(ctx, patient.id, admissionId!, service.id, accessionNumber, tx));
+      }
       const created = await repo.create(
         {
           ...scope(ctx),
@@ -188,12 +206,13 @@ export const radiologyService = {
           orderingDoctorId: input.orderingDoctorId,
           status: 'ORDERED',
           billId,
+          chargeNote,
         },
         tx,
       );
       await auditService.record(
         ctx,
-        { action: 'create', entity: 'radiology_order', entityId: created.id, patientId: patient.id, summary: `Ordered ${service.name} (${accessionNumber}) for ${patient.fullName} (${patient.mrn})` },
+        { action: 'create', entity: 'radiology_order', entityId: created.id, patientId: patient.id, summary: `Ordered ${service.name} (${accessionNumber}) for ${patient.fullName} (${patient.mrn})${chargeNote ? `. Not charged: ${chargeNote}` : billId && input.source === 'IPD' ? '. Charged to the running bill' : ''}` },
         tx,
       );
       return created;
@@ -225,8 +244,10 @@ export const radiologyService = {
     });
   },
 
+  // A walk-in study's own draft bill goes with it, so the patient is not asked to pay for a study
+  // never done. A bill already final or paid stays for the billing desk to refund or cancel.
   async cancel(ctx: AuthedContext, id: string, input: CancelInput) {
-    return radiologyService.change(ctx, id, input.version, (before) => {
+    const cancelled = await radiologyService.change(ctx, id, input.version, (before) => {
       requireStatus(before, ['ORDERED', 'SCHEDULED'], 'A study cannot be cancelled once it has been performed.');
       return {
         data: { status: 'CANCELLED', cancelledAt: new Date(), cancelledBy: ctx.user.id, cancelReason: input.reason },
@@ -234,6 +255,13 @@ export const radiologyService = {
         changes: { status: { from: before.status, to: 'CANCELLED' } },
       };
     });
+    if (cancelled.source === 'WALK_IN' && cancelled.billId) {
+      const bill = await billingService.runningBill(ctx, cancelled.billId);
+      if (bill.status === 'DRAFT' && bill.paidMinor === 0) {
+        await billingService.cancelBill(ctx, cancelled.billId, { reason: `Imaging ${cancelled.accessionNumber} cancelled: ${input.reason}`, version: bill.version });
+      }
+    }
+    return cancelled;
   },
 
   // Write or edit the draft report. Never after release: that needs an addendum.

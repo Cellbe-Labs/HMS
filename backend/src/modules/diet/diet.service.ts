@@ -7,6 +7,7 @@ import { dayRangeIn, todayIn } from '../../common/time-zone.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import type { DietType } from '../../database/generated/client.ts';
 import { usersService } from '../auth/index.ts';
+import { billingService } from '../billing/index.ts';
 import { ipdService } from '../ipd/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
@@ -283,6 +284,23 @@ export const dietService = {
       if (order.startAt >= end || (order.endAt && order.endAt <= start)) throw businessRule('ORDER_NOT_IN_FORCE', 'The diet order does not cover this day.');
       const mealDate = dayDate(input.date);
       if (await repo.findServing(order.admissionId, mealDate, input.meal, tx)) throw businessRule('ALREADY_SERVED', 'This meal has already been marked served.');
+      // The first meal served on a day bills one day of the diet to the running bill of the stay,
+      // when the diet type is linked to a service (priced from the service master and its tariff).
+      const firstOfDay = (await repo.countServingsOn(order.admissionId, mealDate, tx)) === 0;
+      const dietType = firstOfDay ? await repo.findType(ctx.user.branchId, order.dietTypeId, tx) : null;
+      // A stay whose bill is already final still gets its meal; the charge is left to billing.
+      if (dietType?.serviceId) {
+        await billingService
+          .addCharge(
+            ctx,
+            { patientId: order.patientId, admissionId: order.admissionId, serviceId: dietType.serviceId, quantity: 1, note: `${dietType.name} diet on ${input.date}`, source: 'DIET', category: 'DIET' },
+            tx,
+          )
+          .catch((err: unknown) => {
+            const code = (err as { code?: string }).code;
+            if (code !== 'NO_RUNNING_BILL' && code !== 'BILL_NOT_DRAFT') throw err;
+          });
+      }
       const row = await repo.createServing(
         { ...scope(ctx), ...stamp(ctx), orderId: order.id, admissionId: order.admissionId, patientId: order.patientId, mealDate, meal: input.meal, servedAt: new Date(), servedBy: ctx.user.id },
         tx,

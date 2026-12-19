@@ -28,6 +28,7 @@ export function radiologyOrder(overrides: Partial<RadiologyOrder> = {}): Radiolo
     cancelledAt: null,
     cancelReason: null,
     billId: null,
+    chargeNote: null,
     report: null,
     addenda: [],
     ...overrides,
