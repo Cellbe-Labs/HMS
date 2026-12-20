@@ -12,7 +12,17 @@ import { emergencyCase, emergencyNote, nurseTasks } from "./test-fixtures";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@/features/beds", () => ({ useBeds: () => ({ data: { data: [] } }), bedSuits: () => true }));
+// The real BedPicker is tested in the beds feature; here a stand-in sets the bed id.
+vi.mock("@/features/beds", () => ({
+  BedPicker: ({ label, error, onChange }: { label: string; error?: string; onChange: (id: string) => void }) => (
+    <div>
+      <button type="button" onClick={() => onChange("bed-7")}>
+        {label}: pick bed G-07
+      </button>
+      {error && <p>{error}</p>}
+    </div>
+  ),
+}));
 // The signed-in test user (renderWithApp) is Dr. Rao's login.
 const ME = "00000000-0000-4000-8000-000000000001";
 vi.mock("@/features/staff", () => ({
@@ -172,5 +182,23 @@ describe("Start treatment", () => {
     await user.click(within(dialog).getByRole("button", { name: "Start treatment" }));
 
     await vi.waitFor(() => expect(update).toHaveBeenCalledWith("case-1", expect.objectContaining({ status: "IN_TREATMENT", doctorId: "user-anil" })));
+  });
+});
+
+describe("Admit from Emergency", () => {
+  it("needs a bed from the picker, then admits with the doctor and bed", async () => {
+    vi.spyOn(emergencyApi, "getCase").mockResolvedValue(emergencyCase({ status: "IN_TREATMENT", overdue: false }));
+    const admit = vi.spyOn(emergencyApi, "admit").mockResolvedValue(emergencyCase({ status: "ADMITTED" }) as never);
+    renderWithApp(<EmergencyCasePage caseId="case-1" />, { permissions: erDoctor });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Admit patient" }));
+    const dialog = screen.getByRole("dialog", { name: "Admit patient" });
+    await user.selectOptions(within(dialog).getByLabelText(/Admitting doctor/), ME);
+    await user.click(within(dialog).getByRole("button", { name: "Admit patient" }));
+    expect(await within(dialog).findByText("Choose a free bed")).toBeInTheDocument();
+    expect(admit).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: /pick bed G-07/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Admit patient" }));
+    await vi.waitFor(() => expect(admit).toHaveBeenCalledWith("case-1", expect.objectContaining({ admittingDoctorId: ME, bedId: "bed-7" }), expect.any(String)));
   });
 });

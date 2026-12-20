@@ -156,6 +156,37 @@
     outline-color: var(--critical);
   }
 
+  /* Slim, token-coloured scrollbars everywhere (dropdown lists, sidebar, dialogs, wide tables), in
+     both themes. Firefox and Chromium read the standard properties; Safari reads ::-webkit-scrollbar. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--border-strong);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
   /* Thin bar along the top of a table while its next page or search loads. */
   @keyframes table-busy {
     from {

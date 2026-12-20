@@ -2,8 +2,8 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { bedSuits, useBeds } from "@/features/beds";
+import { useForm, useWatch } from "react-hook-form";
+import { BedPicker } from "@/features/beds";
 import { usePatient } from "@/features/patients";
 import { useActiveDepartments } from "@/features/settings";
 import { useStaffList } from "@/features/staff";
@@ -256,14 +256,14 @@ export function LeaveDialog({ c, status, onClose }: { c: EmergencyCaseDetail; st
 export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open: boolean } & Close) {
   const admit = useAdmitCase(c.id);
   const doctors = useStaffList({ page: 1, pageSize: 100, staffType: "DOCTOR", isActive: true, sort: "fullName" });
-  const beds = useBeds({ status: "FREE" });
-  // Only beds whose ward takes this patient (any ward while their gender is not known).
+  // The bed picker offers only beds whose ward takes this patient (any ward while gender is unknown).
   const patient = usePatient(c.patientId);
-  const suitableBeds = (beds.data?.data ?? []).filter((b) => bedSuits(b, patient.data?.gender));
   const departments = useActiveDepartments();
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
+    control,
+    setValue,
     handleSubmit,
     setError,
     formState: { errors },
@@ -285,6 +285,7 @@ export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open
     );
   });
   const withLogin = doctors.data?.data.filter((d) => d.userId) ?? [];
+  const bedId = useWatch({ control, name: "bedId" });
   return (
     <Dialog open={open} onClose={onClose} title="Admit patient" description="Creates the IPD admission and closes the emergency case." footer={<Footer form="er-admit" label="Admit patient" pending={admit.isPending} onClose={onClose} />}>
       <form id="er-admit" onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
@@ -305,16 +306,16 @@ export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open
             ))}
           </Select>
         </Field>
-        <Field label="Bed" htmlFor="er-bed" required error={errors.bedId?.message} hint={beds.error ? "The list of free beds could not load." : undefined}>
-          <Select id="er-bed" invalid={!!errors.bedId} className="font-mono" disabled={beds.isPending} {...register("bedId")}>
-            <option value="">{beds.isPending ? "Loading beds…" : suitableBeds.length === 0 ? "No free bed" : "Choose a free bed"}</option>
-            {suitableBeds.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.code} · {b.wardName}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className="sm:col-span-2">
+          <BedPicker
+            label="Bed"
+            required
+            value={bedId}
+            gender={patient.data?.gender}
+            error={errors.bedId?.message}
+            onChange={(id) => setValue("bedId", id, { shouldValidate: id !== "" })}
+          />
+        </div>
         <Field
           label="Department (optional)"
           htmlFor="er-dept"

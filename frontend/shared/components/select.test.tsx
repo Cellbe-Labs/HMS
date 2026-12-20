@@ -5,6 +5,7 @@ import { useForm, type UseFormReturn } from "react-hook-form";
 import { describe, expect, it } from "vitest";
 import { renderWithApp } from "@/shared/test/render";
 import { Field, Select } from "./field";
+import { filterItems } from "./select";
 
 type Form = { mode: string };
 let form: UseFormReturn<Form> | undefined;
@@ -182,5 +183,82 @@ describe("Select with options that load later", () => {
     act(() => load!(["Dr A", "Dr B", "Dr C"]));
     expect(trigger()).toHaveAttribute("data-label", "Dr C");
     expect(screen.getByLabelText("Doctor")).toHaveValue("d3");
+  });
+});
+
+describe("Select with a long list", () => {
+  type WardForm = { ward: string };
+  const wards = ["General", "ICU", "NICU", "Maternity", "Paediatric", "Ortho", "Surgical", "Cardiac", "Burns", "Isolation"];
+  let onSubmit: ((v: WardForm) => void) | undefined;
+
+  function WardPicker({ disabled = false }: { disabled?: boolean }) {
+    const f = useForm<WardForm>({ defaultValues: { ward: "" } });
+    return (
+      <form onSubmit={f.handleSubmit((v) => onSubmit?.(v))}>
+        <Field label="Ward" htmlFor="ward">
+          <Select id="ward" disabled={disabled} {...f.register("ward")}>
+            <option value="">Choose a ward</option>
+            {wards.map((w) => (
+              <option key={w} value={w.toLowerCase()}>
+                {w}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <button type="submit">Save</button>
+      </form>
+    );
+  }
+
+  const options = () => Array.from(popover()!.querySelectorAll("[role=option]")).map((o) => o.textContent?.trim());
+
+  it("filters as you type and submits the picked value through register", async () => {
+    const user = userEvent.setup();
+    const got: WardForm[] = [];
+    onSubmit = (v) => got.push(v);
+    renderWithApp(<WardPicker />);
+    screen.getByLabelText("Ward").focus();
+    await user.keyboard("{ArrowDown}");
+    const search = screen.getByRole("combobox", { name: "Search options" });
+    expect(search).toHaveFocus();
+    await user.keyboard("icu");
+    expect(options()).toEqual(["ICU", "NICU"]);
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(popover()).toBeNull();
+    expect(screen.getByLabelText("Ward")).toHaveFocus();
+    expect(trigger()).toHaveAttribute("data-label", "NICU");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(got).toEqual([{ ward: "nicu" }]);
+  });
+
+  it("says when nothing matches, and Escape closes without a change", async () => {
+    const user = userEvent.setup();
+    renderWithApp(<WardPicker />);
+    await user.pointer({ keys: "[MouseLeft>]", target: trigger() });
+    await user.pointer({ keys: "[/MouseLeft]", target: trigger() });
+    await user.keyboard("zzz");
+    expect(screen.getByRole("status")).toHaveTextContent("Nothing matches");
+    await user.keyboard("{Enter}{Escape}");
+    expect(popover()).toBeNull();
+    expect(screen.getByLabelText("Ward")).toHaveValue("");
+    expect(screen.getByLabelText("Ward")).toHaveFocus();
+  });
+
+  it("keeps a group label above its matching options", () => {
+    const items = [
+      { kind: "group" as const, label: "Instant", key: "g0" },
+      { kind: "option" as const, index: 0, value: "cash", label: "Cash", disabled: false, key: "o0", group: "g0" },
+      { kind: "option" as const, index: 1, value: "upi", label: "UPI", disabled: false, key: "o1", group: "g0" },
+      { kind: "option" as const, index: 2, value: "card", label: "Card", disabled: false, key: "o2", group: null },
+    ];
+    expect(filterItems(items, "ca").map((i) => i.label)).toEqual(["Instant", "Cash", "Card"]);
+    expect(filterItems(items, "card").map((i) => i.label)).toEqual(["Card"]);
+  });
+
+  it("does not open when disabled", async () => {
+    const user = userEvent.setup();
+    renderWithApp(<WardPicker disabled />);
+    await user.pointer({ keys: "[MouseLeft>]", target: trigger() });
+    expect(popover()).toBeNull();
   });
 });

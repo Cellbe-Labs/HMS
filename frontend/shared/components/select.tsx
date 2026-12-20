@@ -1,14 +1,17 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
+  type ChangeEvent,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type Ref,
@@ -18,8 +21,9 @@ import { followAnchor, placeBelowOrAbove } from "@/shared/lib/floating";
 import { EASE_OUT, prefersReducedMotion } from "@/shared/lib/motion";
 import { controlClass } from "./field";
 
-// Hospital's dropdown for short fixed lists (status, gender, payment mode). For long or searched
-// lists (doctors, services, tariffs, companies) use Combobox from combobox.tsx.
+// Hospital's dropdown for fixed lists (status, gender, payment mode, ward, doctor). A list with more
+// than SEARCH_FROM options gets a search box at the top of the open list: typing filters it. For
+// server-searched lists (patients, services from the API) use Combobox from combobox.tsx.
 //
 //   <Select id="pay-mode" invalid={!!errors.mode} {...register("mode")}>...</Select>
 //
@@ -36,6 +40,13 @@ import { controlClass } from "./field";
 // Focus never leaves the native select, so it also "returns to the trigger" after a pick. While the
 // list is open, a polite live region reads the highlighted option. The trigger's label is drawn
 // with CSS content (data-label) so text queries in tests do not find the selected text twice.
+//
+// Long lists: the search box takes focus while the list is open (so phones show a keyboard) and
+// follows the combobox pattern itself (role combobox, aria-activedescendant into the listbox, which
+// is then not aria-hidden). A pick, Escape or Enter puts focus back on the native select.
+
+// More options than this and the open list gets a search box.
+const SEARCH_FROM = 8;
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   invalid?: boolean;
@@ -44,7 +55,7 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 type Item =
   | { kind: "group"; label: string; key: string }
-  | { kind: "option"; index: number; value: string; label: string; disabled: boolean; key: string };
+  | { kind: "option"; index: number; value: string; label: string; disabled: boolean; key: string; group: string | null };
 
 interface Snapshot {
   label: string;
@@ -62,15 +73,16 @@ const indexDesc = () => Object.getOwnPropertyDescriptor(HTMLSelectElement.protot
 function read(el: HTMLSelectElement): Snapshot {
   const items: Item[] = [];
   let index = 0;
-  const addOption = (o: HTMLOptionElement, groupDisabled: boolean) => {
-    items.push({ kind: "option", index, value: o.value, label: o.text, disabled: o.disabled || groupDisabled, key: `o${index}` });
+  const addOption = (o: HTMLOptionElement, groupDisabled: boolean, group: string | null) => {
+    items.push({ kind: "option", index, value: o.value, label: o.text, disabled: o.disabled || groupDisabled, key: `o${index}`, group });
     index++;
   };
   for (const child of Array.from(el.children)) {
     if (child instanceof HTMLOptGroupElement) {
-      items.push({ kind: "group", label: child.label, key: `g${items.length}` });
-      for (const o of Array.from(child.children)) if (o instanceof HTMLOptionElement) addOption(o, child.disabled);
-    } else if (child instanceof HTMLOptionElement) addOption(child, false);
+      const key = `g${items.length}`;
+      items.push({ kind: "group", label: child.label, key });
+      for (const o of Array.from(child.children)) if (o instanceof HTMLOptionElement) addOption(o, child.disabled, key);
+    } else if (child instanceof HTMLOptionElement) addOption(child, false, null);
   }
   const selectedIndex = el.selectedIndex;
   const shown = el.options[selectedIndex] ?? el.options[0];
@@ -79,12 +91,33 @@ function read(el: HTMLSelectElement): Snapshot {
   return { label, selectedIndex, disabled: el.disabled, items, sig };
 }
 
+// Options whose label holds the search text, each under its group label (groups with no match go).
+export function filterItems(items: Item[], search: string): Item[] {
+  const q = search.trim().toLowerCase();
+  if (q === "") return items;
+  const groups = new Map(items.filter((i) => i.kind === "group").map((g) => [g.key, g]));
+  const out: Item[] = [];
+  const shownGroups = new Set<string>();
+  for (const item of items) {
+    if (item.kind !== "option" || !item.label.toLowerCase().includes(q)) continue;
+    if (item.group && !shownGroups.has(item.group)) {
+      shownGroups.add(item.group);
+      out.push(groups.get(item.group)!);
+    }
+    out.push(item);
+  }
+  return out;
+}
+
 const enabledOptions = (items: Item[]) => items.filter((i): i is Extract<Item, { kind: "option" }> => i.kind === "option" && !i.disabled);
 
 export function Select({ invalid = false, className = "", children, ref, onKeyDown, ...props }: SelectProps) {
   const selectRef = useRef<HTMLSelectElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const listId = `select-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const [query, setQuery] = useState("");
   const [snap, setSnap] = useState<Snapshot>(EMPTY);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1); // option index (select.options index)
@@ -194,7 +227,11 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
   const close = useCallback(() => {
     setOpen(false);
     setActive(-1);
+    setQuery("");
   }, []);
+
+  const searchable = snap.items.filter((i) => i.kind === "option").length > SEARCH_FROM;
+  const shown = searchable ? filterItems(snap.items, query) : snap.items;
 
   const openList = () => {
     const el = selectRef.current;
@@ -252,8 +289,13 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
     listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
   }, [open, active]);
 
+  // A long list: the search box takes focus once it is in the page.
+  useEffect(() => {
+    if (open && searchable) searchRef.current?.focus();
+  }, [open, searchable]);
+
   const move = (step: 1 | -1 | "home" | "end") => {
-    const enabled = enabledOptions(snap.items);
+    const enabled = enabledOptions(shown);
     if (enabled.length === 0) return;
     if (step === "home") return setActive(enabled[0]!.index);
     if (step === "end") return setActive(enabled[enabled.length - 1]!.index);
@@ -329,6 +371,48 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
     else openList();
   };
 
+  const onSearchChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const text = e.target.value;
+    setQuery(text);
+    setActive(enabledOptions(filterItems(snap.items, text))[0]?.index ?? -1);
+  };
+
+  const onSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        return move(1);
+      case "ArrowUp":
+        e.preventDefault();
+        return move(-1);
+      case "Home":
+        e.preventDefault();
+        return move("home");
+      case "End":
+        e.preventDefault();
+        return move("end");
+      case "Enter":
+        e.preventDefault();
+        if (active >= 0 && shown.some((i) => i.kind === "option" && i.index === active)) pick(active);
+        return;
+      case "Escape":
+        e.preventDefault();
+        e.stopPropagation(); // keep a surrounding dialog open
+        close();
+        selectRef.current?.focus();
+        return;
+      case "Tab":
+        return close();
+    }
+  };
+
+  const onSearchBlur = (e: FocusEvent<HTMLInputElement>) => {
+    if (e.relatedTarget !== selectRef.current) close();
+  };
+
+  const optionId = (index: number) => `${listId}-o${index}`;
+  const hasMatches = shown.some((i) => i.kind === "option");
+
   const activeLabel = snap.items.find((i) => i.kind === "option" && i.index === active)?.label ?? "";
 
   return (
@@ -341,7 +425,8 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
         onKeyDown={handleKeyDown}
         {...props}
         onBlur={(e) => {
-          if (open) close();
+          // Focus moving into the search box keeps the list open.
+          if (open && !wrapRef.current?.contains(e.relatedTarget as Node | null)) close();
           props.onBlur?.(e);
         }}
       >
@@ -369,12 +454,12 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
         className={`pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-muted motion-safe:transition-transform ${open ? "rotate-180" : ""}`}
       />
       <span className="sr-only" aria-live="polite">
-        {open ? activeLabel : ""}
+        {open && !searchable ? activeLabel : ""}
       </span>
       <AnimatePresence>
         {open && (
           <motion.div
-            aria-hidden
+            aria-hidden={!searchable || undefined}
             data-select-popover=""
             initial={reduced ? false : { opacity: 0, y: placement === "down" ? -4 : 4, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -386,8 +471,31 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
               placement === "down" ? "top-full mt-1 origin-top" : "bottom-full mb-1 origin-bottom",
             ].join(" ")}
           >
-            <ul ref={listRef} role="listbox" className="max-h-72 min-h-0 overflow-y-auto py-1">
-              {snap.items.map((item) =>
+            {searchable && (
+              <div className="relative shrink-0 border-b border-border p-2">
+                <Search size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-ink-muted" />
+                <input
+                  ref={searchRef}
+                  type="text"
+                  role="combobox"
+                  aria-label="Search options"
+                  aria-expanded
+                  aria-controls={listId}
+                  aria-autocomplete="list"
+                  aria-activedescendant={active >= 0 && hasMatches ? optionId(active) : undefined}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="Type to search"
+                  value={query}
+                  onChange={onSearchChange}
+                  onKeyDown={onSearchKeyDown}
+                  onBlur={onSearchBlur}
+                  className="h-9 w-full min-w-48 rounded-sm border border-border-strong bg-surface pr-2 pl-8 text-body text-ink placeholder:text-ink-muted"
+                />
+              </div>
+            )}
+            <ul ref={listRef} id={listId} role="listbox" aria-label="Options" className="max-h-72 min-h-0 overflow-y-auto py-1 empty:hidden">
+              {shown.map((item) =>
                 item.kind === "group" ? (
                   <li key={item.key} role="presentation" className="px-3 pt-2 pb-1 text-caption font-medium text-ink-muted">
                     {item.label}
@@ -396,6 +504,7 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
                   <li
                     key={item.key}
                     role="option"
+                    id={optionId(item.index)}
                     data-index={item.index}
                     aria-selected={item.index === snap.selectedIndex}
                     aria-disabled={item.disabled || undefined}
@@ -417,6 +526,11 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
                 ),
               )}
             </ul>
+            {searchable && !hasMatches && (
+              <p role="status" className="px-3 py-2 text-label text-ink-muted">
+                Nothing matches. Try fewer letters.
+              </p>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
