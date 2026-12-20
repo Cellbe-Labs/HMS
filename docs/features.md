@@ -78,7 +78,7 @@ Every other module hangs off the patient record, so this is built first.
 | Visit history (all OPD, IPD, lab, pharmacy events on one timeline) | v1 | Doctors |
 | Vitals recording (BP, pulse, temperature, weight, SpO2) | v1 (built) | Nurses |
 | Upload documents (old reports, scans, consent forms) | v1 (built) | Front desk, doctors |
-| Consent forms: signed on screen or a scanned form, with witness, language and withdrawal | v1 (built) | Front desk, doctors, nurses |
+| Consent forms (Indian / NABH): general, procedure, anaesthesia, transfusion, high-risk, ICU, HIV, LAMA/DAMA, refusal, MTP Form C, PCPNDT Form F, photo, research, data sharing; informed consent with nature, risks, alternatives, benefits and explaining doctor (reg. no.); under 18 signed by a guardian (relation, ID encrypted); signature or left-thumb impression (needs witness); Indian language and interpreter; declaration; printable A4 form; withdrawal | v1 (built) | Front desk, doctors, nurses |
 | Family / guardian linking | Later | Front desk |
 | Merge duplicate records (decision 0020) | v1 (built) | Admin |
 | National health ID link (e.g. ABHA in India) | Later | Front desk |

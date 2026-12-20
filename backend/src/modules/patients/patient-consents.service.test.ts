@@ -11,7 +11,7 @@ vi.mock('../../common/file-storage.ts', async () => {
 });
 vi.mock('./patients.repository.ts', () => ({
   patientsRepository: {
-    findPatient: vi.fn(async () => ({ id: 'patient-1', mrn: 'MRN-2026-000001', fullName: 'Asha Rao' })),
+    findPatient: vi.fn(async () => ({ id: 'patient-1', mrn: 'MRN-2026-000001', fullName: 'Asha Rao', dateOfBirth: new Date('1990-01-01') })),
     listConsents: vi.fn(async () => []),
     findConsent: vi.fn(),
     findDocument: vi.fn(),
@@ -22,6 +22,7 @@ vi.mock('./patients.repository.ts', () => ({
 }));
 
 const { patientConsentsService, signatureBytes } = await import('./patient-consents.service.ts');
+const { recordConsentBody } = await import('./patients.schemas.ts');
 const { patientsRepository: repo } = await import('./patients.repository.ts');
 const { fileStorage } = await import('../../common/file-storage.ts');
 const { auditService } = await import('../../audit/index.ts');
@@ -60,7 +61,7 @@ function consent(overrides: Record<string, unknown> = {}) {
 }
 
 const input = (overrides: Record<string, unknown> = {}) =>
-  ({ type: 'PROCEDURE', details: 'Appendectomy', givenBy: 'PATIENT', signerName: 'Asha Rao', signerRelation: null, witnessName: 'Nurse Joy', language: 'Hindi', signaturePng: PNG, documentId: null, ...overrides }) as never;
+  ({ type: 'PROCEDURE', details: 'Appendectomy', givenBy: 'PATIENT', signerName: 'Asha Rao', signerRelation: null, witnessName: 'Nurse Joy', language: 'Hindi', signaturePng: PNG, documentId: null, signedWith: 'SIGNATURE', byInterpreter: false, interpreterName: null, guardianIdProof: null, ...overrides }) as never;
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -100,6 +101,36 @@ describe('recording a consent', () => {
   it('keeps the relation only for a guardian', async () => {
     await patientConsentsService.record(nurse, 'patient-1', input({ signerRelation: 'Brother' }));
     expect(repo.createConsent).toHaveBeenCalledWith(expect.objectContaining({ signerRelation: null }), expect.anything());
+  });
+});
+
+describe('recordConsentBody', () => {
+  it('needs the risks, the explaining doctor and the declaration for an informed consent', () => {
+    const body = { type: 'PROCEDURE', details: 'Appendectomy', givenBy: 'PATIENT', signerName: 'Asha Rao' };
+    expect(recordConsentBody.safeParse(body).error?.issues.map((i) => i.path.join('.'))).toEqual(['declarationAccepted']);
+    const paths = recordConsentBody.safeParse({ ...body, declarationAccepted: true }).error?.issues.map((i) => i.path.join('.'));
+    expect(paths).toEqual(['risks', 'doctorName']);
+    expect(recordConsentBody.parse({ ...body, risks: 'Bleeding', doctorName: 'Dr Mehta', declarationAccepted: true })).toMatchObject({ signedWith: 'SIGNATURE', byInterpreter: false });
+  });
+});
+
+describe('who may sign, the Indian way', () => {
+  it('needs a guardian for a patient under 18', async () => {
+    vi.mocked(repo.findPatient).mockResolvedValueOnce({ id: 'patient-1', mrn: 'M', fullName: 'Ravi', dateOfBirth: new Date(Date.now() - 10 * 365 * 86_400_000) } as never);
+    await expect(patientConsentsService.record(nurse, 'patient-1', input())).rejects.toMatchObject({ code: 'GUARDIAN_REQUIRED' });
+  });
+
+  it('needs a witness for a thumb impression, and a name for an interpreter', async () => {
+    await expect(patientConsentsService.record(nurse, 'patient-1', input({ signedWith: 'THUMB_IMPRESSION', witnessName: null }))).rejects.toMatchObject({ code: 'WITNESS_REQUIRED' });
+    await expect(patientConsentsService.record(nurse, 'patient-1', input({ byInterpreter: true }))).rejects.toMatchObject({ code: 'INTERPRETER_REQUIRED' });
+  });
+
+  it("stores the guardian's ID encrypted and returns only the last 4", async () => {
+    await patientConsentsService.record(nurse, 'patient-1', input({ givenBy: 'GUARDIAN', signerRelation: 'FATHER', guardianIdProof: { type: 'PAN', number: 'ABCDE1234F' } }));
+    const data = vi.mocked(repo.createConsent).mock.calls[0]![0] as Record<string, unknown>;
+    expect(data).toMatchObject({ guardianIdType: 'PAN', guardianIdLast4: '234F' });
+    expect(data.guardianIdNumberEncrypted).toMatch(/^v1\./);
+    expect(JSON.stringify(vi.mocked(auditService.record).mock.calls)).not.toContain('ABCDE1234F');
   });
 });
 

@@ -10,8 +10,13 @@ import { HealingLoader } from "./healing-loader";
 //   <PageSkeleton />                    a whole detail page (variant="patient" on patient screens)
 //   <PanelLoader label="Loading bills" />  a card, panel, tab or dialog body
 
+// One calm shimmer (1.4 s, transform only) instead of a blinking pulse; still under reduced motion.
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <span aria-hidden className={`block animate-pulse rounded-sm bg-surface-sunken motion-reduce:animate-none ${className}`} />;
+  return (
+    <span aria-hidden data-skeleton className={`relative block overflow-hidden rounded-sm bg-surface-sunken ${className}`}>
+      <span className="absolute inset-0 -translate-x-full bg-linear-to-r from-transparent via-surface/60 to-transparent motion-safe:animate-[skeleton-shimmer_1.4s_ease-in-out_infinite] motion-reduce:hidden" />
+    </span>
+  );
 }
 
 export function SkeletonList({ rows = 4, label = "Loading…" }: { rows?: number; label?: string }) {

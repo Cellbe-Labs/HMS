@@ -169,7 +169,10 @@ export interface TimelineEvent {
 
 // ---- Consents ----
 
-export const CONSENT_TYPES = ["GENERAL_TREATMENT", "PROCEDURE", "ANAESTHESIA", "BLOOD_TRANSFUSION", "HIGH_RISK", "HIV_TEST", "PHOTO_VIDEO", "DATA_SHARING", "OTHER"] as const;
+export const CONSENT_TYPES = [
+  "GENERAL_TREATMENT", "PROCEDURE", "ANAESTHESIA", "BLOOD_TRANSFUSION", "HIGH_RISK", "ICU_ADMISSION", "HIV_TEST", "LAMA",
+  "REFUSAL_OF_TREATMENT", "MTP", "PCPNDT", "PHOTO_VIDEO", "RESEARCH", "DATA_SHARING", "OTHER",
+] as const;
 export type ConsentType = (typeof CONSENT_TYPES)[number];
 export const CONSENT_TYPE_LABELS: Record<ConsentType, string> = {
   GENERAL_TREATMENT: "General treatment",
@@ -177,23 +180,55 @@ export const CONSENT_TYPE_LABELS: Record<ConsentType, string> = {
   ANAESTHESIA: "Anaesthesia",
   BLOOD_TRANSFUSION: "Blood transfusion",
   HIGH_RISK: "High-risk treatment",
+  ICU_ADMISSION: "ICU admission",
   HIV_TEST: "HIV test",
+  LAMA: "Leaving against medical advice (LAMA / DAMA)",
+  REFUSAL_OF_TREATMENT: "Refusal of treatment",
+  MTP: "Termination of pregnancy (MTP Form C)",
+  PCPNDT: "Ultrasound in pregnancy (PCPNDT Form F)",
   PHOTO_VIDEO: "Photos or video",
+  RESEARCH: "Research",
   DATA_SHARING: "Sharing records",
   OTHER: "Other",
 };
 // These need to say what exactly is consented to.
-export const CONSENT_TYPES_NEEDING_DETAILS: readonly ConsentType[] = ["PROCEDURE", "ANAESTHESIA", "OTHER"];
+export const CONSENT_TYPES_NEEDING_DETAILS: readonly ConsentType[] = ["PROCEDURE", "ANAESTHESIA", "HIGH_RISK", "MTP", "OTHER"];
+// Informed consents: the risks are written down and the explaining doctor is named.
+export const INFORMED_CONSENT_TYPES: readonly ConsentType[] = ["PROCEDURE", "ANAESTHESIA", "HIGH_RISK", "BLOOD_TRANSFUSION", "MTP"];
+export const CONSENT_RELATIONS = ["FATHER", "MOTHER", "SPOUSE", "SON", "DAUGHTER", "LEGAL_GUARDIAN", "OTHER"] as const;
+export type ConsentRelation = (typeof CONSENT_RELATIONS)[number];
+export const CONSENT_RELATION_LABELS: Record<ConsentRelation, string> = {
+  FATHER: "Father",
+  MOTHER: "Mother",
+  SPOUSE: "Spouse",
+  SON: "Son",
+  DAUGHTER: "Daughter",
+  LEGAL_GUARDIAN: "Legal guardian",
+  OTHER: "Other",
+};
+export const CONSENT_LANGUAGES = ["Hindi", "English", "Marathi", "Gujarati", "Bengali", "Tamil", "Telugu", "Kannada", "Malayalam", "Punjabi", "Odia", "Urdu", "Assamese", "Other"] as const;
 
 export interface Consent {
   id: string;
   type: ConsentType;
   details: string | null;
+  nature: string | null;
+  risks: string | null;
+  alternatives: string | null;
+  benefits: string | null;
   givenBy: "PATIENT" | "GUARDIAN";
   signerName: string;
+  // A ConsentRelation, or free text on consents recorded before the list.
   signerRelation: string | null;
+  guardianIdProof: { type: IdProofType; last4: string } | null;
+  signedWith: "SIGNATURE" | "THUMB_IMPRESSION";
   witnessName: string | null;
+  witnessRelation: string | null;
+  doctorName: string | null;
+  doctorRegistrationNumber: string | null;
   language: string | null;
+  interpreterName: string | null;
+  place: string | null;
   hasSignature: boolean;
   document: { id: string; title: string } | null;
   status: "GIVEN" | "WITHDRAWN";

@@ -19,7 +19,7 @@ export function PatientOpdTab({ patientId }: { patientId: string }) {
       <OpdVisitsTable
         visits={visits.data?.data}
         loading={visits.isPending}
-        busy={visits.isFetching}
+        busy={visits.isPlaceholderData}
         error={visits.error?.message}
         sort={list.sort}
         onSortChange={list.setSort}

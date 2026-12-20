@@ -42,9 +42,9 @@ function usePulseCheckStory(scope: RefObject<SVGSVGElement | null>) {
       const bpmText = scope.current?.querySelector("[data-bpm]");
       const showBpm = () => bpmText && (bpmText.textContent = String(Math.round(bpm.n)));
       gsap
-        .timeline({ repeat: -1, repeatDelay: 0.8, defaults: { ease: "power2.inOut" } })
+        .timeline({ repeat: -1, repeatDelay: 1.2, defaults: { ease: "sine.inOut" } })
         // The patient sits up around the hips, and wakes.
-        .to("[data-patient-upper]", { rotation: 55, svgOrigin: "94 100", duration: 0.7, ease: "back.out(1.4)" })
+        .to("[data-patient-upper]", { rotation: 45, svgOrigin: "94 100", duration: 0.8, ease: "power2.out" })
         .to("[data-eyes-closed]", { opacity: 0, duration: 0.15 }, 0.3)
         .to("[data-eyes-open]", { opacity: 1, duration: 0.15 }, 0.3)
         // The nurse walks to the bed, a little bounce on each step.

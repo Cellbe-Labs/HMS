@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ContentSkeleton } from "@/shared/components/skeleton";
+import { Alert } from "@/shared/components/alert";
 import Link from "next/link";
 import {
   Bed,
@@ -41,7 +42,7 @@ export function BedBoardPage() {
   const [targetStatus, setTargetStatus] = useState<"FREE" | "RESERVED" | "CLEANING">("FREE");
   const [statusNotes, setStatusNotes] = useState("");
 
-  const { data: bedsData, isLoading, refetch, isRefetching } = useBeds({
+  const { data: bedsData, isLoading, error: bedsError, refetch, isRefetching } = useBeds({
     wardId: wardFilter !== "ALL" ? wardFilter : undefined,
     status: statusFilter !== "ALL" ? (statusFilter as BedStatus) : undefined,
     bedType: typeFilter !== "ALL" ? (typeFilter as BedType) : undefined,
@@ -271,6 +272,13 @@ export function BedBoardPage() {
       {/* Live Board Grid */}
       {isLoading ? (
         <ContentSkeleton />
+      ) : bedsError && !bedsData ? (
+        <Alert tone="critical" title="Beds could not load">
+          {bedsError.message}{" "}
+          <Button variant="secondary" size="sm" onClick={() => refetch()}>
+            Try again
+          </Button>
+        </Alert>
       ) : wardGroups.length === 0 ? (
         <div className="rounded-md border border-border bg-surface p-12 text-center text-ink-muted">
           No beds found matching the chosen filters.

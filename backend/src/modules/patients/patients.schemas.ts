@@ -331,9 +331,15 @@ export const documentParams = z.object({ id: z.uuid(), documentId: z.uuid() });
 
 // ---- Consents ----------------------------------------------------------------------------------
 
-export const CONSENT_TYPES = ['GENERAL_TREATMENT', 'PROCEDURE', 'ANAESTHESIA', 'BLOOD_TRANSFUSION', 'HIGH_RISK', 'HIV_TEST', 'PHOTO_VIDEO', 'DATA_SHARING', 'OTHER'] as const;
+export const CONSENT_TYPES = [
+  'GENERAL_TREATMENT', 'PROCEDURE', 'ANAESTHESIA', 'BLOOD_TRANSFUSION', 'HIGH_RISK', 'ICU_ADMISSION', 'HIV_TEST', 'LAMA',
+  'REFUSAL_OF_TREATMENT', 'MTP', 'PCPNDT', 'PHOTO_VIDEO', 'RESEARCH', 'DATA_SHARING', 'OTHER',
+] as const;
 // These say nothing on their own: what procedure, what anaesthesia, what else.
-export const CONSENT_TYPES_NEEDING_DETAILS = ['PROCEDURE', 'ANAESTHESIA', 'OTHER'] as const;
+export const CONSENT_TYPES_NEEDING_DETAILS = ['PROCEDURE', 'ANAESTHESIA', 'HIGH_RISK', 'MTP', 'OTHER'] as const;
+// Informed consents (NABH): the risks are written down and the explaining doctor is named.
+export const INFORMED_CONSENT_TYPES = ['PROCEDURE', 'ANAESTHESIA', 'HIGH_RISK', 'BLOOD_TRANSFUSION', 'MTP'] as const;
+export const CONSENT_RELATIONS = ['FATHER', 'MOTHER', 'SPOUSE', 'SON', 'DAUGHTER', 'LEGAL_GUARDIAN', 'OTHER'] as const;
 
 const consentText = (max: number) =>
   z
@@ -347,11 +353,24 @@ export const recordConsentBody = z
   .object({
     type: z.enum(CONSENT_TYPES),
     details: consentText(500),
+    nature: consentText(1000),
+    risks: consentText(1000),
+    alternatives: consentText(1000),
+    benefits: consentText(1000),
     givenBy: z.enum(['PATIENT', 'GUARDIAN']),
     signerName: z.string().trim().min(1, 'Enter who signed').max(120),
-    signerRelation: consentText(60),
+    signerRelation: z.enum(CONSENT_RELATIONS).nullish().transform((value) => value ?? null),
+    guardianIdProof: idProof.nullish().transform((value) => value ?? null),
+    signedWith: z.enum(['SIGNATURE', 'THUMB_IMPRESSION']).default('SIGNATURE'),
     witnessName: consentText(120),
+    witnessRelation: consentText(60),
+    doctorName: consentText(120),
+    doctorRegistrationNumber: consentText(40),
     language: consentText(40),
+    byInterpreter: z.boolean().default(false),
+    interpreterName: consentText(120),
+    place: consentText(120),
+    declarationAccepted: z.literal(true, 'The signer must confirm it was explained and their questions answered'),
     // A PNG drawn on screen, base64, with or without a data: URL prefix. About 350 KB at most.
     signaturePng: z
       .string()
@@ -366,6 +385,10 @@ export const recordConsentBody = z
     }
     if (input.givenBy === 'GUARDIAN' && !input.signerRelation) {
       ctx.addIssue({ code: 'custom', path: ['signerRelation'], message: 'Say how the guardian is related' });
+    }
+    if ((INFORMED_CONSENT_TYPES as readonly string[]).includes(input.type)) {
+      if (!input.risks) ctx.addIssue({ code: 'custom', path: ['risks'], message: 'Write down the risks explained' });
+      if (!input.doctorName) ctx.addIssue({ code: 'custom', path: ['doctorName'], message: 'Name the doctor who explained it' });
     }
   });
 

@@ -344,7 +344,7 @@ describe('from booking to bill, consent and the patient link', () => {
     const patient = await newPatient();
     const params = { id: patient.id };
     const signaturePng = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(200)]).toString('base64');
-    const consent = { type: 'PROCEDURE', details: 'Appendectomy', givenBy: 'PATIENT', signerName: 'Flow Patient', witnessName: 'Nurse Joy', language: 'Hindi' };
+    const consent = { type: 'PROCEDURE', details: 'Appendectomy', givenBy: 'PATIENT', signerName: 'Flow Patient', witnessName: 'Nurse Joy', language: 'Hindi', risks: 'Bleeding, infection', doctorName: 'Dr Mehta', declarationAccepted: true };
     let r = await admin('POST', '/patients/{id}/consents', { params, body: consent, contract: false });
     expect([r.status, r.body.code]).toEqual([422, 'SIGNATURE_OR_FORM_REQUIRED']);
     r = await admin('POST', '/patients/{id}/consents', { params, body: { ...consent, signaturePng } });

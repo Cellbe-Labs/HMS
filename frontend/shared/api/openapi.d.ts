@@ -2625,7 +2625,7 @@ export interface paths {
         put?: never;
         /**
          * Record a consent, signed on screen or on paper
-         * @description Permission: patients.consents.record. Needs a signature drawn on screen (signaturePng) or a scanned form already uploaded as a CONSENT_FORM document of this patient (documentId), or both. 422 SIGNATURE_OR_FORM_REQUIRED, INVALID_SIGNATURE, INVALID_DOCUMENT, DETAILS_REQUIRED.
+         * @description Permission: patients.consents.record. Needs a signature drawn on screen (signaturePng) or a scanned form already uploaded as a CONSENT_FORM document of this patient (documentId), or both. A patient under 18 cannot sign for themselves: a guardian signs (422 GUARDIAN_REQUIRED). A left-thumb impression needs a witness (422 WITNESS_REQUIRED). Informed consents need risks and doctorName (validation). 422 SIGNATURE_OR_FORM_REQUIRED, INVALID_SIGNATURE, INVALID_DOCUMENT.
          */
         post: {
             parameters: {
@@ -30736,22 +30736,64 @@ export interface components {
             version?: number;
         };
         /**
-         * @description PROCEDURE, ANAESTHESIA and OTHER need details (what exactly is consented to).
+         * @description Consents taken in Indian hospitals. PROCEDURE, ANAESTHESIA, HIGH_RISK, MTP and OTHER need details (the procedure). Informed consents (PROCEDURE, ANAESTHESIA, HIGH_RISK, BLOOD_TRANSFUSION, MTP) also need the risks explained and the doctor who explained them. MTP is Form C under the MTP Act; PCPNDT is the Form F declaration for ultrasound in pregnancy; LAMA covers leaving against medical advice (DAMA).
          * @enum {string}
          */
-        ConsentType: "GENERAL_TREATMENT" | "PROCEDURE" | "ANAESTHESIA" | "BLOOD_TRANSFUSION" | "HIGH_RISK" | "HIV_TEST" | "PHOTO_VIDEO" | "DATA_SHARING" | "OTHER";
+        ConsentType: "GENERAL_TREATMENT" | "PROCEDURE" | "ANAESTHESIA" | "BLOOD_TRANSFUSION" | "HIGH_RISK" | "ICU_ADMISSION" | "HIV_TEST" | "LAMA" | "REFUSAL_OF_TREATMENT" | "MTP" | "PCPNDT" | "PHOTO_VIDEO" | "RESEARCH" | "DATA_SHARING" | "OTHER";
+        /**
+         * @description How a guardian or legal representative is related to the patient. Consents recorded before this list may hold free text.
+         * @enum {string}
+         */
+        ConsentRelation: "FATHER" | "MOTHER" | "SPOUSE" | "SON" | "DAUGHTER" | "LEGAL_GUARDIAN" | "OTHER";
         ConsentInput: {
             type: components["schemas"]["ConsentType"];
-            /** @description The procedure, risks explained, or what is shared */
+            /** @description The procedure or treatment, or what is shared */
             details?: string | null;
+            /** @description What the procedure involves */
+            nature?: string | null;
+            /** @description The risks and complications explained */
+            risks?: string | null;
+            alternatives?: string | null;
+            /** @description The expected benefits */
+            benefits?: string | null;
             /** @enum {string} */
             givenBy: "PATIENT" | "GUARDIAN";
             signerName: string;
             /** @description Required when a guardian signs */
-            signerRelation?: string | null;
+            signerRelation?: components["schemas"]["ConsentRelation"] | null;
+            /** @description The guardian's ID. Stored encrypted; Aadhaar keeps only the last 4 digits. */
+            guardianIdProof?: {
+                type: components["schemas"]["IdProofType"];
+                number: string;
+            } | null;
+            /**
+             * @description THUMB_IMPRESSION (left-thumb impression) needs a witness
+             * @default SIGNATURE
+             * @enum {string}
+             */
+            signedWith: "SIGNATURE" | "THUMB_IMPRESSION";
             witnessName?: string | null;
+            /** @description The witness's relation to the patient, or role (staff nurse) */
+            witnessRelation?: string | null;
+            /** @description The doctor who explained it. Required for informed consents. */
+            doctorName?: string | null;
+            /** @description Medical council registration number */
+            doctorRegistrationNumber?: string | null;
             /** @description The language it was explained in */
             language?: string | null;
+            /**
+             * @description An interpreter explained it; needs interpreterName (422 INTERPRETER_REQUIRED)
+             * @default false
+             */
+            byInterpreter: boolean;
+            interpreterName?: string | null;
+            /** @description Where it was signed (OT reception, Ward 3) */
+            place?: string | null;
+            /**
+             * @description The signer declared it was explained in a language they understand and their questions were answered
+             * @enum {boolean}
+             */
+            declarationAccepted: true;
             /** @description The signature drawn on screen: a PNG, base64 (a data: URL prefix is allowed) */
             signaturePng?: string | null;
             /**
@@ -30765,12 +30807,28 @@ export interface components {
             id?: string;
             type?: components["schemas"]["ConsentType"];
             details?: string | null;
+            nature?: string | null;
+            risks?: string | null;
+            alternatives?: string | null;
+            benefits?: string | null;
             /** @enum {string} */
             givenBy?: "PATIENT" | "GUARDIAN";
             signerName?: string;
+            /** @description A ConsentRelation */
             signerRelation?: string | null;
+            guardianIdProof?: {
+                type?: components["schemas"]["IdProofType"];
+                last4?: string;
+            } | null;
+            /** @enum {string} */
+            signedWith?: "SIGNATURE" | "THUMB_IMPRESSION";
             witnessName?: string | null;
+            witnessRelation?: string | null;
+            doctorName?: string | null;
+            doctorRegistrationNumber?: string | null;
             language?: string | null;
+            interpreterName?: string | null;
+            place?: string | null;
             hasSignature?: boolean;
             document?: {
                 /** Format: uuid */

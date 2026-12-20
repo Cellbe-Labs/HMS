@@ -307,8 +307,17 @@ enum ConsentType {
   ANAESTHESIA
   BLOOD_TRANSFUSION
   HIGH_RISK
+  ICU_ADMISSION
   HIV_TEST
+  // Leaving against medical advice (LAMA / DAMA declaration).
+  LAMA
+  REFUSAL_OF_TREATMENT
+  // Termination of pregnancy: Form C under the MTP Act.
+  MTP
+  // Ultrasound in pregnancy: the Form F declaration under the PCPNDT Act.
+  PCPNDT
   PHOTO_VIDEO
+  RESEARCH
   // Sharing records (insurance, referral, ABDM): consent under the DPDP Act.
   DATA_SHARING
   OTHER
@@ -325,6 +334,15 @@ enum ConsentGivenBy {
   @@schema("patients")
 }
 
+// A left-thumb impression for those who cannot sign; it needs a witness.
+enum ConsentSignedWith {
+  SIGNATURE
+  THUMB_IMPRESSION
+
+  @@map("patients_consent_signed_with")
+  @@schema("patients")
+}
+
 enum ConsentStatus {
   GIVEN
   WITHDRAWN
@@ -336,30 +354,45 @@ enum ConsentStatus {
 // A consent the patient (or their guardian) gave, signed on screen or on a paper form that was
 // scanned. Never deleted: a withdrawal is recorded on the same row, with the reason.
 model PatientConsent {
-  id              String         @id @default(uuid(7)) @db.Uuid
-  hospitalId      String         @map("hospital_id") @db.Uuid
-  branchId        String         @map("branch_id") @db.Uuid
-  patientId       String         @map("patient_id") @db.Uuid
-  type            ConsentType
-  details         String?
-  givenBy         ConsentGivenBy @map("given_by")
-  signerName      String         @map("signer_name")
-  signerRelation  String?        @map("signer_relation")
-  witnessName     String?        @map("witness_name")
-  language        String?
+  id                        String            @id @default(uuid(7)) @db.Uuid
+  hospitalId                String            @map("hospital_id") @db.Uuid
+  branchId                  String            @map("branch_id") @db.Uuid
+  patientId                 String            @map("patient_id") @db.Uuid
+  type                      ConsentType
+  details                   String?
+  // Informed consent: what the procedure involves, its risks, the alternatives and benefits.
+  nature                    String?
+  risks                     String?
+  alternatives              String?
+  benefits                  String?
+  givenBy                   ConsentGivenBy    @map("given_by")
+  signerName                String            @map("signer_name")
+  signerRelation            String?           @map("signer_relation")
+  // The guardian's ID: encrypted (none for Aadhaar), last 4 shown.
+  guardianIdType            IdProofType?      @map("guardian_id_type")
+  guardianIdNumberEncrypted String?           @map("guardian_id_number_encrypted")
+  guardianIdLast4           String?           @map("guardian_id_last4")
+  signedWith                ConsentSignedWith @default(SIGNATURE) @map("signed_with")
+  witnessName               String?           @map("witness_name")
+  witnessRelation           String?           @map("witness_relation")
+  doctorName                String?           @map("doctor_name")
+  doctorRegistrationNumber  String?           @map("doctor_registration_number")
+  language                  String?
+  interpreterName           String?           @map("interpreter_name")
+  place                     String?
   // The signature drawn on screen (PNG in file storage), and/or the scanned form.
-  signatureKey    String?        @map("signature_key")
-  documentId      String?        @map("document_id") @db.Uuid
-  status          ConsentStatus  @default(GIVEN)
-  givenAt         DateTime       @default(now()) @map("given_at") @db.Timestamptz(3)
-  withdrawnAt     DateTime?      @map("withdrawn_at") @db.Timestamptz(3)
-  withdrawnBy     String?        @map("withdrawn_by") @db.Uuid
-  withdrawnReason String?        @map("withdrawn_reason")
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
-  version         Int            @default(1)
-  createdBy       String?        @map("created_by") @db.Uuid
-  updatedBy       String?        @map("updated_by") @db.Uuid
+  signatureKey              String?           @map("signature_key")
+  documentId                String?           @map("document_id") @db.Uuid
+  status                    ConsentStatus     @default(GIVEN)
+  givenAt                   DateTime          @default(now()) @map("given_at") @db.Timestamptz(3)
+  withdrawnAt               DateTime?         @map("withdrawn_at") @db.Timestamptz(3)
+  withdrawnBy               String?           @map("withdrawn_by") @db.Uuid
+  withdrawnReason           String?           @map("withdrawn_reason")
+  createdAt                 DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version                   Int               @default(1)
+  createdBy                 String?           @map("created_by") @db.Uuid
+  updatedBy                 String?           @map("updated_by") @db.Uuid
 
   patient Patient @relation(fields: [patientId], references: [id])
 

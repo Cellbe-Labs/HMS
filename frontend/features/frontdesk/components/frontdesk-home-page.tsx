@@ -7,6 +7,7 @@ import { DoctorsTodayList, useAppointments } from "@/features/appointments";
 import { buttonClass } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
 import { PageHeader } from "@/shared/components/page-header";
+import { SkeletonList } from "@/shared/components/skeleton";
 import { StatCard } from "@/shared/components/stat-card";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDay, todayIn } from "@/shared/lib/format";
@@ -67,8 +68,10 @@ export function FrontdeskHomePage() {
           <Card title="Needs action" description="Booked today and not yet checked in">
             {all.isError ? (
               <p className="text-ink-muted">Appointments could not load. {all.error.message}</p>
+            ) : all.isPending ? (
+              <SkeletonList rows={3} label="Checking today's bookings" />
             ) : waiting.length === 0 ? (
-              <p className="text-ink-muted">{all.isPending ? "Checking today's bookings." : "Everyone booked today has checked in."}</p>
+              <p className="text-ink-muted">Everyone booked today has checked in.</p>
             ) : (
               <ul className="flex flex-col divide-y divide-border">
                 {waiting.slice(0, 8).map((a) => (

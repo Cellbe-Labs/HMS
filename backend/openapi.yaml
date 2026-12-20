@@ -1443,7 +1443,7 @@ paths:
     post:
       tags: [ Patients ]
       summary: Record a consent, signed on screen or on paper
-      description: 'Permission: patients.consents.record. Needs a signature drawn on screen (signaturePng) or a scanned form already uploaded as a CONSENT_FORM document of this patient (documentId), or both. A patient under 18 cannot sign for themselves: a guardian signs (422 GUARDIAN_REQUIRED). A left-thumb impression needs a witness (422 WITNESS_REQUIRED). 422 SIGNATURE_OR_FORM_REQUIRED, INVALID_SIGNATURE, INVALID_DOCUMENT.'
+      description: 'Permission: patients.consents.record. Needs a signature drawn on screen (signaturePng) or a scanned form already uploaded as a CONSENT_FORM document of this patient (documentId), or both. A patient under 18 cannot sign for themselves: a guardian signs (422 GUARDIAN_REQUIRED). A left-thumb impression needs a witness (422 WITNESS_REQUIRED). Informed consents need risks and doctorName (validation). 422 SIGNATURE_OR_FORM_REQUIRED, INVALID_SIGNATURE, INVALID_DOCUMENT.'
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -17004,7 +17004,8 @@ components:
         doctorName: { type: string, nullable: true, maxLength: 120, description: The doctor who explained it. Required for informed consents. }
         doctorRegistrationNumber: { type: string, nullable: true, maxLength: 40, description: 'Medical council registration number' }
         language: { type: string, nullable: true, maxLength: 40, description: The language it was explained in }
-        interpreterName: { type: string, nullable: true, maxLength: 120, description: 'Set when an interpreter explained it' }
+        byInterpreter: { type: boolean, default: false, description: 'An interpreter explained it; needs interpreterName (422 INTERPRETER_REQUIRED)' }
+        interpreterName: { type: string, nullable: true, maxLength: 120 }
         place: { type: string, nullable: true, maxLength: 120, description: 'Where it was signed (OT reception, Ward 3)' }
         declarationAccepted: { type: boolean, enum: [ true ], description: 'The signer declared it was explained in a language they understand and their questions were answered' }
         signaturePng: { type: string, nullable: true, maxLength: 500000, description: 'The signature drawn on screen: a PNG, base64 (a data: URL prefix is allowed)' }

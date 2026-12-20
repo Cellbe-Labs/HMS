@@ -6,6 +6,7 @@ import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
 import { DataTable, type Column } from "@/shared/components/data-table";
+import { SkeletonList } from "@/shared/components/skeleton";
 import { Field, Select } from "@/shared/components/field";
 import { DatePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
@@ -117,7 +118,11 @@ export function KitchenPage() {
       )}
       <div className="mb-4">
         <Card title={`${MEAL_LABELS[meal]}: count by ward and diet`}>
-          {counts.length === 0 ? (
+          {kitchen.isPending ? (
+            <SkeletonList rows={3} label="Counting meals" />
+          ) : kitchen.isError ? (
+            <p className="text-ink-muted">Meal counts could not load.</p>
+          ) : counts.length === 0 ? (
             <p className="text-ink-muted">No {MEAL_LABELS[meal].toLowerCase()} ordered for this day.</p>
           ) : (
             <table className="w-full text-left">
@@ -150,6 +155,7 @@ export function KitchenPage() {
         loading={kitchen.isPending}
         busy={kitchen.isPlaceholderData}
         error={kitchen.error?.message}
+        onRetry={() => kitchen.refetch()}
         emptyMessage="No patient has this meal ordered."
         actions={(e) =>
           canServe && !e.meals.find((m) => m.meal === meal)?.servedAt ? (

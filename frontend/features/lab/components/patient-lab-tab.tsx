@@ -19,7 +19,7 @@ export function PatientLabTab({ patientId }: { patientId: string }) {
       <LabOrdersTable
         orders={orders.data?.data}
         loading={orders.isPending}
-        busy={orders.isFetching}
+        busy={orders.isPlaceholderData}
         error={orders.error?.message}
         sort={list.sort}
         onSortChange={list.setSort}

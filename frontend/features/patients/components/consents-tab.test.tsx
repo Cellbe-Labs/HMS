@@ -11,11 +11,22 @@ const given: Consent = {
   id: "consent-1",
   type: "PROCEDURE",
   details: "Appendectomy",
+  nature: null,
+  risks: "Bleeding, infection",
+  alternatives: null,
+  benefits: null,
   givenBy: "GUARDIAN",
   signerName: "Ravi Rao",
-  signerRelation: "Husband",
+  signerRelation: "SPOUSE",
+  guardianIdProof: null,
+  signedWith: "SIGNATURE",
   witnessName: "Nurse Joy",
+  witnessRelation: null,
+  doctorName: "Dr Mehta",
+  doctorRegistrationNumber: null,
   language: "Hindi",
+  interpreterName: null,
+  place: null,
   hasSignature: true,
   document: null,
   status: "GIVEN",
@@ -27,17 +38,58 @@ const given: Consent = {
   version: 1,
 };
 
-const form = { type: "PROCEDURE", details: "", givenBy: "GUARDIAN", signerName: "Ravi Rao", signerRelation: "", witnessName: "", language: "", signaturePng: null, documentId: "" } as const;
+const form = {
+  type: "PROCEDURE",
+  details: "",
+  nature: "",
+  risks: "",
+  alternatives: "",
+  benefits: "",
+  givenBy: "GUARDIAN",
+  signerName: "Ravi Rao",
+  signerRelation: "",
+  guardianIdType: "",
+  guardianIdNumber: "",
+  signedWith: "SIGNATURE",
+  witnessName: "",
+  witnessRelation: "",
+  doctorName: "",
+  doctorRegistrationNumber: "",
+  language: "",
+  byInterpreter: false,
+  interpreterName: "",
+  place: "",
+  declarationAccepted: false,
+  signaturePng: null,
+  documentId: "",
+} as const;
 
 describe("consentSchema", () => {
   it("needs details for a procedure, a relation for a guardian, and a signature or form", () => {
     const issues = Object.fromEntries((consentSchema.safeParse(form).error?.issues ?? []).map((i) => [i.path.join("."), i.message]));
     expect(issues).toEqual({
       details: "Say what the consent is for",
+      risks: "Write down the risks explained",
+      doctorName: "Name the doctor who explained it",
       signerRelation: "Say how the guardian is related",
+      declarationAccepted: "The signer must confirm this",
       signaturePng: "Have them sign, or choose the scanned form",
     });
-    expect(consentSchema.parse({ ...form, details: "Appendectomy", signerRelation: "Husband", documentId: "doc-1" })).toMatchObject({ documentId: "doc-1", signaturePng: null, witnessName: null });
+    const ok = { ...form, details: "Appendectomy", risks: "Bleeding", doctorName: "Dr Mehta", signerRelation: "SPOUSE", declarationAccepted: true, documentId: "doc-1" } as const;
+    expect(consentSchema.parse({ ...ok, guardianIdType: "PAN", guardianIdNumber: "ABCDE1234F" })).toMatchObject({
+      documentId: "doc-1",
+      signaturePng: null,
+      witnessName: null,
+      declarationAccepted: true,
+      guardianIdProof: { type: "PAN", number: "ABCDE1234F" },
+    });
+  });
+
+  it("needs a witness for a thumb impression and a name for an interpreter", () => {
+    const ok = { ...form, type: "GENERAL_TREATMENT", signerRelation: "FATHER", declarationAccepted: true, documentId: "doc-1" } as const;
+    const issues = (consentSchema.safeParse({ ...ok, signedWith: "THUMB_IMPRESSION", byInterpreter: true }).error?.issues ?? []).map((i) => i.path.join("."));
+    expect(issues).toEqual(["witnessName", "interpreterName"]);
+    expect(consentSchema.parse({ ...ok, interpreterName: "Left over" })).toMatchObject({ interpreterName: null, guardianIdProof: null });
   });
 });
 
@@ -47,7 +99,7 @@ describe("ConsentsTab", () => {
     const withdraw = vi.spyOn(patientsApi, "withdrawConsent").mockResolvedValue({ ...given, status: "WITHDRAWN" });
     renderWithApp(<ConsentsTab patientId="patient-1" patientName="Asha Rao" />, { permissions: ["patients.read", "patients.consents.record"] });
     const row = await screen.findByRole("row", { name: /Appendectomy/ });
-    expect(within(row).getByText("Ravi Rao (Husband)")).toBeInTheDocument();
+    expect(within(row).getByText(/Ravi Rao \(Spouse\)/)).toBeInTheDocument();
     expect(within(row).getByRole("link", { name: "View signature" })).toHaveAttribute("href", "/api/v1/patients/patient-1/consents/consent-1/signature");
 
     const user = userEvent.setup();
@@ -56,6 +108,38 @@ describe("ConsentsTab", () => {
     await user.type(within(dialog).getByLabelText(/Reason/), "Wants a second opinion");
     await user.click(within(dialog).getByRole("button", { name: "Record withdrawal" }));
     await vi.waitFor(() => expect(withdraw).toHaveBeenCalledWith("patient-1", "consent-1", { reason: "Wants a second opinion", version: 1 }, expect.any(String)));
+  });
+
+  it("records a thumb-impression consent explained through an interpreter", async () => {
+    vi.spyOn(patientsApi, "listConsents").mockResolvedValue([]);
+    vi.spyOn(patientsApi, "listDocuments").mockResolvedValue([{ id: "doc-1", kind: "CONSENT_FORM", title: "Signed form" } as never]);
+    const record = vi.spyOn(patientsApi, "recordConsent").mockResolvedValue(given);
+    renderWithApp(<ConsentsTab patientId="patient-1" patientName="Asha Rao" />, { permissions: ["patients.read", "patients.consents.record"] });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Record consent/ }));
+    const dialog = screen.getByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText(/Consent for/), "GENERAL_TREATMENT");
+    await user.selectOptions(within(dialog).getByLabelText(/Explained in/), "Marathi");
+    await user.click(within(dialog).getByLabelText("Explained by an interpreter"));
+    await user.type(within(dialog).getByLabelText(/Interpreter.s name/), "Sunita Patil");
+    await user.selectOptions(within(dialog).getByLabelText(/Signed with/), "THUMB_IMPRESSION");
+    await vi.waitFor(() => expect(within(dialog).getByRole("option", { name: "Signed form" })).toBeInTheDocument());
+    await user.selectOptions(within(dialog).getByLabelText(/signed paper form/), "doc-1");
+    await user.click(within(dialog).getByRole("button", { name: "Record consent" }));
+    expect(await within(dialog).findByText("A thumb impression needs a witness")).toBeInTheDocument();
+    expect(within(dialog).getByText("The signer must confirm this")).toBeInTheDocument();
+    expect(record).not.toHaveBeenCalled();
+
+    await user.type(within(dialog).getByLabelText(/^Witness \*?$/), "Nurse Joy");
+    await user.click(within(dialog).getByLabelText(/in a language I understand/));
+    await user.click(within(dialog).getByRole("button", { name: "Record consent" }));
+    await vi.waitFor(() =>
+      expect(record).toHaveBeenCalledWith(
+        "patient-1",
+        expect.objectContaining({ type: "GENERAL_TREATMENT", signedWith: "THUMB_IMPRESSION", witnessName: "Nurse Joy", language: "Marathi", byInterpreter: true, interpreterName: "Sunita Patil", declarationAccepted: true }),
+        expect.any(String),
+      ),
+    );
   });
 
   it("does not say no forms were uploaded while the documents are still loading", async () => {

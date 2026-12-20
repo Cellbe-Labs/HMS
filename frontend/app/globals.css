@@ -262,3 +262,14 @@
     background-position: 170% 0;
   }
 }
+
+/* Skeleton shimmer: a soft band of light sliding across a placeholder (transform only, so it
+   stays smooth). Skeleton in shared/components/skeleton.tsx; off under reduced motion. */
+@keyframes skeleton-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}

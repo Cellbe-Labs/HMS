@@ -35,6 +35,13 @@ export function MyAccountPage({ staffProfile }: { staffProfile?: ReactNode }) {
   const theme = useTheme();
   const [endedOthers, setEndedOthers] = useState(false);
 
+  if (me.isError && !me.data) {
+    return (
+      <Alert tone="critical" title="Your account could not load">
+        {me.error.message}
+      </Alert>
+    );
+  }
   if (!me.data) return <PageSkeleton />;
   const u = me.data.user;
   const others = sessions.data?.filter((s) => !s.current).length ?? 0;

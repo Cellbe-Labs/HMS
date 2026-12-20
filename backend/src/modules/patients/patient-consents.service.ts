@@ -7,6 +7,8 @@ import { assertVersion } from '../../common/optimistic-lock.ts';
 import { prisma } from '../../database/client.ts';
 import type { PatientConsent } from '../../database/generated/client.ts';
 import { usersService } from '../auth/index.ts';
+import { idProofColumns } from './id-proof.ts';
+import { ageInMonths } from './vitals-flags.ts';
 import { patientsRepository as repo } from './patients.repository.ts';
 import type { RecordConsentInput, WithdrawConsentInput } from './patients.schemas.ts';
 
@@ -16,8 +18,14 @@ export const CONSENT_LABELS: Record<PatientConsent['type'], string> = {
   ANAESTHESIA: 'anaesthesia',
   BLOOD_TRANSFUSION: 'blood transfusion',
   HIGH_RISK: 'a high-risk treatment',
+  ICU_ADMISSION: 'ICU admission',
   HIV_TEST: 'an HIV test',
+  LAMA: 'leaving against medical advice',
+  REFUSAL_OF_TREATMENT: 'refusing treatment',
+  MTP: 'termination of pregnancy (Form C)',
+  PCPNDT: 'ultrasound in pregnancy (Form F)',
   PHOTO_VIDEO: 'photos or video',
+  RESEARCH: 'research',
   DATA_SHARING: 'sharing records',
   OTHER: 'other',
 };
@@ -34,11 +42,23 @@ function toConsent(c: PatientConsent, names: Map<string, string>, documents: Map
     id: c.id,
     type: c.type,
     details: c.details,
+    nature: c.nature,
+    risks: c.risks,
+    alternatives: c.alternatives,
+    benefits: c.benefits,
     givenBy: c.givenBy,
     signerName: c.signerName,
     signerRelation: c.signerRelation,
+    // Never the number itself.
+    guardianIdProof: c.guardianIdType ? { type: c.guardianIdType, last4: c.guardianIdLast4 ?? '' } : null,
+    signedWith: c.signedWith,
     witnessName: c.witnessName,
+    witnessRelation: c.witnessRelation,
+    doctorName: c.doctorName,
+    doctorRegistrationNumber: c.doctorRegistrationNumber,
     language: c.language,
+    interpreterName: c.interpreterName,
+    place: c.place,
     // The signature itself is fetched separately, and only by those who open it (audited).
     hasSignature: c.signatureKey !== null,
     document: c.documentId ? { id: c.documentId, title: documents.get(c.documentId) ?? 'Scanned form' } : null,
@@ -81,7 +101,18 @@ export const patientConsentsService = {
     if (!input.signaturePng && !input.documentId) {
       throw businessRule('SIGNATURE_OR_FORM_REQUIRED', 'Have the patient sign on screen, or choose the scanned consent form.');
     }
+    if (input.signedWith === 'THUMB_IMPRESSION' && !input.witnessName) {
+      throw businessRule('WITNESS_REQUIRED', 'A thumb impression needs a witness. Enter the witness who saw it given.');
+    }
+    if (input.byInterpreter && !input.interpreterName) {
+      throw businessRule('INTERPRETER_REQUIRED', 'Enter the name of the interpreter who explained it.');
+    }
     const patient = await patientOrThrow(ctx, patientId);
+    // Under 18 a patient cannot consent for themselves in India: a parent or guardian signs.
+    if (input.givenBy === 'PATIENT' && ageInMonths(patient.dateOfBirth, new Date()) < 18 * 12) {
+      throw businessRule('GUARDIAN_REQUIRED', 'This patient is under 18. A parent or legal guardian must sign the consent.');
+    }
+    const guardian = input.givenBy === 'GUARDIAN' ? idProofColumns(input.guardianIdProof) : idProofColumns(null);
     const signature = input.signaturePng ? signatureBytes(input.signaturePng) : null;
     if (input.documentId) {
       const document = await repo.findDocument(patientId, input.documentId);
@@ -102,11 +133,24 @@ export const patientConsentsService = {
           patientId,
           type: input.type,
           details: input.details,
+          nature: input.nature,
+          risks: input.risks,
+          alternatives: input.alternatives,
+          benefits: input.benefits,
           givenBy: input.givenBy,
           signerName: input.signerName,
           signerRelation: input.givenBy === 'GUARDIAN' ? input.signerRelation : null,
+          guardianIdType: guardian.idProofType,
+          guardianIdNumberEncrypted: guardian.idProofNumberEncrypted,
+          guardianIdLast4: guardian.idProofLast4,
+          signedWith: input.signedWith,
           witnessName: input.witnessName,
+          witnessRelation: input.witnessRelation,
+          doctorName: input.doctorName,
+          doctorRegistrationNumber: input.doctorRegistrationNumber,
           language: input.language,
+          interpreterName: input.byInterpreter ? input.interpreterName : null,
+          place: input.place,
           signatureKey,
           documentId: input.documentId,
           createdBy: ctx.user.id,
@@ -121,7 +165,7 @@ export const patientConsentsService = {
           entity: 'patient_consent',
           entityId: created.id,
           patientId,
-          summary: `Recorded consent for ${CONSENT_LABELS[input.type]}${input.details ? ` (${input.details})` : ''} from ${patient.fullName} (${patient.mrn}), signed by ${input.signerName}`,
+          summary: `Recorded consent for ${CONSENT_LABELS[input.type]}${input.details ? ` (${input.details})` : ''} from ${patient.fullName} (${patient.mrn}), ${input.signedWith === 'THUMB_IMPRESSION' ? 'thumb impression of' : 'signed by'} ${input.signerName}`,
         },
         tx,
       );

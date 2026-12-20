@@ -7,6 +7,7 @@ export { PatientHeader } from "./components/patient-header";
 export { PatientPicker, type PickedPatient } from "./components/patient-picker";
 export { PatientCardPage } from "./components/patient-card-page";
 export { WristbandPage } from "./components/wristband-page";
+export { ConsentPrintPage } from "./components/consent-print-page";
 export { DuplicatesPage } from "./components/duplicates-page";
 export { MergePatientsPage } from "./components/merge-patients-page";
 export { categoryTag, CATEGORY_LABELS } from "./labels";
