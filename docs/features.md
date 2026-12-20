@@ -98,7 +98,7 @@ Every other module hangs off the patient record, so this is built first.
 | Doctor presence today (In, Not in yet, Left, On leave) from HR check-in, refreshed every 30 s; booking a doctor not in yet is allowed with a warning; self check-in on the staff home | v1 (built) | Front desk, doctors |
 | SMS / WhatsApp confirmation and reminders (outbox; sent once a provider is set, decision 0021) | v1 (built) | System |
 | Online self-booking by patients | Later | Patients |
-| Queue display screen in the waiting area (first name and last initial only) | v1 (built) | Front desk |
+| Queue display screen in the waiting area (first name and last initial only; doctors grouped by department, pages rotate every 10 s when they do not fit, keeps the last board with "Last updated" when offline) | v1 (built) | Front desk |
 | Teleconsultation (video visits): video-call appointments with a link (pasted, or a Jitsi room) | v1 (built) | Doctors, patients |
 | Follow-up scheduling suggested by doctor | Later | Doctors |
 
