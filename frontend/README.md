@@ -75,7 +75,7 @@ frontend/
 │   ├── hooks/                   usePermission, useDebouncedValue, useListState, useIdempotencyKey, useMinimumLoading
 │   ├── lib/                     api-client, format, forms, session-context, theme, theme-transition, toast,
 │   │                            motion (shared timing), gsap (GSAP with its plugins registered)
-│   └── config/navigation.ts     Sidebar links, their groups, permissions and descriptions
+│   └── config/navigation.ts     Sidebar links, their groups, permissions and descriptions; ROLE_HOME_GROUPS puts a role's main groups first
 ├── providers/                   TanStack Query client, MotionProvider (reduced motion for Framer Motion)
 ├── scripts/screenshots.mjs      Playwright runner that waits for details to load before capturing screenshots
 ├── public/docs/screenshots/     Captured PNG screenshots served by /guide

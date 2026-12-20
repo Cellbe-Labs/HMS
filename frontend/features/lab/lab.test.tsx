@@ -24,6 +24,7 @@ const mockSession: SessionInfo = {
   userId: "user-1",
   userName: "Lab Technician",
   roleName: "Lab",
+  roleKeys: ["lab"],
   permissions: new Set([
     "patients.read",
     "lab.read",

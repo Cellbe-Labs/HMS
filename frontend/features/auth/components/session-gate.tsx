@@ -46,6 +46,7 @@ export function SessionGate({ children, kiosk = false }: { children: ReactNode; 
             userId: me.data.user.id,
             userName: me.data.user.fullName,
             roleName: roleNames(me.data.user.roles),
+            roleKeys: me.data.user.roles.map((role) => role.key),
             permissions: new Set(me.data.permissions),
             hospital: me.data.hospital,
           }

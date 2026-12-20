@@ -7,7 +7,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/r
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { NAVIGATION } from "@/shared/config/navigation";
+import { NAVIGATION, orderNavigation, ROLE_HOME_GROUPS } from "@/shared/config/navigation";
 import { EASE_OUT, prefersReducedMotion, SPRING } from "@/shared/lib/motion";
 import { useSessionInfo } from "@/shared/lib/session-context";
 
@@ -108,21 +108,25 @@ function useOpenGroup() {
 
 function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const { permissions } = useSessionInfo();
+  const { permissions, roleKeys } = useSessionInfo();
   const current = activeHref(pathname);
   const openGroup = useOpenGroup();
   const reduceMotion = useReducedMotion();
   const baseId = useId();
   const groups = useMemo(
     () =>
-      NAVIGATION.map((group) => ({
-        ...group,
-        items: group.items.filter((item) => !item.permission || permissions.has(item.permission)),
-      })).filter((group) => group.items.length > 0),
-    [permissions],
+      orderNavigation(NAVIGATION, roleKeys)
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => !item.permission || permissions.has(item.permission)),
+        }))
+        .filter((group) => group.items.length > 0),
+    [permissions, roleKeys],
   );
   // The group holding the current page opens when you arrive on it, so the page is in view.
-  const activeGroup = groups.find((group) => group.items.some((item) => item.href === current))?.label ?? null;
+  // On Home (Home has no label) that is the role's first main group the user can open.
+  const firstMainGroup = roleKeys.flatMap((key) => ROLE_HOME_GROUPS[key] ?? []).find((label) => groups.some((group) => group.label === label));
+  const activeGroup = groups.find((group) => group.items.some((item) => item.href === current))?.label ?? (current === "/dashboard" ? firstMainGroup : undefined) ?? null;
   useEffect(() => {
     if (activeGroup) setOpenGroup(activeGroup);
   }, [activeGroup]);

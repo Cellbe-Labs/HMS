@@ -11,10 +11,10 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const permissions = ["patients.read", "lab.read", "beds.read"];
+const permissions = ["patients.read", "lab.read", "beds.read", "appointments.read"];
 
-function renderShell() {
-  return renderWithApp(<StaffShell userMenu={null}>page</StaffShell>, { permissions });
+function renderShell(roleKeys: string[] = []) {
+  return renderWithApp(<StaffShell userMenu={null}>page</StaffShell>, { permissions, roleKeys });
 }
 
 function nav() {
@@ -62,5 +62,14 @@ describe("StaffShell sidebar", () => {
     renderShell();
     expect(within(nav()).queryByRole("button", { name: /collapse all|expand all/i })).not.toBeInTheDocument();
     expect(within(nav()).getByRole("link", { name: "Home" })).toBeInTheDocument();
+  });
+
+  it("shows a front desk user's Front desk group first after Home, open on Home", () => {
+    renderShell(["front_desk"]);
+    const groups = within(nav()).getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(groups[0]).toBe("Front desk");
+    expect(groups[1]).toBe("Patients");
+    expect(within(nav()).getByRole("button", { name: "Front desk" })).toHaveAttribute("aria-expanded", "true");
+    expect(within(nav()).getByRole("link", { name: "Desk home" })).toBeInTheDocument();
   });
 });

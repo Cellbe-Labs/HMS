@@ -7,19 +7,20 @@ import { SessionContext, type SessionInfo } from "@/shared/lib/session-context";
 // a logged-in session), so a test only states the permissions it is about.
 //
 //   renderWithApp(<StockPage />, { permissions: ["inventory.read"] });
-export function testSession(permissions: string[] = []): SessionInfo {
+export function testSession(permissions: string[] = [], roleKeys: string[] = []): SessionInfo {
   return {
     userId: "00000000-0000-4000-8000-000000000001",
     userName: "Asha Rao",
     roleName: "Store",
+    roleKeys,
     permissions: new Set(permissions),
     hospital: { name: "Test Hospital", timezone: "Asia/Kolkata", currency: "INR" },
   };
 }
 
-export function renderWithApp(ui: ReactElement, { permissions = [], ...options }: { permissions?: string[] } & Omit<RenderOptions, "wrapper"> = {}) {
+export function renderWithApp(ui: ReactElement, { permissions = [], roleKeys = [], ...options }: { permissions?: string[]; roleKeys?: string[] } & Omit<RenderOptions, "wrapper"> = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const session = testSession(permissions);
+  const session = testSession(permissions, roleKeys);
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>

@@ -353,3 +353,37 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
 ];
+
+// Each role's main work, as sidebar group labels in order. These groups come right after Home
+// for that role (front desk sees Front desk first); roles not listed keep the usual order.
+export const ROLE_HOME_GROUPS: Record<string, string[]> = {
+  front_desk: ["Front desk", "Patients"],
+  doctor: ["Patients", "Inpatient care", "Emergency"],
+  nurse: ["Inpatient care", "Emergency", "Wards and beds"],
+  ambulance_dispatch: ["Ambulance"],
+  crm: ["Patient relations"],
+  billing: ["Billing"],
+  accountant: ["Accounts"],
+  insurance_desk: ["Insurance", "Billing"],
+  pharmacist: ["Pharmacy"],
+  lab: ["Laboratory"],
+  cssd: ["Inpatient care"],
+  blood_bank: ["Blood bank"],
+  dietitian: ["Inpatient care"],
+  mortuary: ["Mortuary"],
+  store: ["Store"],
+  housekeeping: ["Wards and beds"],
+  biomedical: ["Equipment"],
+  management: ["Reports"],
+  hr: ["HR", "Staff and access"],
+  quality_manager: ["Quality"],
+  it_admin: ["System"],
+};
+
+// Home first, then the user's main groups (across all their roles, in role order), then the rest
+// in the usual order.
+export function orderNavigation<G extends NavGroup>(groups: G[], roleKeys: readonly string[]): G[] {
+  const main = [...new Set(roleKeys.flatMap((key) => ROLE_HOME_GROUPS[key] ?? []))];
+  const rank = (group: G) => (group.label === undefined ? -1 : main.includes(group.label) ? main.indexOf(group.label) : main.length);
+  return groups.map((group, index) => ({ group, index })).sort((a, b) => rank(a.group) - rank(b.group) || a.index - b.index).map((x) => x.group);
+}

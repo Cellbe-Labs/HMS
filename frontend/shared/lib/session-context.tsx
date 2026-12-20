@@ -8,6 +8,8 @@ export interface SessionInfo {
   userId: string;
   userName: string;
   roleName: string;
+  // Role keys (front_desk, doctor...), used to put the role's main sidebar groups first.
+  roleKeys: string[];
   permissions: ReadonlySet<string>;
   hospital: { name: string; timezone: string; currency: string };
 }

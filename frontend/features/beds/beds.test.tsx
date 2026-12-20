@@ -18,6 +18,7 @@ const mockSession: SessionInfo = {
   userId: 'user-1',
   userName: 'Nurse Joy',
   roleName: 'Nurse',
+  roleKeys: ['nurse'],
   permissions: new Set(['beds.read', 'beds.status.update', 'beds.manage']),
   hospital: {
     name: 'Apollo Hospital',
