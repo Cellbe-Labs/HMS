@@ -6,28 +6,27 @@ import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { ContentSkeleton } from "@/shared/components/skeleton";
 import { formatDay } from "@/shared/lib/format";
-import { DAY_LABELS, type DayStatus, type HrAttendanceLocation, type HrMonthAttendance } from "../types";
+import type { Tone } from "@/shared/components/status-pill";
+import { DAY_LABELS, DAY_TONES, type DayStatus, type HrAttendanceLocation, type HrMonthAttendance } from "../types";
 
 type Day = HrMonthAttendance["days"][number];
 
-// A wall-calendar month, Sunday first. Cells stay white; each worked or missed day carries one
-// event bar (like a calendar entry) in its status colour with the status word, so a month with a
-// few absences reads calm, and the colour is never the only signal. Clicking a day opens its
-// details under the grid.
-const BAR: Record<DayStatus, string> = {
-  PRESENT: "bg-success-soft text-success border-l-success",
-  HALF_DAY: "bg-warning-soft text-warning border-l-warning",
-  ABSENT: "bg-critical-soft text-critical border-l-critical",
-  LEAVE: "bg-info-soft text-info border-l-info",
-  OFF: "bg-surface-sunken text-ink-muted border-l-border-strong",
+// A wall-calendar month, Sunday first. Each worked or missed day is tinted in its status tone
+// (DAY_TONES: present green, half day yellow, absent red, leave blue, off grey) with a coloured
+// top edge and the status word, so the month reads at a glance and colour is never the only
+// signal. Future days stay plain. Clicking a day opens its details under the grid.
+const CELL: Record<Tone, string> = {
+  success: "bg-success-soft border-t-success",
+  warning: "bg-warning-soft border-t-warning",
+  critical: "bg-critical-soft border-t-critical",
+  info: "bg-info-soft border-t-info",
+  primary: "bg-primary-soft border-t-primary",
+  neutral: "bg-surface-sunken border-t-border-strong",
 };
-const SWATCH: Record<DayStatus, string> = {
-  PRESENT: "bg-success",
-  HALF_DAY: "bg-warning",
-  ABSENT: "bg-critical",
-  LEAVE: "bg-info",
-  OFF: "bg-border-strong",
-};
+const TEXT: Record<Tone, string> = { success: "text-success", warning: "text-warning", critical: "text-critical", info: "text-info", primary: "text-primary", neutral: "text-ink-muted" };
+const PILL: Record<Tone, string> = { success: "bg-success-soft", warning: "bg-warning-soft", critical: "bg-critical-soft", info: "bg-info-soft", primary: "bg-primary-soft", neutral: "bg-surface-sunken" };
+const SWATCH: Record<Tone, string> = { success: "bg-success", warning: "bg-warning", critical: "bg-critical", info: "bg-info", primary: "bg-primary", neutral: "bg-border-strong" };
+const tone = (s: DayStatus): Tone => DAY_TONES[s];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const ORDER: DayStatus[] = ["PRESENT", "HALF_DAY", "ABSENT", "LEAVE", "OFF"];
 
@@ -130,13 +129,19 @@ export function AttendanceCalendar({ month, onMonthChange, today, timeZone, data
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-y border-border py-2">
-        <ul aria-label="Month summary" className="flex flex-wrap gap-x-5 gap-y-1.5 text-label text-ink">
+        {/* The month summary doubles as the colour legend: one pill per status, plus how today is marked. */}
+        <ul aria-label="Month summary" className="flex flex-wrap gap-2 text-label">
           {ORDER.map((s) => (
-            <li key={s} className="flex items-center gap-2">
-              <span aria-hidden className={`h-3 w-1 rounded-sm ${SWATCH[s]}`} />
-              {DAY_LABELS[s]} <span className="font-mono font-semibold">{counts[s]}</span>
+            <li key={s} data-tone={tone(s)} className={`flex items-center gap-2 rounded-pill px-2.5 py-1 ${PILL[tone(s)]}`}>
+              <span aria-hidden className={`size-2.5 rounded-full ${SWATCH[tone(s)]}`} />
+              <span className={`font-medium ${TEXT[tone(s)]}`}>{DAY_LABELS[s]}</span>
+              <span className="font-mono font-semibold text-ink">{counts[s]}</span>
             </li>
           ))}
+          <li className="flex items-center gap-2 rounded-pill px-2.5 py-1 text-ink-muted">
+            <span aria-hidden className="size-2.5 rounded-full outline-2 outline-primary" />
+            Today
+          </li>
         </ul>
         {totalMinutes > 0 && (
           <p className="text-label text-ink-muted">
@@ -182,10 +187,13 @@ export function AttendanceCalendar({ month, onMonthChange, today, timeZone, data
                     const isPicked = picked === date;
                     const a = day?.attendance;
                     const mins = day ? workedMinutes(day) : null;
+                    const t = tone(status);
+                    const tinted = hasBar(day) && !future;
                     return (
                       <td
                         key={date}
-                        className={`h-24 border border-border p-0 align-top ${weekend ? "bg-surface-sunken/60" : "bg-surface"} ${isToday ? "relative z-10 outline-2 -outline-offset-2 outline-primary" : ""}`}
+                        data-status={hasBar(day) ? status : undefined}
+                        className={`h-24 border border-border p-0 align-top ${tinted ? `border-t-4 ${CELL[t]}` : weekend ? "bg-surface-sunken/60" : "bg-surface"} ${isToday ? "relative z-10 outline-2 -outline-offset-2 outline-primary" : ""}`}
                       >
                         <button
                           type="button"
@@ -200,7 +208,7 @@ export function AttendanceCalendar({ month, onMonthChange, today, timeZone, data
                             {Number(date.slice(8))}
                           </span>
                           {hasBar(day) && (
-                            <span className={`flex min-w-0 flex-col rounded-sm border-l-[3px] px-1.5 py-0.5 ${BAR[status]} ${future ? "opacity-70" : ""}`}>
+                            <span className={`flex min-w-0 flex-col px-0.5 ${TEXT[t]} ${future ? "opacity-70" : ""}`}>
                               <span className="truncate text-caption font-semibold">{day!.leaveType ?? DAY_LABELS[status]}</span>
                               {a ? (
                                 <span className="truncate font-mono text-caption text-ink-muted">
@@ -227,8 +235,8 @@ export function AttendanceCalendar({ month, onMonthChange, today, timeZone, data
         <section aria-label={`Details for ${formatDay(selected.date)}`} className="flex flex-wrap items-start gap-x-8 gap-y-3 rounded-md border border-border bg-surface p-4">
           <div className="flex min-w-40 flex-col gap-1">
             <span className="text-label text-ink-muted">{formatDay(selected.date)}</span>
-            <span className={`inline-flex items-center gap-2 font-semibold ${BAR[selected.status].split(" ").find((c) => c.startsWith("text-"))}`}>
-              <span aria-hidden className={`h-4 w-1 rounded-sm ${SWATCH[selected.status]}`} />
+            <span className={`inline-flex items-center gap-2 font-semibold ${TEXT[tone(selected.status)]}`}>
+              <span aria-hidden className={`size-2.5 rounded-full ${SWATCH[tone(selected.status)]}`} />
               {DAY_LABELS[selected.status]}
               {selected.leaveType ? `: ${selected.leaveType}` : ""}
             </span>

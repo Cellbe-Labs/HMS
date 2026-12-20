@@ -52,7 +52,26 @@ describe("AttendanceCalendar", () => {
     expect(within(grid).getByText("Absent")).toBeInTheDocument();
     expect(within(grid).getByText("Casual leave")).toBeInTheDocument();
     expect(within(grid).getByText("09:00–17:00")).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Month summary" })).toHaveTextContent("Half day 1");
+    expect(screen.getByRole("list", { name: "Month summary" })).toHaveTextContent("Half day1");
+  });
+
+  it("tints each day in its status colour, keeps the word, and marks today", () => {
+    const withOff = { ...data, days: [...data.days, day("2026-12-05", "OFF", { shifts: ["Morning"] })] };
+    renderWithApp(<AttendanceCalendar month="2026-12" onMonthChange={() => {}} today="2026-12-05" timeZone="Asia/Kolkata" data={withOff} loading={false} />);
+    const cell = (name: RegExp) => screen.getByRole("button", { name }).closest("td")!;
+    expect(cell(/^1 Dec 2026, Present/)).toHaveClass("bg-success-soft", "border-t-success");
+    expect(cell(/^2 Dec 2026, Half day/)).toHaveClass("bg-warning-soft", "border-t-warning");
+    expect(cell(/^3 Dec 2026, Absent/)).toHaveClass("bg-critical-soft", "border-t-critical");
+    expect(cell(/^4 Dec 2026, On leave/)).toHaveClass("bg-info-soft", "border-t-info");
+    expect(cell(/^5 Dec 2026, Off, today/)).toHaveClass("bg-surface-sunken", "outline-primary");
+    expect(cell(/^6 Dec 2026, No duty/)).not.toHaveClass("border-t-4");
+  });
+
+  it("lists every status in the legend with its colour", () => {
+    renderWithApp(<AttendanceCalendar month="2026-12" onMonthChange={() => {}} today="2026-12-06" timeZone="Asia/Kolkata" data={data} loading={false} />);
+    const items = within(screen.getByRole("list", { name: "Month summary" })).getAllByRole("listitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Present1", "Half day1", "Absent1", "On leave1", "Off27", "Today"]);
+    expect(items.map((i) => i.dataset.tone)).toEqual(["success", "warning", "critical", "info", "neutral", undefined]);
   });
 
   it("moves to the previous and next month", async () => {
