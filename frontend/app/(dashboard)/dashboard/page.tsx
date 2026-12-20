@@ -1,11 +1,11 @@
-import { UserPlus, UsersRound } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MyOpdCard } from "@/features/appointments";
 import { UserCountStat } from "@/features/auth";
 import { MyCheckInCard } from "@/features/hr";
 import { LowStockStat } from "@/features/inventory";
-import { PatientCountStat, RecentPatientsCard } from "@/features/patients";
+import { FindPatientButton, PatientCountStat, RecentPatientsCard } from "@/features/patients";
 import { StaffCountStat } from "@/features/staff";
 import { buttonClass } from "@/shared/components/button";
 import { HomeHero } from "@/shared/components/home-hero";
@@ -24,9 +24,7 @@ export default function HomePage() {
         actions={
           <>
             <RequirePermission permission="patients.read" fallback={null}>
-              <Link href="/patients" className={buttonClass("secondary")}>
-                <UsersRound size={18} aria-hidden /> Find patient
-              </Link>
+              <FindPatientButton />
             </RequirePermission>
             <RequirePermission permission="patients.create" fallback={null}>
               <Link href="/patients/new" className={buttonClass("primary")}>

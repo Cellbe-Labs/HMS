@@ -5,6 +5,7 @@ export { PatientProfilePage, type PatientTab } from "./components/patient-profil
 export { QuickActionLink } from "./components/quick-action-link";
 export { PatientHeader } from "./components/patient-header";
 export { PatientPicker, type PickedPatient } from "./components/patient-picker";
+export { FindPatientButton } from "./components/find-patient-button";
 export { PatientCardPage } from "./components/patient-card-page";
 export { WristbandPage } from "./components/wristband-page";
 export { ConsentPrintPage } from "./components/consent-print-page";

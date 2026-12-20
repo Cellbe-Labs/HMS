@@ -71,15 +71,15 @@ export function IndentsPage() {
         actions={
           canRaise &&
           canOpenIpd && (
-            <Link href="/ipd" className={buttonClass("secondary")}>
-              Find the patient&apos;s admission
+            <Link href="/pharmacy/indents/new" className={buttonClass("primary")}>
+              Order medicines
             </Link>
           )
         }
       />
       {canRaise && (
         <Alert tone="info" title="To ask for medicines">
-          Open the patient&apos;s admission and choose Order medicines.
+          Choose Order medicines and find the admitted patient, or start from the patient&apos;s admission.
         </Alert>
       )}
       <DataTable

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/shared/lib/api-client";
 import { renderWithApp } from "@/shared/test/render";
+import { ipdApi } from "@/features/ipd";
 import { pharmacyApi } from "./api/pharmacy-api";
 import { IndentDetailPage } from "./components/indent-detail-page";
 import { IndentReturnPage } from "./components/indent-return-page";
@@ -16,6 +17,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 const nurse = ["pharmacy.indents.read", "pharmacy.indents.create"];
 const pharmacist = ["pharmacy.read", "pharmacy.dispense", "pharmacy.returns.create", "pharmacy.indents.read"];
 const page = <T,>(data: T[]) => ({ data, meta: { page: 1, pageSize: 25, total: data.length } });
+const admitted = {
+  id: "adm-1", admissionNumber: "IPD-000001", patientId: "pat-1", patientName: "Ramesh Patel", uhid: "MRN000101",
+  admittingDoctorId: "doc-1", admittingDoctorName: "Dr Sharma", bedId: "bed-1", bedCode: "GW-04", wardName: "General Ward",
+  roomName: "Room 1", status: "ADMITTED" as const, reason: "Fever", admittedAt: "2026-12-19T04:00:00Z",
+};
 
 describe("IndentsPage", () => {
   it("lists what is waiting, with the ward, bed and status in words", async () => {
@@ -37,9 +43,24 @@ describe("NewIndentPage", () => {
     return { create, user: userEvent.setup() };
   }
 
-  it("asks to start from the admission when none is given", () => {
+  it("asks to start from the admission when none is given and inpatients cannot be searched", () => {
     renderWithApp(<NewIndentPage />, { permissions: nurse });
     expect(screen.getByText("Start from the patient's admission")).toBeInTheDocument();
+  });
+
+  it("finds the admitted patient on the same page, then shows the order form", async () => {
+    push.mockClear();
+    const list = vi.spyOn(ipdApi, "listAdmissions").mockResolvedValue({ data: [admitted], page: 1, pageSize: 8, total: 1 });
+    vi.spyOn(pharmacyApi, "getIndentAdmission").mockResolvedValue(mockIndentAdmission);
+    vi.spyOn(pharmacyApi, "listIndentMedicines").mockResolvedValue(page(mockIndentMedicines));
+    const user = userEvent.setup();
+    renderWithApp(<NewIndentPage />, { permissions: [...nurse, "ipd.read"] });
+    await user.type(screen.getByRole("searchbox", { name: "Find the admitted patient" }), "Ramesh");
+    await vi.waitFor(() => expect(list).toHaveBeenCalledWith(expect.objectContaining({ status: "ADMITTED", search: "Ramesh" })));
+    await user.click(await screen.findByRole("button", { name: /Ramesh Patel/ }));
+    expect(await screen.findByRole("button", { name: "Send to pharmacy" })).toBeInTheDocument();
+    expect(pharmacyApi.getIndentAdmission).toHaveBeenCalledWith("adm-1");
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("shows the patient's allergies and sends the medicines for the admission", async () => {

@@ -18,6 +18,7 @@ import { formErrorOf } from "../api/pharmacy-api";
 import { useCreateIndent, useIndentAdmission } from "../hooks/use-pharmacy";
 import { allergyMatches, indentFormSchema, indentFormToBody, type IndentFormInput, type IndentFormValues } from "../schemas/pharmacy-schemas";
 import type { PharmacyIndentAdmission } from "../types";
+import { AdmissionSearch } from "./admission-search";
 import { IndentPatient } from "./indent-patient";
 import { IndentMedicinePicker } from "./pickers";
 
@@ -27,8 +28,11 @@ const EMPTY_LINE = { medicineId: "", quantity: "", note: "" };
 
 // The ward asks the pharmacy for an admitted patient's medicines. Started from the admission
 // (?admissionId=...), so the patient, ward and bed are known.
-export function NewIndentPage({ admissionId }: { admissionId?: string }) {
+export function NewIndentPage({ admissionId: startAdmissionId }: { admissionId?: string }) {
   const canOpenIpd = usePermission("ipd.read");
+  // Chosen here when the page opens without an admission; the search stays on this page.
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const admissionId = startAdmissionId ?? picked;
   const admission = useIndentAdmission(admissionId ?? "");
   const showLoading = useMinimumLoading(admission.isPending && Boolean(admissionId));
 
@@ -36,14 +40,13 @@ export function NewIndentPage({ admissionId }: { admissionId?: string }) {
     return (
       <div className="flex flex-col gap-6">
         <PageHeader title="Order medicines" />
-        <Alert tone="info" title="Start from the patient's admission">
-          Open the admitted patient and choose Order medicines, so the pharmacy knows the ward and bed.{" "}
-          {canOpenIpd && (
-            <Link href="/ipd" className="font-medium text-primary underline">
-              Go to inpatients
-            </Link>
-          )}
-        </Alert>
+        {canOpenIpd ? (
+          <AdmissionSearch onPick={setPicked} />
+        ) : (
+          <Alert tone="info" title="Start from the patient's admission">
+            Open the admitted patient and choose Order medicines, so the pharmacy knows the ward and bed.
+          </Alert>
+        )}
       </div>
     );
   }

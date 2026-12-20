@@ -24,10 +24,12 @@ describe("FrontdeskHomePage", () => {
       isError: false,
       data: { data: [row("a1", "BOOKED"), row("a2", "CHECKED_IN"), row("a3", "CHECKED_IN"), row("a4", "NO_SHOW")] },
     });
-    renderWithApp(<FrontdeskHomePage />, { permissions: ["appointments.read"] });
+    renderWithApp(<FrontdeskHomePage />, { permissions: ["appointments.read", "patients.read"] });
+    expect(screen.getByRole("button", { name: "Find patient" })).toBeInTheDocument();
     expect(screen.getByText("Asha Rao")).toBeInTheDocument();
     expect(screen.getByText("Waiting").parentElement?.parentElement).toHaveTextContent("2");
     expect(screen.getByRole("link", { name: /Today's queue/ })).toHaveAttribute("href", "/appointments");
+    expect(screen.queryByRole("link", { name: /Find patient/ })).not.toBeInTheDocument();
     expect(screen.getByText(/^Doctors on \d{4}-\d{2}-\d{2}$/)).toBeInTheDocument();
   });
 
@@ -37,6 +39,7 @@ describe("FrontdeskHomePage", () => {
     expect(screen.getByRole("link", { name: "Enquiry desk" })).toHaveAttribute("href", "/frontdesk/enquiry");
     expect(screen.queryByRole("link", { name: "Register patient" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Admit patient" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Find patient" })).not.toBeInTheDocument();
     expect(useAppointments.mock.calls.every(([, opts]) => opts.enabled === false)).toBe(true);
   });
 });

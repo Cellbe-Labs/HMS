@@ -22,7 +22,8 @@ export interface PickedPatient {
 // Find a patient by name, MRN or phone and pick one, for screens that start without a patient
 // (a new bill, a booking). The search box is the whole screen's first move, so it is large;
 // each result carries enough (age, sex, phone, category) to tell two people with one name apart.
-export function PatientPicker({ title, onPick }: { title: string; onPick: (patient: PickedPatient) => void }) {
+// `embedded` drops the card frame and heading, for use inside a dialog that already has them.
+export function PatientPicker({ title, onPick, embedded = false }: { title: string; onPick: (patient: PickedPatient) => void; embedded?: boolean }) {
   const [search, setSearch] = useState("");
   const term = useDebouncedValue(search.trim());
   const patients = usePatientSearch({ page: 1, pageSize: 8, search: term || undefined });
@@ -32,10 +33,10 @@ export function PatientPicker({ title, onPick }: { title: string; onPick: (patie
   const searching = term !== "" && (patients.isPending || patients.isFetching) && rows.length === 0;
 
   return (
-    <section aria-label={title} className="mx-auto flex w-full max-w-3xl flex-col gap-4 rounded-md border border-border bg-surface p-5 sm:p-8">
+    <section aria-label={title} className={embedded ? "flex w-full flex-col gap-4" : "mx-auto flex w-full max-w-3xl flex-col gap-4 rounded-md border border-border bg-surface p-5 sm:p-8"}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h2 className="text-section-title">{title}</h2>
+          {!embedded && <h2 className="text-section-title">{title}</h2>}
           <p className="text-label text-ink-muted">Type a name, the MRN, or the mobile number. Four digits of a phone number are enough.</p>
         </div>
         {canRegister && (

@@ -1,9 +1,10 @@
 "use client";
 
-import { AlertTriangle, BedDouble, BadgeCheck, CalendarPlus, ConciergeBell, ListOrdered, PhoneCall, Search, UserPlus, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BedDouble, BadgeCheck, CalendarPlus, ConciergeBell, ListOrdered, PhoneCall, UserPlus, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { DoctorsTodayList, useAppointments } from "@/features/appointments";
+import { FindPatientButton } from "@/features/patients";
 import { buttonClass } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
 import { PageHeader } from "@/shared/components/page-header";
@@ -19,7 +20,6 @@ const ACTIONS: { href: string; label: string; permission: string; icon: LucideIc
   { href: "/patients/new", label: "Register patient", permission: "patients.create", icon: UserPlus, primary: true },
   { href: "/appointments/new", label: "Book visit", permission: "appointments.book", icon: CalendarPlus },
   { href: "/appointments", label: "Today's queue", permission: "appointments.read", icon: ListOrdered },
-  { href: "/patients", label: "Find patient", permission: "patients.read", icon: Search },
   { href: "/ipd", label: "Admit patient", permission: "ipd.admit", icon: BedDouble },
   { href: "/frontdesk/visitors", label: "Visitor pass", permission: "frontdesk.visitors.manage", icon: BadgeCheck },
   { href: "/frontdesk/enquiry", label: "Enquiry desk", permission: "frontdesk.enquiry.read", icon: ConciergeBell },
@@ -41,6 +41,7 @@ function QuickAction({ action }: { action: (typeof ACTIONS)[number] }) {
 export function FrontdeskHomePage() {
   const { hospital } = useSessionInfo();
   const canRead = usePermission("appointments.read");
+  const canFindPatient = usePermission("patients.read");
   const today = useSyncExternalStore(noSubscribe, () => todayIn(hospital.timezone), () => "");
   const all = useAppointments({ page: 1, pageSize: 100, date: today }, { live: true, enabled: canRead && today !== "" });
   const rows = all.data?.data ?? [];
@@ -54,6 +55,7 @@ export function FrontdeskHomePage() {
         {ACTIONS.map((a) => (
           <QuickAction key={a.href} action={a} />
         ))}
+        {canFindPatient && <FindPatientButton />}
       </section>
       {canRead && (
         <>
