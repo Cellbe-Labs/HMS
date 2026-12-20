@@ -189,7 +189,7 @@ Using `patients` as the example (the backend endpoints and `openapi.yaml` come f
 5. Components in `features/patients/components/`, built from `shared/components`. A list page is `useListState` + `DataTable`; loading states use the skeletons; saves end with `toast(...)`.
 6. Export what pages need from `features/patients/index.ts`.
 7. A thin page in `app/(dashboard)/patients/page.tsx`, wrapped in `<RequirePermission permission="patients.read">`.
-8. A sidebar link in `shared/config/navigation.ts`, in the group it belongs to, with its permission and a one-line `description` (shown on the staff home).
+8. A sidebar link in `shared/config/navigation.ts`, in the group it belongs to, with its permission and a one-line `description` (shown on the staff home). Add to an existing group rather than a new one (groups stay under about 10 links), keep the label within one sidebar line (17 characters), and skip links to actions the parent page already offers as a button (New bill, Order lab tests). `navigation.test.ts` checks these.
 9. Tests next to the code: `schemas/*.test.ts` for every rule and transform, and `components/*.test.tsx` for screens that change stock, money or clinical data. Render with `renderWithApp` from `@/shared/test/render` (query cache + session with the permissions you list), replace the API with `vi.spyOn(patientsApi, "...")`, and keep fixtures in `features/patients/test-fixtures.ts`. See `features/inventory` for examples ([decision 0015](../docs/decisions/0015-frontend-tests-with-vitest.md)).
 10. Run the [checks](#checks-before-you-finish).
 

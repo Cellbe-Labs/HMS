@@ -9,10 +9,10 @@ describe("orderNavigation", () => {
   });
 
   it("merges several roles in role order without duplicates, then the rest in the usual order", () => {
-    const order = labels(["insurance_desk", "billing"]);
-    expect(order.slice(0, 3)).toEqual([undefined, "Insurance", "Billing"]);
+    const order = labels(["pharmacist", "billing", "insurance_desk"]);
+    expect(order.slice(0, 3)).toEqual([undefined, "Pharmacy", "Billing"]);
     expect(order).toHaveLength(NAVIGATION.length);
-    const rest = NAVIGATION.map((g) => g.label).filter((l) => l && l !== "Insurance" && l !== "Billing");
+    const rest = NAVIGATION.map((g) => g.label).filter((l) => l && l !== "Pharmacy" && l !== "Billing");
     expect(order.slice(3)).toEqual(rest);
   });
 
@@ -44,5 +44,30 @@ describe("orderNavigation", () => {
   it("shows indenting roles only the store pages they use", () => {
     const store = NAVIGATION.find((g) => g.label === "Store")!.items;
     expect(store.filter((i) => i.permission === "inventory.read").map((i) => i.label)).toEqual(["Store overview", "Items", "Indents", "Purchase orders"]);
+  });
+
+  it("merges small groups into the desk that runs them", () => {
+    const groupLabels = NAVIGATION.map((g) => g.label);
+    for (const gone of ["Ambulance", "Mortuary", "Blood bank", "Insurance"]) expect(groupLabels).not.toContain(gone);
+    const hrefs = (group: string) => NAVIGATION.find((g) => g.label === group)!.items.map((i) => i.href);
+    expect(hrefs("Emergency")).toEqual(expect.arrayContaining(["/ambulance", "/mortuary"]));
+    expect(hrefs("Diagnostics")).toEqual(expect.arrayContaining(["/lab", "/radiology", "/bloodbank"]));
+    expect(hrefs("Billing")).toEqual(expect.arrayContaining(["/insurance/claims", "/insurance/preauths"]));
+    expect(hrefs("System")).toContain("/ai");
+  });
+
+  it("does not repeat actions the page itself offers as a button", () => {
+    const all = NAVIGATION.flatMap((g) => g.items.map((i) => i.href));
+    for (const href of ["/billing/new", "/lab/orders/new", "/radiology/orders/new", "/cssd/cycles", "/pharmacy/batches"]) expect(all).not.toContain(href);
+    expect(all).toContain("/patients/new");
+    expect(all).toContain("/appointments/new");
+  });
+
+  it("keeps groups short, labels on one line and no link twice in a group", () => {
+    for (const group of NAVIGATION) {
+      expect(group.items.length).toBeLessThanOrEqual(10);
+      expect(new Set(group.items.map((i) => i.href)).size).toBe(group.items.length);
+      for (const item of group.items) expect(item.label.length).toBeLessThanOrEqual(17);
+    }
   });
 });

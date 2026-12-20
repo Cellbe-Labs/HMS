@@ -164,7 +164,7 @@ export const WORKFLOWS: WorkflowDoc[] = [
       {
         title: "Admit to a bed with deposit",
         actor: "Front desk",
-        screenLabel: "Inpatient worklist",
+        screenLabel: "Admitted patients",
         href: "/ipd",
         detail: "Assigns a free bed respecting gender-locked wards, takes an advance deposit, and notifies the admitting doctor.",
       },
@@ -328,7 +328,7 @@ export const MODULES: ModuleDoc[] = [
     routes: [
       { label: "Today's queue", href: "/appointments" },
       { label: "Book a visit", href: "/appointments/new" },
-      { label: "Waiting-room screen", href: "/queue-display" },
+      { label: "Token screen", href: "/queue-display" },
     ],
     highlights: [
       "Prevents double-booking of doctor slots and respects doctor leave schedules",
@@ -448,7 +448,7 @@ export const MODULES: ModuleDoc[] = [
     category: "Inpatient, nursing & critical care",
     summary: "Admissions, ward rounds, medication orders & MAR chart, bed transfers, running bills, discharge summary and clearance.",
     whoUsesIt: ["Doctors", "Nurses", "Front desk", "Billing"],
-    routes: [{ label: "Inpatient worklist", href: "/ipd" }],
+    routes: [{ label: "Admitted patients", href: "/ipd" }],
     highlights: [
       "Running bill accumulates daily room tariffs, ordered services, blood issues and ward indents",
       "Bed transfers atomically release the old bed and occupy the new bed",
@@ -468,7 +468,7 @@ export const MODULES: ModuleDoc[] = [
     whoUsesIt: ["Nurses", "Front desk", "Housekeeping", "Admin"],
     routes: [
       { label: "Bed board", href: "/beds" },
-      { label: "Ward and bed setup", href: "/beds/setup" },
+      { label: "Bed setup", href: "/beds/setup" },
     ],
     highlights: [
       "Real-time status: Free, Occupied, Reserved and Cleaning",
@@ -938,7 +938,7 @@ export const MODULES: ModuleDoc[] = [
     routes: [
       { label: "Quality overview", href: "/quality" },
       { label: "Incidents", href: "/quality/incidents" },
-      { label: "Quality indicators", href: "/quality/indicators" },
+      { label: "Indicators", href: "/quality/indicators" },
       { label: "Audits", href: "/quality/audits" },
     ],
     highlights: [
@@ -1080,29 +1080,29 @@ export const MODULES: ModuleDoc[] = [
 ];
 
 export const ROLES: RoleDoc[] = [
-  { name: "System admin", key: "admin", summary: "Full access to every clinical, operational and infrastructure module.", sidebarAreas: ["All 19 sidebar groups"] },
-  { name: "Hospital admin", key: "hospital_admin", summary: "Runs the hospital (users, roles, masters, all departments) excluding system infrastructure.", sidebarAreas: ["All clinical, finance & admin groups"] },
-  { name: "Doctor", key: "doctor", summary: "OPD consultations, e-prescriptions, IPD rounds, ICU/OT notes, discharge summary, EMR, AI drafts.", sidebarAreas: ["Patients", "Emergency", "In-patient care", "Diagnostics (read/order)"] },
-  { name: "Nurse", key: "nurse", summary: "Vitals, MAR doses, SBAR shift handover, I/O chart, ICU flowsheet, ward indents, housekeeping requests.", sidebarAreas: ["Patients", "Emergency", "In-patient care", "Wards & beds", "Pharmacy indents"] },
-  { name: "Front desk", key: "front_desk", summary: "Registration, appointments, queue TV, enquiry desk, visitor passes, admissions, OPD billing & ambulance.", sidebarAreas: ["Patients", "Front desk", "Emergency", "Wards & beds", "Billing"] },
-  { name: "Billing", key: "billing", summary: "Bills, payments, deposits, refunds, credit notes, discharge clearance and payment links.", sidebarAreas: ["Billing", "Insurance (read)", "IPD (read/clear)"] },
+  { name: "System admin", key: "admin", summary: "Full access to every clinical, operational and infrastructure module.", sidebarAreas: ["All 18 sidebar groups"] },
+  { name: "Hospital admin", key: "hospital_admin", summary: "Runs the hospital (users, roles, masters, all departments) excluding system infrastructure.", sidebarAreas: ["All clinical, finance and admin groups"] },
+  { name: "Doctor", key: "doctor", summary: "OPD consultations, e-prescriptions, IPD rounds, ICU/OT notes, discharge summary, EMR, AI drafts.", sidebarAreas: ["Patients", "Emergency", "In-patient care", "Diagnostics"] },
+  { name: "Nurse", key: "nurse", summary: "Vitals, MAR doses, SBAR shift handover, I/O chart, ICU flowsheet, ward indents, housekeeping requests.", sidebarAreas: ["Patients", "In-patient care", "Emergency", "Wards and beds", "Pharmacy (ward indents)"] },
+  { name: "Front desk", key: "front_desk", summary: "Registration, appointments, queue TV, enquiry desk, visitor passes, admissions, OPD billing & ambulance.", sidebarAreas: ["Front desk", "Patients", "Emergency", "Wards and beds", "Billing"] },
+  { name: "Billing", key: "billing", summary: "Bills, payments, deposits, refunds, credit notes, discharge clearance and payment links.", sidebarAreas: ["Billing", "In-patient care (discharge clearance)"] },
   { name: "Accountant", key: "accountant", summary: "Chart of accounts, vouchers, day-end billing posting, trial balance and Tally export.", sidebarAreas: ["Accounts", "Billing (read)", "Reports"] },
-  { name: "Insurance desk", key: "insurance_desk", summary: "Insurers/TPAs, patient policies, admission pre-authorisations and claims settlement.", sidebarAreas: ["Insurance", "Billing (read)", "IPD (read)"] },
+  { name: "Insurance desk", key: "insurance_desk", summary: "Insurers/TPAs, patient policies, admission pre-authorisations and claims settlement.", sidebarAreas: ["Billing (pre-auths, claims, TPAs)", "In-patient care (read)"] },
   { name: "Pharmacist", key: "pharmacist", summary: "Medicine master, FEFO batches, OPD dispensing, ward indents, counter sales, returns and NDPS register.", sidebarAreas: ["Pharmacy", "Store (read)", "Billing"] },
   { name: "Lab", key: "lab", summary: "Test master, sample collection, result entry, dual-person verification, outsourced tests and radiology.", sidebarAreas: ["Diagnostics"] },
-  { name: "CSSD", key: "cssd", summary: "Sterile instrument sets, autoclave cycles, indicator verification and recall management.", sidebarAreas: ["CSSD (In-patient care)"] },
-  { name: "Blood bank", key: "blood_bank", summary: "Donors, screening, component bag inventory, cross-matching, bag issue and reactions.", sidebarAreas: ["Blood bank"] },
-  { name: "Dietitian", key: "dietitian", summary: "Diet masters, inpatient diet orders and kitchen ward meal serving list.", sidebarAreas: ["Diet & kitchen", "Hospital setup"] },
-  { name: "Mortuary", key: "mortuary", summary: "Cold chambers, body register, death certificate details and relative/police release.", sidebarAreas: ["Mortuary"] },
+  { name: "CSSD", key: "cssd", summary: "Sterile instrument sets, autoclave cycles, indicator verification and recall management.", sidebarAreas: ["In-patient care (Instrument sets)"] },
+  { name: "Blood bank", key: "blood_bank", summary: "Donors, screening, component bag inventory, cross-matching, bag issue and reactions.", sidebarAreas: ["Diagnostics (Blood stock, requests, donors)"] },
+  { name: "Dietitian", key: "dietitian", summary: "Diet masters, inpatient diet orders and kitchen ward meal serving list.", sidebarAreas: ["Wards and beds (Kitchen meals, pantry)", "Hospital setup (Diet types)"] },
+  { name: "Mortuary", key: "mortuary", summary: "Cold chambers, body register, death certificate details and relative/police release.", sidebarAreas: ["Emergency (Mortuary board, body register)"] },
   { name: "Store", key: "store", summary: "Central inventory items, locations, purchase orders, GRNs, vendor returns and department issues.", sidebarAreas: ["Store"] },
-  { name: "Housekeeping", key: "housekeeping", summary: "Cleaning requests, checklists and freeing beds after verified discharge cleaning.", sidebarAreas: ["Wards & beds (Housekeeping)"] },
+  { name: "Housekeeping", key: "housekeeping", summary: "Cleaning requests, checklists and freeing beds after verified discharge cleaning.", sidebarAreas: ["Wards and beds (Housekeeping)"] },
   { name: "Biomedical engineering", key: "biomedical", summary: "Equipment register, preventive maintenance, calibrations and breakdown resolution.", sidebarAreas: ["Equipment"] },
-  { name: "Ambulance dispatch", key: "ambulance_dispatch", summary: "Ambulance dispatch board, trip timelines, fleet fitness and crew management.", sidebarAreas: ["Front desk (Ambulance)"] },
+  { name: "Ambulance dispatch", key: "ambulance_dispatch", summary: "Ambulance dispatch board, trip timelines, fleet fitness and crew management.", sidebarAreas: ["Emergency (Ambulance board, trips, fleet)"] },
   { name: "Patient relations", key: "crm", summary: "Enquiries, follow-ups, campaigns, referral sources, complaints and portal feedback.", sidebarAreas: ["Patient relations"] },
   { name: "HR", key: "hr", summary: "Staff profiles, shifts, duty roster, attendance, leave approvals, credentials and payroll.", sidebarAreas: ["HR", "Staff and access"] },
   { name: "Quality manager", key: "quality_manager", summary: "NABH quality dashboard, incident RCA/CAPA, monthly indicators and audits.", sidebarAreas: ["Quality"] },
-  { name: "Management", key: "management", summary: "MIS KPIs, operational reports, audit log, PO approvals, discount approvals and bill cancellations.", sidebarAreas: ["Reports", "MIS", "Accounts (read)", "Staff and access"] },
-  { name: "IT admin", key: "it_admin", summary: "System status, announcements, backup logs, user session management, AI usage and audit log.", sidebarAreas: ["System", "Staff and access", "Reports (AI usage)"] },
+  { name: "Management", key: "management", summary: "MIS KPIs, operational reports, audit log, PO approvals, discount approvals and bill cancellations.", sidebarAreas: ["Reports", "Accounts (read)", "Staff and access"] },
+  { name: "IT admin", key: "it_admin", summary: "System status, announcements, backup logs, user session management, AI usage and audit log.", sidebarAreas: ["System (incl. AI usage)", "Staff and access"] },
 ];
 
 export const SAFETY_CONTROLS = [

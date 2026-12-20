@@ -9,7 +9,6 @@ import {
   Briefcase,
   Building2,
   ConciergeBell,
-  MessageSquareText,
   MonitorPlay,
   Tags,
   CalendarPlus,
@@ -18,7 +17,6 @@ import {
   ClipboardList,
   Copy,
   Droplet,
-  FilePlus2,
   FlaskConical,
   Gavel,
   Hash,
@@ -30,7 +28,6 @@ import {
   Scissors,
   Wrench,
   SprayCan,
-  History,
   NotebookText,
   Gauge,
   Sparkles,
@@ -105,15 +102,21 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-// Sidebar groups in clinical order: Home, patient care (patients, front desk, emergency,
-// inpatient care), the people (staff and access, HR), wards and beds, diagnostics (lab,
-// radiology, blood bank), pharmacy and stock, money (billing, insurance, accounts), patient
-// relations, quality and mortuary, reports, and last the admin groups (hospital setup, system).
-// Within a group: daily work first, setup and master lists last.
+// Sidebar groups in the order staff move through the hospital: Home, patient care (patients,
+// front desk, emergency with ambulance and mortuary, inpatient care), the people (staff and
+// access, HR), wards and beds (with housekeeping and the kitchen), diagnostics (lab, imaging,
+// blood bank), pharmacy, store, equipment, money (billing with insurance, accounts), patient
+// relations, quality, reports, and last the admin groups (hospital setup, system).
+// Within a group: daily work first, setup and master lists last. An action the page already
+// offers as a button (New bill, Order lab tests, Order imaging, Steriliser cycles, Medicine
+// batches) is not repeated here. Labels stay within one line of the 208px sidebar (about 17
+// characters).
 // The home page's "Go to" list uses the same groups and descriptions.
 export const NAVIGATION: NavGroup[] = [
   {
-    items: [{ href: "/dashboard", label: "Home", icon: Home, description: "Today at a glance" }],
+    items: [
+      { href: "/dashboard", label: "Home", icon: Home, description: "Today at a glance" },
+    ],
   },
   {
     label: "Patients",
@@ -134,46 +137,41 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/frontdesk", label: "Desk home", icon: Home, description: "Today's counts and the jobs reception does most", permission: "appointments.read" },
       { href: "/frontdesk/enquiry", label: "Enquiry desk", icon: ConciergeBell, description: "Free beds, doctors on duty and where an admitted patient is", permission: "frontdesk.enquiry.read" },
       { href: "/crm", label: "Caller enquiries", icon: PhoneCall, description: "Log walk-in and phone enquiries and see where each one stands", permission: "crm.enquiries.manage" },
-      { href: "/crm/tasks", label: "Enquiry follow-ups", icon: ListTodo, description: "Call-backs due today and overdue", permission: "crm.enquiries.manage" },
+      { href: "/crm/tasks", label: "Call-backs", icon: ListTodo, description: "Call-backs due today and overdue", permission: "crm.enquiries.manage" },
       { href: "/frontdesk/visitors", label: "Visitor passes", icon: BadgeCheck, description: "Passes for visitors and attendants of admitted patients", permission: "frontdesk.visitors.manage" },
       { href: "/frontdesk/directory", label: "Directory", icon: Building2, description: "Where each department is, its OPD timings and desk phone", permission: "frontdesk.enquiry.read" },
       { href: "/frontdesk/shift-cash", label: "Shift cash", icon: Wallet, description: "End-of-shift handover: what you collected, to count against the cash drawer", permission: "billing.payments.record" },
-      { href: "/queue-display", label: "Waiting-room screen", icon: MonitorPlay, description: "Token numbers for the TV in the waiting area", permission: "appointments.queue.display" },
+      { href: "/queue-display", label: "Token screen", icon: MonitorPlay, description: "Token numbers for the TV in the waiting area", permission: "appointments.queue.display" },
       { href: "/portal/family-links", label: "Family links", icon: Users, description: "Approve portal users seeing a family member's records", permission: "portal.links.approve" },
     ],
   },
   {
-    label: "Ambulance",
-    items: [
-      { href: "/ambulance", label: "Ambulance board", icon: Ambulance, description: "Active trips, dispatch and which ambulances are free", permission: "ambulance.read" },
-      { href: "/ambulance/trips", label: "Ambulance trips", icon: ClipboardList, description: "Every trip booked, with its timeline and charge", permission: "ambulance.read" },
-      { href: "/ambulance/fleet", label: "Ambulance fleet", icon: Truck, description: "Vehicles, fitness and insurance expiry, drivers and crew", permission: "ambulance.read" },
-    ],
-  },
-  {
+    // Casualty, with the ambulance desk that brings patients in and the mortuary (MLC deaths).
     label: "Emergency",
     items: [
       { href: "/emergency", label: "Emergency board", icon: Siren, description: "Who is waiting, by triage level, and who is past target", permission: "emergency.read" },
       { href: "/emergency/new", label: "ER registration", icon: UserPlus, description: "Register an emergency arrival in seconds, even unconscious", permission: "emergency.register" },
       { href: "/emergency/mlc", label: "MLC register", icon: Gavel, description: "Medico-legal cases and police intimations", permission: "emergency.mlc.read" },
+      { href: "/ambulance", label: "Ambulance board", icon: Ambulance, description: "Active trips, dispatch and which ambulances are free", permission: "ambulance.read" },
+      { href: "/ambulance/trips", label: "Ambulance trips", icon: ClipboardList, description: "Every trip booked, with its timeline and charge", permission: "ambulance.read" },
+      { href: "/ambulance/fleet", label: "Ambulance fleet", icon: Truck, description: "Vehicles, fitness and insurance expiry, drivers and crew", permission: "ambulance.read" },
+      { href: "/mortuary", label: "Mortuary board", icon: Snowflake, description: "Cold chambers, who is in each and for how many days", permission: "mortuary.read" },
+      { href: "/mortuary/cases", label: "Body register", icon: FileText, description: "Bodies admitted and released, handover and death certificate details", permission: "mortuary.read" },
     ],
   },
   {
     label: "In-patient care",
     items: [
-      { href: "/ipd", label: "Inpatient worklist", icon: Building2, description: "Active admissions, ward rounds, MAR chart and discharge", permission: "ipd.read" },
-      { href: "/ipd/estimate", label: "Admission estimate", icon: Calculator, description: "Printable cost estimate: room tariff x days, package, deposit", permission: "ipd.read" },
+      { href: "/ipd", label: "Admitted patients", icon: Building2, description: "Active admissions, ward rounds, MAR chart and discharge", permission: "ipd.read" },
+      { href: "/ipd/estimate", label: "Cost estimate", icon: Calculator, description: "Printable cost estimate: room tariff x days, package, deposit", permission: "ipd.read" },
       { href: "/nursing/tasks", label: "Nurse tasks", icon: ClipboardList, description: "Doses and vitals due this shift, by ward", permission: "nursing.tasks.read" },
       { href: "/nursing/handover", label: "Shift handover", icon: ClipboardPlus, description: "SBAR handover per patient, by ward, and acknowledgement", permission: "nursing.read" },
       { href: "/nursing/intake-output", label: "Intake and output", icon: Droplets, description: "Fluid intake, output and 24-hour balance per patient", permission: "nursing.read" },
       { href: "/icu", label: "ICU charts", icon: HeartPulse, description: "Hourly vitals, ventilator settings and urine output", permission: "icu.read" },
       { href: "/ot", label: "Theatre schedule", icon: Scissors, description: "Surgery bookings, safety checklist and operation notes", permission: "ot.read" },
       { href: "/specialty", label: "Specialty clinics", icon: Stethoscope, description: "Antenatal care, dialysis sessions and physiotherapy plans", permission: "specialty.read" },
-      { href: "/ot/theatres", label: "OT setup", icon: Wrench, description: "Operation theatres that can be booked", permission: "ot.theatres.manage" },
       { href: "/cssd", label: "Instrument sets", icon: SprayCan, description: "Sterile sets on the shelf, issued, returned and in cycle", permission: "cssd.read" },
-      { href: "/cssd/cycles", label: "Steriliser cycles", icon: History, description: "Autoclave loads and their indicator results; a fail recalls the load", permission: "cssd.read" },
-      { href: "/diet/kitchen", label: "Kitchen meals", icon: Utensils, description: "Today's meals by ward with counts per diet, and mark served", permission: "diet.read" },
-      { href: "/diet/pantry", label: "Pantry orders", icon: Coffee, description: "Tea, snacks and items ordered to a bed: prepare, deliver and charge", permission: "diet.pantry.order" },
+      { href: "/ot/theatres", label: "OT setup", icon: Wrench, description: "Operation theatres that can be booked", permission: "ot.theatres.manage" },
     ],
   },
   {
@@ -197,33 +195,29 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
+    // Beds and the services that keep them running: cleaning, meals and pantry.
     label: "Wards and beds",
     items: [
       { href: "/beds", label: "Bed board", icon: Bed, description: "Live bed occupancy, ward capacities and cleaning status", permission: "beds.read" },
       { href: "/beds/reservations", label: "Bed reservations", icon: BedDouble, description: "Hold a bed for a planned admission, release it", permission: "beds.read" },
       { href: "/housekeeping", label: "Housekeeping", icon: Brush, description: "Cleaning requests by area, assign, finish and verify", permission: "housekeeping.read" },
-      { href: "/housekeeping/checklists", label: "Cleaning checklists", icon: ListChecks, description: "Items to tick for each type of cleaning", permission: "housekeeping.read" },
-      { href: "/beds/setup", label: "Ward and bed setup", icon: Layers, description: "Configure wards, rooms, bed units and tariffs", permission: "beds.manage" },
+      { href: "/housekeeping/checklists", label: "Cleaning checks", icon: ListChecks, description: "Items to tick for each type of cleaning", permission: "housekeeping.read" },
+      { href: "/diet/kitchen", label: "Kitchen meals", icon: Utensils, description: "Today's meals by ward with counts per diet, and mark served", permission: "diet.read" },
+      { href: "/diet/pantry", label: "Pantry orders", icon: Coffee, description: "Tea, snacks and items ordered to a bed: prepare, deliver and charge", permission: "diet.pantry.order" },
+      { href: "/beds/setup", label: "Bed setup", icon: Layers, description: "Configure wards, rooms, bed units and tariffs", permission: "beds.manage" },
     ],
   },
   {
-    // Lab tests and imaging (X-ray, CT, MRI, ultrasound): both take an order, do the test and release a report.
+    // Lab tests, imaging (X-ray, CT, MRI, ultrasound) and the blood bank: each takes an order and returns a result.
     label: "Diagnostics",
     items: [
       { href: "/lab", label: "Lab worklist", icon: FlaskConical, description: "Specimens, orders, results and verified reports", permission: "lab.read" },
-      { href: "/lab/orders/new", label: "Order lab tests", icon: FilePlus2, description: "Lab tests for a walk-in patient", permission: "lab.orders.create" },
       { href: "/radiology", label: "Imaging worklist", icon: ScanLine, description: "X-ray, CT, MRI and ultrasound from order to released report", permission: "radiology.read" },
-      { href: "/radiology/orders/new", label: "Order imaging", icon: FilePlus2, description: "An imaging study for a walk-in or admitted patient", permission: "radiology.orders.create" },
-      { href: "/lab/tests", label: "Test master", icon: ListOrdered, description: "Catalog of tests, specimens and normal ranges", permission: "lab.tests.manage" },
-      { href: "/lab/packages", label: "Lab packages", icon: Boxes, description: "Panels such as a full body checkup, billed at one price", permission: "lab.read" },
-    ],
-  },
-  {
-    label: "Blood bank",
-    items: [
       { href: "/bloodbank", label: "Blood stock", icon: Droplet, description: "Bags in stock by group and component, and what is near expiry", permission: "bloodbank.read" },
       { href: "/bloodbank/requests", label: "Blood requests", icon: ClipboardList, description: "Blood asked for patients: cross-match and issue", permission: "bloodbank.read" },
-      { href: "/bloodbank/donors", label: "Donors", icon: HeartHandshake, description: "Register donors, check who may give, record donations", permission: "bloodbank.read" },
+      { href: "/bloodbank/donors", label: "Blood donors", icon: HeartHandshake, description: "Register donors, check who may give, record donations", permission: "bloodbank.read" },
+      { href: "/lab/tests", label: "Test master", icon: ListOrdered, description: "Catalog of tests, specimens and normal ranges", permission: "lab.tests.manage" },
+      { href: "/lab/packages", label: "Lab packages", icon: Boxes, description: "Panels such as a full body checkup, billed at one price", permission: "lab.read" },
     ],
   },
   {
@@ -234,7 +228,6 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/pharmacy/indents", label: "Ward indents", icon: ClipboardList, description: "Medicines the wards ask for admitted patients", permission: "pharmacy.indents.read" },
       { href: "/pharmacy/sales", label: "Counter sales", icon: ShoppingCart, description: "Medicine sales with their GST invoices", permission: "pharmacy.read" },
       { href: "/pharmacy/returns", label: "Medicine returns", icon: Undo2, description: "Medicines brought back against a sale, and the refund", permission: "pharmacy.returns.create" },
-      { href: "/pharmacy/batches", label: "Medicine batches", icon: CalendarClock, description: "Stock by batch and expiry, first to expire first", permission: "pharmacy.read" },
       { href: "/pharmacy/expiry", label: "Expiry report", icon: CalendarX, description: "Stock expiring in 30, 60 or 90 days, valued at cost", permission: "pharmacy.read" },
       { href: "/pharmacy/supplier-returns", label: "Supplier returns", icon: Truck, description: "Expired and near-expiry stock sent back, and the credit", permission: "pharmacy.read" },
       { href: "/pharmacy/register", label: "Controlled drugs", icon: ShieldAlert, description: "Schedule H, H1, X and NDPS register, with a print view", permission: "pharmacy.register.read" },
@@ -265,23 +258,18 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
+    // Insurance (pre-auths, claims, TPAs) sits with billing: the same desk settles both.
     label: "Billing",
     items: [
       { href: "/billing", label: "Bills", icon: Receipt, description: "Patient bills, what is paid and what is due", permission: "billing.read" },
-      { href: "/billing/new", label: "New bill", icon: FilePlus2, description: "Bill a patient for services from the service master", permission: "billing.bills.create" },
       { href: "/billing/payments", label: "Receipts", icon: Wallet, description: "Payments, deposits, refunds and the day's collection", permission: "billing.read" },
-      { href: "/billing/tariffs", label: "Tariffs", icon: Tags, description: "Rate lists for cash, corporate, insurance and scheme patients", permission: "billing.tariffs.manage" },
-      { href: "/billing/corporates", label: "Corporate clients", icon: Briefcase, description: "Companies that pay for their staff, and their credit terms", permission: "billing.corporates.manage" },
-      { href: "/billing/packages", label: "Packages", icon: PackageOpen, description: "Fixed-price surgeries and bundles, applied to draft bills", permission: "billing.packages.manage" },
-    ],
-  },
-  {
-    label: "Insurance",
-    items: [
       { href: "/insurance/preauths", label: "Pre-auths", icon: FileCheck2, description: "TPA pre-authorisations for admissions, queries and enhancements", permission: "insurance.read" },
       { href: "/insurance/claims", label: "Claims", icon: FileText, description: "Claims on final bills, their age and settlement", permission: "insurance.read" },
       { href: "/insurance/policies", label: "Patient policies", icon: ShieldPlus, description: "A patient's insurance policies", permission: "insurance.read" },
       { href: "/insurance", label: "Insurers and TPAs", icon: Building2, description: "Insurers, TPAs, corporate and scheme payers", permission: "insurance.read" },
+      { href: "/billing/tariffs", label: "Tariffs", icon: Tags, description: "Rate lists for cash, corporate, insurance and scheme patients", permission: "billing.tariffs.manage" },
+      { href: "/billing/corporates", label: "Corporate clients", icon: Briefcase, description: "Companies that pay for their staff, and their credit terms", permission: "billing.corporates.manage" },
+      { href: "/billing/packages", label: "Packages", icon: PackageOpen, description: "Fixed-price surgeries and bundles, applied to draft bills", permission: "billing.packages.manage" },
     ],
   },
   {
@@ -310,15 +298,8 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/quality", label: "Quality overview", icon: ShieldCheck, description: "Open incidents by severity, overdue actions, indicators off target", permission: "quality.read" },
       { href: "/quality/incidents/new", label: "Report incident", icon: TriangleAlert, description: "Report a fall, medication error, needle-stick or near miss", permission: "quality.incidents.report" },
       { href: "/quality/incidents", label: "Incidents", icon: TriangleAlert, description: "Review incidents: RCA and corrective actions", permission: "quality.read" },
-      { href: "/quality/indicators", label: "Quality indicators", icon: TrendingUp, description: "NABH indicators: monthly values and trend", permission: "quality.read" },
+      { href: "/quality/indicators", label: "Indicators", icon: TrendingUp, description: "NABH indicators: monthly values and trend", permission: "quality.read" },
       { href: "/quality/audits", label: "Audits", icon: ListChecks, description: "Checklists and audits with compliance", permission: "quality.read" },
-    ],
-  },
-  {
-    label: "Mortuary",
-    items: [
-      { href: "/mortuary", label: "Mortuary board", icon: Snowflake, description: "Cold chambers, who is in each and for how many days", permission: "mortuary.read" },
-      { href: "/mortuary/cases", label: "Body register", icon: FileText, description: "Bodies admitted and released, handover and death certificate details", permission: "mortuary.read" },
     ],
   },
   {
@@ -326,7 +307,6 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { href: "/reports", label: "Reports", icon: BarChart3, description: "Daily summary, revenue, beds, pharmacy and dues, with Excel export", permission: "reports.read" },
       { href: "/mis", label: "MIS dashboard", icon: Gauge, description: "Hospital KPIs against the previous period, doctor performance, disease statistics", permission: "mis.read" },
-      { href: "/ai", label: "AI usage", icon: Sparkles, description: "Uses of the AI helpers per day, tokens and failures", permission: "ai.usage.read" },
     ],
   },
   {
@@ -347,6 +327,7 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/sysadmin", label: "System status", icon: Server, description: "Versions, database, migrations, service switches and backups", permission: "sysadmin.read" },
       { href: "/sysadmin/announcements", label: "Announcements", icon: Megaphone, description: "Banners and maintenance notices shown to staff", permission: "sysadmin.announcements.manage" },
       { href: "/sysadmin/backups", label: "Backups", icon: DatabaseBackup, description: "Backup runs and restore tests recorded by IT", permission: "sysadmin.read" },
+      { href: "/ai", label: "AI usage", icon: Sparkles, description: "Uses of the AI helpers per day, tokens and failures", permission: "ai.usage.read" },
     ],
   },
 ];
@@ -357,17 +338,17 @@ export const ROLE_HOME_GROUPS: Record<string, string[]> = {
   front_desk: ["Front desk", "Patients"],
   doctor: ["Patients", "In-patient care", "Emergency"],
   nurse: ["In-patient care", "Emergency", "Wards and beds"],
-  ambulance_dispatch: ["Ambulance"],
+  ambulance_dispatch: ["Emergency"],
   crm: ["Patient relations"],
   billing: ["Billing"],
   accountant: ["Accounts"],
-  insurance_desk: ["Insurance", "Billing"],
+  insurance_desk: ["Billing"],
   pharmacist: ["Pharmacy"],
   lab: ["Diagnostics"],
   cssd: ["In-patient care"],
-  blood_bank: ["Blood bank"],
-  dietitian: ["In-patient care"],
-  mortuary: ["Mortuary"],
+  blood_bank: ["Diagnostics"],
+  dietitian: ["Wards and beds"],
+  mortuary: ["Emergency"],
   store: ["Store"],
   housekeeping: ["Wards and beds"],
   biomedical: ["Equipment"],
