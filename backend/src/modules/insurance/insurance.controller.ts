@@ -1,4 +1,5 @@
 import { authed } from '../../common/request-context.ts';
+import { setFileHeaders } from '../../common/file-storage.ts';
 import { validate } from '../../common/validate.ts';
 import {
   claimTransitionBody,
@@ -86,10 +87,7 @@ export const insuranceController = {
 
   openDocument: validate({ params: idParams }, async (req, res) => {
     const file = await s.openDocument(authed(req.ctx), req.valid.params.id);
-    res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Content-Length', String(file.sizeBytes));
-    res.setHeader('Content-Disposition', `inline; filename="${file.fileName}"`);
-    res.setHeader('Cache-Control', 'private, no-store');
+    setFileHeaders(res, file);
     file.stream.pipe(res);
   }),
 };

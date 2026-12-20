@@ -121,6 +121,7 @@ const { insuranceService, settlementStatus, claimAgeDays } = await import('./ins
 const { insuranceRepository: repo } = await import('./insurance.repository.ts');
 const { billingService } = await import('../billing/index.ts');
 const { publish } = await import('../../common/events.ts');
+const { patientsService } = await import('../patients/index.ts');
 
 const ctx = makeCtx(['insurance.manage']);
 
@@ -159,6 +160,17 @@ describe('policies', () => {
 });
 
 describe('pre-authorisation', () => {
+  it('refuses a patient whose death is recorded, for policies and pre-authorisations', async () => {
+    const dead = { id: 'patient-1', mrn: 'MRN-1', fullName: 'Asha Rao', deceasedAt: new Date() };
+    vi.mocked(patientsService.brief).mockResolvedValueOnce(dead as never).mockResolvedValueOnce(dead as never);
+    await expect(
+      insuranceService.createPolicy(ctx, { patientId: 'patient-1', insurerId: 'ins-1', tpaId: null, policyNumber: 'X1234', memberId: null, sumInsuredMinor: 1, validFrom: '2026-01-01', validTo: '2027-01-01', relationship: 'SELF', primaryHolderName: null }),
+    ).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    await expect(insuranceService.createPreauth(ctx, { policyId: 'pol-1', admissionId: null, diagnosis: 'X', plannedProcedure: null, requestedMinor: 100 })).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    expect(repo.createPolicy).not.toHaveBeenCalled();
+    expect(repo.createPreauth).not.toHaveBeenCalled();
+  });
+
   it('refuses an amount above the sum insured', async () => {
     await expect(insuranceService.createPreauth(ctx, { policyId: 'pol-1', admissionId: null, diagnosis: 'X', plannedProcedure: null, requestedMinor: 600_000_00 })).rejects.toMatchObject({ code: 'ABOVE_SUM_INSURED' });
   });

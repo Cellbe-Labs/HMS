@@ -100,6 +100,9 @@ export const opdService = {
       const existing = await repo.findByAppointment(ctx.user.branchId, appointmentId, tx);
       if (existing) return present(ctx, existing, tx);
       const appointment = await appointmentsService.beginConsultation(ctx, appointmentId, tx);
+      // A death recorded after check-in (emergency, ward) ends the queue for that patient.
+      const patient = await patientsService.brief(ctx, appointment.patientId, tx);
+      if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', `${patient.fullName} (${patient.mrn}) is recorded as deceased. A visit cannot be started.`);
       const visitNumber = await settingsService.nextId(ctx, 'opd_visit', tx);
       const visit = await repo.create(
         { ...scope(ctx), ...stamp(ctx), visitNumber, appointmentId, patientId: appointment.patientId, doctorId: appointment.doctorId ?? (() => { throw businessRule('DOCTOR_FIRST', 'Choose the doctor first.'); })(), visitType: appointment.visitType },

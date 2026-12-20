@@ -3,7 +3,7 @@ import { auditService, diffChanges } from '../../audit/index.ts';
 import { AppError, businessRule, notFound } from '../../common/errors.ts';
 import { publish } from '../../common/events.ts';
 import { blindIndex, encryptField } from '../../common/field-encryption.ts';
-import { detectFileType, fileStorage } from '../../common/file-storage.ts';
+import { detectFileType, fileStorage, safeFileName } from '../../common/file-storage.ts';
 import { assertVersion } from '../../common/optimistic-lock.ts';
 import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
@@ -220,6 +220,10 @@ async function policyOrThrow(ctx: AuthedContext, id: string, db: Db = prisma) {
   return row;
 }
 
+function assertAlive(patient: { fullName: string; mrn: string; deceasedAt: Date | null }) {
+  if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', `${patient.fullName} (${patient.mrn}) is recorded as deceased. A new policy or pre-authorisation cannot be added.`);
+}
+
 async function preauthOrThrow(ctx: AuthedContext, id: string, db: Db = prisma) {
   const row = await repo.findPreauth(ctx.user.branchId, id, db);
   if (!row) throw notFound('Pre-authorisation');
@@ -243,11 +247,6 @@ async function assertPolicyPayers(ctx: AuthedContext, insurerId: string, tpaId: 
 }
 
 const policyHash = (insurerId: string, number: string) => blindIndex(`${insurerId}:${number}`);
-
-function safeFileName(name: string, extension: string) {
-  const base = name.replace(/\.[^.]*$/, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 80) || 'document';
-  return `${base}.${extension}`;
-}
 
 export const insuranceService = {
   // ---- Payers (insurers, TPAs, corporates, schemes) --------------------------------------------
@@ -304,6 +303,7 @@ export const insuranceService = {
 
   async createPolicy(ctx: AuthedContext, input: CreatePolicyInput) {
     const patient = await patientsService.brief(ctx, input.patientId);
+    assertAlive(patient);
     const day = await today(ctx);
     const row = await prisma.$transaction(async (tx) => {
       await assertPolicyPayers(ctx, input.insurerId, input.tpaId, tx);
@@ -408,6 +408,7 @@ export const insuranceService = {
     const day = await today(ctx);
     if (isoDay(policy.validTo)! < day) throw businessRule('POLICY_EXPIRED', `This policy ended on ${isoDay(policy.validTo)}.`);
     const patient = await patientsService.brief(ctx, policy.patientId);
+    assertAlive(patient);
     let admissionNumber: string | null = null;
     if (input.admissionId) {
       const admission = await ipdService.admissionBrief(ctx, input.admissionId);

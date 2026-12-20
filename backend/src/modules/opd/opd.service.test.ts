@@ -48,6 +48,7 @@ const { settingsService } = await import('../settings/index.ts');
 const { staffService } = await import('../staff/index.ts');
 const { auditService } = await import('../../audit/index.ts');
 const { publish } = await import('../../common/events.ts');
+const { patientsService } = await import('../patients/index.ts');
 
 const doctor = makeCtx(['opd.consult', 'opd.read']);
 const desk = makeCtx(['opd.visits.bill']);
@@ -91,6 +92,12 @@ describe('starting a visit', () => {
     expect(appointmentsService.beginConsultation).toHaveBeenCalledWith(doctor, 'appt-1', expect.anything());
     expect(result).toMatchObject({ visitNumber: 'OPD-000001', doctorDetails: { registrationNumber: 'MH-1' } });
     expect(auditService.record).toHaveBeenCalledWith(doctor, expect.objectContaining({ action: 'create', patientId: 'patient-1' }), expect.anything());
+  });
+
+  it('refuses a patient whose death is recorded', async () => {
+    vi.mocked(patientsService.brief).mockResolvedValueOnce({ id: 'patient-1', mrn: 'MRN-1', fullName: 'Asha Rao', deceasedAt: new Date() } as never);
+    await expect(opdService.start(doctor, 'appt-1')).rejects.toMatchObject({ code: 'PATIENT_DECEASED' });
+    expect(repo.create).not.toHaveBeenCalled();
   });
 
   it('returns the existing visit when started twice', async () => {
