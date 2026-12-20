@@ -137,8 +137,7 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/crm/tasks", label: "Enquiry follow-ups", icon: ListTodo, description: "Call-backs due today and overdue", permission: "crm.enquiries.manage" },
       { href: "/frontdesk/visitors", label: "Visitor passes", icon: BadgeCheck, description: "Passes for visitors and attendants of admitted patients", permission: "frontdesk.visitors.manage" },
       { href: "/frontdesk/directory", label: "Directory", icon: Building2, description: "Where each department is, its OPD timings and desk phone", permission: "frontdesk.enquiry.read" },
-      { href: "/frontdesk/shift-cash", label: "Shift cash", icon: Wallet, description: "Your receipts for a shift by cash, card and UPI, to print and hand over", permission: "billing.payments.record" },
-      { href: "/messages", label: "Patient messages", icon: MessageSquareText, description: "SMS and WhatsApp sent to patients, and what was not sent", permission: "notifications.outbound.read" },
+      { href: "/frontdesk/shift-cash", label: "Shift cash", icon: Wallet, description: "End-of-shift handover: what you collected, to count against the cash drawer", permission: "billing.payments.record" },
       { href: "/queue-display", label: "Waiting-room screen", icon: MonitorPlay, description: "Token numbers for the TV in the waiting area", permission: "appointments.queue.display" },
       { href: "/portal/family-links", label: "Family links", icon: Users, description: "Approve portal users seeing a family member's records", permission: "portal.links.approve" },
     ],
@@ -208,19 +207,15 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    label: "Laboratory",
+    // Lab tests and imaging (X-ray, CT, MRI, ultrasound): both take an order, do the test and release a report.
+    label: "Diagnostics",
     items: [
       { href: "/lab", label: "Lab worklist", icon: FlaskConical, description: "Specimens, orders, results and verified reports", permission: "lab.read" },
-      { href: "/lab/orders/new", label: "Walk-in order", icon: FilePlus2, description: "Order lab tests for walk-in patients", permission: "lab.orders.create" },
-      { href: "/lab/tests", label: "Test master", icon: ListOrdered, description: "Catalog of tests, specimens and normal ranges", permission: "lab.tests.manage" },
-      { href: "/lab/packages", label: "Lab packages", icon: Boxes, description: "Panels such as a full body checkup, billed at one price", permission: "lab.read" },
-    ],
-  },
-  {
-    label: "Radiology",
-    items: [
+      { href: "/lab/orders/new", label: "Order lab tests", icon: FilePlus2, description: "Lab tests for a walk-in patient", permission: "lab.orders.create" },
       { href: "/radiology", label: "Imaging worklist", icon: ScanLine, description: "X-ray, CT, MRI and ultrasound from order to released report", permission: "radiology.read" },
       { href: "/radiology/orders/new", label: "Order imaging", icon: FilePlus2, description: "An imaging study for a walk-in or admitted patient", permission: "radiology.orders.create" },
+      { href: "/lab/tests", label: "Test master", icon: ListOrdered, description: "Catalog of tests, specimens and normal ranges", permission: "lab.tests.manage" },
+      { href: "/lab/packages", label: "Lab packages", icon: Boxes, description: "Panels such as a full body checkup, billed at one price", permission: "lab.read" },
     ],
   },
   {
@@ -296,7 +291,6 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/accounts/vouchers", label: "Vouchers", icon: FileText, description: "Receipts, payments, journals and contra entries", permission: "accounts.read" },
       { href: "/accounts/trial-balance", label: "Trial balance", icon: Scale, description: "Ledger balances as on a date, and the Tally export", permission: "accounts.read" },
       { href: "/accounts/day-end", label: "Day-end posting", icon: CalendarCheck, description: "Post a day's billing to the books, and the day book", permission: "accounts.read" },
-      { href: "/frontdesk/shift-cash", label: "Shift cash", icon: Wallet, description: "Cash, card and UPI handed over per shift", permission: "accounts.post" },
     ],
   },
   {
@@ -338,7 +332,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Hospital setup",
     items: [
-      { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address and registration details on prints", permission: "settings.hospital.update" },
+      { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address, phone and registration details" },
       { href: "/settings/departments", label: "Departments", icon: Layers, description: "Clinical and support departments", permission: "settings.masters.manage" },
       { href: "/settings/services", label: "Services", icon: ReceiptText, description: "What the hospital charges for, and how much", permission: "billing.read" },
       { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.masters.manage" },
@@ -369,7 +363,7 @@ export const ROLE_HOME_GROUPS: Record<string, string[]> = {
   accountant: ["Accounts"],
   insurance_desk: ["Insurance", "Billing"],
   pharmacist: ["Pharmacy"],
-  lab: ["Laboratory"],
+  lab: ["Diagnostics"],
   cssd: ["In-patient care"],
   blood_bank: ["Blood bank"],
   dietitian: ["In-patient care"],

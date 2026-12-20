@@ -1089,7 +1089,7 @@ export const ROLES: RoleDoc[] = [
   { name: "Accountant", key: "accountant", summary: "Chart of accounts, vouchers, day-end billing posting, trial balance and Tally export.", sidebarAreas: ["Accounts", "Billing (read)", "Reports"] },
   { name: "Insurance desk", key: "insurance_desk", summary: "Insurers/TPAs, patient policies, admission pre-authorisations and claims settlement.", sidebarAreas: ["Insurance", "Billing (read)", "IPD (read)"] },
   { name: "Pharmacist", key: "pharmacist", summary: "Medicine master, FEFO batches, OPD dispensing, ward indents, counter sales, returns and NDPS register.", sidebarAreas: ["Pharmacy", "Store (read)", "Billing"] },
-  { name: "Lab", key: "lab", summary: "Test master, sample collection, result entry, dual-person verification, outsourced tests and radiology.", sidebarAreas: ["Laboratory", "Radiology"] },
+  { name: "Lab", key: "lab", summary: "Test master, sample collection, result entry, dual-person verification, outsourced tests and radiology.", sidebarAreas: ["Diagnostics"] },
   { name: "CSSD", key: "cssd", summary: "Sterile instrument sets, autoclave cycles, indicator verification and recall management.", sidebarAreas: ["CSSD (In-patient care)"] },
   { name: "Blood bank", key: "blood_bank", summary: "Donors, screening, component bag inventory, cross-matching, bag issue and reactions.", sidebarAreas: ["Blood bank"] },
   { name: "Dietitian", key: "dietitian", summary: "Diet masters, inpatient diet orders and kitchen ward meal serving list.", sidebarAreas: ["Diet & kitchen", "Hospital setup"] },

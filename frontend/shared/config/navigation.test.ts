@@ -34,7 +34,8 @@ describe("orderNavigation", () => {
 
   it("gates links on the permission their page needs", () => {
     const item = (group: string, label: string) => NAVIGATION.find((g) => g.label === group)?.items.find((i) => i.label === label);
-    expect(item("Accounts", "Shift cash")).toMatchObject({ href: "/frontdesk/shift-cash", permission: "accounts.post" });
+    expect(item("Accounts", "Shift cash")).toBeUndefined();
+    expect(item("Front desk", "Patient messages")).toBeUndefined();
     expect(item("Staff and access", "Users")).toMatchObject({ href: "/settings/users", permission: "users.read" });
     expect(item("Front desk", "Directory")?.permission).toBe("frontdesk.enquiry.read");
     expect(item("Hospital setup", "Services")?.permission).toBe("billing.read");

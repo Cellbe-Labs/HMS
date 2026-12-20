@@ -48,7 +48,10 @@ export function ShiftCashPage() {
 
   return (
     <>
-      <PageHeader title="Shift cash" description="Your receipts for a shift, by how they were paid" />
+      <PageHeader title="Shift cash" description="End-of-shift handover: what you collected by cash, card and UPI" />
+      <p className="mb-4 max-w-3xl text-label text-ink-muted print:hidden">
+        At the end of your shift, count the cash drawer against the Cash row below, print this sheet, and hand it over with the cash to the cashier or accounts. Card and UPI should match the machine and UPI app totals. Refunds you gave are taken off.
+      </p>
       <div className="print:hidden">
         <Card title="Shift">
           <div className="flex flex-wrap items-end gap-3">

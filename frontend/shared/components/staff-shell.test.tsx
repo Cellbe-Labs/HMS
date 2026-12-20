@@ -29,7 +29,7 @@ describe("StaffShell sidebar", () => {
   it("opens one group at a time: opening a group closes the one that was open", async () => {
     const user = userEvent.setup();
     renderShell();
-    const lab = within(nav()).getByRole("button", { name: "Laboratory" });
+    const lab = within(nav()).getByRole("button", { name: "Diagnostics" });
     const beds = within(nav()).getByRole("button", { name: "Wards and beds" });
     // Clear whatever an earlier test left open.
     if (lab.getAttribute("aria-expanded") === "true") await user.click(lab);
@@ -53,7 +53,7 @@ describe("StaffShell sidebar", () => {
   it("opens the group of the page you are on", () => {
     pathname = "/lab";
     renderShell();
-    expect(within(nav()).getByRole("button", { name: "Laboratory" })).toHaveAttribute("aria-expanded", "true");
+    expect(within(nav()).getByRole("button", { name: "Diagnostics" })).toHaveAttribute("aria-expanded", "true");
     expect(within(nav()).getByRole("link", { name: "Lab worklist" })).toHaveAttribute("aria-current", "page");
     expect(within(nav()).getByRole("button", { name: "Wards and beds" })).toHaveAttribute("aria-expanded", "false");
   });

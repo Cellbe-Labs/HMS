@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LocateFixed } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
@@ -233,6 +233,42 @@ function UseMyLocation({ onFound }: { onFound: (p: Position) => void }) {
   );
 }
 
+// What any staff member may see: the facts printed on bills and the public website.
+function HospitalDetails({ hospital: h }: { hospital: Hospital }) {
+  const address = [h.addressLine1, h.addressLine2, `${h.city}, ${h.state} ${h.postalCode}`].filter(Boolean).join(", ");
+  const rows: [string, ReactNode][] = [
+    ["Name", h.name],
+    ["Legal name", h.legalName],
+    ["Address", address],
+    ["Phone", <a key="p" className="font-mono text-primary underline-offset-2 hover:underline" href={`tel:${h.phone}`}>{h.phone}</a>],
+    ["Email", h.email && <a key="e" className="text-primary underline-offset-2 hover:underline" href={`mailto:${h.email}`}>{h.email}</a>],
+    ["Website", h.website && <a key="w" className="text-primary underline-offset-2 hover:underline" href={h.website} target="_blank" rel="noreferrer">{h.website}</a>],
+    ["GSTIN", h.taxNumber && <span key="g" className="font-mono">{h.taxNumber}</span>],
+    ["Registration no.", h.registrationNumber && <span key="r" className="font-mono">{h.registrationNumber}</span>],
+    ["ABDM facility ID (HFR)", h.hfrId && <span key="h" className="font-mono">{h.hfrId}</span>],
+  ];
+  return (
+    <section aria-label="Hospital details" className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 sm:p-5">
+      <div className="flex items-center gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {h.logoUrl && <img src={h.logoUrl} alt="" className="size-16 rounded-sm border border-border object-contain" />}
+        <div>
+          <h2 className="text-section-title">{h.name}</h2>
+          {h.branch && <p className="text-label text-ink-muted">{h.branch.name}</p>}
+        </div>
+      </div>
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[12rem_1fr]">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-label text-ink-muted">{label}</dt>
+            <dd>{value || <span className="text-ink-muted" aria-label="Not set">—</span>}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export function HospitalProfilePage() {
   const hospital = useHospital();
   const showLoading = useMinimumLoading(hospital.isPending);
@@ -240,16 +276,21 @@ export function HospitalProfilePage() {
   return (
     <>
       <PageHeader
-        title="Hospital profile"
+        title={canEdit ? "Hospital profile" : "Hospital details"}
         description={hospital.data ? `Last updated ${formatDateTime(hospital.data.updatedAt, hospital.data.timezone)}` : undefined}
       />
-      {!canEdit && <Alert tone="info" title="View only">Only an admin can change the hospital profile.</Alert>}
       {hospital.isError && <Alert tone="critical" title="Hospital profile could not load">{hospital.error.message}</Alert>}
       {showLoading && <ContentSkeleton />}
       {hospital.data && !showLoading && (
         <>
-          <LogoUpload hospital={hospital.data} canEdit={canEdit} />
-          <HospitalForm hospital={hospital.data} canEdit={canEdit} />
+          {canEdit ? (
+            <>
+              <LogoUpload hospital={hospital.data} canEdit />
+              <HospitalForm hospital={hospital.data} canEdit />
+            </>
+          ) : (
+            <HospitalDetails hospital={hospital.data} />
+          )}
         </>
       )}
     </>

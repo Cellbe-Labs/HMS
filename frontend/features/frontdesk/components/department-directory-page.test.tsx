@@ -1,8 +1,10 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/shared/test/render";
 import { DepartmentDirectoryPage } from "./department-directory-page";
 
+// The directory reads settings through its public hook (another feature's api file is internal).
 const useDepartments = vi.hoisted(() => vi.fn());
 vi.mock("@/features/settings", () => ({ useDepartments }));
 
@@ -22,29 +24,65 @@ const dept = (over: Record<string, unknown>) => ({
   ...over,
 });
 
+const result = (over: Record<string, unknown> = {}) => ({
+  isPending: false,
+  isPlaceholderData: false,
+  error: null,
+  refetch: vi.fn(),
+  data: {
+    data: [dept({}), dept({ id: "d2", code: "RAD", name: "Radiology", kind: "DIAGNOSTIC", floor: null, wing: null, opdTimings: null, phone: null })],
+    meta: { page: 1, pageSize: 25, total: 2, totalPages: 1 },
+  },
+  ...over,
+});
+
 describe("DepartmentDirectoryPage", () => {
   beforeEach(() => useDepartments.mockReset());
 
-  it("shows where each department is, its timings and desk phone", () => {
-    useDepartments.mockReturnValue({
-      isPending: false,
-      isPlaceholderData: false,
-      error: null,
-      data: {
-        data: [dept({}), dept({ id: "d2", name: "Radiology", floor: null, wing: null, opdTimings: null, phone: null })],
-        meta: { page: 1, pageSize: 25, total: 2, totalPages: 1 },
-      },
-    });
+  it("shows where each department is, its timings and a desk phone to call", () => {
+    useDepartments.mockReturnValue(result());
     renderWithApp(<DepartmentDirectoryPage />, { permissions: ["settings.read"] });
 
     expect(screen.getByRole("heading", { name: "Department directory" })).toBeInTheDocument();
     const cardiology = screen.getByText("Cardiology").closest("tr")!;
+    expect(cardiology).toHaveTextContent("CARD · Clinical");
     expect(cardiology).toHaveTextContent("2nd floor, East wing");
     expect(cardiology).toHaveTextContent("Mon-Sat 09:00-17:00");
-    expect(cardiology).toHaveTextContent("98765 43210");
-    expect(screen.getByText("Radiology").closest("tr")).toHaveTextContent("Not set");
-    // Read-only: no edit actions, and only active departments are asked for.
+    expect(screen.getByRole("link", { name: /Call Cardiology desk/ })).toHaveAttribute("href", "tel:9876543210");
+    // Missing details are a muted dash (with a word for screen readers), never blank.
+    const radiology = screen.getByText("Radiology").closest("tr")!;
+    expect(radiology).toHaveTextContent("—");
+    expect(radiology).toHaveTextContent("Not set");
+    expect(screen.queryByRole("link", { name: /Call Radiology/ })).not.toBeInTheDocument();
+    // Read-only, and only active departments, A to Z.
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    expect(useDepartments).toHaveBeenCalledWith(expect.objectContaining({ isActive: true }));
+    expect(useDepartments).toHaveBeenCalledWith(expect.objectContaining({ isActive: true, sort: "name" }));
+  });
+
+  it("searches and filters by type on the API", async () => {
+    const user = userEvent.setup();
+    useDepartments.mockReturnValue(result());
+    renderWithApp(<DepartmentDirectoryPage />, { permissions: ["settings.read"] });
+
+    await user.selectOptions(screen.getByLabelText("Filter by type"), "DIAGNOSTIC");
+    expect(useDepartments).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "DIAGNOSTIC", page: 1 }));
+    await user.type(screen.getByLabelText("Search departments"), "rad");
+    await waitFor(() => expect(useDepartments).toHaveBeenLastCalledWith(expect.objectContaining({ search: "rad", kind: "DIAGNOSTIC" })));
+  });
+
+  it("says when nothing matches", () => {
+    useDepartments.mockReturnValue(result({ data: { data: [], meta: { page: 1, pageSize: 25, total: 0, totalPages: 0 } } }));
+    renderWithApp(<DepartmentDirectoryPage />, { permissions: ["settings.read"] });
+    expect(screen.getByText(/No departments yet/)).toBeInTheDocument();
+  });
+
+  it("shows the error with a way to try again", async () => {
+    const user = userEvent.setup();
+    const refetch = vi.fn();
+    useDepartments.mockReturnValue(result({ data: undefined, error: new Error("Could not load departments"), refetch }));
+    renderWithApp(<DepartmentDirectoryPage />, { permissions: ["settings.read"] });
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load departments");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalled();
   });
 });
