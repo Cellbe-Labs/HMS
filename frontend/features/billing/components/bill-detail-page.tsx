@@ -283,6 +283,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
   const canCancelFinal = usePermission("billing.bills.cancel");
   const canCredit = usePermission("billing.credit_notes.create");
   const canLink = usePermission("billing.payment_links.manage");
+  const canSeePatient = usePermission("patients.read");
   const [crediting, setCrediting] = useState(false);
   const [paying, setPaying] = useState<PaymentTarget | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -350,9 +351,11 @@ export function BillDetailPage({ billId }: { billId: string }) {
         {b.payer.kind !== "SELF" && <StatusPill tone="info">{b.payer.name ?? PAYER_KIND_LABELS[b.payer.kind]} pays {formatMoney(b.payer.shareMinor, hospital.currency)}</StatusPill>}
         {b.status === "FINAL" && b.dueMinor > 0 && <StatusPill tone="warning">{formatMoney(b.dueMinor, hospital.currency)} due</StatusPill>}
         {b.status === "FINAL" && b.dueMinor === 0 && <StatusPill tone="success">Paid in full</StatusPill>}
-        <Link href={`/patients/${b.patient.id}`} className="text-primary hover:underline">
-          Open patient record
-        </Link>
+        {canSeePatient && (
+          <Link href={`/patients/${b.patient.id}`} className="text-primary hover:underline">
+            Open patient record
+          </Link>
+        )}
       </p>
       {b.source === "IPD" && b.status === "DRAFT" && (
         <Alert tone="info" title="Running bill of an inpatient stay">

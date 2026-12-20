@@ -224,6 +224,7 @@ export function OtSchedulePage() {
   const [day, setDay] = useState(today);
   const [booking, setBooking] = useState(false);
   const canBook = usePermission("ot.schedule");
+  const canSetup = usePermission("ot.theatres.manage");
   const { data, isPending, error, isFetching } = useOtSchedule(day);
 
   const header = (
@@ -286,10 +287,15 @@ export function OtSchedulePage() {
       {dayPicker}
       {data.theatres.length === 0 ? (
         <Alert tone="info" title="No theatres set up">
-          Add theatres in OT setup before booking surgeries.{" "}
-          <Link href="/ot/theatres" className="text-primary hover:underline">
-            Go to OT setup
-          </Link>
+          Add theatres in OT setup before booking surgeries.
+          {canSetup && (
+            <>
+              {" "}
+              <Link href="/ot/theatres" className="text-primary hover:underline">
+                Go to OT setup
+              </Link>
+            </>
+          )}
         </Alert>
       ) : (
         <div className="overflow-x-auto rounded-md border border-border bg-surface">

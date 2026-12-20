@@ -36,3 +36,16 @@ describe("BookSurgeryDialog", () => {
     await vi.waitFor(() => expect(staffQuery).toHaveBeenCalledWith(expect.objectContaining({ staffType: "DOCTOR", search: "Meera" })));
   });
 });
+
+describe("OtSchedulePage setup link", () => {
+  it("links to OT setup only for users who can manage theatres", async () => {
+    vi.spyOn(otApi, "schedule").mockResolvedValue({ date: "2026-12-06", timezone: "Asia/Kolkata", theatres: [], surgeries: [] });
+    const { unmount } = renderWithApp(<OtSchedulePage />, { permissions: ["ot.read"] });
+    expect(await screen.findByText("No theatres set up")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to OT setup" })).not.toBeInTheDocument();
+    unmount();
+
+    renderWithApp(<OtSchedulePage />, { permissions: ["ot.read", "ot.theatres.manage"] });
+    expect(await screen.findByRole("link", { name: "Go to OT setup" })).toHaveAttribute("href", "/ot/theatres");
+  });
+});

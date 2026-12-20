@@ -133,6 +133,7 @@ function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: I
   const { hospital } = useSessionInfo();
   const finalise = useFinaliseStayBill(admission.id);
   const discharge = useDischarge(admission.id);
+  const canSeeBill = usePermission('billing.read');
   const [formError, setFormError] = useState<string | null>(null);
   const [serverDue, setServerDue] = useState<number | null>(null);
   const balanceDue = Math.max(bill.balanceDueMinor, serverDue ?? 0);
@@ -223,7 +224,7 @@ function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: I
         <>
           <Alert tone="critical" title={`${formatMoney(balanceDue, hospital.currency)} is still unpaid`}>
             Take the payment at billing, or record why the patient is cleared anyway. The reason is kept in the audit log.
-            {bill.billId && (
+            {canSeeBill && bill.billId && (
               <>
                 {' '}
                 <Link href={`/billing/${bill.billId}`} className="font-medium text-primary underline">

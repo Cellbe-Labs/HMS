@@ -110,5 +110,13 @@ describe("PendingDuesPage", () => {
     expect(within(table).getByText("42 days")).toBeInTheDocument();
     expect(screen.getByText(/due on 1 bill/)).toBeInTheDocument();
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ sort: "-dueMinor", page: 1 }));
+    // Without billing.read the bill number is plain text, not a link to a page that would refuse.
+    expect(within(table).queryByRole("link", { name: "BILL-26-27-00001" })).not.toBeInTheDocument();
+  });
+
+  it("links the bill number when the role can open bills", async () => {
+    vi.spyOn(reportsApi, "listPendingDues").mockResolvedValue(dues);
+    renderWithApp(<PendingDuesPage />, { permissions: ["reports.dues", "billing.read"] });
+    expect(await screen.findByRole("link", { name: "BILL-26-27-00001" })).toHaveAttribute("href", "/billing/bill-1");
   });
 });

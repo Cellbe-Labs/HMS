@@ -74,6 +74,13 @@ describe("BillDetailPage", () => {
     // A cashier cannot refund or cancel a final bill.
     expect(screen.queryByRole("button", { name: "Refund" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel bill" })).not.toBeInTheDocument();
+    // No patients.read, so no link to a patient record that would refuse.
+    expect(screen.queryByRole("link", { name: "Open patient record" })).not.toBeInTheDocument();
+  });
+
+  it("links to the patient record when the role can open it", async () => {
+    setup(bill(), [...cashier, "patients.read"]);
+    expect(await screen.findByRole("link", { name: "Open patient record" })).toBeInTheDocument();
   });
 
   it("takes a payment for the amount due, with a receipt", async () => {

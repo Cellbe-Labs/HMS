@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { DataTable, type Column, type DataTableProps } from "@/shared/components/data-table";
 import { StatusPill } from "@/shared/components/status-pill";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDateTime, formatMoney } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { PAYMENT_KIND_LABELS, PAYMENT_MODE_LABELS, type Payment } from "../types";
@@ -27,6 +28,7 @@ export function PaymentsTable({
   toolbar?: ReactNode;
 } & Pick<DataTableProps<Payment>, "loading" | "busy" | "error" | "sort" | "onSortChange" | "pagination">) {
   const { hospital } = useSessionInfo();
+  const canSeePatient = usePermission("patients.read");
   const columns: Column<Payment>[] = [
     { key: "receipt", header: "Receipt", cell: (p) => <span className="font-mono">{p.receiptNumber}</span> },
     { key: "at", header: "When", sortKey: "receivedAt", cell: (p) => <span className="font-mono text-label whitespace-nowrap">{formatDateTime(p.receivedAt, hospital.timezone)}</span> },
@@ -35,11 +37,14 @@ export function PaymentsTable({
           {
             key: "patient",
             header: "Patient",
-            cell: (p: Payment) => (
-              <Link href={`/patients/${p.patient.id}`} className="text-primary hover:underline">
-                {p.patient.fullName}
-              </Link>
-            ),
+            cell: (p: Payment) =>
+              canSeePatient ? (
+                <Link href={`/patients/${p.patient.id}`} className="text-primary hover:underline">
+                  {p.patient.fullName}
+                </Link>
+              ) : (
+                p.patient.fullName
+              ),
           },
         ]
       : []),

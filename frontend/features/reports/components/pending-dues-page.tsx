@@ -6,6 +6,7 @@ import { DataTable, type Column } from "@/shared/components/data-table";
 import { SearchInput } from "@/shared/components/search-input";
 import { StatusPill } from "@/shared/components/status-pill";
 import { useListState } from "@/shared/hooks/use-list-state";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDate, formatMoney } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { usePendingDues } from "../hooks/use-reports";
@@ -16,6 +17,7 @@ import { DateRangeFields, ReportFrame } from "./report-frame";
 // come from billing's own bills.
 export function PendingDuesPage() {
   const { hospital } = useSessionInfo();
+  const canOpenBill = usePermission("billing.read");
   const list = useListState({ sort: { key: "dueMinor", direction: "desc" } });
   const [range, setRange] = useState<DateRange>({ from: "", to: "" });
   const dues = usePendingDues({ ...list.query, from: range.from || undefined, to: range.to || undefined });
@@ -27,11 +29,14 @@ export function PendingDuesPage() {
       key: "bill",
       header: "Bill",
       sortKey: "billNumber",
-      cell: (d) => (
-        <Link href={`/billing/${d.billId}`} className="font-mono text-primary hover:underline">
-          {d.billNumber}
-        </Link>
-      ),
+      cell: (d) =>
+        canOpenBill ? (
+          <Link href={`/billing/${d.billId}`} className="font-mono text-primary hover:underline">
+            {d.billNumber}
+          </Link>
+        ) : (
+          <span className="font-mono">{d.billNumber}</span>
+        ),
     },
     {
       key: "patient",

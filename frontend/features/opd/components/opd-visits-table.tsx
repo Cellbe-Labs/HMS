@@ -31,6 +31,7 @@ export function OpdVisitsTable({
   const canRead = usePermission("opd.read");
   const canConsult = usePermission("opd.consult");
   const canBill = usePermission("opd.visits.bill");
+  const canSeeBill = usePermission("billing.read");
 
   const columns: Column<OpdVisitSummary>[] = [
     {
@@ -89,10 +90,12 @@ export function OpdVisitsTable({
       header: "Bill",
       cell: (v) => {
         if (v.billId) {
-          return (
+          return canSeeBill ? (
             <Link href={`/billing/${v.billId}`} className="font-mono text-label text-primary hover:underline">
               Billed
             </Link>
+          ) : (
+            <StatusPill tone="success">Billed</StatusPill>
           );
         }
         if (v.status === "COMPLETED") {

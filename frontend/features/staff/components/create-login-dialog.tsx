@@ -7,6 +7,7 @@ import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { ApiError } from "@/shared/lib/api-client";
 import { useCreateAccount } from "../hooks/use-staff";
 import type { StaffProfile, StaffType } from "../types";
@@ -21,6 +22,7 @@ const SUGGESTED_ROLE: Partial<Record<StaffType, string>> = {
 
 // Creates a login account for a staff member and links it, in one step.
 export function CreateLoginDialog({ staff, open, onClose }: { staff: StaffProfile; open: boolean; onClose: () => void }) {
+  const canSeeUsers = usePermission("users.read");
   const roles = useRoles(open);
   const create = useCreateAccount(staff.id);
   const suggested = roles.data?.find((r) => r.key === SUGGESTED_ROLE[staff.staffType])?.id ?? "";
@@ -63,9 +65,11 @@ export function CreateLoginDialog({ staff, open, onClose }: { staff: StaffProfil
         title="Login created and linked"
         footer={
           <>
-            <Link href={`/settings/users/${result.userId}`} className={buttonClass("secondary")}>
-              Open login account
-            </Link>
+            {canSeeUsers && (
+              <Link href={`/settings/users/${result.userId}`} className={buttonClass("secondary")}>
+                Open login account
+              </Link>
+            )}
             <Button onClick={close}>Done</Button>
           </>
         }

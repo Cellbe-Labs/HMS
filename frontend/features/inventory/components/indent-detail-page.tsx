@@ -114,7 +114,8 @@ export function IndentDetailPage({ indentId }: { indentId: string }) {
 
   const i = indent.data;
   const isOpen = i.status === "REQUESTED" || i.status === "PARTLY_ISSUED";
-  const mayCancel = isOpen && (canIssue || (canRaise && i.requestedBy === userId));
+  // The cancel route needs indents.create; the service then lets issuers cancel any, others only their own.
+  const mayCancel = isOpen && canRaise && (canIssue || i.requestedBy === userId);
 
   return (
     <>

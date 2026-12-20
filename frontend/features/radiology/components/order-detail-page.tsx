@@ -253,6 +253,7 @@ function OrderView({ order }: { order: RadiologyOrder }) {
   const canOrder = usePermission("radiology.orders.create");
   const canWrite = usePermission("radiology.reports.write");
   const canVerify = usePermission("radiology.reports.verify");
+  const canReadBills = usePermission("billing.read");
   const canWork = canOrder || canWrite;
   const act = useRadiologyAction(order);
   const [dialog, setDialog] = useState<"schedule" | "cancel" | "verify" | null>(null);
@@ -328,7 +329,7 @@ function OrderView({ order }: { order: RadiologyOrder }) {
           </DetailRow>
           {order.status === "CANCELLED" && <DetailRow label="Cancelled because">{order.cancelReason}</DetailRow>}
           {order.chargeNote && <DetailRow label="Not charged">{order.chargeNote}</DetailRow>}
-          {order.billId && (
+          {order.billId && canReadBills && (
             <DetailRow label="Bill">
               <Link href={`/billing/${order.billId}`} className="text-primary hover:underline">
                 Open bill

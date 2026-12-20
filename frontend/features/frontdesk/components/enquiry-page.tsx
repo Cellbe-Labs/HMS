@@ -193,6 +193,7 @@ export function EnquiryPage() {
   const beds = useBedAvailability();
   const doctors = useDoctorsToday();
   const working = doctors.data?.doctors.filter((d) => !d.onLeave).length;
+  const canPass = usePermission("frontdesk.visitors.manage");
 
   return (
     <>
@@ -200,7 +201,7 @@ export function EnquiryPage() {
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Free beds" icon={BedDouble} loading={summary.isPending} value={summary.data?.freeBeds ?? 0} meta={summary.data ? `of ${summary.data.totalBeds} beds` : undefined} />
         <StatCard label="Doctors in today" icon={Stethoscope} loading={doctors.isPending} value={working ?? 0} meta="With OPD sessions" />
-        <StatCard label="Visitors inside" icon={DoorOpen} loading={summary.isPending} value={summary.data?.visitorsInside ?? 0} meta="Checked in on a pass" href="/frontdesk/visitors" />
+        <StatCard label="Visitors inside" icon={DoorOpen} loading={summary.isPending} value={summary.data?.visitorsInside ?? 0} meta="Checked in on a pass" href={canPass ? "/frontdesk/visitors" : undefined} />
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
         <PatientLookup />

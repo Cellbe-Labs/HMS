@@ -48,6 +48,7 @@ export function UserDetailPage({ userId, linkedStaff, activity, embedded = false
   const canDeactivate = usePermission("users.deactivate");
   const canReset = usePermission("users.reset_password");
   const canManageSessions = usePermission("users.sessions.manage");
+  const canSeeRoles = usePermission("roles.read");
 
   const sessions = useUserSessions(userId, canManageSessions);
   const endSession = useEndUserSession(userId);
@@ -129,9 +130,11 @@ export function UserDetailPage({ userId, linkedStaff, activity, embedded = false
             <Row label="Phone">{u.phone && <span className="font-mono">{formatPhone(u.phone)}</span>}</Row>
             <Row label={u.roles.length === 1 ? "Role" : "Roles"}>
               {roleNames(u.roles)}{" "}
-              <Link href="/settings/roles" className="text-label text-primary hover:underline">
-                See what it can do
-              </Link>
+              {canSeeRoles && (
+                <Link href="/settings/roles" className="text-label text-primary hover:underline">
+                  See what it can do
+                </Link>
+              )}
             </Row>
             <Row label="Last login">{u.lastLoginAt ? <span className="font-mono">{formatDateTime(u.lastLoginAt, hospital.timezone)}</span> : "Never"}</Row>
             <Row label="Password set">

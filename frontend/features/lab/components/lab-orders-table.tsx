@@ -28,6 +28,8 @@ export function LabOrdersTable({
 } & Pick<DataTableProps<LabOrderSummary>, "loading" | "busy" | "error" | "sort" | "onSortChange" | "pagination">) {
   const { hospital } = useSessionInfo();
   const canRead = usePermission("lab.read");
+  const canReadPatients = usePermission("patients.read");
+  const canReadBills = usePermission("billing.read");
 
   const columns: Column<LabOrderSummary>[] = [
     {
@@ -48,11 +50,14 @@ export function LabOrdersTable({
           {
             key: "patient",
             header: "Patient",
-            cell: (o: LabOrderSummary) => (
-              <Link href={`/patients/${o.patientId}`} className="font-medium text-primary hover:underline">
-                {o.patientName}
-              </Link>
-            ),
+            cell: (o: LabOrderSummary) =>
+              canReadPatients ? (
+                <Link href={`/patients/${o.patientId}`} className="font-medium text-primary hover:underline">
+                  {o.patientName}
+                </Link>
+              ) : (
+                <span className="font-medium">{o.patientName}</span>
+              ),
           },
         ]
       : []),
@@ -110,6 +115,7 @@ export function LabOrdersTable({
       key: "bill",
       header: "Bill",
       cell: (o) => {
+        if (o.billId && !canReadBills) return <span className="text-label">Billed</span>;
         if (o.billId) {
           return (
             <Link href={`/billing/${o.billId}`} className="font-mono text-label text-primary hover:underline">

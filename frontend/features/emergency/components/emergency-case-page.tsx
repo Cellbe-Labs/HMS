@@ -37,6 +37,7 @@ export function EmergencyCasePage({ caseId }: { caseId: string }) {
   const canReadPatients = usePermission("patients.read");
   const canRegister = usePermission("emergency.register");
   const canDispose = usePermission("emergency.disposition");
+  const canOpenAdmission = usePermission("ipd.read");
   const [dialog, setDialog] = useState<"start" | "details" | "admit" | "DISCHARGED" | "TRANSFERRED" | null>(null);
 
   if (query.isPending) return <PageSkeleton variant="patient" />;
@@ -116,7 +117,7 @@ export function EmergencyCasePage({ caseId }: { caseId: string }) {
             )}
             {c.disposition && <DetailRow label="Left">{c.disposition}</DetailRow>}
             {c.dispositionNotes && <DetailRow label="Notes on leaving">{c.dispositionNotes}</DetailRow>}
-            {c.admissionId && (
+            {canOpenAdmission && c.admissionId && (
               <DetailRow label="Admission">
                 <Link href={`/ipd/${c.admissionId}`} className="text-primary hover:underline">
                   Open the admission

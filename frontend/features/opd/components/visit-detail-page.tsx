@@ -43,6 +43,7 @@ function CompletedVisitView({
 }) {
   const { hospital } = useSessionInfo();
   const canBill = usePermission("opd.visits.bill");
+  const canSeeBill = usePermission("billing.read");
 
   return (
     <div className="flex flex-col gap-6">
@@ -66,7 +67,7 @@ function CompletedVisitView({
               {makingBill ? "Making bill…" : "Make bill"}
             </Button>
           )}
-          {visit.billId && (
+          {canSeeBill && visit.billId && (
             <Link href={`/billing/${visit.billId}`} className={buttonClass("secondary")}>
               View bill
             </Link>

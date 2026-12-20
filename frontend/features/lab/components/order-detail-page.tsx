@@ -72,6 +72,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const canEnter = usePermission("lab.results.enter");
   const canVerify = usePermission("lab.results.verify");
   const canOutsource = usePermission("lab.outsource.manage");
+  const canReadBills = usePermission("billing.read");
 
   // Dialog states
   const [outsourceOpen, setOutsourceOpen] = useState(false);
@@ -188,7 +189,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           <div className="flex items-center gap-2">
             <StatusPill tone={statusInfo.tone}>{statusInfo.label}</StatusPill>
 
-            {order.billId && (
+            {order.billId && canReadBills && (
               <Link href={`/billing/${order.billId}`} className={buttonClass("secondary", "md")}>
                 View bill
               </Link>

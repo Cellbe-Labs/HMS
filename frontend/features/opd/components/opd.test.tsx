@@ -168,6 +168,20 @@ describe("VisitDetailPage", () => {
   });
 });
 
+describe("View bill link", () => {
+  it("shows View bill only with billing.read", async () => {
+    vi.spyOn(opdApi, "get").mockResolvedValue({ ...FIXTURE_COMPLETED_VISIT, billId: "bill-1" });
+    vi.spyOn(patientsApi, "get").mockResolvedValue(mockPatient);
+    const { unmount } = renderWithApp(<VisitDetailPage visitId="visit-2" />, { permissions: ["opd.read", "patients.read"] });
+    expect(await screen.findByRole("link", { name: /Print prescription/i })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View bill" })).not.toBeInTheDocument();
+    unmount();
+
+    renderWithApp(<VisitDetailPage visitId="visit-2" />, { permissions: ["opd.read", "patients.read", "billing.read"] });
+    expect(await screen.findByRole("link", { name: "View bill" })).toHaveAttribute("href", "/billing/bill-1");
+  });
+});
+
 describe("ConsultStartPage", () => {
   it("starts visit and navigates to the visit record", async () => {
     const startSpy = vi.spyOn(opdApi, "start").mockResolvedValue(FIXTURE_OPD_VISIT);

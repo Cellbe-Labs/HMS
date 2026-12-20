@@ -11,6 +11,7 @@ import { SearchInput } from '@/shared/components/search-input';
 import { StatCard } from '@/shared/components/stat-card';
 import { useDebouncedValue } from '@/shared/hooks/use-debounced-value';
 import { formatDateTime } from '@/shared/lib/format';
+import { usePermission } from '@/shared/hooks/use-permission';
 import { useSessionInfo } from '@/shared/lib/session-context';
 import { StatusPill } from '@/shared/components/status-pill';
 import { useAdmissions } from '../hooks/use-ipd';
@@ -24,6 +25,7 @@ export function AdmissionListPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 25;
   const [admitOpen, setAdmitOpen] = useState(false);
+  const canAdmit = usePermission('ipd.admit');
 
   const term = useDebouncedValue(search.trim());
   const { admissions, total, busy, loading, error, refresh } = useAdmissions({
@@ -104,10 +106,12 @@ export function AdmissionListPage() {
               <RefreshCw className="mr-2 size-4" />
               Refresh
             </Button>
-            <Button variant="primary" onClick={() => setAdmitOpen(true)}>
-              <Plus className="mr-2 size-4" />
-              Admit patient
-            </Button>
+            {canAdmit && (
+              <Button variant="primary" onClick={() => setAdmitOpen(true)}>
+                <Plus className="mr-2 size-4" />
+                Admit patient
+              </Button>
+            )}
           </div>
         }
       />

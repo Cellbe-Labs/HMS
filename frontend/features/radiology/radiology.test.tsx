@@ -90,3 +90,15 @@ describe("RadiologyOrderPage", () => {
     await vi.waitFor(() => expect(perform).toHaveBeenCalledWith("rad-1", { version: 3, note: null }));
   });
 });
+
+describe("RadiologyOrderPage bill link", () => {
+  it("links the bill only for staff who can read bills", async () => {
+    vi.spyOn(radiologyApi, "getOrder").mockResolvedValue(radiologyOrder({ billId: "bill-9" }));
+    const first = renderWithApp(<RadiologyOrderPage orderId="rad-1" />, { permissions: RADIOLOGIST });
+    await screen.findByRole("heading", { name: radiologyOrder().studyName });
+    expect(screen.queryByRole("link", { name: "Open bill" })).not.toBeInTheDocument();
+    first.unmount();
+    renderWithApp(<RadiologyOrderPage orderId="rad-1" />, { permissions: [...RADIOLOGIST, "billing.read"] });
+    expect(await screen.findByRole("link", { name: "Open bill" })).toHaveAttribute("href", "/billing/bill-9");
+  });
+});

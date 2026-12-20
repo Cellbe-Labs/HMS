@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { patientsApi } from "@/features/patients";
 import { renderWithApp } from "@/shared/test/render";
 import { labApi } from "./api/lab-api";
+import { LabOrdersTable } from "./components/lab-orders-table";
 import { OrderDetailPage } from "./components/order-detail-page";
 import { WalkInOrderPage } from "./components/walk-in-order-page";
 import { createWalkInOrderSchema, labPackageSchema, outsourceSchema, toOutsourceBody } from "./schemas/lab-schemas";
-import { FIXTURE_LAB_ORDER_COLLECTED, FIXTURE_LAB_PACKAGE, FIXTURE_LAB_TEST_SUMMARY } from "./test-fixtures";
+import { FIXTURE_LAB_ORDER_COLLECTED, FIXTURE_LAB_ORDER_SUMMARY, FIXTURE_LAB_PACKAGE, FIXTURE_LAB_TEST_SUMMARY } from "./test-fixtures";
 import type { LabOrderDetail } from "./types";
 
 const push = vi.fn();
@@ -226,5 +227,19 @@ describe("outside lab report upload", () => {
     vi.spyOn(labApi, "getOrder").mockResolvedValue(attached);
     renderWithApp(<OrderDetailPage orderId="ord-1" />, { permissions: ["lab.read", "patients.read"] });
     expect(await screen.findByRole("button", { name: /Open outside lab report/ })).toBeInTheDocument();
+  });
+});
+
+describe("LabOrdersTable links by permission", () => {
+  it("shows the patient and bill as plain text without patients.read or billing.read", () => {
+    renderWithApp(<LabOrdersTable orders={[FIXTURE_LAB_ORDER_SUMMARY]} />, { permissions: ["lab.read"] });
+    expect(screen.getByText("Aarav Sharma").closest("a")).toBeNull();
+    expect(screen.getByText("Billed").closest("a")).toBeNull();
+  });
+
+  it("links them with the permissions", () => {
+    renderWithApp(<LabOrdersTable orders={[FIXTURE_LAB_ORDER_SUMMARY]} />, { permissions: ["lab.read", "patients.read", "billing.read"] });
+    expect(screen.getByRole("link", { name: "Aarav Sharma" })).toHaveAttribute("href", "/patients/pat-1");
+    expect(screen.getByRole("link", { name: "Billed" })).toHaveAttribute("href", "/billing/bill-1");
   });
 });
