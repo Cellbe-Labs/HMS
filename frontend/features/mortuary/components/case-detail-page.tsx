@@ -25,6 +25,7 @@ export function MortuaryCaseDetailPage({ caseId }: { caseId: string }) {
   const q = useMortuaryCase(caseId);
   const canManage = usePermission("mortuary.manage");
   const canRelease = usePermission("mortuary.release");
+  const canSeeEmergency = usePermission("emergency.read");
   const [open, setOpen] = useState<Open>(null);
 
   if (q.isPending) return <PageSkeleton variant="patient" />;
@@ -84,7 +85,7 @@ export function MortuaryCaseDetailPage({ caseId }: { caseId: string }) {
               <>
                 <DetailRow label="Police station">{c.policeStation}</DetailRow>
                 <DetailRow label="FIR number">{c.firNumber && <span className="font-mono">{c.firNumber}</span>}</DetailRow>
-                <DetailRow label="Emergency case">{c.emergencyCaseId && <Link href={`/emergency/${c.emergencyCaseId}`} className="text-primary underline">Open the emergency case</Link>}</DetailRow>
+                <DetailRow label="Emergency case">{c.emergencyCaseId && (canSeeEmergency ? <Link href={`/emergency/${c.emergencyCaseId}`} className="text-primary underline">Open the emergency case</Link> : "Linked to an emergency case")}</DetailRow>
               </>
             )}
           </DetailList>

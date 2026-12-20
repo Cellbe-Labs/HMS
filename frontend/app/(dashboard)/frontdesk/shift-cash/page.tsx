@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Shift cash" };
 
 export default function Page() {
   return (
-    <RequirePermission permission="billing.payments.record">
+    <RequirePermission anyOf={["billing.payments.record", "accounts.post"]}>
       <ShiftCashPage />
     </RequirePermission>
   );

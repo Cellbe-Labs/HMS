@@ -3910,7 +3910,7 @@ export interface paths {
         };
         /**
          * Suppliers
-         * @description Permission: inventory.read
+         * @description Permission: inventory.read or pharmacy.purchases.create (to pick the supplier on a pharmacy purchase).
          */
         get: {
             parameters: {
@@ -4641,7 +4641,7 @@ export interface paths {
         put?: never;
         /**
          * Finalise a draft bill and give it its bill number
-         * @description Permission: billing.bills.create. A bill with a discount also needs billing.discount.approve (403 DISCOUNT_APPROVAL_REQUIRED); the approver is recorded. The bill can then take payments and no longer changes. 422 BILL_NOT_DRAFT, BILL_EMPTY, IPD_BILL (an inpatient running bill is finalised at discharge).
+         * @description Permission: billing.bills.create or billing.discount.approve. A bill with a discount also needs billing.discount.approve (403 DISCOUNT_APPROVAL_REQUIRED); the approver is recorded. The bill can then take payments and no longer changes. 422 BILL_NOT_DRAFT, BILL_EMPTY, IPD_BILL (an inpatient running bill is finalised at discharge).
          */
         post: {
             parameters: {

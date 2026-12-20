@@ -9,6 +9,7 @@ import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { ApiError } from "@/shared/lib/api-client";
+import { useSessionInfo } from "@/shared/lib/session-context";
 import { useCreateAccount } from "../hooks/use-staff";
 import type { StaffProfile, StaffType } from "../types";
 
@@ -24,8 +25,11 @@ const SUGGESTED_ROLE: Partial<Record<StaffType, string>> = {
 export function CreateLoginDialog({ staff, open, onClose }: { staff: StaffProfile; open: boolean; onClose: () => void }) {
   const canSeeUsers = usePermission("users.read");
   const roles = useRoles(open);
+  const mine = useSessionInfo().permissions;
+  // The API refuses to give a role with permissions you lack (PRIVILEGE_ESCALATION), so only those you can give are listed.
+  const givable = roles.data?.filter((r) => r.permissions.every((p) => mine.has(p)));
   const create = useCreateAccount(staff.id);
-  const suggested = roles.data?.find((r) => r.key === SUGGESTED_ROLE[staff.staffType])?.id ?? "";
+  const suggested = givable?.find((r) => r.key === SUGGESTED_ROLE[staff.staffType])?.id ?? "";
   const [email, setEmail] = useState(staff.email ?? "");
   const [roleId, setRoleId] = useState("");
   const [password, setPassword] = useState("");
@@ -110,7 +114,7 @@ export function CreateLoginDialog({ staff, open, onClose }: { staff: StaffProfil
         <Field label="Role" htmlFor="login-role" required hint="Decides what they can see and do. Add more roles later on their user page.">
           <Select id="login-role" className="max-w-72" value={chosenRole} onChange={(e) => setRoleId(e.target.value)}>
             <option value="">Choose a role</option>
-            {roles.data?.map((r) => (
+            {givable?.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
               </option>

@@ -31,4 +31,17 @@ describe("orderNavigation", () => {
     const existing = new Set(NAVIGATION.map((g) => g.label));
     for (const groups of Object.values(ROLE_HOME_GROUPS)) for (const label of groups) expect(existing).toContain(label);
   });
+
+  it("gates links on the permission their page needs", () => {
+    const item = (group: string, label: string) => NAVIGATION.find((g) => g.label === group)?.items.find((i) => i.label === label);
+    expect(item("Accounts", "Shift cash")).toMatchObject({ href: "/frontdesk/shift-cash", permission: "accounts.post" });
+    expect(item("Staff and access", "Users")).toMatchObject({ href: "/settings/users", permission: "users.read" });
+    expect(item("Front desk", "Directory")?.permission).toBe("frontdesk.enquiry.read");
+    expect(item("Hospital setup", "Services")?.permission).toBe("billing.read");
+  });
+
+  it("shows indenting roles only the store pages they use", () => {
+    const store = NAVIGATION.find((g) => g.label === "Store")!.items;
+    expect(store.filter((i) => i.permission === "inventory.read").map((i) => i.label)).toEqual(["Store overview", "Items", "Indents", "Purchase orders"]);
+  });
 });

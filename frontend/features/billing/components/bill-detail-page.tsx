@@ -194,6 +194,29 @@ function DraftBill({ bill }: { bill: BillDetail }) {
   );
 }
 
+// A discount approver without billing.bills.create can finalise a draft but not change it.
+function FinaliseDraft({ bill }: { bill: BillDetail }) {
+  const finalise = useFinaliseBill(bill.id);
+  return (
+    <div className="flex flex-col gap-3">
+      {finalise.error && (
+        <Alert tone="critical" title="Not finalised">
+          {finalise.error.message}
+        </Alert>
+      )}
+      <div>
+        <Button
+          variant="secondary"
+          disabled={finalise.isPending || bill.items.length === 0}
+          onClick={() => finalise.mutate(bill.version, { onSuccess: (b) => toast(`${b.billNumber} finalised`) })}
+        >
+          <BadgeCheck size={18} aria-hidden /> Finalise bill
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function BillLines({ bill }: { bill: BillDetail }) {
   const { hospital } = useSessionInfo();
   const columns: Column<BillItem>[] = [
@@ -281,6 +304,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
   const canTake = usePermission("billing.payments.record");
   const canRefund = usePermission("billing.refunds.create");
   const canCancelFinal = usePermission("billing.bills.cancel");
+  const canApproveDiscount = usePermission("billing.discount.approve");
   const canCredit = usePermission("billing.credit_notes.create");
   const canLink = usePermission("billing.payment_links.manage");
   const canSeePatient = usePermission("patients.read");
@@ -369,6 +393,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
         </Alert>
       )}
       {b.status === "DRAFT" && canMake ? <DraftBill bill={b} /> : <BillLines bill={b} />}
+      {b.status === "DRAFT" && !canMake && canApproveDiscount && b.source !== "IPD" && <FinaliseDraft bill={b} />}
       {b.status !== "DRAFT" && (
         <Card title="Receipts" description="Payments and refunds on this bill. Receipts are never edited; a mistake is put right with a refund.">
           <PaymentsTable caption="Receipts on this bill" payments={b.payments} />

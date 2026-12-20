@@ -247,6 +247,41 @@ export const REVOKED_FROM_DEFAULT_ROLES: Readonly<Record<string, readonly Permis
     'crm.read',
     'crm.manage',
   ],
+  // 20 Dec 2026 role review: Management reads and approves; it no longer bills, refunds, edits rate
+  // lists or ward setup, or reads clinical charts and the MLC register. Hospital admin keeps these.
+  management: [
+    'notifications.outbound.read',
+    'billing.bills.create',
+    'billing.refunds.create',
+    'billing.tariffs.manage',
+    'billing.corporates.manage',
+    'billing.credit_notes.create',
+    'billing.bills.cancel',
+    'billing.packages.manage',
+    'beds.manage',
+    'nursing.read',
+    'emergency.mlc.read',
+    'icu.read',
+    'ot.read',
+    'pharmacy.register.read',
+  ],
+  // The supplier list for pharmacy purchases now needs only pharmacy.purchases.create.
+  pharmacist: ['inventory.read'],
+};
+
+// Permissions added to an existing default role's bundle (not new to the catalog). `npm run db:seed`
+// grants them to that role in existing databases too; it otherwise only grants catalog additions.
+export const ADDED_TO_DEFAULT_ROLES: Readonly<Record<string, readonly Permission[]>> = {
+  // 20 Dec 2026 role review: reports each desk needs for its own work, and store can report a breakdown.
+  billing: ['reports.read', 'reports.dues'],
+  cssd: ['assets.report', 'inventory.read', 'inventory.indents.create', 'ot.read'],
+  housekeeping: ['assets.report', 'inventory.read', 'inventory.indents.create'],
+  mortuary: ['assets.report', 'emergency.mlc.read'],
+  dietitian: ['assets.report', 'inventory.read', 'inventory.indents.create'],
+  blood_bank: ['inventory.read', 'inventory.indents.create'],
+  nurse: ['lab.samples.collect'],
+  accountant: ['reports.revenue'],
+  store: ['assets.report'],
 };
 
 export const DEFAULT_ROLES: ReadonlyArray<{
@@ -373,6 +408,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'quality.incidents.report',
       'hr.leave.apply',
       'hr.attendance.self',
+      'lab.samples.collect',
     ],
   },
   {
@@ -440,13 +476,13 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     key: 'billing',
     name: 'Billing',
     description: 'Bills, payments, deposits, refunds.',
-    permissions: ['settings.read', 'patients.read', 'staff.read', 'billing.read', 'billing.bills.create', 'billing.payments.record', 'billing.refunds.create', 'billing.credit_notes.create', 'ipd.read', 'ipd.discharge.clear', 'portal.links.manage', 'opd.visits.list', 'opd.visits.bill', 'insurance.read', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'billing.payment_links.manage', 'billing.packages.manage'],
+    permissions: ['settings.read', 'patients.read', 'staff.read', 'billing.read', 'billing.bills.create', 'billing.payments.record', 'billing.refunds.create', 'billing.credit_notes.create', 'ipd.read', 'ipd.discharge.clear', 'portal.links.manage', 'opd.visits.list', 'opd.visits.bill', 'insurance.read', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'billing.payment_links.manage', 'billing.packages.manage', 'reports.read', 'reports.dues'],
   },
   {
     key: 'accountant',
     name: 'Accountant',
     description: 'Chart of accounts, vouchers, day-end posting, ledgers and trial balance.',
-    permissions: ['settings.read', 'billing.read', 'reports.read', 'accounts.read', 'accounts.vouchers.manage', 'accounts.post', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+    permissions: ['settings.read', 'billing.read', 'reports.read', 'accounts.read', 'accounts.vouchers.manage', 'accounts.post', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'reports.revenue'],
   },
   {
     key: 'insurance_desk',
@@ -461,7 +497,6 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     permissions: [
       'settings.read',
       'patients.read',
-      'inventory.read',
       'pharmacy.read',
       'pharmacy.medicines.manage',
       'pharmacy.purchases.create',
@@ -509,7 +544,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     key: 'cssd',
     name: 'CSSD',
     description: 'Central Sterile Services: instrument sets, sterilisation cycles, issue and return.',
-    permissions: ['settings.read', 'cssd.read', 'cssd.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+    permissions: ['settings.read', 'cssd.read', 'cssd.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'assets.report', 'inventory.read', 'inventory.indents.create', 'ot.read'],
   },
   {
     key: 'blood_bank',
@@ -528,19 +563,21 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'quality.incidents.report',
       'hr.leave.apply',
       'hr.attendance.self',
+      'inventory.read',
+      'inventory.indents.create',
     ],
   },
   {
     key: 'dietitian',
     name: 'Dietitian',
     description: 'Diet types, diet orders of admitted patients, the kitchen meal list and the pantry.',
-    permissions: ['settings.read', 'patients.read', 'ipd.read', 'diet.read', 'diet.orders.manage', 'diet.kitchen.manage', 'diet.masters.manage', 'diet.pantry.order', 'diet.pantry.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+    permissions: ['settings.read', 'patients.read', 'ipd.read', 'diet.read', 'diet.orders.manage', 'diet.kitchen.manage', 'diet.masters.manage', 'diet.pantry.order', 'diet.pantry.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'assets.report', 'inventory.read', 'inventory.indents.create'],
   },
   {
     key: 'mortuary',
     name: 'Mortuary',
     description: 'Cold chambers, body admission, death certificate details and handover.',
-    permissions: ['settings.read', 'patients.read', 'mortuary.read', 'mortuary.manage', 'mortuary.release', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+    permissions: ['settings.read', 'patients.read', 'mortuary.read', 'mortuary.manage', 'mortuary.release', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'assets.report', 'emergency.mlc.read'],
   },
   {
     key: 'store',
@@ -560,13 +597,14 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'quality.incidents.report',
       'hr.leave.apply',
       'hr.attendance.self',
+      'assets.report',
     ],
   },
   {
     key: 'housekeeping',
     name: 'Housekeeping',
     description: 'Cleaning requests, checklists and the housekeeping board; frees beds once cleaned.',
-    permissions: ['beds.read', 'staff.read', 'housekeeping.read', 'housekeeping.request', 'housekeeping.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+    permissions: ['beds.read', 'staff.read', 'housekeeping.read', 'housekeeping.request', 'housekeeping.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'assets.report', 'inventory.read', 'inventory.indents.create'],
   },
   {
     key: 'biomedical',
@@ -586,26 +624,13 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'staff.read',
       'inventory.read',
       'appointments.read',
-      'notifications.outbound.read',
       'opd.visits.list',
       'billing.read',
-      'billing.bills.create',
-      'billing.refunds.create',
-      'billing.tariffs.manage',
-      'billing.corporates.manage',
-      'billing.credit_notes.create',
       'billing.discount.approve',
-      'billing.bills.cancel',
       'beds.read',
-      'beds.manage',
       'ipd.read',
-      'nursing.read',
       'emergency.read',
-      'emergency.mlc.read',
-      'icu.read',
-      'ot.read',
       'radiology.read',
-      'pharmacy.register.read',
       'reports.read',
       'reports.revenue',
       'reports.dues',
@@ -620,7 +645,6 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'portal.feedback.read',
       'hr.leave.apply',
       'hr.attendance.self',
-      'billing.packages.manage',
     ],
   },
   {

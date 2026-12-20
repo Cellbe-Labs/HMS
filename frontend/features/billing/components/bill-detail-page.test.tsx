@@ -133,6 +133,16 @@ describe("BillDetailPage", () => {
     await vi.waitFor(() => expect(finalise).toHaveBeenCalledWith("bill-1", 3, expect.any(String)));
   });
 
+  it("lets a discount approver without billing rights finalise a draft but not edit or cancel it", async () => {
+    const draft = bill({ status: "DRAFT", billNumber: null, discountMinor: 5000, discountReason: "Staff family", paidMinor: 0, dueMinor: 0, payments: [] });
+    const user = setup(draft, ["billing.read", "billing.discount.approve"]);
+    const finalise = vi.spyOn(billingApi, "finaliseBill").mockResolvedValue(bill());
+    await user.click(await screen.findByRole("button", { name: "Finalise bill" }));
+    await vi.waitFor(() => expect(finalise).toHaveBeenCalledWith("bill-1", 3, expect.any(String)));
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel bill" })).not.toBeInTheDocument();
+  });
+
   it("will not finalise while changes on screen are not saved", async () => {
     const draft = bill({ status: "DRAFT", billNumber: null, discountMinor: 0, discountReason: null, paidMinor: 0, dueMinor: 0, payments: [] });
     const user = setup(draft, [...cashier, "billing.discount.approve"]);

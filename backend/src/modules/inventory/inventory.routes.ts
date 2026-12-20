@@ -21,7 +21,8 @@ r.get('/inventory/locations', read, c.listLocations);
 r.post('/inventory/locations', { permission: 'inventory.items.manage' }, c.createLocation);
 r.patch('/inventory/locations/:id', { permission: 'inventory.items.manage' }, c.updateLocation);
 
-r.get('/inventory/suppliers', read, c.listSuppliers);
+// Pharmacy picks a supplier when it records a purchase.
+r.get('/inventory/suppliers', { anyPermission: ['inventory.read', 'pharmacy.purchases.create'] }, c.listSuppliers);
 r.post('/inventory/suppliers', { permission: 'inventory.suppliers.manage' }, c.createSupplier);
 r.patch('/inventory/suppliers/:id', { permission: 'inventory.suppliers.manage' }, c.updateSupplier);
 

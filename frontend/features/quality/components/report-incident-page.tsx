@@ -11,6 +11,7 @@ import { Card } from "@/shared/components/card";
 import { Checkbox, Field, Input, Select, Textarea } from "@/shared/components/field";
 import { DateTimePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { useReportIncident } from "../hooks/use-quality";
 import { incidentSchema, incidentToBody, type IncidentFormInput, type IncidentFormValues } from "../schemas/quality-schemas";
@@ -18,6 +19,7 @@ import { INCIDENT_TYPES, SEVERITIES, SEVERITY, TYPE_LABELS, type IncidentReceipt
 
 // Any staff member reports an incident here, optionally without their name.
 export function ReportIncidentPage() {
+  const canPickPatient = usePermission("patients.read");
   const report = useReportIncident();
   const [patient, setPatient] = useState<PickedPatient | null>(null);
   const [pickingPatient, setPickingPatient] = useState(false);
@@ -112,6 +114,8 @@ export function ReportIncidentPage() {
                 Remove patient
               </Button>
             </p>
+          ) : !canPickPatient ? (
+            <p className="text-ink-muted">Mention the patient in the description.</p>
           ) : pickingPatient ? (
             <PatientPicker
               title="Which patient was involved?"

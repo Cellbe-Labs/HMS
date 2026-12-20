@@ -12,8 +12,8 @@ r.get('/billing/bills', read, c.listBills);
 r.post('/billing/bills', makeBills, c.createBill);
 r.get('/billing/bills/:id', read, c.getBill);
 r.patch('/billing/bills/:id', makeBills, c.updateBill);
-// A discount also needs billing.discount.approve (checked by the service).
-r.post('/billing/bills/:id/finalise', makeBills, c.finaliseBill);
+// Billing staff or a discount approver may finalise; a discount also needs billing.discount.approve (checked by the service).
+r.post('/billing/bills/:id/finalise', { anyPermission: ['billing.bills.create', 'billing.discount.approve'] }, c.finaliseBill);
 // A final bill also needs billing.bills.cancel (checked by the service).
 r.post('/billing/bills/:id/cancel', makeBills, c.cancelBill);
 
