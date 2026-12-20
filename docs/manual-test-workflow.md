@@ -115,7 +115,7 @@ Log in as **Billing**.
 | 5.7 | [ ] Take partial payment by cash, then the rest by UPI | same | Receipt numbers; status partly paid then paid |
 | 5.8 | [ ] Try to overpay | same | Refused |
 | 5.9 | [ ] Refund a service not given, with a note | same | Refund recorded; balance updated |
-| 5.10 | [ ] Open receipts and the day's collection | `/billing/payments` | Totals match what you entered |
+| 5.10 | [ ] Open receipts and the day's collection (head cashier, accounts or management; a counter sees its own Shift cash instead) | `/billing/payments` | Totals match what you entered |
 | 5.11 | [ ] Cancel a bill as Management | `/billing/[id]` | Needs approval permission; reason recorded |
 
 ## 6. Lab

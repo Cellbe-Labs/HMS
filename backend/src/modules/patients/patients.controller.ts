@@ -1,8 +1,10 @@
 import { authed } from '../../common/request-context.ts';
+import { setFileHeaders } from '../../common/file-storage.ts';
 import { validate } from '../../common/validate.ts';
 import { patientDocumentsService } from './patient-documents.service.ts';
 import {
   documentParams,
+  openFileQuery,
   listVitalsQuery,
   medicalHistoryBody,
   patientParams,
@@ -38,8 +40,7 @@ export const patientsController = {
 
   openPhoto: validate({ params: patientParams }, async (req, res) => {
     const photo = await patientPhotoService.open(authed(req.ctx), req.valid.params.id);
-    res.setHeader('Content-Type', photo.mimeType);
-    res.setHeader('Cache-Control', 'private, no-store');
+    setFileHeaders(res, { mimeType: photo.mimeType, fileName: 'photo' });
     photo.stream.pipe(res);
   }),
 
@@ -89,13 +90,9 @@ export const patientsController = {
     res.status(201).json({ data: await patientDocumentsService.upload(authed(req.ctx), req.valid.params.id, req.valid.body, req.file) });
   }),
 
-  openDocument: validate({ params: documentParams }, async (req, res) => {
+  openDocument: validate({ params: documentParams, query: openFileQuery }, async (req, res) => {
     const file = await patientDocumentsService.open(authed(req.ctx), req.valid.params.id, req.valid.params.documentId);
-    res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Content-Length', String(file.sizeBytes));
-    res.setHeader('Content-Disposition', `${req.query.download === 'true' ? 'attachment' : 'inline'}; filename="${file.fileName}"`);
-    // Patient documents must not stay in shared browser or proxy caches.
-    res.setHeader('Cache-Control', 'private, no-store');
+    setFileHeaders(res, file, { download: req.valid.query.download === 'true' });
     file.stream.pipe(res);
   }),
 
@@ -117,8 +114,7 @@ export const patientsController = {
 
   openConsentSignature: validate({ params: consentParams }, async (req, res) => {
     const stream = await patientConsentsService.openSignature(authed(req.ctx), req.valid.params.id, req.valid.params.consentId);
-    res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Cache-Control', 'private, no-store');
+    setFileHeaders(res, { mimeType: 'image/png', fileName: 'signature' });
     stream.pipe(res);
   }),
 };

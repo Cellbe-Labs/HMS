@@ -28,8 +28,21 @@ describe("dischargeFormSchema", () => {
   });
 });
 
+const localNow = (offsetMs = 0) => {
+  const d = new Date(Date.now() + offsetMs);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
 describe("admitFormSchema", () => {
-  const filled = { patientId: "pat-1", admittingDoctorId: "user-1", bedId: "bed-1", reason: " Pneumonia ", source: "DIRECT" as const, deposit: "", depositMode: "CASH" as const };
+  const filled = { patientId: "pat-1", admittingDoctorId: "user-1", bedId: "bed-1", reason: " Pneumonia ", admittedAt: localNow(), source: "DIRECT" as const, deposit: "", depositMode: "CASH" as const };
+
+  it("sends the admission time as an instant, and refuses one in the future or over a week back", () => {
+    expect(admitFormSchema.parse(filled).admittedAt).toMatch(/Z$/);
+    expect(admitFormSchema.safeParse({ ...filled, admittedAt: localNow(2 * 3600_000) }).error?.issues[0]?.message).toMatch(/future/);
+    expect(admitFormSchema.safeParse({ ...filled, admittedAt: localNow(-8 * 24 * 3600_000) }).error?.issues[0]?.message).toMatch(/7 days/);
+    expect(admitFormSchema.safeParse({ ...filled, admittedAt: "" }).success).toBe(false);
+  });
 
   it("sends no deposit when none is typed", () => {
     expect(admitFormSchema.parse(filled)).toMatchObject({ reason: "Pneumonia", depositMinor: undefined, depositMode: undefined });

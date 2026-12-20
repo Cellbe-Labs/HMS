@@ -7,9 +7,9 @@ export interface PharmacyOverview {
   lowStockCount: number;
   nearExpiryCount: number;
   expiredCount: number;
-  totalStockValueMinor: number;
+  totalStockValueMinor: number | null;
   todaySalesCount: number;
-  todaySalesMinor: number;
+  todaySalesMinor: number | null;
 }
 
 export interface PharmacyMedicineSummary {

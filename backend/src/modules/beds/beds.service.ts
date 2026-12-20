@@ -1,4 +1,4 @@
-import { auditService } from '../../audit/index.ts';
+import { auditService, diffChanges } from '../../audit/index.ts';
 import { publish } from '../../common/events.ts';
 import { businessRule, conflict, notFound } from '../../common/errors.ts';
 import { assertVersion, staleRecord } from '../../common/optimistic-lock.ts';
@@ -11,10 +11,58 @@ import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { bedsRepository as repo } from './beds.repository.ts';
 import { countRoomCharges } from './room-charges.ts';
-import type { CreateReservationInput, ListReservationsQuery, ReleaseReservationInput } from './beds.schemas.ts';
+import type {
+  CreateBedsBulkInput,
+  CreateFloorInput,
+  CreateReservationInput,
+  ListReservationsQuery,
+  ReleaseReservationInput,
+  UpdateFloorInput,
+  UpdateRoomInput,
+} from './beds.schemas.ts';
 
 const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 const scope = (ctx: AuthedContext) => ({ hospitalId: ctx.user.hospitalId, branchId: ctx.user.branchId });
+
+// The floor a ward is on: its floor record, else the old free-text floor, else none.
+type WardFloorRow = { floor: string | null; floorId: string | null; floorRef?: { name: string } | null };
+const floorName = (w: WardFloorRow) => w.floorRef?.name ?? w.floor ?? null;
+
+type WardRow = NonNullable<Awaited<ReturnType<typeof repo.findWardById>>>;
+function toWard(w: WardRow) {
+  return {
+    id: w.id,
+    name: w.name,
+    code: w.code,
+    floorId: w.floorId ?? null,
+    floor: floorName(w),
+    description: w.description,
+    gender: w.gender ?? null,
+    isActive: w.isActive,
+    roomCount: w.rooms.length,
+    bedCount: w.rooms.reduce((acc: number, r) => acc + (r._count?.beds ?? 0), 0),
+    rooms: w.rooms.map((r) => ({
+      id: r.id,
+      wardId: r.wardId,
+      name: r.name,
+      code: r.code,
+      roomType: r.roomType,
+      isActive: r.isActive,
+      bedCount: r._count?.beds ?? 0,
+    })),
+  };
+}
+
+// Next free bed codes in a room: <prefix>-A, <prefix>-B, ... skipping codes already used.
+export function nextBedCodes(prefix: string, count: number, taken: Iterable<string>) {
+  const used = new Set(taken);
+  const codes: string[] = [];
+  for (let i = 0; i < 26 && codes.length < count; i++) {
+    const code = `${prefix}-${String.fromCharCode(65 + i)}`;
+    if (!used.has(code)) codes.push(code);
+  }
+  return codes;
+}
 
 const GENDER_WORD: Record<WardGender, string> = { MALE: 'male', FEMALE: 'female' };
 
@@ -100,7 +148,7 @@ export const bedsService = {
 
   async listBeds(
     ctx: AuthedContext,
-    filter: { wardId?: string; bedType?: BedType; status?: BedStatus; search?: string },
+    filter: { wardId?: string; floorId?: string; bedType?: BedType; status?: BedStatus; search?: string },
   ) {
     const beds = await repo.listBeds(ctx.user.branchId, filter);
 
@@ -156,7 +204,10 @@ export const bedsService = {
           wardId: b.room.wardId,
           wardName: b.room.ward.name,
           wardGender: b.room.ward.gender ?? null,
-          wardFloor: b.room.ward.floor ?? null,
+          wardFloor: floorName(b.room.ward),
+          wardFloorId: b.room.ward.floorId ?? null,
+          roomCode: b.room.code,
+          roomType: b.room.roomType ?? null,
           roomId: b.roomId,
           roomName: b.room.name,
           isActive: b.isActive,
@@ -465,47 +516,28 @@ export const bedsService = {
   // ---- Wards, Rooms, & Bed Master -------------------------------------------
 
   async listWards(ctx: AuthedContext) {
+    await this.backfillTextFloors(scope(ctx), ctx.user.id);
     const wards = await repo.listWards(ctx.user.branchId);
-
-    return {
-      data: wards.map((w) => ({
-        id: w.id,
-        name: w.name,
-        code: w.code,
-        floor: w.floor,
-        description: w.description,
-        gender: w.gender ?? null,
-        isActive: w.isActive,
-        roomCount: w.rooms.length,
-        bedCount: w.rooms.reduce((acc: number, r) => acc + (r._count?.beds ?? 0), 0),
-        rooms: w.rooms.map((r) => ({
-          id: r.id,
-          wardId: r.wardId,
-          name: r.name,
-          code: r.code,
-          roomType: r.roomType,
-          isActive: r.isActive,
-          bedCount: r._count?.beds ?? 0,
-        })),
-      })),
-    };
+    return { data: wards.map(toWard) };
   },
 
   async createWard(
     ctx: AuthedContext,
-    input: { name: string; code: string; floor?: string | null; description?: string | null; gender?: WardGender | null },
+    input: { name: string; code: string; floorId?: string | null; floor?: string | null; description?: string | null; gender?: WardGender | null },
   ) {
     const existing = await repo.findWardByCode(ctx.user.branchId, input.code);
     if (existing) {
       throw conflict(`A ward with code "${input.code}" already exists.`);
     }
+    if (input.floorId) await this.activeFloorOrThrow(ctx, input.floorId);
 
     const ward = await repo.createWard({
       ...scope(ctx),
       ...stamp(ctx),
       name: input.name,
       code: input.code,
-      floor: input.floor ?? null,
+      floorId: input.floorId ?? null,
+      floor: input.floorId ? null : (input.floor ?? null),
       description: input.description ?? null,
       gender: input.gender ?? null,
     });
@@ -517,34 +549,24 @@ export const bedsService = {
       summary: `Created ward ${ward.name} (${ward.code})`,
     });
 
-    return {
-      data: {
-        id: ward.id,
-        name: ward.name,
-        code: ward.code,
-        floor: ward.floor,
-        description: ward.description,
-        gender: ward.gender ?? null,
-        isActive: ward.isActive,
-        roomCount: 0,
-        bedCount: 0,
-        rooms: [],
-      },
-    };
+    return { data: toWard({ ...ward, rooms: [] }) };
   },
 
   async updateWard(
     ctx: AuthedContext,
     id: string,
-    input: { name?: string; floor?: string | null; description?: string | null; gender?: WardGender | null; isActive?: boolean },
+    input: { name?: string; floorId?: string | null; floor?: string | null; description?: string | null; gender?: WardGender | null; isActive?: boolean },
   ) {
     const ward = await repo.findWardById(ctx.user.branchId, id);
     if (!ward) throw notFound('Ward');
+    if (input.floorId) await this.activeFloorOrThrow(ctx, input.floorId);
 
     const updated = await repo.updateWard(id, {
       updatedBy: ctx.user.id,
       ...(input.name ? { name: input.name } : {}),
-      ...(input.floor !== undefined ? { floor: input.floor } : {}),
+      // Moving the ward onto a floor record retires its old free-text floor.
+      ...(input.floorId !== undefined ? { floorId: input.floorId, floor: null } : {}),
+      ...(input.floor !== undefined && input.floorId === undefined ? { floor: input.floor } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
       ...(input.gender !== undefined ? { gender: input.gender } : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
@@ -557,28 +579,96 @@ export const bedsService = {
       summary: `Updated ward ${ward.code}`,
     });
 
+    return { data: toWard({ ...updated, rooms: ward.rooms }) };
+  },
+
+  // ---- Floors ---------------------------------------------------------------
+
+  async activeFloorOrThrow(ctx: AuthedContext, floorId: string) {
+    const floor = await repo.findFloorById(ctx.user.branchId, floorId);
+    if (!floor) throw notFound('Floor');
+    if (!floor.isActive) throw businessRule('FLOOR_INACTIVE', `${floor.name} is switched off. Switch it on, or choose another floor.`);
+    return floor;
+  },
+
+  // Wards set up before floors were records carry a free-text floor ("2nd Floor"). Each distinct
+  // text becomes a floor record (matched by name, ignoring case) and the ward moves onto it.
+  // Runs before wards and floors are read, and from database/backfill-bed-floors.ts.
+  async backfillTextFloors(where: { hospitalId: string; branchId: string }, userId: string | null) {
+    const wards = await repo.listWardsWithTextFloor(where.branchId);
+    if (wards.length === 0) return 0;
+    return prisma.$transaction(async (tx) => {
+      let order = await repo.maxFloorOrder(where.branchId, tx);
+      const byName = new Map<string, string>();
+      for (const w of wards) {
+        const name = (w.floor ?? '').trim();
+        if (!name) continue;
+        const key = name.toLowerCase();
+        let floorId = byName.get(key);
+        if (!floorId) {
+          const found = await repo.findFloorByName(where.branchId, name, tx);
+          floorId = found?.id ?? (await repo.createFloor({ ...where, name, sortOrder: ++order, createdBy: userId, updatedBy: userId }, tx)).id;
+          byName.set(key, floorId);
+        }
+        await repo.updateWard(w.id, { floorId, floor: null, updatedBy: userId }, tx);
+      }
+      return wards.length;
+    });
+  },
+
+  async listFloors(ctx: AuthedContext) {
+    await this.backfillTextFloors(scope(ctx), ctx.user.id);
+    const floors = await repo.listFloors(ctx.user.branchId);
     return {
-      data: {
-        id: updated.id,
-        name: updated.name,
-        code: updated.code,
-        floor: updated.floor,
-        description: updated.description,
-        gender: updated.gender ?? null,
-        isActive: updated.isActive,
-        roomCount: ward.rooms.length,
-        bedCount: ward.rooms.reduce((acc: number, r) => acc + (r._count?.beds ?? 0), 0),
-        rooms: ward.rooms.map((r) => ({
-          id: r.id,
-          wardId: r.wardId,
-          name: r.name,
-          code: r.code,
-          roomType: r.roomType,
-          isActive: r.isActive,
-          bedCount: r._count?.beds ?? 0,
-        })),
-      },
+      data: floors.map((f) => ({ id: f.id, name: f.name, sortOrder: f.sortOrder, isActive: f.isActive, wardCount: f._count.wards, version: f.version })),
     };
+  },
+
+  async createFloor(ctx: AuthedContext, input: CreateFloorInput) {
+    return prisma.$transaction(async (tx) => {
+      if (await repo.findFloorByName(ctx.user.branchId, input.name, tx)) throw conflict(`A floor called "${input.name}" already exists.`);
+      const sortOrder = input.sortOrder ?? (await repo.maxFloorOrder(ctx.user.branchId, tx)) + 1;
+      const floor = await repo.createFloor({ ...scope(ctx), ...stamp(ctx), name: input.name, sortOrder }, tx);
+      await auditService.record(ctx, { action: 'create', entity: 'bed_floor', entityId: floor.id, summary: `Added floor ${floor.name}` }, tx);
+      return { data: { id: floor.id, name: floor.name, sortOrder: floor.sortOrder, isActive: floor.isActive, wardCount: 0, version: floor.version } };
+    });
+  },
+
+  async updateFloor(ctx: AuthedContext, id: string, input: UpdateFloorInput) {
+    const { version: expected, ...changes } = input;
+    return prisma.$transaction(async (tx) => {
+      const before = await repo.findFloorById(ctx.user.branchId, id, tx);
+      if (!before) throw notFound('Floor');
+      assertVersion('floor', before, expected);
+      if (changes.name && changes.name.toLowerCase() !== before.name.toLowerCase()) {
+        if (await repo.findFloorByName(ctx.user.branchId, changes.name, tx)) throw conflict(`A floor called "${changes.name}" already exists.`);
+      }
+      const data = {
+        updatedBy: ctx.user.id,
+        ...(changes.name ? { name: changes.name } : {}),
+        ...(changes.sortOrder !== undefined ? { sortOrder: changes.sortOrder } : {}),
+        ...(changes.isActive !== undefined ? { isActive: changes.isActive } : {}),
+      };
+      if ((await repo.updateFloor(id, expected, data, tx)) === 0) throw staleRecord('floor');
+      await auditService.record(
+        ctx,
+        {
+          action: 'update',
+          entity: 'bed_floor',
+          entityId: id,
+          summary: `Updated floor ${before.name}`,
+          changes: diffChanges(
+            { name: before.name, sortOrder: before.sortOrder, isActive: before.isActive },
+            { name: changes.name ?? before.name, sortOrder: changes.sortOrder ?? before.sortOrder, isActive: changes.isActive ?? before.isActive },
+            ['name', 'sortOrder', 'isActive'],
+          ),
+        },
+        tx,
+      );
+      const after = (await repo.findFloorById(ctx.user.branchId, id, tx))!;
+      const wardCount = (await repo.listFloors(ctx.user.branchId, tx)).find((f) => f.id === id)?._count.wards ?? 0;
+      return { data: { id: after.id, name: after.name, sortOrder: after.sortOrder, isActive: after.isActive, wardCount, version: after.version } };
+    });
   },
 
   async createRoom(
@@ -620,6 +710,74 @@ export const bedsService = {
         bedCount: 0,
       },
     };
+  },
+
+  async updateRoom(ctx: AuthedContext, id: string, input: UpdateRoomInput) {
+    const room = await repo.findRoomById(ctx.user.branchId, id);
+    if (!room) throw notFound('Room');
+    const updated = await repo.updateRoom(id, {
+      updatedBy: ctx.user.id,
+      ...(input.name ? { name: input.name } : {}),
+      ...(input.roomType !== undefined ? { roomType: input.roomType } : {}),
+      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+    });
+    await auditService.record(ctx, {
+      action: 'update',
+      entity: 'room',
+      entityId: id,
+      summary: `Updated room ${room.name} in ward ${room.ward.name}`,
+      changes: diffChanges(
+        { name: room.name, roomType: room.roomType, isActive: room.isActive },
+        { name: updated.name, roomType: updated.roomType, isActive: updated.isActive },
+        ['name', 'roomType', 'isActive'],
+      ),
+    });
+    return {
+      data: { id: updated.id, wardId: updated.wardId, name: updated.name, code: updated.code, roomType: updated.roomType, isActive: updated.isActive },
+    };
+  },
+
+  // "Add 4 beds" to room 101: 101-A, 101-B, 101-C, 101-D (codes already used in the branch are skipped).
+  async createBedsBulk(ctx: AuthedContext, input: CreateBedsBulkInput) {
+    const room = await repo.findRoomById(ctx.user.branchId, input.roomId);
+    if (!room) throw notFound('Room');
+    if (!room.isActive) throw businessRule('ROOM_INACTIVE', `${room.name} is switched off. Switch it on before adding beds.`);
+    return prisma.$transaction(async (tx) => {
+      const taken = await repo.listBedCodesLike(ctx.user.branchId, `${input.prefix}-`, tx);
+      const codes = nextBedCodes(input.prefix, input.count, taken);
+      if (codes.length < input.count) {
+        throw businessRule('BED_CODES_USED_UP', `Only ${codes.length} more bed codes are free with prefix ${input.prefix}. Use another prefix.`);
+      }
+      const beds = [];
+      for (const code of codes) {
+        const bed = await repo.createBed(
+          { ...scope(ctx), ...stamp(ctx), room: { connect: { id: room.id } }, code, bedType: input.bedType },
+          tx,
+        );
+        beds.push(bed);
+      }
+      await auditService.record(
+        ctx,
+        { action: 'create', entity: 'bed', entityId: room.id, summary: `Added ${codes.length} beds (${codes.join(', ')}) to room ${room.name}` },
+        tx,
+      );
+      return {
+        data: beds.map((b) => ({
+          id: b.id,
+          code: b.code,
+          bedType: b.bedType,
+          status: b.status,
+          notes: b.notes,
+          wardId: b.room.wardId,
+          wardName: b.room.ward.name,
+          wardGender: b.room.ward.gender ?? null,
+          roomId: b.roomId,
+          roomName: b.room.name,
+          isActive: b.isActive,
+          version: b.version,
+        })),
+      };
+    });
   },
 
   async createBed(

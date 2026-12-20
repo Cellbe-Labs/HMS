@@ -214,7 +214,7 @@ export interface StorageLocation {
 }
 
 export interface StockOverview {
-  totals: { items: number; units: number; valueMinor: number };
+  totals: { items: number; units: number; valueMinor: number | null };
   byCategory: { category: InventoryCategory; items: number; units: number; valueMinor: number }[];
   outOfStock: number;
   needToOrder: number;

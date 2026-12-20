@@ -4,7 +4,7 @@ import { mockDbModule } from '../../test/mock-db.ts';
 
 vi.mock('../../database/client.ts', () => mockDbModule());
 vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() }, diffChanges: vi.fn(() => null) }));
-vi.mock('../../common/file-storage.ts', () => ({ fileStorage: { put: vi.fn(), read: vi.fn() }, detectFileType: vi.fn(() => ({ mimeType: 'application/pdf', extension: 'pdf' })) }));
+vi.mock('../../common/file-storage.ts', () => ({ fileStorage: { put: vi.fn(), read: vi.fn() }, detectFileType: vi.fn(() => ({ mimeType: 'application/pdf', extension: 'pdf' })), safeFileName: (name: string, ext: string, fallback = 'document') => `${name.replace(/\.[^.]*$/, '') || fallback}.${ext}` }));
 vi.mock('../settings/index.ts', () => ({
   settingsService: {
     getHospitalSummary: vi.fn(async () => ({ name: 'City Hospital', timezone: 'Asia/Kolkata' })),

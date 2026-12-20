@@ -29,6 +29,14 @@ r.post('/hr/me/attendance/check-in', self, c.selfCheckIn);
 r.post('/hr/me/attendance/check-out', self, c.selfCheckOut);
 r.get('/hr/me/attendance', self, c.selfMonthAttendance);
 
+// On-duty / missed-punch requests: staff ask for a day to be filled in; HR approves (never their own).
+r.get('/hr/me/attendance/corrections', self, c.listOwnCorrections);
+r.post('/hr/me/attendance/corrections', self, c.requestCorrection);
+r.post('/hr/attendance/corrections/:id/cancel', self, c.cancelCorrection);
+r.get('/hr/attendance/corrections', read, c.listCorrections);
+r.post('/hr/attendance/corrections/:id/approve', attendance, c.approveCorrection);
+r.post('/hr/attendance/corrections/:id/reject', attendance, c.rejectCorrection);
+
 // Staff applying for leave need the types too.
 r.get('/hr/leave-types', { anyPermission: ['hr.read', 'hr.leave.apply'] }, c.listLeaveTypes);
 r.post('/hr/leave-types', approve, c.createLeaveType);

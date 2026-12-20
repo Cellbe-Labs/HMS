@@ -19,6 +19,16 @@ export const admissionsService = {
   // just taken or the deposit fails, nothing is kept. One open admission per patient, checked
   // under a per-patient lock so two desks cannot both admit.
   async admit(ctx: AuthedContext, input: CreateIpdAdmissionInput) {
+    const now = new Date();
+    const admittedAt = input.admittedAt ?? now;
+    // A minute of leeway for the desk clock; a backdated admission is entered after the fact
+    // (night arrival written up in the morning), at most a week back.
+    if (admittedAt.getTime() > now.getTime() + 60_000) {
+      throw businessRule('ADMITTED_IN_FUTURE', 'The admission time is in the future. Enter when the patient came in.');
+    }
+    if (admittedAt.getTime() < now.getTime() - 7 * 24 * 3600_000) {
+      throw businessRule('ADMITTED_TOO_EARLY', 'The admission time is more than 7 days ago. Check the date.');
+    }
     return prisma.$transaction(async (tx) => {
       await repo.lockPatient(input.patientId, tx);
       const existing = await repo.findOpenAdmissionForPatient(ctx.user.branchId, input.patientId, tx);
@@ -49,6 +59,7 @@ export const admissionsService = {
           bedId: input.bedId,
           billId,
           status: 'ADMITTED',
+          admittedAt,
         },
         tx,
       );
@@ -56,7 +67,7 @@ export const admissionsService = {
       // A bed held for this patient's planned admission is used up and freed first, so the
       // admission can take it (or any other free bed).
       await bedsService.useReservationOnAdmit(ctx, { patientId: patient.id, admissionId: admission.id }, tx);
-      await bedsService.assign(ctx, { bedId: input.bedId, admissionId: admission.id, patientId: patient.id }, tx);
+      await bedsService.assign(ctx, { bedId: input.bedId, admissionId: admission.id, patientId: patient.id, assignedAt: admittedAt }, tx);
       const bed = (await bedsService.bedsBriefs(ctx.user.branchId, [input.bedId])).get(input.bedId);
 
       if (input.depositMinor && input.depositMinor > 0) {

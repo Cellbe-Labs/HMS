@@ -29,7 +29,7 @@ const { auditService } = await import('../../audit/index.ts');
 
 const nurse = makeCtx(['patients.read', 'patients.consents.record']);
 // A real (1 x 1) PNG, padded past the minimum size.
-const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(200)]).toString('base64');
+const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(200), Buffer.from('0000000049454e44ae426082', 'hex')]).toString('base64');
 
 function consent(overrides: Record<string, unknown> = {}) {
   return {

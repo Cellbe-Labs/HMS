@@ -73,6 +73,9 @@ export function OverviewPage() {
   const canReceive = usePermission("inventory.purchases.create");
   const overview = useStockOverview();
   const o = overview.data;
+  // What the store is worth comes only with reports.revenue (the API sends null otherwise).
+  const valueMinor = o?.totals.valueMinor ?? null;
+  const showValue = usePermission("reports.revenue");
   const today = todayIn(hospital.timezone);
 
   const reorderColumns: Column<Reorder>[] = [
@@ -132,8 +135,8 @@ export function OverviewPage() {
           Take them off the shelf so they cannot reach a patient, then write them off from the item page.
         </Alert>
       )}
-      <section aria-label="Store at a glance" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Stock value" icon={Wallet} loading={overview.isPending} value={o ? formatMoney(o.totals.valueMinor, hospital.currency) : "—"} meta="At the price each batch came in at" />
+      <section aria-label="Store at a glance" className={`grid gap-4 sm:grid-cols-2 ${showValue ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
+        {showValue && <StatCard label="Stock value" icon={Wallet} loading={overview.isPending} value={valueMinor !== null ? formatMoney(valueMinor, hospital.currency) : "—"} meta="At the price each batch came in at" />}
         <StatCard
           label="Items"
           icon={Boxes}

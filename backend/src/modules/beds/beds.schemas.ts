@@ -25,6 +25,7 @@ export const idParams = z.object({ id });
 
 export const listBedsQuery = z.object({
   wardId: id.optional(),
+  floorId: id.optional(),
   bedType: z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU']).optional(),
   status: z.enum(['FREE', 'OCCUPIED', 'RESERVED', 'CLEANING']).optional(),
   search: z.string().trim().max(100).optional(),
@@ -38,9 +39,29 @@ export const updateBedStatusBody = z.object({
 // A ward for one gender only (MALE or FEMALE); null or left out: anyone.
 const wardGender = z.enum(['MALE', 'FEMALE']).nullish().transform((value) => value ?? null);
 
+// ---- Floors ----
+
+export const createFloorBody = z.object({
+  name: required(50, 'Enter the floor name'),
+  // Building order: lower first. Left out: after the last floor.
+  sortOrder: z.number().int().min(-10).max(200).optional(),
+});
+
+export const updateFloorBody = z.object({
+  version,
+  name: z.string().trim().min(1, 'Enter the floor name').max(50).optional(),
+  sortOrder: z.number().int().min(-10).max(200).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export type CreateFloorInput = z.infer<typeof createFloorBody>;
+export type UpdateFloorInput = z.infer<typeof updateFloorBody>;
+
 export const createWardBody = z.object({
   name: required(100, 'Enter the ward name'),
   code: required(20, 'Enter the ward code').toUpperCase(),
+  // The floor record the ward is on. The old free-text floor is still accepted.
+  floorId: id.nullish().transform((v) => v ?? null),
   floor: optionalText(50),
   description: optionalText(500),
   gender: wardGender,
@@ -48,6 +69,7 @@ export const createWardBody = z.object({
 
 export const updateWardBody = z.object({
   name: z.string().trim().min(1).max(100).optional(),
+  floorId: id.nullable().optional(),
   floor: keptText(50),
   description: keptText(500),
   gender: z.enum(['MALE', 'FEMALE']).nullable().optional(),
@@ -60,6 +82,23 @@ export const createRoomBody = z.object({
   code: required(20, 'Enter the room code').toUpperCase(),
   roomType: optionalText(50),
 });
+
+export const updateRoomBody = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  roomType: keptText(50),
+  isActive: z.boolean().optional(),
+});
+
+// Several beds in one room at once, coded <prefix>-A, <prefix>-B... (codes already used are skipped).
+export const createBedsBulkBody = z.object({
+  roomId: id,
+  count: z.number().int().min(1, 'Add at least one bed').max(26, 'Add at most 26 beds at a time'),
+  prefix: required(15, 'Enter the bed code prefix, for example 101').toUpperCase(),
+  bedType: z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU']),
+});
+
+export type UpdateRoomInput = z.infer<typeof updateRoomBody>;
+export type CreateBedsBulkInput = z.infer<typeof createBedsBulkBody>;
 
 export const createBedBody = z.object({
   roomId: id,

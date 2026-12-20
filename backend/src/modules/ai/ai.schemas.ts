@@ -47,12 +47,15 @@ export const dischargeDraftSchema = {
     medicinesAdvice: { type: 'string' },
   },
 } as const;
+// Capped at what the discharge summary and consult note accept, so a draft can always be saved.
+const section = z.string().max(8000);
+const note = z.string().max(4000);
 export const dischargeDraft = z.object({
-  finalDiagnosis: z.string(),
-  treatmentGiven: z.string(),
-  conditionAtDischarge: z.string(),
-  followUpAdvice: z.string(),
-  medicinesAdvice: z.string(),
+  finalDiagnosis: section,
+  treatmentGiven: section,
+  conditionAtDischarge: section,
+  followUpAdvice: section,
+  medicinesAdvice: section,
 });
 
 export const consultDraftSchema = {
@@ -66,7 +69,7 @@ export const consultDraftSchema = {
     advice: { type: 'string' },
   },
 } as const;
-export const consultDraft = z.object({ complaints: z.string(), examination: z.string(), diagnosis: z.string(), advice: z.string() });
+export const consultDraft = z.object({ complaints: note, examination: note, diagnosis: z.string().max(1000), advice: z.string().max(2000) });
 
 export const labExplanationSchema = {
   type: 'object',
@@ -74,4 +77,4 @@ export const labExplanationSchema = {
   required: ['explanation'],
   properties: { explanation: { type: 'string' } },
 } as const;
-export const labExplanation = z.object({ explanation: z.string() });
+export const labExplanation = z.object({ explanation: z.string().max(8000) });

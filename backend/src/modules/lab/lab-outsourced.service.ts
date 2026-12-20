@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { businessRule, conflict, notFound } from '../../common/errors.ts';
-import { detectFileType, fileStorage } from '../../common/file-storage.ts';
+import { detectFileType, fileStorage, safeFileName } from '../../common/file-storage.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import { auditService, diffChanges } from '../../audit/index.ts';
@@ -13,12 +13,6 @@ export interface UploadedFile {
   buffer: Buffer;
   originalname: string;
   size: number;
-}
-
-// Keeps a readable name for downloads, without path parts or characters that break headers.
-function safeFileName(name: string, extension: string) {
-  const base = name.replace(/\.[^.]*$/, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 80) || 'outside-lab-report';
-  return `${base}.${extension}`;
 }
 
 export const labOutsourcedService = {
@@ -116,7 +110,7 @@ export const labOutsourcedService = {
     // behind, which is harmless. The reverse would leave a record pointing at nothing.
     const storageKey = `lab/${order.id}/${itemId}/${randomUUID()}.${type.extension}`;
     await fileStorage.put(storageKey, file.buffer, type.mimeType);
-    const fileName = safeFileName(file.originalname, type.extension);
+    const fileName = safeFileName(file.originalname, type.extension, 'outside-lab-report');
 
     await prisma.$transaction(async (tx) => {
       await repo.setOutsideReport(

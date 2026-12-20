@@ -59,6 +59,33 @@ describe("AdmitDialog", () => {
     await vi.waitFor(() => expect(screen.getByRole("radio", { name: /M-01.*Other gender ward/ })).toBeDisabled());
   });
 
+  it("goes patient, floor, room, bed, then details", async () => {
+    vi.spyOn(bedsApi, "listBeds").mockResolvedValue({ data: [...BEDS, { ...BEDS[0], id: "bed-3", code: "T-01", wardFloor: "2nd Floor", roomId: "r-3", roomName: "Room 3" }] });
+    vi.spyOn(bedsApi, "listFloors").mockResolvedValue({ data: [] });
+    vi.spyOn(patientsApi, "search").mockResolvedValue({ data: [{ id: "pat-1", mrn: "MRN-0001", fullName: "Asha Patel", phone: "9876543210" }], page: 1, pageSize: 8, total: 1 } as never);
+    vi.spyOn(patientsApi, "get").mockResolvedValue({ id: "pat-1", mrn: "MRN-0001", fullName: "Asha Patel", gender: "FEMALE" } as never);
+    renderWithApp(<AdmitDialog open onClose={vi.fn()} onAdmitted={vi.fn()} />, { permissions: ["ipd.admit", "patients.read"] });
+    const user = userEvent.setup();
+    const steps = screen.getByRole("list", { name: "Admission steps" });
+    expect(steps.querySelector("[aria-current=step]")).toHaveTextContent("Patient");
+    await user.type(screen.getByLabelText("Find the patient"), "Asha");
+    await user.click(await screen.findByRole("button", { name: /Asha Patel/ }));
+    expect(steps.querySelector("[aria-current=step]")).toHaveTextContent("Floor");
+    await user.click(screen.getByRole("button", { name: /1st Floor.*free/ }));
+    expect(steps.querySelector("[aria-current=step]")).toHaveTextContent("Room");
+    await user.click(screen.getByRole("button", { name: /Room 1/ }));
+    await user.click(screen.getByRole("radio", { name: /G-01/ }));
+    expect(steps.querySelector("[aria-current=step]")).toHaveTextContent("Details");
+    expect(screen.getByLabelText(/Admitted on/)).not.toHaveValue("");
+  });
+
+  it("opens on the room of a bed chosen on the bed board", async () => {
+    vi.spyOn(bedsApi, "listBeds").mockResolvedValue({ data: BEDS });
+    vi.spyOn(bedsApi, "listFloors").mockResolvedValue({ data: [] });
+    renderWithApp(<AdmitDialog open onClose={vi.fn()} onAdmitted={vi.fn()} initialBedId="bed-1" />, { permissions: ["ipd.admit"] });
+    expect(await screen.findByRole("radio", { name: /G-01.*Chosen/ })).toHaveAttribute("aria-checked", "true");
+  });
+
   it("needs a patient, doctor, bed and reason", async () => {
     const { user } = setup();
     const admit = vi.spyOn(ipdApi, "admit");
@@ -92,6 +119,7 @@ describe("AdmitDialog", () => {
         admittingDoctorId: DOCTOR_USER,
         bedId: "bed-1",
         reason: "Pneumonia",
+        admittedAt: expect.stringMatching(/Z$/),
         source: "DIRECT",
         depositMinor: 500000,
         depositMode: "UPI",

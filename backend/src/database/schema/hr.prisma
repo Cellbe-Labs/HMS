@@ -8,6 +8,8 @@ enum HrAttendanceSource {
   SELF
   // Marked or corrected by HR.
   HR
+  // Filled in by an approved on-duty / missed-punch request (correctionId).
+  REGULARISED
 
   @@map("hr_attendance_source")
   @@schema("hr")
@@ -20,6 +22,16 @@ enum HrLeaveStatus {
   CANCELLED
 
   @@map("hr_leave_status")
+  @@schema("hr")
+}
+
+// Why a day needs filling in: hospital work away from the hospital (camp, training, home visit),
+// or at the hospital but the check-in / check-out did not record (GPS failed, forgot).
+enum HrCorrectionKind {
+  ON_DUTY
+  MISSED_PUNCH
+
+  @@map("hr_correction_kind")
   @@schema("hr")
 }
 
@@ -90,6 +102,8 @@ model HrAttendance {
   checkOutAt             DateTime?          @map("check_out_at") @db.Timestamptz(3)
   source                 HrAttendanceSource
   note                   String?
+  // The approved request that set these times (source REGULARISED).
+  correctionId           String?            @map("correction_id") @db.Uuid
   // Where a self check-in / check-out was done from (GPS from the browser, then IP and device).
   // Only those two moments are recorded. HR-marked times have none of these.
   checkInLatitude        Float?             @map("check_in_latitude")
@@ -113,6 +127,39 @@ model HrAttendance {
   @@unique([staffId, workDate])
   @@index([branchId, workDate])
   @@map("hr_attendance")
+  @@schema("hr")
+}
+
+// A staff member asks for a day's attendance to be filled in (regularisation). An approver with
+// hr.attendance.manage, never the requester, approves it; approval writes the times to that day's
+// hr_attendance row in the same transaction. One pending request per staff member per day.
+model HrAttendanceCorrection {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  hospitalId   String           @map("hospital_id") @db.Uuid
+  branchId     String           @map("branch_id") @db.Uuid
+  staffId      String           @map("staff_id") @db.Uuid
+  workDate     DateTime         @map("work_date") @db.Date
+  kind         HrCorrectionKind
+  checkInAt    DateTime         @map("check_in_at") @db.Timestamptz(3)
+  checkOutAt   DateTime         @map("check_out_at") @db.Timestamptz(3)
+  reason       String
+  status       HrLeaveStatus    @default(PENDING)
+  // auth_user who asked.
+  requestedBy  String           @map("requested_by") @db.Uuid
+  decidedBy    String?          @map("decided_by") @db.Uuid
+  decidedAt    DateTime?        @map("decided_at") @db.Timestamptz(3)
+  decisionNote String?          @map("decision_note")
+  // hr_attendance row written on approval.
+  attendanceId String?          @map("attendance_id") @db.Uuid
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?          @map("created_by") @db.Uuid
+  updatedBy    String?          @map("updated_by") @db.Uuid
+
+  @@index([branchId, status, createdAt])
+  @@index([staffId, workDate])
+  @@map("hr_attendance_correction")
   @@schema("hr")
 }
 

@@ -16,7 +16,8 @@ import { useBatches, useMedicines, usePharmacyOverview } from "../hooks/use-phar
 import type { PharmacyBatchSummary, PharmacyMedicineSummary } from "../types";
 import { BatchStatus } from "./batch-status";
 
-// Pharmacy at a glance: today's sales, what to order and what is about to expire.
+// Pharmacy at a glance: today's sales, what to order and what is about to expire. The money
+// totals come only with reports.revenue (the API sends null otherwise); the counter sees counts.
 export function PharmacyOverviewPage() {
   const { hospital } = useSessionInfo();
   const canDispense = usePermission("pharmacy.dispense");
@@ -24,6 +25,9 @@ export function PharmacyOverviewPage() {
   const lowStock = useMedicines({ lowStock: true, isActive: true, pageSize: 10 });
   const expiring = useBatches({ expiringDays: 30, inStock: true, pageSize: 10 });
   const o = overview.data;
+  const salesMinor = o?.todaySalesMinor ?? null;
+  const stockValueMinor = o?.totalStockValueMinor ?? null;
+  const salesCount = o ? `${o.todaySalesCount} sale${o.todaySalesCount === 1 ? "" : "s"}` : undefined;
 
   const lowColumns: Column<PharmacyMedicineSummary>[] = [
     {
@@ -89,8 +93,8 @@ export function PharmacyOverviewPage() {
           icon={ReceiptIndianRupee}
           href="/pharmacy/sales"
           loading={overview.isPending}
-          value={o ? formatMoney(o.todaySalesMinor, hospital.currency) : "—"}
-          meta={o ? `${o.todaySalesCount} sale${o.todaySalesCount === 1 ? "" : "s"}` : undefined}
+          value={!o ? "—" : salesMinor !== null ? formatMoney(salesMinor, hospital.currency) : <CountUp value={o.todaySalesCount} />}
+          meta={salesMinor !== null ? salesCount : "Sales completed today"}
         />
         <StatCard
           label="Medicines"
@@ -98,7 +102,7 @@ export function PharmacyOverviewPage() {
           href="/pharmacy/medicines"
           loading={overview.isPending}
           value={o ? <CountUp value={o.totalMedicines} /> : "—"}
-          meta={o ? `Stock worth ${formatMoney(o.totalStockValueMinor, hospital.currency)} at cost` : undefined}
+          meta={stockValueMinor !== null ? `Stock worth ${formatMoney(stockValueMinor, hospital.currency)} at cost` : o ? "Active in the list" : undefined}
         />
         <StatCard
           label="Need to order"

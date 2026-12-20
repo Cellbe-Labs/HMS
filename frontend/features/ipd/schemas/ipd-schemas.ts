@@ -11,6 +11,13 @@ export const admitFormSchema = z
     admittingDoctorId: z.string().min(1, 'Choose the admitting doctor'),
     bedId: z.string().min(1, 'Choose a free bed'),
     reason: z.string().trim().min(1, 'Give the reason for admission').max(500),
+    // When the patient came into the bed (browser local time). Not in the future, at most 7 days back.
+    admittedAt: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/, 'Enter the admission date and time')
+      .refine((v) => new Date(v).getTime() <= Date.now() + 60_000, 'The admission time cannot be in the future')
+      .refine((v) => new Date(v).getTime() >= Date.now() - 7 * 24 * 3600_000, 'The admission time is more than 7 days ago')
+      .transform((v) => new Date(v).toISOString()),
     source: z.enum(['DIRECT', 'OPD', 'EMERGENCY', 'TRANSFER']),
     deposit: z
       .string()

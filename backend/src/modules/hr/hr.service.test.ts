@@ -59,8 +59,37 @@ function attendanceRow(o: Record<string, unknown> = {}) {
   return { id: 'att-1', staffId: 'staff-me', workDate: new Date('2026-12-06T00:00:00Z'), checkInAt: new Date('2026-12-06T04:11:00Z'), checkOutAt: null, source: 'SELF', note: null, version: 1, ...noLocation, ...o };
 }
 
+function correction(o: Record<string, unknown> = {}) {
+  return {
+    id: 'corr-1',
+    branchId: 'b',
+    staffId: 'staff-other',
+    workDate: new Date('2026-12-04T00:00:00Z'),
+    kind: 'ON_DUTY',
+    checkInAt: new Date('2026-12-04T03:30:00Z'),
+    checkOutAt: new Date('2026-12-04T12:00:00Z'),
+    reason: 'Health camp at Narela',
+    status: 'PENDING',
+    requestedBy: 'user-other',
+    decidedBy: null,
+    decidedAt: null,
+    decisionNote: null,
+    attendanceId: null,
+    createdAt: NOW,
+    version: 1,
+    ...o,
+  };
+}
+
 vi.mock('./hr.repository.ts', () => ({
   hrRepository: {
+    lockStaffDay: vi.fn(),
+    findPendingCorrection: vi.fn(async () => null),
+    activeCorrectionsBetween: vi.fn(async () => []),
+    createCorrection: vi.fn(async (data: Record<string, unknown>) => correction(data)),
+    findCorrection: vi.fn(async () => correction()),
+    updateCorrection: vi.fn(async (_id: string, data: Record<string, unknown>) => correction(data)),
+    listCorrections: vi.fn(async () => ({ rows: [], total: 0 })),
     lockStaffLeave: vi.fn(),
     findLeaveType: vi.fn(async () => leaveType()),
     listLeaveTypes: vi.fn(async () => [leaveType()]),
@@ -83,7 +112,7 @@ vi.mock('./hr.repository.ts', () => ({
   },
 }));
 
-const { hrService, computePayslip, dayStatus, findOverlaps, leaveDays, shiftSpan } = await import('./hr.service.ts');
+const { hrService, computePayslip, correctionTimes, dayStatus, findOverlaps, leaveDays, shiftSpan } = await import('./hr.service.ts');
 const { hrRepository: repo } = await import('./hr.repository.ts');
 const { auditService } = await import('../../audit/index.ts');
 const { settingsService } = await import('../settings/index.ts');
@@ -378,5 +407,103 @@ describe('GPS-checked self attendance', () => {
     const data = vi.mocked(repo.createAttendance).mock.calls[0]![0];
     expect(data.checkInLatitude).toBeUndefined();
     expect(settingsService.getHospitalLocation).not.toHaveBeenCalled();
+  });
+});
+
+describe('attendance corrections (on duty / missed punch)', () => {
+  const request = { workDate: '2026-12-04', kind: 'ON_DUTY' as const, checkInTime: '09:00', checkOutTime: '17:30', reason: 'Health camp at Narela' };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('turns local times into UTC, and a check-out before the check-in into the next morning', () => {
+    expect(correctionTimes('Asia/Kolkata', '2026-12-04', '09:00', '17:30')).toEqual({ checkInAt: new Date('2026-12-04T03:30:00Z'), checkOutAt: new Date('2026-12-04T12:00:00Z') });
+    expect(correctionTimes('Asia/Kolkata', '2026-12-04', '20:00', '08:00').checkOutAt).toEqual(new Date('2026-12-05T02:30:00Z'));
+  });
+
+  it('files a pending request for your own day, audited', async () => {
+    const result = await hrService.requestCorrection(ctx, request);
+    expect(vi.mocked(repo.createCorrection).mock.calls[0]![0]).toMatchObject({ staffId: 'staff-me', kind: 'ON_DUTY', workDate: new Date('2026-12-04T00:00:00Z'), checkInAt: new Date('2026-12-04T03:30:00Z'), requestedBy: ctx.user.id });
+    expect(repo.lockStaffDay).toHaveBeenCalledWith('staff-me', '2026-12-04', expect.anything());
+    expect(result.status).toBe('PENDING');
+    expect(auditService.record).toHaveBeenCalledWith(ctx, expect.objectContaining({ entity: 'hr_attendance_correction', action: 'create' }), expect.anything());
+  });
+
+  it('refuses a future day and a day more than 30 days ago', async () => {
+    await expect(hrService.requestCorrection(ctx, { ...request, workDate: '2026-12-07' })).rejects.toMatchObject({ code: 'DATE_OUT_OF_RANGE' });
+    await expect(hrService.requestCorrection(ctx, { ...request, workDate: '2026-11-05' })).rejects.toMatchObject({ code: 'DATE_OUT_OF_RANGE' });
+    expect(repo.createCorrection).not.toHaveBeenCalled();
+  });
+
+  it('refuses a check-out still to come today', async () => {
+    // NOW is 11:30 IST.
+    await expect(hrService.requestCorrection(ctx, { ...request, workDate: '2026-12-06' })).rejects.toMatchObject({ code: 'FUTURE_TIME' });
+  });
+
+  it('refuses a second pending request for the same day', async () => {
+    vi.mocked(repo.findPendingCorrection).mockResolvedValueOnce(correction() as never);
+    await expect(hrService.requestCorrection(ctx, request)).rejects.toMatchObject({ code: 'CORRECTION_PENDING' });
+    expect(repo.createCorrection).not.toHaveBeenCalled();
+  });
+
+  it('refuses a day of approved full-day leave', async () => {
+    vi.mocked(repo.activeLeaveBetween).mockResolvedValueOnce([leave({ status: 'APPROVED' })] as never);
+    await expect(hrService.requestCorrection(ctx, request)).rejects.toMatchObject({ code: 'LEAVE_ON_DAY' });
+  });
+
+  it('approval creates the day\'s attendance, REGULARISED and linked, in the same transaction', async () => {
+    const result = await hrService.decideCorrection(ctx, 'corr-1', 1, 'APPROVED', 'OK');
+    expect(vi.mocked(repo.createAttendance).mock.calls[0]).toEqual([
+      expect.objectContaining({ staffId: 'staff-other', workDate: new Date('2026-12-04T00:00:00Z'), checkInAt: new Date('2026-12-04T03:30:00Z'), checkOutAt: new Date('2026-12-04T12:00:00Z'), source: 'REGULARISED', correctionId: 'corr-1' }),
+      expect.anything(),
+    ]);
+    expect(vi.mocked(repo.updateCorrection).mock.calls[0]![1]).toMatchObject({ status: 'APPROVED', attendanceId: 'att-1', decisionNote: 'OK' });
+    expect(result.status).toBe('APPROVED');
+    expect(auditService.record).toHaveBeenCalledWith(ctx, expect.objectContaining({ entity: 'hr_attendance', action: 'create' }), expect.anything());
+  });
+
+  it('approval replaces the times of an existing row, pinned to its version', async () => {
+    vi.mocked(repo.findAttendance).mockResolvedValueOnce(attendanceRow({ staffId: 'staff-other', version: 3 }) as never);
+    await hrService.decideCorrection(ctx, 'corr-1', 1, 'APPROVED', null);
+    expect(repo.createAttendance).not.toHaveBeenCalled();
+    const [, data, , version] = vi.mocked(repo.updateAttendance).mock.calls[0]!;
+    expect(data).toMatchObject({ source: 'REGULARISED', correctionId: 'corr-1', checkOutAt: new Date('2026-12-04T12:00:00Z') });
+    expect(version).toBe(3);
+  });
+
+  it('rejection changes no attendance', async () => {
+    const result = await hrService.decideCorrection(ctx, 'corr-1', 1, 'REJECTED', 'You were on the roster here');
+    expect(repo.createAttendance).not.toHaveBeenCalled();
+    expect(repo.updateAttendance).not.toHaveBeenCalled();
+    expect(result.status).toBe('REJECTED');
+  });
+
+  it('nobody decides their own request', async () => {
+    vi.mocked(repo.findCorrection).mockResolvedValueOnce(correction({ staffId: 'staff-me' }) as never);
+    await expect(hrService.decideCorrection(ctx, 'corr-1', 1, 'APPROVED', null)).rejects.toMatchObject({ code: 'SELF_APPROVAL' });
+    expect(repo.createAttendance).not.toHaveBeenCalled();
+  });
+
+  it('refuses deciding a request that is not pending, or with a stale version', async () => {
+    vi.mocked(repo.findCorrection).mockResolvedValueOnce(correction({ status: 'CANCELLED' }) as never);
+    await expect(hrService.decideCorrection(ctx, 'corr-1', 1, 'APPROVED', null)).rejects.toMatchObject({ code: 'CORRECTION_NOT_PENDING' });
+    vi.mocked(repo.findCorrection).mockResolvedValueOnce(correction({ version: 2 }) as never);
+    await expect(hrService.decideCorrection(ctx, 'corr-1', 1, 'APPROVED', null)).rejects.toMatchObject({ code: 'STALE_RECORD' });
+  });
+
+  it('the requester cancels their own pending request; nobody else can', async () => {
+    vi.mocked(repo.findCorrection).mockResolvedValueOnce(correction({ staffId: 'staff-me', requestedBy: ctx.user.id }) as never);
+    expect((await hrService.cancelCorrection(ctx, 'corr-1', 1)).status).toBe('CANCELLED');
+    await expect(hrService.cancelCorrection(ctx, 'corr-1', 1)).rejects.toMatchObject({ status: 403 });
+    vi.mocked(repo.findCorrection).mockResolvedValueOnce(correction({ staffId: 'staff-me', status: 'APPROVED' }) as never);
+    await expect(hrService.cancelCorrection(ctx, 'corr-1', 1)).rejects.toMatchObject({ code: 'CORRECTION_NOT_PENDING' });
+  });
+
+  it('a regularised full day shows as on duty; a short one is still a half day', () => {
+    const at = (h: number) => new Date(Date.UTC(2026, 11, 3, h));
+    expect(dayStatus({ mark: { checkInAt: at(3), checkOutAt: at(11), source: 'REGULARISED' }, leave: null, rostered: true, past: true })).toBe('ON_DUTY');
+    expect(dayStatus({ mark: { checkInAt: at(3), checkOutAt: at(6), source: 'REGULARISED' }, leave: null, rostered: true, past: true })).toBe('HALF_DAY');
   });
 });

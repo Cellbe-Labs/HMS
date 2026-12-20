@@ -139,6 +139,19 @@ describe('admission', () => {
     expect(billingService.takeDeposit).toHaveBeenCalledWith(ctx, expect.objectContaining({ amountMinor: 200_000, mode: 'CASH' }), tx);
   });
 
+  it('backdates the admission and the bed to the time entered, and refuses a time in the future', async () => {
+    vi.mocked(repo.findOpenAdmissionForPatient).mockResolvedValue(null);
+    const at = new Date(Date.now() - 3 * 3600_000);
+    await ipdService.admit(ctx, { ...admitInput, admittedAt: at });
+    expect(repo.createAdmission).toHaveBeenCalledWith(expect.objectContaining({ admittedAt: at }), tx);
+    expect(bedsService.assign).toHaveBeenCalledWith(ctx, expect.objectContaining({ assignedAt: at }), tx);
+
+    vi.mocked(repo.createAdmission).mockClear();
+    await expect(ipdService.admit(ctx, { ...admitInput, admittedAt: new Date(Date.now() + 3600_000) })).rejects.toMatchObject({ code: 'ADMITTED_IN_FUTURE' });
+    await expect(ipdService.admit(ctx, { ...admitInput, admittedAt: new Date(Date.now() - 8 * 24 * 3600_000) })).rejects.toMatchObject({ code: 'ADMITTED_TOO_EARLY' });
+    expect(repo.createAdmission).not.toHaveBeenCalled();
+  });
+
   it('uses up the patient\'s bed reservation before taking the bed, in the same transaction', async () => {
     vi.mocked(repo.findOpenAdmissionForPatient).mockResolvedValueOnce(null);
 

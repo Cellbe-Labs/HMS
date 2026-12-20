@@ -4,7 +4,7 @@ import { bumpVersion, versionWhere } from '../../common/optimistic-lock.ts';
 import { orderByFor, skipTake, type Sort } from '../../common/pagination.ts';
 
 type ReservationStatus = 'HELD' | 'USED' | 'RELEASED' | 'EXPIRED';
-const reservationInclude = { bed: { include: { room: { include: { ward: true } } } } } as const;
+const reservationInclude = { bed: { include: { room: { include: { ward: { include: { floorRef: true } } } } } } } as const;
 
 export const bedsRepository = {
   // ---- For reports (read-only) ----------------------------------------------
@@ -25,8 +25,9 @@ export const bedsRepository = {
   async listWards(branchId: string, db: Db = prisma) {
     return db.bedsWard.findMany({
       where: { branchId },
-      orderBy: [{ name: 'asc' }, { code: 'asc' }],
+      orderBy: [{ name: "asc" }, { code: "asc" }],
       include: {
+        floorRef: true,
         rooms: {
           orderBy: [{ name: 'asc' }, { code: 'asc' }],
           include: {
@@ -41,6 +42,7 @@ export const bedsRepository = {
     return db.bedsWard.findFirst({
       where: { branchId, id },
       include: {
+        floorRef: true,
         rooms: {
           include: {
             _count: { select: { beds: { where: { isActive: true } } } },
@@ -56,18 +58,56 @@ export const bedsRepository = {
     });
   },
 
-  async createWard(data: Prisma.BedsWardCreateInput, db: Db = prisma) {
-    return db.bedsWard.create({ data });
+  async createWard(data: Prisma.BedsWardUncheckedCreateInput, db: Db = prisma) {
+    return db.bedsWard.create({ data, include: { floorRef: true } });
   },
 
-  async updateWard(id: string, data: Prisma.BedsWardUpdateInput, db: Db = prisma) {
-    return db.bedsWard.update({ where: { id }, data });
+  async updateWard(id: string, data: Prisma.BedsWardUncheckedUpdateInput, db: Db = prisma) {
+    return db.bedsWard.update({ where: { id }, data, include: { floorRef: true } });
+  },
+
+  // ---- Floors ---------------------------------------------------------------
+
+  async listFloors(branchId: string, db: Db = prisma) {
+    return db.bedsFloor.findMany({
+      where: { branchId },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      include: { _count: { select: { wards: true } } },
+    });
+  },
+
+  async findFloorById(branchId: string, id: string, db: Db = prisma) {
+    return db.bedsFloor.findFirst({ where: { branchId, id } });
+  },
+
+  async findFloorByName(branchId: string, name: string, db: Db = prisma) {
+    return db.bedsFloor.findFirst({ where: { branchId, name: { equals: name, mode: "insensitive" } } });
+  },
+
+  async maxFloorOrder(branchId: string, db: Db = prisma) {
+    const r = await db.bedsFloor.aggregate({ where: { branchId }, _max: { sortOrder: true } });
+    return r._max.sortOrder ?? -1;
+  },
+
+  async createFloor(data: Prisma.BedsFloorUncheckedCreateInput, db: Db = prisma) {
+    return db.bedsFloor.create({ data });
+  },
+
+  // Saves only at the version the editor loaded. Returns rows changed (0 = someone saved first).
+  async updateFloor(id: string, expectedVersion: number, data: Prisma.BedsFloorUncheckedUpdateInput, db: Db = prisma) {
+    const r = await db.bedsFloor.updateMany({ where: { id, ...versionWhere(expectedVersion) }, data: { ...data, ...bumpVersion } });
+    return r.count;
+  },
+
+  // Wards still on the old free-text floor, to be moved onto a floor record.
+  async listWardsWithTextFloor(branchId: string, db: Db = prisma) {
+    return db.bedsWard.findMany({ where: { branchId, floorId: null, floor: { not: null } }, select: { id: true, floor: true } });
   },
 
   async findRoomById(branchId: string, id: string, db: Db = prisma) {
     return db.bedsRoom.findFirst({
       where: { branchId, id },
-      include: { ward: true },
+      include: { ward: { include: { floorRef: true } } },
     });
   },
 
@@ -81,16 +121,26 @@ export const bedsRepository = {
     return db.bedsRoom.create({ data });
   },
 
+  async updateRoom(id: string, data: Prisma.BedsRoomUpdateInput, db: Db = prisma) {
+    return db.bedsRoom.update({ where: { id }, data });
+  },
+
+  async listBedCodesLike(branchId: string, prefix: string, db: Db = prisma) {
+    const rows = await db.bedsBed.findMany({ where: { branchId, code: { startsWith: prefix } }, select: { code: true } });
+    return rows.map((r) => r.code);
+  },
+
   // ---- Beds -----------------------------------------------------------------
 
   async listBeds(
     branchId: string,
-    filter: { wardId?: string; bedType?: BedType; status?: BedStatus; search?: string },
+    filter: { wardId?: string; floorId?: string; bedType?: BedType; status?: BedStatus; search?: string },
     db: Db = prisma,
   ) {
     const where: Prisma.BedsBedWhereInput = {
       branchId,
       ...(filter.wardId ? { room: { wardId: filter.wardId } } : {}),
+      ...(filter.floorId ? { room: { ward: { floorId: filter.floorId } } } : {}),
       ...(filter.bedType ? { bedType: filter.bedType } : {}),
       ...(filter.status ? { status: filter.status } : {}),
       ...(filter.search
@@ -109,7 +159,7 @@ export const bedsRepository = {
       orderBy: [{ room: { ward: { name: 'asc' } } }, { room: { name: 'asc' } }, { code: 'asc' }],
       include: {
         room: {
-          include: { ward: true },
+          include: { ward: { include: { floorRef: true } } },
         },
         assignments: {
           where: { to: null },
@@ -124,7 +174,7 @@ export const bedsRepository = {
       where: { branchId, id },
       include: {
         room: {
-          include: { ward: true },
+          include: { ward: { include: { floorRef: true } } },
         },
         assignments: {
           where: { to: null },
@@ -140,7 +190,7 @@ export const bedsRepository = {
       where: { branchId, id: { in: ids } },
       include: {
         room: {
-          include: { ward: true },
+          include: { ward: { include: { floorRef: true } } },
         },
       },
     });
@@ -156,7 +206,7 @@ export const bedsRepository = {
     return db.bedsBed.create({
       data,
       include: {
-        room: { include: { ward: true } },
+        room: { include: { ward: { include: { floorRef: true } } } },
       },
     });
   },
@@ -166,7 +216,7 @@ export const bedsRepository = {
       where: { id },
       data,
       include: {
-        room: { include: { ward: true } },
+        room: { include: { ward: { include: { floorRef: true } } } },
       },
     });
   },
@@ -209,7 +259,7 @@ export const bedsRepository = {
       include: {
         bed: {
           include: {
-            room: { include: { ward: true } },
+            room: { include: { ward: { include: { floorRef: true } } } },
           },
         },
       },
@@ -223,7 +273,7 @@ export const bedsRepository = {
       include: {
         bed: {
           include: {
-            room: { include: { ward: true } },
+            room: { include: { ward: { include: { floorRef: true } } } },
           },
         },
       },

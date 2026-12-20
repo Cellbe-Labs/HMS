@@ -30,13 +30,38 @@ enum WardGender {
   @@schema("beds")
 }
 
+// A floor of the building (Ground floor, 1st floor). Set up by an admin; wards sit on a floor.
+// Deactivated, never deleted. sort_order puts them in building order on the board and pickers.
+model BedsFloor {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  hospitalId String   @map("hospital_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  name       String
+  sortOrder  Int      @default(0) @map("sort_order")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version    Int      @default(1)
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  wards BedsWard[]
+
+  @@unique([branchId, name])
+  @@index([branchId, isActive, sortOrder])
+  @@map("beds_floor")
+  @@schema("beds")
+}
+
 model BedsWard {
   id          String      @id @default(uuid(7)) @db.Uuid
   hospitalId  String      @map("hospital_id") @db.Uuid
   branchId    String      @map("branch_id") @db.Uuid
   name        String
   code        String
+  // Old free-text floor, kept for wards not yet moved to a floor (see backfill-bed-floors.ts).
   floor       String?
+  floorId     String?     @map("floor_id") @db.Uuid
   description String?
   gender      WardGender?
   isActive    Boolean     @default(true) @map("is_active")
@@ -46,10 +71,12 @@ model BedsWard {
   createdBy   String?     @map("created_by") @db.Uuid
   updatedBy   String?     @map("updated_by") @db.Uuid
 
-  rooms BedsRoom[]
+  floorRef BedsFloor? @relation(fields: [floorId], references: [id])
+  rooms    BedsRoom[]
 
   @@unique([branchId, code])
   @@index([branchId, isActive])
+  @@index([floorId])
   @@map("beds_ward")
   @@schema("beds")
 }

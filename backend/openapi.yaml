@@ -2002,7 +2002,7 @@ paths:
     get:
       tags: [ Inventory ]
       summary: The store at a glance
-      description: 'Permission: inventory.read. Totals and value at cost by category, counts to act on, what needs ordering (with a suggested quantity and estimated cost), and batches expired or expiring within 30 days.'
+      description: 'Permission: inventory.read. Totals by count, counts to act on, what needs ordering (with a suggested quantity and estimated cost), and batches expired or expiring within 30 days. The value at cost (totals.valueMinor and byCategory) only with reports.revenue.'
       responses:
         '200':
           description: OK
@@ -2665,7 +2665,7 @@ paths:
     get:
       tags: [ Billing ]
       summary: Money received and refunded on one day, by payment mode
-      description: 'Permission: billing.read. For shift closing: what the cash drawer, card machine and UPI should show.'
+      description: 'Permission: reports.read or accounts.post (head cashier, accounts, management). The whole hospital''s collection for shift closing: what the cash drawer, card machine and UPI should show. A cashier sees their own takings with /billing/shift-cash.'
       parameters:
         - { name: date, in: query, required: true, description: Day in the hospital's time zone, schema: { type: string, format: date } }
       responses:
@@ -4208,7 +4208,7 @@ paths:
     get:
       tags: [ Pharmacy ]
       summary: Pharmacy dashboard metrics
-      description: 'Permission: pharmacy.read. Active medicines count, low stock, near expiry, expired, stock value, today sales.'
+      description: 'Permission: pharmacy.read. Active medicines count, low stock, near expiry, expired, today''s sales count; stock value and today''s sales amount only with reports.revenue (null otherwise).'
       responses:
         '200':
           description: Summary stats
@@ -4785,6 +4785,9 @@ paths:
         - name: wardId
           in: query
           schema: { type: string, format: uuid }
+        - name: floorId
+          in: query
+          schema: { type: string, format: uuid }
         - name: bedType
           in: query
           schema: { type: string, enum: [ GENERAL, SEMI_PRIVATE, PRIVATE, ICU ] }
@@ -4847,6 +4850,66 @@ paths:
                 required: [ data ]
                 properties:
                   data: { $ref: '#/components/schemas/BedDetail' }
+
+  /beds/floors:
+    get:
+      tags: [ Beds ]
+      summary: List floors in building order
+      description: 'Permission: beds.read. Wards still on an old free-text floor are moved onto floor records first.'
+      responses:
+        '200':
+          description: Floors
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/BedFloor' }
+    post:
+      tags: [ Beds ]
+      summary: Add a floor
+      description: 'Permission: beds.manage. Names are unique in the branch, ignoring case.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBedFloorInput' }
+      responses:
+        '201':
+          description: Floor added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/BedFloor' }
+
+  /beds/floors/{id}:
+    patch:
+      tags: [ Beds ]
+      summary: Rename, reorder or switch a floor on or off
+      description: 'Permission: beds.manage. Optimistic lock on version. Floors are switched off, never deleted.'
+      parameters:
+        - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateBedFloorInput' }
+      responses:
+        '200':
+          description: Floor updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/BedFloor' }
 
   /beds/wards:
     get:
@@ -4928,6 +4991,52 @@ paths:
                 required: [ data ]
                 properties:
                   data: { $ref: '#/components/schemas/RoomSummary' }
+
+  /beds/rooms/{id}:
+    patch:
+      tags: [ Beds ]
+      summary: Rename a room, change its kind, or switch it on or off
+      description: 'Permission: beds.manage.'
+      parameters:
+        - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateRoomInput' }
+      responses:
+        '200':
+          description: Room updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/RoomSummary' }
+
+  /beds/beds/bulk:
+    post:
+      tags: [ Beds ]
+      summary: Add several beds to a room at once
+      description: 'Permission: beds.manage. Codes are <prefix>-A, <prefix>-B and so on; codes already used are skipped.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBedsBulkInput' }
+      responses:
+        '201':
+          description: Beds added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/BedDetail' }
 
   /beds/beds:
     post:
@@ -13395,6 +13504,141 @@ paths:
             application/json:
               schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/HrMonthAttendance' } } }
         '422': { $ref: '#/components/responses/Error' }
+  /hr/me/attendance/corrections:
+    get:
+      tags: [ HR ]
+      summary: Your own on-duty and missed-punch requests, newest first
+      description: 'Permission: hr.attendance.self. 422 NO_STAFF_PROFILE.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [ data ]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/HrAttendanceCorrection' } }
+        '422': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [ HR ]
+      summary: Ask for a day's attendance to be filled in (on duty away from the hospital, or a missed check-in / check-out)
+      description: |
+        Permission: hr.attendance.self. The request waits for someone with hr.attendance.manage (never yourself).
+        Times are hospital-local 24-hour HH:MM; a check-out at or before the check-in is the next morning (night shift).
+        422 NO_STAFF_PROFILE, DATE_OUT_OF_RANGE (future, or more than 30 days ago), FUTURE_TIME, CORRECTION_PENDING (one pending request per day),
+        LEAVE_ON_DAY (approved full-day leave that day).
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ workDate, kind, checkInTime, checkOutTime, reason ]
+              properties:
+                workDate: { type: string, format: date }
+                kind: { type: string, enum: [ ON_DUTY, MISSED_PUNCH ], description: 'ON_DUTY: hospital work away from the hospital (camp, training, home visit). MISSED_PUNCH: at the hospital but the check-in or check-out did not record.' }
+                checkInTime: { type: string, example: '09:00' }
+                checkOutTime: { type: string, example: '17:30' }
+                reason: { type: string, minLength: 5, maxLength: 300 }
+      responses:
+        '201':
+          description: Requested
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/HrAttendanceCorrection' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/Error' }
+  /hr/attendance/corrections:
+    get:
+      tags: [ HR ]
+      summary: On-duty and missed-punch requests, newest first
+      description: 'Permission: hr.read.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - { name: status, in: query, schema: { type: string, enum: [ PENDING, APPROVED, REJECTED, CANCELLED ] } }
+        - { name: staffId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [ data ]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/HrAttendanceCorrection' } }
+  /hr/attendance/corrections/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ HR ]
+      summary: Approve a pending request; the day's attendance is created or updated with its times (source REGULARISED)
+      description: 'Permission: hr.attendance.manage. 422 SELF_APPROVAL (your own request), CORRECTION_NOT_PENDING. 409 stale version.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HrDecisionInput' }
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/HrAttendanceCorrection' } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /hr/attendance/corrections/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ HR ]
+      summary: Reject a pending request; attendance is not changed
+      description: 'Permission: hr.attendance.manage. 422 SELF_APPROVAL, CORRECTION_NOT_PENDING. 409 stale version.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HrDecisionInput' }
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/HrAttendanceCorrection' } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /hr/attendance/corrections/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ HR ]
+      summary: Cancel your own pending request
+      description: 'Permission: hr.attendance.self. 403 not your request. 422 CORRECTION_NOT_PENDING. 409 stale version.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ version ], properties: { version: { type: integer } } }
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/HrAttendanceCorrection' } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /hr/leave-types:
     get:
       tags: [ HR ]
@@ -16416,8 +16660,9 @@ components:
           properties:
             items: { type: integer }
             units: { type: integer }
-            valueMinor: { type: integer }
+            valueMinor: { type: integer, nullable: true, description: Value at cost; null without reports.revenue }
         byCategory:
+          description: Value at cost by category; empty without reports.revenue
           type: array
           items:
             type: object
@@ -17507,9 +17752,9 @@ components:
         lowStockCount: { type: integer }
         nearExpiryCount: { type: integer }
         expiredCount: { type: integer }
-        totalStockValueMinor: { type: integer }
+        totalStockValueMinor: { type: integer, nullable: true, description: Null without reports.revenue }
         todaySalesCount: { type: integer }
-        todaySalesMinor: { type: integer }
+        todaySalesMinor: { type: integer, nullable: true, description: Null without reports.revenue }
 
     PharmacyMedicineSummary:
       type: object
@@ -18057,8 +18302,11 @@ components:
         wardName: { type: string }
         wardGender: { type: string, enum: [ MALE, FEMALE ], nullable: true, description: 'Ward kept for one gender; null: anyone' }
         wardFloor: { type: string, nullable: true, description: 'Floor the ward is on; null: not set' }
+        wardFloorId: { type: string, format: uuid, nullable: true, description: 'Floor record of the ward; null: not on one' }
         roomId: { type: string, format: uuid }
         roomName: { type: string }
+        roomCode: { type: string }
+        roomType: { type: string, nullable: true }
         isActive: { type: boolean }
         occupant: { $ref: '#/components/schemas/BedOccupantSummary' }
 
@@ -18113,7 +18361,8 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         code: { type: string }
-        floor: { type: string, nullable: true }
+        floorId: { type: string, format: uuid, nullable: true }
+        floor: { type: string, nullable: true, description: 'Floor name (from the floor record, else old free text)' }
         description: { type: string, nullable: true }
         gender: { type: string, enum: [ MALE, FEMALE ], nullable: true, description: 'Ward kept for one gender; null: anyone' }
         isActive: { type: boolean }
@@ -18147,7 +18396,8 @@ components:
       properties:
         name: { type: string, minLength: 1 }
         code: { type: string, minLength: 1 }
-        floor: { type: string, nullable: true }
+        floorId: { type: string, format: uuid, nullable: true }
+        floor: { type: string, nullable: true, description: 'Old free-text floor, used only without floorId' }
         description: { type: string, nullable: true }
         gender: { type: string, enum: [ MALE, FEMALE ], nullable: true, description: 'Ward kept for one gender; null: anyone' }
 
@@ -18155,6 +18405,7 @@ components:
       type: object
       properties:
         name: { type: string, minLength: 1 }
+        floorId: { type: string, format: uuid, nullable: true }
         floor: { type: string, nullable: true }
         description: { type: string, nullable: true }
         gender: { type: string, enum: [ MALE, FEMALE ], nullable: true, description: 'Ward kept for one gender; null: anyone' }
@@ -18168,6 +18419,49 @@ components:
         name: { type: string, minLength: 1 }
         code: { type: string, minLength: 1 }
         roomType: { type: string, nullable: true }
+
+    BedFloor:
+      type: object
+      required: [ id, name, sortOrder, isActive, wardCount, version ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        sortOrder: { type: integer, description: Building order, lower first }
+        isActive: { type: boolean }
+        wardCount: { type: integer }
+        version: { type: integer }
+
+    CreateBedFloorInput:
+      type: object
+      required: [ name ]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 50 }
+        sortOrder: { type: integer, minimum: -10, maximum: 200, description: Left out, after the last floor }
+
+    UpdateBedFloorInput:
+      type: object
+      required: [ version ]
+      properties:
+        version: { type: integer }
+        name: { type: string, minLength: 1, maxLength: 50 }
+        sortOrder: { type: integer, minimum: -10, maximum: 200 }
+        isActive: { type: boolean }
+
+    UpdateRoomInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        roomType: { type: string, nullable: true }
+        isActive: { type: boolean }
+
+    CreateBedsBulkInput:
+      type: object
+      required: [ roomId, count, prefix, bedType ]
+      properties:
+        roomId: { type: string, format: uuid }
+        count: { type: integer, minimum: 1, maximum: 26 }
+        prefix: { type: string, minLength: 1, maxLength: 15 }
+        bedType: { type: string, enum: [ GENERAL, SEMI_PRIVATE, PRIVATE, ICU ] }
 
     CreateBedInput:
       type: object
@@ -18321,6 +18615,7 @@ components:
         sourceVisitId: { type: string, format: uuid, nullable: true }
         depositMinor: { type: integer, minimum: 0 }
         depositMode: { type: string, enum: [ CASH, CARD, UPI, BANK_TRANSFER ] }
+        admittedAt: { type: string, format: date-time, description: 'When the patient came in; left out, now. Not in the future, at most 7 days back.' }
 
     TransferIpdBedInput:
       type: object
@@ -22138,15 +22433,16 @@ components:
 
     HrAttendance:
       type: object
-      required: [ id, staffId, workDate, checkInAt, checkOutAt, source, note, checkInLocation, checkOutLocation, version ]
+      required: [ id, staffId, workDate, checkInAt, checkOutAt, source, note, correctionId, checkInLocation, checkOutLocation, version ]
       properties:
         id: { type: string, format: uuid }
         staffId: { type: string, format: uuid }
         workDate: { type: string, format: date }
         checkInAt: { type: string, format: date-time }
         checkOutAt: { type: string, format: date-time, nullable: true }
-        source: { type: string, enum: [ SELF, HR ] }
+        source: { type: string, enum: [ SELF, HR, REGULARISED ], description: "REGULARISED: filled in by an approved on-duty or missed-punch request (correctionId)" }
         note: { type: string, nullable: true }
+        correctionId: { type: string, format: uuid, nullable: true, description: The approved request that set these times }
         checkInLocation:
           description: Where a self check-in was done from. Null for HR-marked times and rows from before GPS check-in.
           allOf: [ { $ref: '#/components/schemas/HrAttendanceLocation' } ]
@@ -22179,25 +22475,61 @@ components:
           type: array
           items:
             type: object
-            required: [ date, status, shifts, attendance, leaveType ]
+            required: [ date, status, shifts, attendance, leaveType, correction ]
             properties:
               date: { type: string, format: date }
               status:
                 type: string
-                enum: [ PRESENT, HALF_DAY, ABSENT, LEAVE, OFF ]
-                description: HALF_DAY = approved half-day leave, or checked out after under 4.5 hours of work.
+                enum: [ PRESENT, ON_DUTY, HALF_DAY, ABSENT, LEAVE, OFF ]
+                description: HALF_DAY = approved half-day leave, or checked out after under 4.5 hours of work. ON_DUTY = a full day filled in by an approved on-duty or missed-punch request.
               shifts: { type: array, items: { type: string } }
               attendance: { allOf: [ { $ref: '#/components/schemas/HrAttendance' } ], nullable: true }
               leaveType: { type: string, nullable: true }
+              correction:
+                description: The pending or approved on-duty / missed-punch request for this day, if any (the latest).
+                nullable: true
+                type: object
+                required: [ id, kind, status ]
+                properties:
+                  id: { type: string, format: uuid }
+                  kind: { type: string, enum: [ ON_DUTY, MISSED_PUNCH ] }
+                  status: { type: string, enum: [ PENDING, APPROVED ] }
         summary:
           type: object
-          required: [ present, halfDay, absent, onLeave, off ]
+          required: [ present, onDuty, halfDay, absent, onLeave, off ]
           properties:
             present: { type: integer }
+            onDuty: { type: integer }
             halfDay: { type: integer }
             absent: { type: integer }
             onLeave: { type: integer }
             off: { type: integer }
+
+    HrAttendanceCorrection:
+      type: object
+      description: A request to fill in a day's attendance (regularisation). Approval writes the times to that day's attendance, marked REGULARISED.
+      required: [ id, staff, workDate, kind, checkInAt, checkOutAt, reason, status, requestedByName, decidedByName, decidedAt, decisionNote, attendanceId, createdAt, version ]
+      properties:
+        id: { type: string, format: uuid }
+        staff:
+          type: object
+          required: [ id, name ]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string, nullable: true }
+        workDate: { type: string, format: date }
+        kind: { type: string, enum: [ ON_DUTY, MISSED_PUNCH ] }
+        checkInAt: { type: string, format: date-time }
+        checkOutAt: { type: string, format: date-time }
+        reason: { type: string }
+        status: { type: string, enum: [ PENDING, APPROVED, REJECTED, CANCELLED ] }
+        requestedByName: { type: string, nullable: true }
+        decidedByName: { type: string, nullable: true }
+        decidedAt: { type: string, format: date-time, nullable: true }
+        decisionNote: { type: string, nullable: true }
+        attendanceId: { type: string, format: uuid, nullable: true, description: The attendance row written on approval }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer }
 
     HrLeaveTypeInput:
       type: object

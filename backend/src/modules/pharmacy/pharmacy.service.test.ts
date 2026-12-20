@@ -692,3 +692,17 @@ describe('wardBillCategory', () => {
     expect(wardBillCategory({ form: 'Syrup' })).toBe('PHARMACY');
   });
 });
+
+describe('getOverview', () => {
+  const stats = { totalMedicines: 3, lowStockCount: 1, nearExpiryCount: 0, expiredCount: 0, totalStockValueMinor: 90000, todaySalesCount: 2, todaySalesMinor: 4000 };
+
+  it('leaves out the money totals for a pharmacist', async () => {
+    vi.mocked(repo.overviewStats).mockResolvedValue(stats);
+    expect(await pharmacyService.getOverview(pharmacist)).toEqual({ ...stats, totalStockValueMinor: null, todaySalesMinor: null });
+  });
+
+  it('includes them with reports.revenue', async () => {
+    vi.mocked(repo.overviewStats).mockResolvedValue(stats);
+    expect(await pharmacyService.getOverview(makeCtx(['pharmacy.read', 'reports.revenue']))).toEqual(stats);
+  });
+});

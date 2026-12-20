@@ -26,8 +26,12 @@ export interface BedSummary {
   wardGender?: WardGender | null;
   // Floor of the ward, null when not set.
   wardFloor?: string | null;
+  // Floor record of the ward, null when not on one.
+  wardFloorId?: string | null;
   roomId: string;
   roomName: string;
+  roomCode?: string;
+  roomType?: string | null;
   isActive: boolean;
   occupant?: BedOccupantSummary;
 }
@@ -71,10 +75,45 @@ export interface RoomSummary {
   bedCount: number;
 }
 
+export interface BedFloor {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  wardCount: number;
+  version: number;
+}
+
+export interface CreateBedFloorInput {
+  name: string;
+  sortOrder?: number;
+}
+
+export interface UpdateBedFloorInput {
+  version: number;
+  name?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
+export interface UpdateRoomInput {
+  name?: string;
+  roomType?: string | null;
+  isActive?: boolean;
+}
+
+export interface CreateBedsBulkInput {
+  roomId: string;
+  count: number;
+  prefix: string;
+  bedType: BedType;
+}
+
 export interface WardSummary {
   id: string;
   name: string;
   code: string;
+  floorId?: string | null;
   floor?: string | null;
   description?: string | null;
   gender?: WardGender | null;
@@ -95,6 +134,7 @@ export interface BedTariffSummary {
 
 export interface ListBedsQuery {
   wardId?: string;
+  floorId?: string;
   bedType?: BedType;
   status?: BedStatus;
   search?: string;
@@ -108,6 +148,7 @@ export interface UpdateBedStatusInput {
 export interface CreateWardInput {
   name: string;
   code: string;
+  floorId?: string | null;
   floor?: string | null;
   description?: string | null;
   gender?: WardGender | null;
@@ -115,6 +156,7 @@ export interface CreateWardInput {
 
 export interface UpdateWardInput {
   name?: string;
+  floorId?: string | null;
   floor?: string | null;
   description?: string | null;
   gender?: WardGender | null;

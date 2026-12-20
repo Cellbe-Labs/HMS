@@ -1,4 +1,5 @@
 import { authed } from '../../common/request-context.ts';
+import { setFileHeaders } from '../../common/file-storage.ts';
 import { validate } from '../../common/validate.ts';
 import {
   assignBreakdownBody,
@@ -79,10 +80,7 @@ export const assetsController = {
 
   openCertificate: validate({ params: calibrationParams }, async (req, res) => {
     const file = await s.openCertificate(authed(req.ctx), req.valid.params.id, req.valid.params.calibrationId);
-    res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Content-Length', String(file.sizeBytes));
-    res.setHeader('Content-Disposition', `inline; filename="${file.fileName}"`);
-    res.setHeader('Cache-Control', 'private, no-store');
+    setFileHeaders(res, file);
     file.stream.pipe(res);
   }),
 };

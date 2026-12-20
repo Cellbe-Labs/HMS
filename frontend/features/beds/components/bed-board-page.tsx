@@ -1,281 +1,214 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ContentSkeleton } from "@/shared/components/skeleton";
-import { Alert } from "@/shared/components/alert";
+import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import {
-  Bed,
-  CheckCircle2,
-  Clock,
-  Layers,
-  RefreshCw,
-  Settings,
-  Sparkles,
-  Users,
-} from "lucide-react";
-import { PageHeader } from "@/shared/components/page-header";
-import { Button } from "@/shared/components/button";
-import { SearchInput } from "@/shared/components/search-input";
-import { StatusPill } from "@/shared/components/status-pill";
-import { StatCard } from "@/shared/components/stat-card";
+import { BedDouble, DoorOpen, RefreshCw, Settings } from "lucide-react";
+import { Alert } from "@/shared/components/alert";
+import { Button, buttonClass } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
+import { PageHeader } from "@/shared/components/page-header";
+import { SearchInput } from "@/shared/components/search-input";
+import { ContentSkeleton } from "@/shared/components/skeleton";
+import { StatusPill, type Tone } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { toast } from "@/shared/lib/toast";
-import { useBeds, useUpdateBedStatus, useWards } from "../hooks/use-beds";
-import {
-  BED_STATUS_INFO,
-  BED_TYPE_LABELS,
-  BED_TYPES,
-  type BedStatus,
-  type BedSummary,
-  type BedType,
-} from "../types";
+import { useBeds, useFloors, useUpdateBedStatus } from "../hooks/use-beds";
+import { BED_STATUS_INFO, BED_TYPE_LABELS, type BedStatus, type BedSummary } from "../types";
+import { groupByFloor } from "./bed-picker";
 
-export function BedBoardPage() {
+// What a tile shows: the bed's status, or "Out of use" for a bed switched off in setup.
+type BoardState = BedStatus | "BLOCKED";
+const STATE_INFO: Record<BoardState, { label: string; tone: Tone; hint: string }> = {
+  FREE: { ...BED_STATUS_INFO.FREE, hint: "Ready for a patient" },
+  OCCUPIED: { ...BED_STATUS_INFO.OCCUPIED, hint: "Patient in the bed" },
+  CLEANING: { ...BED_STATUS_INFO.CLEANING, hint: "Being cleaned" },
+  RESERVED: { ...BED_STATUS_INFO.RESERVED, hint: "Held for a planned admission" },
+  BLOCKED: { label: "Out of use", tone: "neutral", hint: "Switched off in setup" },
+};
+const STATES: BoardState[] = ["FREE", "OCCUPIED", "CLEANING", "RESERVED", "BLOCKED"];
+const stateOf = (b: BedSummary): BoardState => (b.isActive ? b.status : "BLOCKED");
+
+// Tile frame per state: a coloured left edge and soft fill, the status word inside carries the meaning.
+const TILE: Record<BoardState, string> = {
+  FREE: "border-l-success bg-success-soft",
+  OCCUPIED: "border-l-primary bg-primary-soft",
+  CLEANING: "border-l-warning bg-warning-soft",
+  RESERVED: "border-l-info bg-info-soft",
+  BLOCKED: "border-l-border-strong bg-surface-sunken",
+};
+
+const DAY_MS = 24 * 3600_000;
+const daysIn = (admittedAt: string, now: number) => Math.max(1, Math.ceil((now - new Date(admittedAt).getTime()) / DAY_MS));
+
+interface BedBoardPageProps {
+  // The admit flow, opened on a free bed (from the page: the IPD admit dialog with the bed chosen).
+  renderAdmit?: (props: { bedId: string; onClose: () => void }) => ReactNode;
+}
+
+export function BedBoardPage({ renderAdmit }: BedBoardPageProps = {}) {
   const [search, setSearch] = useState("");
+  const [floorFilter, setFloorFilter] = useState<string>("ALL");
   const [wardFilter, setWardFilter] = useState<string>("ALL");
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [typeFilter, setTypeFilter] = useState<string>("ALL");
+  const [stateFilter, setStateFilter] = useState<BoardState | "ALL">("ALL");
+  const [now] = useState(() => Date.now());
 
   const [activeBed, setActiveBed] = useState<BedSummary | null>(null);
   const [targetStatus, setTargetStatus] = useState<"FREE" | "RESERVED" | "CLEANING">("FREE");
   const [statusNotes, setStatusNotes] = useState("");
+  const [admitBedId, setAdmitBedId] = useState<string | null>(null);
 
-  const { data: bedsData, isLoading, error: bedsError, refetch, isRefetching } = useBeds({
-    wardId: wardFilter !== "ALL" ? wardFilter : undefined,
-    status: statusFilter !== "ALL" ? (statusFilter as BedStatus) : undefined,
-    bedType: typeFilter !== "ALL" ? (typeFilter as BedType) : undefined,
-    search: search || undefined,
-  });
-
-  const { data: wardsData, isLoading: wardsLoading } = useWards();
+  // The whole branch in one list, so the counts stay whole while filters narrow the view.
+  const { data: bedsData, isLoading, error: bedsError, refetch, isRefetching } = useBeds({ search: search.trim() || undefined });
+  const floorsQuery = useFloors();
   const updateStatusMutation = useUpdateBedStatus();
   // Ward and bed setup is for admins; bed status changes for nursing and housekeeping. Others see the board only.
   const canManageBeds = usePermission("beds.manage");
   const canUpdateStatus = usePermission("beds.status.update");
+  const canAdmit = usePermission("ipd.admit") && Boolean(renderAdmit);
 
   const beds = useMemo(() => bedsData?.data ?? [], [bedsData?.data]);
-  const wards = wardsData?.data ?? [];
+  const floors = useMemo(() => groupByFloor(beds, floorsQuery.data?.data).filter((f) => f.beds.length > 0), [beds, floorsQuery.data?.data]);
 
-  // Group beds by Ward then Room
-  const wardGroups = useMemo(() => {
-    const map = new Map<string, { wardName: string; rooms: Map<string, BedSummary[]> }>();
-
-    for (const b of beds) {
-      if (!map.has(b.wardId)) {
-        map.set(b.wardId, { wardName: b.wardName, rooms: new Map() });
-      }
-      const wardEntry = map.get(b.wardId)!;
-      if (!wardEntry.rooms.has(b.roomName)) {
-        wardEntry.rooms.set(b.roomName, []);
-      }
-      wardEntry.rooms.get(b.roomName)!.push(b);
-    }
-
-    return Array.from(map.entries()).map(([wardId, val]) => ({
-      wardId,
-      wardName: val.wardName,
-      rooms: Array.from(val.rooms.entries()).map(([roomName, roomBeds]) => ({
-        roomName,
-        beds: roomBeds,
-      })),
-    }));
+  const counts = useMemo(() => {
+    const c: Record<BoardState, number> = { FREE: 0, OCCUPIED: 0, CLEANING: 0, RESERVED: 0, BLOCKED: 0 };
+    for (const b of beds) c[stateOf(b)]++;
+    return c;
   }, [beds]);
 
-  // Overall statistics
-  const stats = useMemo(() => {
-    let free = 0;
-    let occupied = 0;
-    let cleaning = 0;
-    let reserved = 0;
+  const onFloor = floorFilter === "ALL" ? beds : (floors.find((f) => f.key === floorFilter)?.beds ?? []);
+  const wardOptions = [...new Map(onFloor.map((b) => [b.wardId, b.wardName])).entries()];
+  const shown = onFloor.filter((b) => (wardFilter === "ALL" || b.wardId === wardFilter) && (stateFilter === "ALL" || stateOf(b) === stateFilter));
 
-    for (const b of beds) {
-      if (b.status === "FREE") free++;
-      else if (b.status === "OCCUPIED") occupied++;
-      else if (b.status === "CLEANING") cleaning++;
-      else if (b.status === "RESERVED") reserved++;
-    }
+  // Floor, then ward, then room cards, in building order.
+  const sections = floors
+    .filter((f) => floorFilter === "ALL" || f.key === floorFilter)
+    .map((f) => {
+      const inFloor = shown.filter((b) => f.beds.includes(b));
+      const wards = [...new Map(inFloor.map((b) => [b.wardId, b.wardName])).entries()].map(([wardId, wardName]) => {
+        const inWard = inFloor.filter((b) => b.wardId === wardId);
+        const rooms = [...new Map(inWard.map((b) => [b.roomId, b])).values()].map((r) => ({
+          id: r.roomId,
+          name: r.roomName,
+          type: r.roomType ?? null,
+          beds: inWard.filter((b) => b.roomId === r.roomId),
+        }));
+        return { wardId, wardName, gender: inWard[0]?.wardGender ?? null, rooms };
+      });
+      return { key: f.key, name: f.name, free: f.beds.filter((b) => stateOf(b) === "FREE").length, total: f.beds.length, wards };
+    })
+    .filter((s) => s.wards.length > 0);
 
-    return { total: beds.length, free, occupied, cleaning, reserved };
-  }, [beds]);
-
-  const handleOpenStatusDialog = (bed: BedSummary, nextStatus: "FREE" | "RESERVED" | "CLEANING") => {
+  const openStatus = (bed: BedSummary, next: "FREE" | "RESERVED" | "CLEANING") => {
     setActiveBed(bed);
-    setTargetStatus(nextStatus);
+    setTargetStatus(next);
     setStatusNotes("");
   };
 
-  const handleConfirmStatusChange = async (e: React.FormEvent) => {
+  const confirmStatus = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBed) return;
-
     try {
-      await updateStatusMutation.mutateAsync({
-        id: activeBed.id,
-        input: {
-          status: targetStatus,
-          notes: statusNotes.trim() || null,
-        },
-      });
-      toast(`Bed ${activeBed.code} marked as ${BED_STATUS_INFO[targetStatus].label}`, "success");
+      await updateStatusMutation.mutateAsync({ id: activeBed.id, input: { status: targetStatus, notes: statusNotes.trim() || null } });
+      toast(`Bed ${activeBed.code} marked ${BED_STATUS_INFO[targetStatus].label.toLowerCase()}`);
       setActiveBed(null);
     } catch {
-      toast("Could not update bed status. Please refresh.", "info");
+      // Shown in the dialog from the mutation's error.
     }
   };
 
+  const chip = (on: boolean) =>
+    `inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-pill border px-3 text-label ${
+      on ? "border-primary bg-primary-soft font-medium text-primary" : "border-border bg-surface text-ink hover:border-border-strong"
+    }`;
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <PageHeader
-        title="Live Bed Board"
-        description="Real-time inpatient occupancy, ward capacities, and housekeeping turnaround."
+        title="Live bed board"
+        description="Every bed by floor, ward and room. Refreshes on its own."
         actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => refetch()}
-              disabled={isRefetching}
-            >
-              <RefreshCw className={`h-4 w-4 mr-1.5 ${isRefetching ? "animate-spin" : ""}`} />
-              Refresh
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => refetch()} disabled={isRefetching}>
+              <RefreshCw size={16} aria-hidden className={isRefetching ? "animate-spin" : ""} />
+              Refresh board
             </Button>
             {canManageBeds && (
-              <Link href="/beds/setup">
-                <Button variant="secondary" size="sm">
-                  <Settings className="h-4 w-4 mr-1.5" />
-                  Ward & Bed Setup
-                </Button>
+              <Link href="/beds/setup" className={buttonClass("secondary", "sm")}>
+                <Settings size={16} aria-hidden />
+                Set up floors and beds
               </Link>
             )}
           </div>
         }
       />
 
-      {/* KPI Overview */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <StatCard
-          label="Total Beds"
-          value={stats.total}
-          meta="Configured in hospital"
-          icon={Bed}
-        />
-        <StatCard
-          label="Free & Ready"
-          value={stats.free}
-          meta="Available for admission"
-          icon={CheckCircle2}
-        />
-        <StatCard
-          label="Occupied"
-          value={stats.occupied}
-          meta="Admitted patients"
-          icon={Users}
-        />
-        <StatCard
-          label="Housekeeping"
-          value={stats.cleaning}
-          meta="Turnover / cleaning"
-          icon={Sparkles}
-        />
-        <StatCard
-          label="Reserved"
-          value={stats.reserved}
-          meta="Planned admissions"
-          icon={Clock}
-        />
+      {/* Summary: one tile per state; a tile also filters the board to that state. */}
+      <div role="group" aria-label="Beds by status" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {STATES.map((s) => {
+          const on = stateFilter === s;
+          return (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setStateFilter(on ? "ALL" : s)}
+              className={`flex cursor-pointer flex-col gap-1 rounded-md border border-l-4 p-3 text-left ${TILE[s]} ${on ? "border-primary ring-2 ring-primary" : "border-border"}`}
+            >
+              <StatusPill tone={STATE_INFO[s].tone}>{STATE_INFO[s].label}</StatusPill>
+              <span className="font-mono text-[28px] leading-[34px] font-medium text-ink">{counts[s]}</span>
+              <span className="text-caption text-ink-muted">{STATE_INFO[s].hint}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-border bg-surface p-4">
-        <div className="w-72">
-          <SearchInput
-            label="Search beds"
-            value={search}
-            onChange={(val) => setSearch(val)}
-            placeholder="Search bed code or patient name..."
-          />
+      <div className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
+        <div role="group" aria-label="Floor" className="flex flex-wrap items-center gap-2">
+          <button type="button" aria-pressed={floorFilter === "ALL"} className={chip(floorFilter === "ALL")} onClick={() => { setFloorFilter("ALL"); setWardFilter("ALL"); }}>
+            All floors <span className="font-mono text-caption">{beds.length}</span>
+          </button>
+          {floors.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              aria-pressed={floorFilter === f.key}
+              className={chip(floorFilter === f.key)}
+              onClick={() => {
+                setFloorFilter(f.key);
+                setWardFilter("ALL");
+              }}
+            >
+              {f.name} <span className="font-mono text-caption">{f.beds.filter((b) => stateOf(b) === "FREE").length} free</span>
+            </button>
+          ))}
         </div>
-
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label htmlFor="bed-ward-filter" className="text-caption font-medium text-ink-muted">Ward:</label>
-            <Select
-              id="bed-ward-filter"
-              className="w-48"
-              value={wardFilter}
-              disabled={wardsLoading}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setWardFilter(e.target.value)}
-            >
-              <option value="ALL">All Wards</option>
-              {wards.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <label htmlFor="bed-type-filter" className="text-caption font-medium text-ink-muted">Type:</label>
-            <Select
-              id="bed-type-filter"
-              className="w-48"
-              value={typeFilter}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setTypeFilter(e.target.value)}
-            >
-              <option value="ALL">All Types</option>
-              {BED_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {BED_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="flex items-center gap-1.5 rounded-sm bg-surface-sunken p-1 border border-border">
+          <SearchInput label="Search beds" value={search} onChange={setSearch} placeholder="Bed code, room or ward" />
+          <Select aria-label="Ward" className="w-56" value={wardFilter} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setWardFilter(e.target.value)}>
+            <option value="ALL">All wards</option>
+            {wardOptions.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </Select>
+          {(stateFilter !== "ALL" || wardFilter !== "ALL" || floorFilter !== "ALL") && (
             <Button
-              variant={statusFilter === "ALL" ? "secondary" : "ghost"}
+              variant="ghost"
               size="sm"
-              onClick={() => setStatusFilter("ALL")}
+              onClick={() => {
+                setStateFilter("ALL");
+                setWardFilter("ALL");
+                setFloorFilter("ALL");
+              }}
             >
-              All
+              Clear filters
             </Button>
-            <Button
-              variant={statusFilter === "FREE" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setStatusFilter("FREE")}
-            >
-              Free
-            </Button>
-            <Button
-              variant={statusFilter === "OCCUPIED" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setStatusFilter("OCCUPIED")}
-            >
-              Occupied
-            </Button>
-            <Button
-              variant={statusFilter === "CLEANING" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setStatusFilter("CLEANING")}
-            >
-              Cleaning
-            </Button>
-            <Button
-              variant={statusFilter === "RESERVED" ? "secondary" : "ghost"}
-              size="sm"
-              onClick={() => setStatusFilter("RESERVED")}
-            >
-              Reserved
-            </Button>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Live Board Grid */}
       {isLoading ? (
         <ContentSkeleton />
       ) : bedsError && !bedsData ? (
@@ -285,152 +218,132 @@ export function BedBoardPage() {
             Try again
           </Button>
         </Alert>
-      ) : wardGroups.length === 0 ? (
-        <div className="rounded-md border border-border bg-surface p-12 text-center text-ink-muted">
-          No beds found matching the chosen filters.
+      ) : beds.length === 0 && !search ? (
+        <div className="rounded-md border border-border bg-surface p-10 text-center text-ink-muted">
+          No beds are set up yet.{canManageBeds ? " Add floors, rooms and beds in setup." : " Ask an admin to add them."}
         </div>
+      ) : sections.length === 0 ? (
+        <div className="rounded-md border border-border bg-surface p-10 text-center text-ink-muted">No bed matches these filters.</div>
       ) : (
-        <div className="space-y-6">
-          {wardGroups.map((group) => (
-            <div key={group.wardId} className="rounded-md border border-border bg-surface overflow-hidden">
-              <div className="flex items-center justify-between border-b border-border bg-surface-sunken px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-primary" />
-                  <h2 className="text-section-title font-medium text-ink">{group.wardName}</h2>
-                </div>
-                <span className="text-caption text-ink-muted">
-                  {group.rooms.reduce((acc, r) => acc + r.beds.length, 0)} beds
-                </span>
-              </div>
-
-              <div className="p-4 space-y-5">
-                {group.rooms.map((room) => (
-                  <div key={room.roomName} className="space-y-2">
-                    <h3 className="text-caption font-semibold uppercase tracking-wider text-ink-muted">
-                      {room.roomName}
-                    </h3>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-                      {room.beds.map((bed) => {
-                        const statusConfig = BED_STATUS_INFO[bed.status];
-
-                        return (
-                          <div
-                            key={bed.id}
-                            className={`flex flex-col justify-between rounded-md border p-3 transition-shadow ${
-                              bed.status === "FREE"
-                                ? "border-success/30 bg-success-soft/20 hover:border-success/60"
-                                : bed.status === "OCCUPIED"
-                                ? "border-primary/30 bg-primary-soft/30 hover:border-primary/60"
-                                : bed.status === "CLEANING"
-                                ? "border-warning/30 bg-warning-soft/30 hover:border-warning/60"
-                                : "border-info/30 bg-info-soft/30 hover:border-info/60"
-                            }`}
-                          >
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="font-mono text-base font-bold text-ink">{bed.code}</span>
-                                <StatusPill tone={statusConfig.tone}>{statusConfig.label}</StatusPill>
-                              </div>
-
-                              <div className="text-caption text-ink-muted">
-                                {BED_TYPE_LABELS[bed.bedType]}
-                              </div>
-
-                              {bed.occupant ? (
-                                <div className="rounded-sm border border-primary/20 bg-surface/80 p-2 space-y-0.5">
-                                  <p className="text-caption font-semibold text-ink line-clamp-1">
-                                    {bed.occupant.patientName}
-                                  </p>
-                                </div>
-                              ) : bed.notes ? (
-                                <p className="text-caption italic text-ink-muted line-clamp-2">
-                                  {bed.notes}
-                                </p>
-                              ) : null}
-                            </div>
-
-                            {/* Status quick action toolbar */}
-                            <div className="pt-3 mt-2 border-t border-border/50 flex justify-end">
-                              {canUpdateStatus && bed.status === "CLEANING" && (
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  className="w-full text-xs h-7 text-success font-medium"
-                                  onClick={() => handleOpenStatusDialog(bed, "FREE")}
-                                >
-                                  <CheckCircle2 className="h-3 w-3 mr-1" />
-                                  Mark Ready
-                                </Button>
-                              )}
-                              {canUpdateStatus && bed.status === "FREE" && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="w-full text-xs h-7 text-ink-muted hover:text-ink"
-                                  onClick={() => handleOpenStatusDialog(bed, "RESERVED")}
-                                >
-                                  <Clock className="h-3 w-3 mr-1" />
-                                  Reserve
-                                </Button>
-                              )}
-                              {canUpdateStatus && bed.status === "RESERVED" && (
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  className="w-full text-xs h-7 font-medium"
-                                  onClick={() => handleOpenStatusDialog(bed, "FREE")}
-                                >
-                                  Release to Free
-                                </Button>
-                              )}
-                              {bed.status === "OCCUPIED" && (
-                                <span className="text-[11px] font-mono text-ink-muted italic">
-                                  Managed in IPD
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
+        sections.map((section) => (
+          <section key={section.key} aria-label={section.name} className="flex flex-col gap-4">
+            <div className="flex items-baseline justify-between gap-2 border-b border-border pb-2">
+              <h2 className="text-section-title text-ink">{section.name}</h2>
+              <span className="text-label text-ink-muted">
+                <span className="font-mono">{section.free}</span> of <span className="font-mono">{section.total}</span> beds free
+              </span>
             </div>
-          ))}
-        </div>
+            {section.wards.map((ward) => (
+              <div key={ward.wardId} className="flex flex-col gap-3">
+                <h3 className="flex items-center gap-2 text-label font-semibold text-ink-muted">
+                  {ward.wardName}
+                  {ward.gender && <StatusPill tone="neutral">{ward.gender === "MALE" ? "Men only" : "Women only"}</StatusPill>}
+                </h3>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {ward.rooms.map((room) => (
+                    <article key={room.id} aria-label={room.name} className="flex flex-col gap-3 rounded-md border border-border bg-surface p-3">
+                      <header className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 font-medium text-ink">
+                          <DoorOpen size={20} aria-hidden className="text-ink-muted" />
+                          {room.name}
+                        </span>
+                        <span className="text-caption text-ink-muted">
+                          {room.type ? `${room.type}, ` : ""}
+                          {room.beds.filter((b) => stateOf(b) === "FREE").length} of {room.beds.length} free
+                        </span>
+                      </header>
+                      <ul className="grid grid-cols-2 gap-2">
+                        {room.beds.map((bed) => {
+                          const st = stateOf(bed);
+                          return (
+                            <li key={bed.id} className={`flex min-h-24 flex-col gap-1.5 rounded-sm border border-l-4 border-border p-2 ${TILE[st]}`}>
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="flex items-center gap-1 font-mono font-medium text-ink">
+                                  <BedDouble size={16} aria-hidden className="text-ink-muted" />
+                                  {bed.code}
+                                </span>
+                                <StatusPill tone={STATE_INFO[st].tone}>{STATE_INFO[st].label}</StatusPill>
+                              </div>
+                              {bed.occupant ? (
+                                <p className="text-label text-ink">
+                                  <span className="line-clamp-1 font-medium">{bed.occupant.patientName}</span>
+                                  <span className="text-caption text-ink-muted">
+                                    Day <span className="font-mono">{daysIn(bed.occupant.admittedAt, now)}</span>
+                                  </span>
+                                </p>
+                              ) : (
+                                <span className="text-caption text-ink-muted line-clamp-2">{bed.notes || BED_TYPE_LABELS[bed.bedType]}</span>
+                              )}
+                              <div className="mt-auto flex flex-wrap gap-1">
+                                {canAdmit && st === "FREE" && (
+                                  <Button size="sm" onClick={() => setAdmitBedId(bed.id)} aria-label={`Admit to bed ${bed.code}`}>
+                                    Admit to this bed
+                                  </Button>
+                                )}
+                                {canUpdateStatus && st === "FREE" && (
+                                  <Button variant="ghost" size="sm" onClick={() => openStatus(bed, "CLEANING")} aria-label={`Send bed ${bed.code} to cleaning`}>
+                                    Send to cleaning
+                                  </Button>
+                                )}
+                                {canUpdateStatus && st === "CLEANING" && (
+                                  <Button variant="secondary" size="sm" onClick={() => openStatus(bed, "FREE")} aria-label={`Mark bed ${bed.code} ready`}>
+                                    Mark ready
+                                  </Button>
+                                )}
+                                {canUpdateStatus && st === "RESERVED" && (
+                                  <Button variant="secondary" size="sm" onClick={() => openStatus(bed, "FREE")} aria-label={`Release bed ${bed.code}`}>
+                                    Release bed
+                                  </Button>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </section>
+        ))
       )}
 
-      {/* Bed Status Update Dialog */}
       <Dialog
         open={Boolean(activeBed)}
         onClose={() => setActiveBed(null)}
-        title={`Update Bed ${activeBed?.code ?? ""} Status`}
-        description={`Set status to ${BED_STATUS_INFO[targetStatus]?.label}. Housekeeping and nursing turnover records are audited.`}
+        title={`Bed ${activeBed?.code ?? ""}: ${BED_STATUS_INFO[targetStatus].label.toLowerCase()}`}
+        description="The change is recorded with your name."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setActiveBed(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="bed-status-form" disabled={updateStatusMutation.isPending}>
+              {updateStatusMutation.isPending ? "Saving…" : `Mark ${BED_STATUS_INFO[targetStatus].label.toLowerCase()}`}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleConfirmStatusChange} className="space-y-4">
-          <Field label="Turnover / Handover Note (optional)" htmlFor="bed-status-note">
+        <form id="bed-status-form" onSubmit={confirmStatus} className="flex flex-col gap-4">
+          {updateStatusMutation.error && (
+            <Alert tone="critical" title="Not changed">
+              {updateStatusMutation.error.message}
+            </Alert>
+          )}
+          <Field label="Note (optional)" htmlFor="bed-status-note">
             <Input
               id="bed-status-note"
               maxLength={500}
               value={statusNotes}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setStatusNotes(e.target.value)}
-              placeholder="e.g. Cleaned and sanitized by housekeeping shift"
+              placeholder="For example: cleaned and linen changed"
             />
           </Field>
-
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <Button variant="ghost" type="button" onClick={() => setActiveBed(null)}>
-              Cancel
-            </Button>
-            <Button variant="primary" type="submit" disabled={updateStatusMutation.isPending}>
-              {updateStatusMutation.isPending ? "Updating..." : `Confirm ${BED_STATUS_INFO[targetStatus]?.label}`}
-            </Button>
-          </div>
         </form>
       </Dialog>
+
+      {admitBedId && renderAdmit?.({ bedId: admitBedId, onClose: () => setAdmitBedId(null) })}
     </div>
   );
 }
-

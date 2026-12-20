@@ -2,6 +2,10 @@ import { authed } from '../../common/request-context.ts';
 import { validate } from '../../common/validate.ts';
 import {
   createBedBody,
+  createBedsBulkBody,
+  createFloorBody,
+  updateFloorBody,
+  updateRoomBody,
   createReservationBody,
   listReservationsQuery,
   releaseReservationBody,
@@ -44,6 +48,26 @@ export const bedsController = {
 
   createRoom: validate({ body: createRoomBody }, async (req, res) => {
     res.status(201).json(await bedsService.createRoom(authed(req.ctx), req.valid.body));
+  }),
+
+  listFloors: validate({}, async (req, res) => {
+    res.json(await bedsService.listFloors(authed(req.ctx)));
+  }),
+
+  createFloor: validate({ body: createFloorBody }, async (req, res) => {
+    res.status(201).json(await bedsService.createFloor(authed(req.ctx), req.valid.body));
+  }),
+
+  updateFloor: validate({ params: idParams, body: updateFloorBody }, async (req, res) => {
+    res.json(await bedsService.updateFloor(authed(req.ctx), req.valid.params.id, req.valid.body));
+  }),
+
+  updateRoom: validate({ params: idParams, body: updateRoomBody }, async (req, res) => {
+    res.json(await bedsService.updateRoom(authed(req.ctx), req.valid.params.id, req.valid.body));
+  }),
+
+  createBedsBulk: validate({ body: createBedsBulkBody }, async (req, res) => {
+    res.status(201).json(await bedsService.createBedsBulk(authed(req.ctx), req.valid.body));
   }),
 
   createBed: validate({ body: createBedBody }, async (req, res) => {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { auditService, diffChanges } from '../../audit/index.ts';
 import { businessRule, notFound } from '../../common/errors.ts';
-import { detectFileType, fileStorage } from '../../common/file-storage.ts';
+import { detectFileType, fileStorage, safeFileName } from '../../common/file-storage.ts';
 import { assertVersion } from '../../common/optimistic-lock.ts';
 import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
@@ -242,12 +242,6 @@ const assetData = (input: CreateAssetInput) => ({
   amcEndsOn: input.amcEndsOn ? dayDate(input.amcEndsOn) : null,
 });
 
-// Keeps a readable name for downloads, without path parts or characters that break headers.
-function safeFileName(name: string, extension: string) {
-  const base = name.replace(/\.[^.]*$/, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 80) || 'certificate';
-  return `${base}.${extension}`;
-}
-
 export const assetsService = {
   // ---- Assets ----------------------------------------------------------------------------------
 
@@ -466,7 +460,7 @@ export const assetsService = {
       // The file is written first; a failed save then leaves only an unreferenced file behind.
       const storageKey = `assets/${assetId}/calibration/${randomUUID()}.${type.extension}`;
       await fileStorage.put(storageKey, file.buffer, type.mimeType);
-      stored = { storageKey, fileName: safeFileName(file.originalname, type.extension), mimeType: type.mimeType, sizeBytes: file.size };
+      stored = { storageKey, fileName: safeFileName(file.originalname, type.extension, 'certificate'), mimeType: type.mimeType, sizeBytes: file.size };
     }
     const row = await prisma.$transaction(async (tx) => {
       const created = await repo.createCalibration(

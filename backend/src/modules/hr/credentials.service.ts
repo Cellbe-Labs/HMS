@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { auditService, diffChanges } from '../../audit/index.ts';
 import { businessRule, notFound } from '../../common/errors.ts';
-import { detectFileType, fileStorage } from '../../common/file-storage.ts';
+import { detectFileType, fileStorage, safeFileName } from '../../common/file-storage.ts';
 import { assertVersion } from '../../common/optimistic-lock.ts';
 import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
@@ -95,7 +95,7 @@ export const credentialsService = {
     const key = `hr/credentials/${existing.staffId}/${randomUUID()}.${type.extension}`;
     await fileStorage.put(key, file.buffer, type.mimeType);
     const today = todayIn(await timezone(ctx));
-    const fileName = `${file.originalname.replace(/\.[^.]*$/, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 80) || 'credential'}.${type.extension}`;
+    const fileName = safeFileName(file.originalname, type.extension, 'credential');
     return prisma.$transaction(async (tx) => {
       const after = await repo.updateCredential(id, { documentKey: key, documentName: fileName, documentMimeType: type.mimeType, documentSize: file.size, updatedBy: ctx.user.id }, undefined, tx);
       await auditService.record(ctx, { action: 'update', entity: 'hr_credential', entityId: id, summary: `Uploaded the document for ${after.kind}` }, tx);

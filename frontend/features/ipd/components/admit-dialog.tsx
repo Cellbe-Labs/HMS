@@ -1,15 +1,17 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { Check } from 'lucide-react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { BedPicker } from '@/features/beds';
+import { BedPicker, type BedPickerStage } from '@/features/beds';
 import { PatientPicker, usePatient, type PickedPatient } from '@/features/patients';
 import { useStaffList } from '@/features/staff';
 import { Alert } from '@/shared/components/alert';
 import { Button } from '@/shared/components/button';
+import { DateTimePicker } from '@/shared/components/date-picker';
 import { Dialog } from '@/shared/components/dialog';
-import { Field, Input, Select } from '@/shared/components/field';
+import { Field, Input, Select, Textarea } from '@/shared/components/field';
 import { Skeleton } from '@/shared/components/skeleton';
 import { applyApiErrors } from '@/shared/lib/forms';
 import { toast } from '@/shared/lib/toast';
@@ -23,6 +25,8 @@ interface AdmitDialogProps {
   initialPatientId?: string;
   initialDoctorId?: string;
   initialVisitId?: string;
+  // A free bed chosen on the bed board: the bed steps open on it.
+  initialBedId?: string;
 }
 
 const SOURCES: Record<AdmitFormInput['source'], string> = {
@@ -34,8 +38,54 @@ const SOURCES: Record<AdmitFormInput['source'], string> = {
 
 const MODE_LABELS: Record<(typeof DEPOSIT_MODES)[number], string> = { CASH: 'Cash', CARD: 'Card', UPI: 'UPI', BANK_TRANSFER: 'Bank transfer' };
 
+// "YYYY-MM-DDTHH:mm" in the browser's clock, for the date-time field (staff are in the hospital).
+function localNow() {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+const STEPS = ['Patient', 'Floor', 'Room', 'Bed', 'Details'] as const;
+
+// The admission steps in order; done steps get a tick, the current one is highlighted.
+function StepList({ current }: { current: number }) {
+  return (
+    <ol aria-label="Admission steps" className="flex flex-wrap gap-x-4 gap-y-2 text-label">
+      {STEPS.map((s, i) => {
+        const done = i < current;
+        const now = i === current;
+        return (
+          <li key={s} aria-current={now ? 'step' : undefined} className={`flex items-center gap-1.5 ${now ? 'font-medium text-ink' : 'text-ink-muted'}`}>
+            <span
+              aria-hidden
+              className={`grid size-6 place-items-center rounded-pill border font-mono text-caption ${
+                done ? 'border-primary bg-primary text-on-primary' : now ? 'border-primary text-primary' : 'border-border'
+              }`}
+            >
+              {done ? <Check size={14} /> : i + 1}
+            </span>
+            {s}
+            {done && <span className="sr-only">(done)</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <h3 className="text-label font-semibold text-ink">
+        <span className="font-mono text-ink-muted">{n}.</span> {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 // Rendered only while open, so doctors and beds are read when the desk asks for them.
-function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId = '', initialVisitId }: Omit<AdmitDialogProps, 'open'>) {
+function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId = '', initialVisitId, initialBedId = '' }: Omit<AdmitDialogProps, 'open'>) {
   const admit = useAdmit();
   // The admitting doctor is a login (a user id): only doctors with a login can be chosen.
   const doctors = useStaffList({ page: 1, pageSize: 100, staffType: 'DOCTOR', isActive: true, sort: 'fullName' });
@@ -44,6 +94,8 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
   const withoutLogin = allDoctors.filter((d) => !d.userId);
   const [picked, setPicked] = useState<PickedPatient | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [bedStage, setBedStage] = useState<BedPickerStage>('floor');
+  const [nowMax] = useState(localNow);
   const {
     register,
     handleSubmit,
@@ -56,8 +108,9 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
     defaultValues: {
       patientId: initialPatientId,
       admittingDoctorId: initialDoctorId,
-      bedId: '',
+      bedId: initialBedId,
       reason: '',
+      admittedAt: nowMax,
       source: initialVisitId ? 'OPD' : 'DIRECT',
       deposit: '',
       depositMode: 'CASH',
@@ -69,6 +122,9 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
     setPicked(p);
     setValue('patientId', p?.id ?? '', { shouldValidate: p !== null });
   };
+  const chooseBed = useCallback((id: string) => setValue('bedId', id, { shouldValidate: id !== '' }), [setValue]);
+
+  const current = !patientId ? 0 : bedId ? 4 : bedStage === 'floor' ? 1 : bedStage === 'room' ? 2 : 3;
 
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
@@ -81,17 +137,20 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
           onClose();
         },
         onError: (error) =>
-          setFormError(applyApiErrors(error, setError, ['patientId', 'admittingDoctorId', 'bedId', 'reason', 'source', 'depositMode'])),
+          setFormError(applyApiErrors(error, setError, ['patientId', 'admittingDoctorId', 'bedId', 'reason', 'admittedAt', 'source', 'depositMode'])),
       },
     );
   });
+
+  const patientName = picked?.fullName ?? patient.data?.fullName;
+  const patientMrn = picked?.mrn ?? patient.data?.mrn;
 
   return (
     <Dialog
       open
       onClose={onClose}
       title="Admit patient"
-      description="Takes a free bed and opens the running bill. A deposit gets a receipt."
+      description="Patient, then floor, room and bed, then the admission details. Takes the bed and opens the running bill."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -104,108 +163,128 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
       }
     >
       <div className="flex flex-col gap-4">
+        <StepList current={current} />
         {formError && (
           <Alert tone="critical" title="Not admitted">
             {formError}
           </Alert>
         )}
         {/* Outside the form, so Enter in the search box does not submit the admission. */}
-        {patientId ? (
-          <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-surface p-3">
-            <p>
-              {picked ? (
-                <>
-                  <span className="font-medium">{picked.fullName}</span> <span className="font-mono text-label text-ink-muted">{picked.mrn}</span>
-                </>
-              ) : (
-                'Patient chosen'
+        <Section n={1} title="Registered patient">
+          {patientId ? (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-surface-sunken p-3">
+              <p>
+                {patientName ? (
+                  <>
+                    <span className="font-medium">{patientName}</span> <span className="font-mono text-label text-ink-muted">{patientMrn}</span>
+                  </>
+                ) : (
+                  'Patient chosen'
+                )}
+              </p>
+              {!initialPatientId && (
+                <Button variant="ghost" size="sm" onClick={() => choosePatient(null)}>
+                  Change patient
+                </Button>
               )}
-            </p>
-            {!initialPatientId && (
-              <Button variant="ghost" size="sm" onClick={() => choosePatient(null)}>
-                Change patient
-              </Button>
-            )}
-          </div>
-        ) : (
-          <div>
-            <PatientPicker title="Who is being admitted?" onPick={choosePatient} />
-            {errors.patientId && <p className="mt-1 text-caption text-critical">{errors.patientId.message}</p>}
-          </div>
-        )}
-        <form id="ipd-admit" onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="Admitting doctor"
-            htmlFor="admit-doctor"
-            required
-            error={errors.admittingDoctorId?.message}
-            hint={
-              doctors.error
-                ? 'The list of doctors could not load.'
-                : doctors.data && allDoctors.length === 0
-                  ? 'No active doctor yet. Add one in Staff.'
-                  : doctors.data && withLogin.length === 0
-                    ? 'No doctor has a login yet. Create one from the staff profile.'
-                    : withoutLogin.length > 0
-                      ? `${withoutLogin.length} doctor(s) without a login cannot be chosen until they get one.`
-                      : undefined
-            }
-          >
-            {doctors.isPending ? (
-              <Skeleton className="h-10 w-full" />
-            ) : (
-              <Select id="admit-doctor" invalid={!!errors.admittingDoctorId} {...register('admittingDoctorId')}>
-                <option value="">Choose a doctor</option>
-                {withLogin.map((d) => (
-                  <option key={d.id} value={d.userId!}>
-                    {d.fullName}
-                    {d.specialty ? ` (${d.specialty})` : ''}
-                  </option>
-                ))}
-                {withoutLogin.map((d) => (
-                  <option key={d.id} value="" disabled>
-                    {d.fullName} (no login)
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <div className="sm:col-span-2">
-            <BedPicker
-              label="Bed"
-              required
-              value={bedId}
-              gender={patient.data?.gender}
-              error={errors.bedId?.message}
-              onChange={(id) => setValue('bedId', id, { shouldValidate: id !== '' })}
-            />
-          </div>
-          <Field label="Reason for admission" htmlFor="admit-reason" required error={errors.reason?.message} className="sm:col-span-2">
-            <Input id="admit-reason" invalid={!!errors.reason} {...register('reason')} />
-          </Field>
-          <Field label="Comes from" htmlFor="admit-source" error={errors.source?.message}>
-            <Select id="admit-source" {...register('source')}>
-              {Object.entries(SOURCES).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Advance deposit, ₹ (optional)" htmlFor="admit-deposit" error={errors.deposit?.message}>
-            <Input id="admit-deposit" inputMode="decimal" invalid={!!errors.deposit} {...register('deposit')} />
-          </Field>
-          {deposit.trim() !== '' && (
-            <Field label="Deposit paid by" htmlFor="admit-mode" error={errors.depositMode?.message}>
-              <Select id="admit-mode" {...register('depositMode')}>
-                {DEPOSIT_MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {MODE_LABELS[m]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            </div>
+          ) : (
+            <div>
+              <PatientPicker title="Who is being admitted?" onPick={choosePatient} />
+              {errors.patientId && <p className="mt-1 text-caption text-critical">{errors.patientId.message}</p>}
+            </div>
           )}
+        </Section>
+
+        <Section n={2} title="Floor, room and bed">
+          <BedPicker
+            label="Bed"
+            required
+            value={bedId}
+            gender={patient.data?.gender}
+            error={errors.bedId?.message}
+            onChange={chooseBed}
+            onStageChange={setBedStage}
+          />
+        </Section>
+
+        <form id="ipd-admit" onSubmit={onSubmit} noValidate>
+          <Section n={3} title="Admission details">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Admitted on" htmlFor="admit-at" required error={errors.admittedAt?.message} hint="When the patient came in. Not in the future.">
+                <DateTimePicker id="admit-at" max={nowMax} invalid={!!errors.admittedAt} {...register('admittedAt')} />
+              </Field>
+              <Field
+                label="Admitting doctor"
+                htmlFor="admit-doctor"
+                required
+                error={errors.admittingDoctorId?.message}
+                hint={
+                  doctors.error
+                    ? 'The list of doctors could not load.'
+                    : doctors.data && allDoctors.length === 0
+                      ? 'No active doctor yet. Add one in Staff.'
+                      : doctors.data && withLogin.length === 0
+                        ? 'No doctor has a login yet. Create one from the staff profile.'
+                        : withoutLogin.length > 0
+                          ? `${withoutLogin.length} doctor(s) without a login cannot be chosen until they get one.`
+                          : undefined
+                }
+              >
+                {doctors.isPending ? (
+                  <Skeleton className="h-10 w-full" />
+                ) : (
+                  <Select id="admit-doctor" invalid={!!errors.admittingDoctorId} {...register('admittingDoctorId')}>
+                    <option value="">Choose a doctor</option>
+                    {withLogin.map((d) => (
+                      <option key={d.id} value={d.userId!}>
+                        {d.fullName}
+                        {d.specialty ? ` (${d.specialty})` : ''}
+                      </option>
+                    ))}
+                    {withoutLogin.map((d) => (
+                      <option key={d.id} value="" disabled>
+                        {d.fullName} (no login)
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field
+                label="Reason for admission"
+                htmlFor="admit-reason"
+                required
+                error={errors.reason?.message}
+                hint="Provisional diagnosis or complaint, for example Community-acquired pneumonia."
+                className="sm:col-span-2"
+              >
+                <Textarea id="admit-reason" rows={2} invalid={!!errors.reason} {...register('reason')} />
+              </Field>
+              <Field label="Comes from" htmlFor="admit-source" error={errors.source?.message}>
+                <Select id="admit-source" {...register('source')}>
+                  {Object.entries(SOURCES).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Advance deposit, ₹ (optional)" htmlFor="admit-deposit" error={errors.deposit?.message}>
+                <Input id="admit-deposit" inputMode="decimal" invalid={!!errors.deposit} {...register('deposit')} />
+              </Field>
+              {deposit.trim() !== '' && (
+                <Field label="Deposit paid by" htmlFor="admit-mode" error={errors.depositMode?.message}>
+                  <Select id="admit-mode" {...register('depositMode')}>
+                    {DEPOSIT_MODES.map((m) => (
+                      <option key={m} value={m}>
+                        {MODE_LABELS[m]}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+            </div>
+          </Section>
         </form>
       </div>
     </Dialog>

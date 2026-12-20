@@ -1,7 +1,7 @@
 import { bumpVersion, versionWhere } from '../../common/optimistic-lock.ts';
 import { orderByFor, skipTake } from '../../common/pagination.ts';
 import { prisma, type Db, type Prisma } from '../../database/client.ts';
-import type { ListCredentialsQuery, ListLeaveQuery, ListRunsQuery, ListShiftsQuery } from './hr.schemas.ts';
+import type { ListCorrectionsQuery, ListCredentialsQuery, ListLeaveQuery, ListRunsQuery, ListShiftsQuery } from './hr.schemas.ts';
 
 export const hrRepository = {
   // ---- Shifts ----------------------------------------------------------------------------------
@@ -97,6 +97,47 @@ export const hrRepository = {
       where: { branchId, ...(staffIds ? { staffId: { in: staffIds } } : {}), dutyDate: { gte: from, lte: to } },
       select: { staffId: true, dutyDate: true, shift: { select: { name: true } } },
     });
+  },
+
+  // ---- Attendance corrections ------------------------------------------------------------------
+
+  // Serialises requests and decisions for one staff member's day, so two cannot both pass the
+  // one-pending-per-day check, nor two approvals both write the day.
+  async lockStaffDay(staffId: string, workDate: string, db: Db) {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`hr:day:${staffId}:${workDate}`}))`;
+  },
+
+  async listCorrections(branchId: string, query: ListCorrectionsQuery) {
+    const where: Prisma.HrAttendanceCorrectionWhereInput = { branchId, status: query.status, staffId: query.staffId };
+    const [rows, total] = await prisma.$transaction([
+      prisma.hrAttendanceCorrection.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...skipTake(query) }),
+      prisma.hrAttendanceCorrection.count({ where }),
+    ]);
+    return { rows, total };
+  },
+
+  async findCorrection(branchId: string, id: string, db: Db = prisma) {
+    return db.hrAttendanceCorrection.findFirst({ where: { branchId, id } });
+  },
+
+  async findPendingCorrection(staffId: string, workDate: Date, db: Db = prisma) {
+    return db.hrAttendanceCorrection.findFirst({ where: { staffId, workDate, status: 'PENDING' } });
+  },
+
+  // Pending and approved requests of these staff in a date range (for the calendar).
+  async activeCorrectionsBetween(branchId: string, staffIds: string[], from: Date, to: Date, db: Db = prisma) {
+    return db.hrAttendanceCorrection.findMany({
+      where: { branchId, staffId: { in: staffIds }, status: { in: ['PENDING', 'APPROVED'] }, workDate: { gte: from, lte: to } },
+      orderBy: { createdAt: 'asc' },
+    });
+  },
+
+  async createCorrection(data: Prisma.HrAttendanceCorrectionUncheckedCreateInput, db: Db) {
+    return db.hrAttendanceCorrection.create({ data });
+  },
+
+  async updateCorrection(id: string, data: Prisma.HrAttendanceCorrectionUncheckedUpdateInput, expectedVersion: number, db: Db) {
+    return db.hrAttendanceCorrection.update({ where: { id, ...versionWhere(expectedVersion) }, data: { ...data, ...bumpVersion } });
   },
 
   // ---- Leave types -----------------------------------------------------------------------------

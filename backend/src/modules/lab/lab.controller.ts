@@ -1,4 +1,5 @@
 import { authed } from '../../common/request-context.ts';
+import { setFileHeaders } from '../../common/file-storage.ts';
 import { validate } from '../../common/validate.ts';
 import {
   cancelLabOrderBody,
@@ -86,11 +87,7 @@ export const labController = {
 
   openOutsideReport: validate({ params: orderItemParams, query: openFileQuery }, async (req, res) => {
     const file = await labService.openOutsideReport(authed(req.ctx), req.valid.params.id, req.valid.params.itemId);
-    res.setHeader('Content-Type', file.mimeType);
-    if (file.sizeBytes) res.setHeader('Content-Length', String(file.sizeBytes));
-    res.setHeader('Content-Disposition', `${req.valid.query.download === 'true' ? 'attachment' : 'inline'}; filename="${file.fileName}"`);
-    // Patient reports must not stay in shared browser or proxy caches.
-    res.setHeader('Cache-Control', 'private, no-store');
+    setFileHeaders(res, file, { download: req.valid.query.download === 'true' });
     file.stream.pipe(res);
   }),
 

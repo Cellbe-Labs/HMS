@@ -1,5 +1,7 @@
 // Excel workbooks for the report exports (exceljs). Money is written as rupees with two decimals
 // so the sheet can be summed; the source amounts are integer paise.
+// exceljs is used only to WRITE xlsx (workbook.xlsx.writeBuffer). Never use it to read or unzip
+// uploaded files: its reader goes through unzipper, which has had Zip Slip bugs.
 import ExcelJS from 'exceljs';
 import type { reportsService } from './reports.service.ts';
 

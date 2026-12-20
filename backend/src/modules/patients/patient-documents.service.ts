@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { auditService } from '../../audit/index.ts';
 import { businessRule, notFound } from '../../common/errors.ts';
-import { detectFileType, fileStorage } from '../../common/file-storage.ts';
+import { detectFileType, fileStorage, safeFileName } from '../../common/file-storage.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma } from '../../database/client.ts';
 import { usersService } from '../auth/index.ts';
@@ -18,12 +18,6 @@ async function patientOrThrow(ctx: AuthedContext, patientId: string) {
   const patient = await repo.findPatient(ctx.user.hospitalId, patientId);
   if (!patient) throw notFound('Patient');
   return patient;
-}
-
-// Keeps a readable name for downloads, without path parts or characters that break headers.
-function safeFileName(name: string, extension: string) {
-  const base = name.replace(/\.[^.]*$/, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 80) || 'document';
-  return `${base}.${extension}`;
 }
 
 export const patientDocumentsService = {

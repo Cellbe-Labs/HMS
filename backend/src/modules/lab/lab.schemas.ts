@@ -57,7 +57,7 @@ export const labTestParameterInputSchema = z.object({
   defaultCriticalLow: z.coerce.number().nullish().transform((v) => (v === undefined ? null : v)),
   defaultCriticalHigh: z.coerce.number().nullish().transform((v) => (v === undefined ? null : v)),
   position: z.coerce.number().int().default(0),
-  ranges: z.array(labTestRangeInputSchema).optional().default([]),
+  ranges: z.array(labTestRangeInputSchema).max(200).optional().default([]),
 });
 
 export const createLabTestBody = z.object({
@@ -65,14 +65,14 @@ export const createLabTestBody = z.object({
   sampleType: labSampleTypeSchema,
   turnaroundHours: z.coerce.number().int().min(1).nullish().transform((v) => v || null),
   isActive: z.boolean().default(true),
-  parameters: z.array(labTestParameterInputSchema).default([]),
+  parameters: z.array(labTestParameterInputSchema).max(200).default([]),
 });
 
 export const updateLabTestBody = z.object({
   sampleType: labSampleTypeSchema.optional(),
   turnaroundHours: z.coerce.number().int().min(1).nullish().transform((v) => (v === undefined ? undefined : v || null)),
   isActive: z.boolean().optional(),
-  parameters: z.array(labTestParameterInputSchema).optional(),
+  parameters: z.array(labTestParameterInputSchema).max(200).optional(),
   version,
 });
 
@@ -92,8 +92,8 @@ export const createLabOrderBody = z.object({
   source: labOrderSourceSchema.default('WALK_IN'),
   sourceId: id.nullish().default(null),
   orderingDoctorId: id.nullish().default(null),
-  testIds: z.array(id).default([]),
-  packageIds: z.array(id).default([]),
+  testIds: z.array(id).max(200).default([]),
+  packageIds: z.array(id).max(200).default([]),
 }).refine((v) => v.testIds.length + v.packageIds.length > 0, { message: 'Select at least one lab test or package', path: ['testIds'] });
 
 export const cancelLabOrderBody = z.object({
@@ -109,18 +109,18 @@ export const collectSampleBody = z.object({
 export const enterResultItemSchema = z.object({
   orderItemId: id,
   parameterId: id,
-  value: z.string().trim().min(1, 'Enter result value'),
+  value: z.string().trim().min(1, 'Enter result value').max(200),
   notes: z.string().trim().max(300).nullish().transform((v) => v || null),
 });
 
 export const enterResultsBody = z.object({
-  results: z.array(enterResultItemSchema).min(1, 'Provide at least one result'),
+  results: z.array(enterResultItemSchema).min(1, 'Provide at least one result').max(200),
   version,
 });
 
 export const correctResultBody = z.object({
   resultId: id,
-  value: z.string().trim().min(1, 'Enter corrected value'),
+  value: z.string().trim().min(1, 'Enter corrected value').max(200),
   reason: z.string().trim().min(1, 'Give the reason for the correction').max(300),
   version,
 });
@@ -161,7 +161,7 @@ export const updateLabPackageBody = z.object({
 // ---- Outsourced tests ------------------------------------------------------
 
 export const outsourceItemBody = z.object({
-  orderItemIds: z.array(id).min(1, 'Select at least one test'),
+  orderItemIds: z.array(id).min(1, 'Select at least one test').max(200),
   labName: z.string().trim().min(1, 'Enter the outside lab').max(200),
   sentAt: z.iso.datetime({ offset: true }).optional(),
   expectedAt: z.iso.datetime({ offset: true }).nullish().default(null),
@@ -170,7 +170,7 @@ export const outsourceItemBody = z.object({
 });
 
 export const receiveOutsourcedBody = z.object({
-  orderItemIds: z.array(id).min(1, 'Select at least one test'),
+  orderItemIds: z.array(id).min(1, 'Select at least one test').max(200),
   receivedAt: z.iso.datetime({ offset: true }).optional(),
   version,
 });

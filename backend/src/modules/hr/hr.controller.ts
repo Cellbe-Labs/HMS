@@ -1,4 +1,5 @@
 import { authed } from '../../common/request-context.ts';
+import { setFileHeaders } from '../../common/file-storage.ts';
 import { validate } from '../../common/validate.ts';
 import {
   applyLeaveBody,
@@ -11,6 +12,7 @@ import {
   createShiftBody,
   decideLeaveBody,
   idParams,
+  listCorrectionsQuery,
   listCredentialsQuery,
   listLeaveQuery,
   listRunsQuery,
@@ -18,11 +20,13 @@ import {
   listStructuresQuery,
   markAttendanceBody,
   markSelfBody,
+  requestCorrectionBody,
   rosterQuery,
   runActionBody,
   salaryStructureBody,
   saveRosterBody,
   selfBalanceQuery,
+  selfCorrectionsQuery,
   selfLeaveQuery,
   selfMonthQuery,
   staffParams,
@@ -67,6 +71,25 @@ export const hrController = {
   }),
   selfMonthAttendance: validate({ query: selfMonthQuery }, async (req, res) => {
     res.json({ data: await s.selfMonthAttendance(authed(req.ctx), req.valid.query.month) });
+  }),
+
+  listCorrections: validate({ query: listCorrectionsQuery }, async (req, res) => {
+    res.json(await s.listCorrections(authed(req.ctx), req.valid.query));
+  }),
+  listOwnCorrections: validate({ query: selfCorrectionsQuery }, async (req, res) => {
+    res.json(await s.listOwnCorrections(authed(req.ctx), req.valid.query));
+  }),
+  requestCorrection: validate({ body: requestCorrectionBody }, async (req, res) => {
+    res.status(201).json({ data: await s.requestCorrection(authed(req.ctx), req.valid.body) });
+  }),
+  approveCorrection: validate({ params: idParams, body: decideLeaveBody }, async (req, res) => {
+    res.json({ data: await s.decideCorrection(authed(req.ctx), req.valid.params.id, req.valid.body.version, 'APPROVED', req.valid.body.note) });
+  }),
+  rejectCorrection: validate({ params: idParams, body: decideLeaveBody }, async (req, res) => {
+    res.json({ data: await s.decideCorrection(authed(req.ctx), req.valid.params.id, req.valid.body.version, 'REJECTED', req.valid.body.note) });
+  }),
+  cancelCorrection: validate({ params: idParams, body: cancelLeaveBody }, async (req, res) => {
+    res.json({ data: await s.cancelCorrection(authed(req.ctx), req.valid.params.id, req.valid.body.version) });
   }),
 
   listLeaveTypes: validate({}, async (req, res) => {
@@ -119,10 +142,7 @@ export const hrController = {
   }),
   openCredentialDocument: validate({ params: idParams }, async (req, res) => {
     const file = await s.openCredentialDocument(authed(req.ctx), req.valid.params.id);
-    res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Content-Length', String(file.sizeBytes));
-    res.setHeader('Content-Disposition', `inline; filename="${file.fileName}"`);
-    res.setHeader('Cache-Control', 'private, no-store');
+    setFileHeaders(res, file);
     file.stream.pipe(res);
   }),
 

@@ -369,7 +369,10 @@ export const pharmacyService = {
 
   async getOverview(ctx: AuthedContext) {
     const { timezone, day, date } = await hospitalToday(ctx);
-    return repo.overviewStats(ctx.user.branchId, date, dayRangeIn(timezone, day));
+    const stats = await repo.overviewStats(ctx.user.branchId, date, dayRangeIn(timezone, day));
+    // Money totals are a revenue report; the counter sees the counts it acts on.
+    if (ctx.user.permissions.has('reports.revenue')) return stats;
+    return { ...stats, totalStockValueMinor: null, todaySalesMinor: null };
   },
 
   // ---- Medicines ------------------------------------------------------------

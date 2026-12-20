@@ -14,7 +14,7 @@ vi.mock('../staff/index.ts', () => ({ staffService: { names: vi.fn(async () => n
 vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
 vi.mock('../../common/file-storage.ts', async () => {
   const actual = await vi.importActual<typeof import('../../common/file-storage.ts')>('../../common/file-storage.ts');
-  return { detectFileType: actual.detectFileType, fileStorage: { put: vi.fn(), read: vi.fn() } };
+  return { detectFileType: actual.detectFileType, safeFileName: actual.safeFileName, fileStorage: { put: vi.fn(), read: vi.fn() } };
 });
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
@@ -827,7 +827,7 @@ describe('outsourced tests', () => {
 
 describe('outside lab report file', () => {
   beforeEach(() => vi.clearAllMocks());
-  const pdf = { buffer: Buffer.from('%PDF-1.7 report'), originalname: 'CRL report.pdf', size: 15 };
+  const pdf = { buffer: Buffer.from('%PDF-1.7 report\n%%EOF\n'), originalname: 'CRL report.pdf', size: 22 };
   const received = (overrides: Record<string, unknown> = {}) =>
     collectedItem({
       outsourcedAt: new Date('2026-12-01T09:00:00Z'),

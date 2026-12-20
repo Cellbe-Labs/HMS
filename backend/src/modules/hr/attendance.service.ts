@@ -22,6 +22,7 @@ const toAttendance = (a: HrAttendance) => ({
   checkOutAt: a.checkOutAt,
   source: a.source,
   note: a.note,
+  correctionId: a.correctionId,
   // Where a self check-in / check-out was done from. Null for HR-marked times.
   checkInLocation: location(a.checkInLatitude, a.checkInLongitude, a.checkInAccuracyMeters, a.checkInDistanceMeters, a.checkInIp, a.checkInUserAgent),
   checkOutLocation: location(a.checkOutLatitude, a.checkOutLongitude, a.checkOutAccuracyMeters, a.checkOutDistanceMeters, a.checkOutIp, a.checkOutUserAgent),
@@ -75,17 +76,19 @@ export const MAX_SHIFT_MINUTES = 26 * 60;
 
 // One day's status for the attendance calendar. Approved half-day leave, or checking out
 // before HALF_DAY_MINUTES of work, is a half day. A day still open (no check-out) is present.
+// A full day filled in by an approved on-duty / missed-punch request is ON_DUTY (it counts as worked).
 export function dayStatus(input: {
-  mark: { checkInAt: Date; checkOutAt: Date | null } | null | undefined;
+  mark: { checkInAt: Date; checkOutAt: Date | null; source?: string } | null | undefined;
   leave: { halfDay: boolean } | null | undefined;
   rostered: boolean;
   past: boolean;
-}): 'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'LEAVE' | 'OFF' {
+}): 'PRESENT' | 'ON_DUTY' | 'HALF_DAY' | 'ABSENT' | 'LEAVE' | 'OFF' {
   const { mark, leave, rostered, past } = input;
   if (mark) {
     if (leave?.halfDay) return 'HALF_DAY';
     const worked = mark.checkOutAt ? (mark.checkOutAt.getTime() - mark.checkInAt.getTime()) / 60_000 : null;
-    return worked !== null && worked < HALF_DAY_MINUTES ? 'HALF_DAY' : 'PRESENT';
+    if (worked !== null && worked < HALF_DAY_MINUTES) return 'HALF_DAY';
+    return mark.source === 'REGULARISED' ? 'ON_DUTY' : 'PRESENT';
   }
   if (leave) return leave.halfDay ? 'HALF_DAY' : 'LEAVE';
   return rostered && past ? 'ABSENT' : 'OFF';
@@ -94,25 +97,31 @@ export function dayStatus(input: {
 async function monthAttendance(ctx: AuthedContext, staffId: string, value: string) {
   const { year, month } = parseMonth(value);
   const { from, to } = monthRange(year, month);
-  const [attendance, roster, leave] = await Promise.all([
+  const [attendance, roster, leave, corrections] = await Promise.all([
     repo.attendanceBetween(ctx.user.branchId, [staffId], dayDate(from), dayDate(to)),
     repo.rosterDaysBetween(ctx.user.branchId, [staffId], dayDate(from), dayDate(to)),
     repo.activeLeaveBetween(ctx.user.branchId, [staffId], dayDate(from), dayDate(to)),
+    repo.activeCorrectionsBetween(ctx.user.branchId, [staffId], dayDate(from), dayDate(to)),
   ]);
   const today = todayIn(await timezone(ctx));
   const days = [];
-  const summary = { present: 0, halfDay: 0, absent: 0, onLeave: 0, off: 0 };
+  const summary = { present: 0, onDuty: 0, halfDay: 0, absent: 0, onLeave: 0, off: 0 };
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const mark = attendance.find((a) => isoDay(a.workDate) === d);
     const shifts = roster.filter((r) => isoDay(r.dutyDate) === d).map((r) => r.shift.name);
     const onLeave = leave.find((l) => l.status === 'APPROVED' && isoDay(l.fromDate) <= d && isoDay(l.toDate) >= d);
     const status = dayStatus({ mark, leave: onLeave, rostered: shifts.length > 0, past: d < today });
+    // The latest pending or approved request for the day (oldest first, so the last wins).
+    const request = corrections.filter((c) => isoDay(c.workDate) === d).at(-1);
     if (status === 'PRESENT') summary.present++;
+    else if (status === 'ON_DUTY') summary.onDuty++;
     else if (status === 'HALF_DAY') summary.halfDay++;
     else if (status === 'ABSENT') summary.absent++;
     else if (status === 'LEAVE') summary.onLeave++;
     else summary.off++;
-    days.push({ date: d, status, shifts, attendance: mark ? toAttendance(mark) : null, leaveType: onLeave ? onLeave.leaveType.name : null });
+    days.push({ date: d, status, shifts, attendance: mark ? toAttendance(mark) : null, leaveType: onLeave ? onLeave.leaveType.name : null,
+      correction: request ? { id: request.id, kind: request.kind, status: request.status as 'PENDING' | 'APPROVED' } : null,
+    });
   }
   return { staffId, staffName: (await staffService.names(ctx, [staffId])).get(staffId) ?? null, month: value, days, summary };
 }

@@ -9,6 +9,7 @@ import { SearchInput } from "@/shared/components/search-input";
 import { PanelLoader } from "@/shared/components/skeleton";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { formatDay, formatMoney, todayIn } from "@/shared/lib/format";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { useCollections, usePayments } from "../hooks/use-billing";
 import { PAYMENT_KIND_LABELS, PAYMENT_KINDS, PAYMENT_MODE_LABELS, PAYMENT_MODES, type PaymentKind, type PaymentMode } from "../types";
@@ -85,11 +86,15 @@ function DailyCollection() {
 export function ReceiptsPage() {
   const list = useListState({ filters: { kind: "", mode: "" } });
   const { kind, mode } = list.filters;
+  // The whole hospital's day of money is a report (head cashier, accounts); a counter sees its own Shift cash.
+  const reports = usePermission("reports.read");
+  const accounts = usePermission("accounts.post");
+  const seesCollection = reports || accounts;
   const payments = usePayments({ ...list.query, kind: (kind || undefined) as PaymentKind | undefined, mode: (mode || undefined) as PaymentMode | undefined });
   return (
     <>
-      <PageHeader title="Receipts" description="Payments, deposits and refunds, and the day's collection" />
-      <DailyCollection />
+      <PageHeader title="Receipts" description={seesCollection ? "Payments, deposits and refunds, and the day's collection" : "Payments, deposits and refunds"} />
+      {seesCollection && <DailyCollection />}
       <PaymentsTable
         caption="Receipts"
         payments={payments.data?.data}

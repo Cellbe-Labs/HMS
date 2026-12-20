@@ -47,6 +47,18 @@ describe("PharmacyOverviewPage", () => {
   });
 });
 
+describe("PharmacyOverviewPage without reports.revenue", () => {
+  it("shows the number of sales but no money totals", async () => {
+    vi.spyOn(pharmacyApi, "getOverview").mockResolvedValue({ ...mockPharmacyOverview, todaySalesMinor: null, totalStockValueMinor: null });
+    vi.spyOn(pharmacyApi, "listMedicines").mockResolvedValue(page([mockMedicineSummary]));
+    vi.spyOn(pharmacyApi, "listBatches").mockResolvedValue(page([mockBatchSummary]));
+    renderWithApp(<PharmacyOverviewPage />, { permissions: pharmacist });
+    expect(await screen.findByText("Sales completed today")).toBeInTheDocument();
+    expect(screen.queryByText("₹8,500.00")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stock worth/)).not.toBeInTheDocument();
+  });
+});
+
 describe("MedicinesPage", () => {
   it("adds a medicine with its price in paise", async () => {
     vi.spyOn(pharmacyApi, "listMedicines").mockResolvedValue(page([mockMedicineSummary]));

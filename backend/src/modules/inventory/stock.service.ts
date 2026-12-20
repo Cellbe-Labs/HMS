@@ -317,9 +317,11 @@ export const stockService = {
       units: 0,
       valueMinor: 0,
     });
+    // What the store is worth is a revenue report; the store sees the counts and lists it acts on.
+    const seesValue = ctx.user.permissions.has('reports.revenue');
     return {
-      totals,
-      byCategory,
+      totals: seesValue ? totals : { ...totals, valueMinor: null },
+      byCategory: seesValue ? byCategory : [],
       ...counts,
       reorder: candidates.map((item) => {
         const suggestedQuantity = suggestOrderQuantity(item);

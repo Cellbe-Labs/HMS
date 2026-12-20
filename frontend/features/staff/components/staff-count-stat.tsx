@@ -6,7 +6,8 @@ import { StatCard } from "@/shared/components/stat-card";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { useStaffList } from "../hooks/use-staff";
 
-// Home page card: how many staff are active. Only for roles that can read staff.
+// Home page card: how many staff are active. A head count for HR and management, not for every
+// role that looks up a doctor's schedule.
 function StaffCount() {
   const staff = useStaffList({ page: 1, pageSize: 1, isActive: true });
   return (
@@ -22,5 +23,9 @@ function StaffCount() {
 }
 
 export function StaffCountStat() {
-  return usePermission("staff.read") ? <StaffCount /> : null;
+  const canRead = usePermission("staff.read");
+  const manages = usePermission("staff.manage");
+  const reports = usePermission("reports.read");
+  const mis = usePermission("mis.read");
+  return canRead && (manages || reports || mis) ? <StaffCount /> : null;
 }

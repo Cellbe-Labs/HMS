@@ -215,7 +215,7 @@ export const mergePatientsBody = z
     mergePatientId: z.uuid(),
     reason: z.string().trim().min(5, 'Say why these are the same person').max(300),
     // Typed by staff as a last check: the MRN of the record that will be merged away.
-    confirmMrn: z.string().trim().min(1, 'Type the MRN being merged'),
+    confirmMrn: z.string().trim().min(1, 'Type the MRN being merged').max(200),
     keepVersion: version,
     mergeVersion: version,
   })
@@ -328,6 +328,7 @@ export const uploadDocumentBody = z.object({
 export type UploadDocumentInput = z.infer<typeof uploadDocumentBody>;
 
 export const documentParams = z.object({ id: z.uuid(), documentId: z.uuid() });
+export const openFileQuery = z.object({ download: z.enum(['true', 'false']).optional() });
 
 // ---- Consents ----------------------------------------------------------------------------------
 

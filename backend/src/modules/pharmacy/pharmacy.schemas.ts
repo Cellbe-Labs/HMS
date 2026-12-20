@@ -4,6 +4,9 @@ import { booleanQuery, paginationQuery, sortQuery } from '../../common/paginatio
 
 const id = z.uuid();
 const day = z.iso.date('Enter a date as YYYY-MM-DD');
+// Up to ₹1 crore per line or credit: large enough for any purchase, small enough to catch a typo.
+const money = z.coerce.number().int().min(0).max(1_000_000_000);
+const quantity = z.coerce.number().int().min(1).max(100_000);
 
 export const idParams = z.object({ id });
 export const visitIdParams = z.object({ visitId: id });
@@ -12,7 +15,7 @@ export const admissionIdParams = z.object({ admissionId: id });
 // ---- Medicine Master --------------------------------------------------------
 
 export const listMedicinesQuery = paginationQuery.extend({
-  category: z.string().trim().optional(),
+  category: z.string().trim().max(200).optional(),
   isActive: booleanQuery,
   lowStock: booleanQuery,
 });
@@ -35,7 +38,7 @@ export const createMedicineBody = z.object({
   form: z.string().trim().min(1).max(30),
   strength: z.string().trim().max(60).nullish().transform((v) => v || null),
   unit: z.string().trim().max(20).default('unit'),
-  priceMinor: z.coerce.number().int().min(0),
+  priceMinor: money,
   taxPercent: z.coerce.number().int().min(0).max(100).default(0),
   hsnCode,
   reorderLevel: z.coerce.number().int().min(0).default(0),
@@ -50,7 +53,7 @@ export const updateMedicineBody = z.object({
   form: z.string().trim().min(1).max(30).optional(),
   strength: z.string().trim().max(60).nullish().transform((v) => (v === undefined ? undefined : v || null)),
   unit: z.string().trim().max(20).optional(),
-  priceMinor: z.coerce.number().int().min(0).optional(),
+  priceMinor: money.optional(),
   taxPercent: z.coerce.number().int().min(0).max(100).optional(),
   hsnCode: hsnCodeText.nullish().transform((v) => (v === undefined ? undefined : v || null)),
   reorderLevel: z.coerce.number().int().min(0).optional(),
@@ -77,9 +80,9 @@ export const createPurchaseLineSchema = z.object({
   medicineId: id,
   batchNumber: z.string().trim().min(1).max(40),
   expiryDate: day,
-  quantity: z.coerce.number().int().min(1),
-  unitCostMinor: z.coerce.number().int().min(0),
-  mrpMinor: z.coerce.number().int().min(0).default(0),
+  quantity,
+  unitCostMinor: money,
+  mrpMinor: money.default(0),
 });
 
 export const createPurchaseBody = z.object({
@@ -87,7 +90,7 @@ export const createPurchaseBody = z.object({
   supplierInvoiceNumber: z.string().trim().max(50).nullish().transform((v) => v || null),
   invoiceDate: day.nullish().transform((v) => v || null),
   note: z.string().trim().max(300).nullish().transform((v) => v || null),
-  lines: z.array(createPurchaseLineSchema).min(1),
+  lines: z.array(createPurchaseLineSchema).min(1).max(100),
 });
 
 // ---- Adjustments ------------------------------------------------------------
@@ -97,11 +100,12 @@ export const createAdjustmentBody = z.object({
   batchId: id.nullish().transform((v) => v || null),
   kind: z.enum(['ADD', 'REMOVE', 'COUNT', 'WRITE_OFF_EXPIRED', 'WASTAGE']),
   reason: z.string().trim().min(1).max(200),
-  quantityChange: z.coerce.number().int(),
+  quantityChange: z.coerce.number().int().min(-100_000).max(100_000),
   note: z.string().trim().max(300).nullish().transform((v) => v || null),
   // Required for WASTAGE: another staff user who saw it destroyed.
   witnessId: id.nullish().transform((v) => v || null),
-});
+}).refine((v) => v.kind === 'COUNT' || v.quantityChange !== 0, { path: ['quantityChange'], message: 'Enter a change other than 0' });
+// A COUNT sets the counted quantity, so 0 there means the shelf is empty.
 
 // ---- Prescriptions & Dispensing ----------------------------------------------
 
@@ -114,7 +118,7 @@ export const dispenseItemSchema = z.object({
   prescriptionItemId: id.nullish().transform((v) => v || null),
   medicineId: id,
   batchId: id,
-  quantity: z.coerce.number().int().min(1),
+  quantity,
   substitutionReason: z.string().trim().max(200).nullish().transform((v) => v || null),
 });
 
@@ -127,7 +131,7 @@ export const dispensePrescriptionBody = z.object({
   // Required when a line is a scheduled (controlled) medicine; written to the register.
   prescriberName: z.string().trim().max(120).nullish().transform((v) => v || null),
   prescriberRegistrationNumber: z.string().trim().max(60).nullish().transform((v) => v || null),
-  items: z.array(dispenseItemSchema).min(1),
+  items: z.array(dispenseItemSchema).min(1).max(100),
 });
 
 // ---- Sales ------------------------------------------------------------------
@@ -141,7 +145,7 @@ export const listSalesQuery = paginationQuery.extend({
 export const createSaleItemSchema = z.object({
   medicineId: id,
   batchId: id,
-  quantity: z.coerce.number().int().min(1),
+  quantity,
 });
 
 export const createSaleBody = z.object({
@@ -152,7 +156,7 @@ export const createSaleBody = z.object({
   // Required when a line is a scheduled (controlled) medicine; written to the register.
   prescriberName: z.string().trim().max(120).nullish().transform((v) => v || null),
   prescriberRegistrationNumber: z.string().trim().max(60).nullish().transform((v) => v || null),
-  items: z.array(createSaleItemSchema).min(1),
+  items: z.array(createSaleItemSchema).min(1).max(100),
 });
 
 // ---- Returns ----------------------------------------------------------------
@@ -162,14 +166,14 @@ export const createReturnItemSchema = z.object({
   saleLineId: id.nullish().transform((v) => v || null),
   medicineId: id,
   batchId: id,
-  quantity: z.coerce.number().int().min(1),
+  quantity,
 });
 
 export const createReturnBody = z.object({
   // Refunds are worked out from the sale, so a return is always against one.
   saleId: id,
   reason: z.string().trim().min(1).max(300),
-  items: z.array(createReturnItemSchema).min(1),
+  items: z.array(createReturnItemSchema).min(1).max(100),
 });
 
 // ---- Ward indents -------------------------------------------------------------
@@ -203,7 +207,7 @@ export const dispenseIndentBody = z.object({
   prescriberName: z.string().trim().max(120).nullish().transform((v) => v || null),
   prescriberRegistrationNumber: z.string().trim().max(60).nullish().transform((v) => v || null),
   // Batches are chosen by the API, first to expire first.
-  items: z.array(z.object({ indentLineId: id, quantity: z.coerce.number().int().min(1) })).min(1),
+  items: z.array(z.object({ indentLineId: id, quantity })).min(1).max(100),
 });
 
 export const cancelIndentBody = z.object({
@@ -235,7 +239,7 @@ export const createSupplierReturnBody = z.object({
   reason: z.string().trim().min(1).max(300),
   note,
   lines: z
-    .array(z.object({ batchId: id, quantity: z.coerce.number().int().min(1) }))
+    .array(z.object({ batchId: id, quantity }))
     .min(1)
     .max(100)
     .refine((lines) => new Set(lines.map((l) => l.batchId)).size === lines.length, 'Each batch once; change its quantity instead'),
@@ -245,7 +249,7 @@ export const sendSupplierReturnBody = z.object({ version });
 
 export const creditSupplierReturnBody = z.object({
   version,
-  creditAmountMinor: z.coerce.number().int().min(0),
+  creditAmountMinor: money,
   creditNoteNumber: z.string().trim().max(50).nullish().transform((v) => v || null),
 });
 

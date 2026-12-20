@@ -45,6 +45,11 @@ vi.mock('./inventory.repository.ts', () => ({
     findIndent: vi.fn(),
     updateIndent: vi.fn(),
     addIssuedToLine: vi.fn(),
+    totalsByCategory: vi.fn(async () => [{ category: 'CONSUMABLE', items: 2, units: 30, valueMinor: 50000 }]),
+    overviewCounts: vi.fn(async () => ({ outOfStock: 0, needToOrder: 0, expired: 0, expiringSoon: 0 })),
+    reorderCandidates: vi.fn(async () => []),
+    expiringBatches: vi.fn(async () => []),
+    lastUnitCosts: vi.fn(async () => new Map()),
   },
 }));
 
@@ -312,5 +317,19 @@ describe('inventoryService.removeItem', () => {
     await inventoryService.removeItem(manager, gauze.id, { version: 2, note: 'No longer stocked' });
     expect(vi.mocked(repo.createAdjustment).mock.calls[0]![0]).toMatchObject({ kind: 'ITEM_REMOVED', quantityChange: -4 });
     expect(vi.mocked(repo.updateItem).mock.calls[0]![1]).toMatchObject({ isActive: false, deletedAt: expect.any(Date) });
+  });
+});
+
+describe('inventoryService.getOverview', () => {
+  it('leaves out what the store is worth for the store', async () => {
+    const o = await inventoryService.getOverview(store);
+    expect(o.totals).toEqual({ items: 2, units: 30, valueMinor: null });
+    expect(o.byCategory).toEqual([]);
+  });
+
+  it('includes it with reports.revenue', async () => {
+    const o = await inventoryService.getOverview(makeCtx(['inventory.read', 'reports.revenue']));
+    expect(o.totals).toEqual({ items: 2, units: 30, valueMinor: 50000 });
+    expect(o.byCategory).toHaveLength(1);
   });
 });

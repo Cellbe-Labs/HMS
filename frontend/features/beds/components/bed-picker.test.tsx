@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithApp } from '@/shared/test/render';
 import { bedsApi } from '../api/beds-api';
-import type { BedSummary } from '../types';
+import type { BedFloor, BedSummary } from '../types';
 import { BedPicker } from './bed-picker';
 
 const bed = (over: Partial<BedSummary>): BedSummary => ({
@@ -29,8 +29,9 @@ const twoFloors = [
   bed({ id: 'bed-4', code: 'ICU-01', bedType: 'ICU', wardId: 'w-icu', wardName: 'ICU', wardFloor: null, roomId: 'r-icu', roomName: 'ICU bay' }),
 ];
 
-function setup(beds: BedSummary[], gender?: string) {
+function setup(beds: BedSummary[], gender?: string, floors: BedFloor[] = []) {
   vi.spyOn(bedsApi, 'listBeds').mockResolvedValue({ data: beds });
+  vi.spyOn(bedsApi, 'listFloors').mockResolvedValue({ data: floors });
   const onChange = vi.fn();
   function Host() {
     const [value, setValue] = useState('');
@@ -81,5 +82,22 @@ describe('BedPicker', () => {
     setup(twoFloors.slice(0, 3));
     expect(await screen.findByRole('button', { name: /Room 101/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /All floors/ })).not.toBeInTheDocument();
+  });
+
+  it('lists set-up floors in the admin order, with floors that have no beds greyed out', async () => {
+    const floors: BedFloor[] = [
+      { id: 'fl-g', name: 'Ground floor', sortOrder: 0, isActive: true, wardCount: 0, version: 1 },
+      { id: 'fl-1', name: '1st floor', sortOrder: 1, isActive: true, wardCount: 1, version: 1 },
+      { id: 'fl-x', name: 'Old wing', sortOrder: 2, isActive: false, wardCount: 0, version: 1 },
+    ];
+    const beds = [
+      bed({ id: 'bed-1', code: 'A-01', wardFloorId: 'fl-1', wardFloor: '1st floor' }),
+      bed({ id: 'bed-2', code: 'I-01', wardFloorId: null, wardFloor: null, roomId: 'r-i', roomName: 'ICU bay' }),
+    ];
+    setup(beds, undefined, floors);
+    const grid = await screen.findByRole('group', { name: 'Floor' });
+    const names = [...grid.querySelectorAll('button')].map((b) => b.textContent);
+    expect(names).toEqual([expect.stringMatching(/^Ground floor/), expect.stringMatching(/^1st floor/), expect.stringMatching(/^No floor set/)]);
+    expect(screen.getByRole('button', { name: /Ground floor.*No beds set up/ })).toBeDisabled();
   });
 });

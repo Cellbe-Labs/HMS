@@ -4,6 +4,10 @@ import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { bedsApi } from '../api/beds-api';
 import type {
   CreateBedInput,
+  CreateBedFloorInput,
+  CreateBedsBulkInput,
+  UpdateBedFloorInput,
+  UpdateRoomInput,
   CreateBedReservationInput,
   ListReservationsQuery,
   CreateBedTariffInput,
@@ -19,6 +23,7 @@ export const bedsKeys = {
   all: ['beds'] as const,
   board: (query?: ListBedsQuery) => ['beds', 'board', query] as const,
   wards: ['beds', 'wards'] as const,
+  floors: ['beds', 'floors'] as const,
   tariffs: (bedType?: string) => ['beds', 'tariffs', bedType] as const,
   detail: (id: string) => ['beds', 'detail', id] as const,
   reservations: (query?: ListReservationsQuery) => ['beds', 'reservations', query] as const,
@@ -47,6 +52,54 @@ export function useWards() {
   });
 }
 
+export function useFloors() {
+  return useQuery({
+    queryKey: bedsKeys.floors,
+    queryFn: () => bedsApi.listFloors(),
+  });
+}
+
+// Floors, wards and beds all change together on the board and pickers: refresh the whole module.
+export function useCreateFloor() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (input: CreateBedFloorInput) => bedsApi.createFloor(input, idem.keyFor(input)),
+    onSuccess: () => {
+      idem.reset();
+      queryClient.invalidateQueries({ queryKey: bedsKeys.all });
+    },
+  });
+}
+
+export function useUpdateFloor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UpdateBedFloorInput }) => bedsApi.updateFloor(id, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: bedsKeys.all }),
+  });
+}
+
+export function useUpdateRoom() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UpdateRoomInput }) => bedsApi.updateRoom(id, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: bedsKeys.all }),
+  });
+}
+
+export function useCreateBedsBulk() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (input: CreateBedsBulkInput) => bedsApi.createBedsBulk(input, idem.keyFor(input)),
+    onSuccess: () => {
+      idem.reset();
+      queryClient.invalidateQueries({ queryKey: bedsKeys.all });
+    },
+  });
+}
+
 export function useTariffs(bedType?: string) {
   return useQuery({
     queryKey: bedsKeys.tariffs(bedType),
@@ -71,7 +124,7 @@ export function useCreateWard() {
   return useMutation({
     mutationFn: (input: CreateWardInput) => bedsApi.createWard(input),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: bedsKeys.wards });
+      queryClient.invalidateQueries({ queryKey: bedsKeys.all });
     },
   });
 }
@@ -82,7 +135,7 @@ export function useUpdateWard() {
     mutationFn: ({ id, input }: { id: string; input: UpdateWardInput }) =>
       bedsApi.updateWard(id, input),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: bedsKeys.wards });
+      queryClient.invalidateQueries({ queryKey: bedsKeys.all });
     },
   });
 }

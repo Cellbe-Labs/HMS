@@ -8,6 +8,7 @@ vi.mock('../../audit/index.ts', () => ({
     log: vi.fn(),
     record: vi.fn(),
   },
+  diffChanges: vi.fn(() => ({})),
 }));
 
 vi.mock('../patients/index.ts', () => ({
@@ -61,11 +62,20 @@ vi.mock('./beds.repository.ts', () => ({
     findTariffForBedTypeAndDate: vi.fn(),
     createTariff: vi.fn(),
     closePreviousTariffs: vi.fn(),
+    listFloors: vi.fn(),
+    findFloorById: vi.fn(),
+    findFloorByName: vi.fn(),
+    maxFloorOrder: vi.fn(),
+    createFloor: vi.fn(),
+    updateFloor: vi.fn(),
+    listWardsWithTextFloor: vi.fn(async () => []),
+    updateRoom: vi.fn(),
+    listBedCodesLike: vi.fn(),
   },
 }));
 
 import { bedsRepository as repo } from './beds.repository.ts';
-import { bedsService } from './beds.service.ts';
+import { bedsService, nextBedCodes } from './beds.service.ts';
 import { publish } from '../../common/events.ts';
 
 describe('BedsService', () => {
@@ -348,5 +358,87 @@ describe('bedsService.listBeds', () => {
     vi.mocked(repo.listBeds).mockResolvedValueOnce([bed('B-1', '2nd Floor'), bed('B-2', null)] as never);
     const res = await bedsService.listBeds(makeCtx(), {});
     expect(res.data.map((b) => b.wardFloor)).toEqual(['2nd Floor', null]);
+  });
+
+  it("names the floor from the ward's floor record before its old text", async () => {
+    vi.mocked(repo.listBeds).mockResolvedValueOnce([
+      { id: 'B-1', code: 'B-1', bedType: 'GENERAL', status: 'FREE', notes: null, roomId: 'room-1', isActive: true, assignments: [],
+        room: { name: 'Room 1', code: '101', roomType: null, wardId: 'ward-1', ward: { name: 'General', gender: null, floor: 'old', floorId: 'fl-1', floorRef: { name: 'Ground floor' } } } },
+    ] as never);
+    const res = await bedsService.listBeds(makeCtx(), {});
+    expect(res.data[0]).toMatchObject({ wardFloor: 'Ground floor', wardFloorId: 'fl-1', roomCode: '101' });
+  });
+});
+
+describe('floors', () => {
+  const ctx = makeCtx();
+  beforeEach(() => vi.clearAllMocks());
+
+  it('adds a floor after the last one, and refuses a name already used', async () => {
+    vi.mocked(repo.findFloorByName).mockResolvedValueOnce(null);
+    vi.mocked(repo.maxFloorOrder).mockResolvedValueOnce(2);
+    vi.mocked(repo.createFloor).mockImplementationOnce(async (d: any) => ({ id: 'fl-1', isActive: true, version: 1, ...d }));
+    const res = await bedsService.createFloor(ctx, { name: '3rd floor' });
+    expect(res.data).toMatchObject({ name: '3rd floor', sortOrder: 3, wardCount: 0 });
+
+    vi.mocked(repo.findFloorByName).mockResolvedValueOnce({ id: 'fl-1' } as never);
+    await expect(bedsService.createFloor(ctx, { name: '3RD FLOOR' })).rejects.toThrow(/already exists/);
+  });
+
+  it('renames at the version loaded, and refuses a stale edit', async () => {
+    vi.mocked(repo.findFloorById).mockResolvedValue({ id: 'fl-1', name: 'Ground', sortOrder: 0, isActive: true, version: 2 } as never);
+    vi.mocked(repo.findFloorByName).mockResolvedValue(null);
+    await expect(bedsService.updateFloor(ctx, 'fl-1', { version: 1, name: 'Ground floor' })).rejects.toMatchObject({ code: 'STALE_RECORD' });
+
+    vi.mocked(repo.updateFloor).mockResolvedValueOnce(1);
+    vi.mocked(repo.listFloors).mockResolvedValueOnce([{ id: 'fl-1', _count: { wards: 3 } }] as never);
+    const res = await bedsService.updateFloor(ctx, 'fl-1', { version: 2, isActive: false });
+    expect(repo.updateFloor).toHaveBeenCalledWith('fl-1', 2, expect.objectContaining({ isActive: false }), expect.anything());
+    expect(res.data.wardCount).toBe(3);
+  });
+
+  it('refuses a ward on a floor that is switched off', async () => {
+    vi.mocked(repo.findWardByCode).mockResolvedValueOnce(null);
+    vi.mocked(repo.findFloorById).mockResolvedValueOnce({ id: 'fl-1', name: 'Old wing', isActive: false } as never);
+    await expect(bedsService.createWard(ctx, { name: 'W', code: 'W', floorId: 'fl-1' })).rejects.toMatchObject({ code: 'FLOOR_INACTIVE' });
+    expect(repo.createWard).not.toHaveBeenCalled();
+  });
+
+  it('moves wards with a text floor onto one floor record per name', async () => {
+    vi.mocked(repo.listWardsWithTextFloor).mockResolvedValueOnce([
+      { id: 'w1', floor: '2nd Floor' },
+      { id: 'w2', floor: '2nd floor ' },
+      { id: 'w3', floor: 'Ground' },
+    ]);
+    vi.mocked(repo.maxFloorOrder).mockResolvedValueOnce(-1);
+    vi.mocked(repo.findFloorByName).mockResolvedValue(null);
+    vi.mocked(repo.createFloor).mockImplementation(async (d: any) => ({ id: `fl-${d.name}`, ...d }));
+    const moved = await bedsService.backfillTextFloors({ hospitalId: 'h', branchId: 'b' }, null);
+    expect(moved).toBe(3);
+    expect(repo.createFloor).toHaveBeenCalledTimes(2);
+    expect(repo.updateWard).toHaveBeenCalledWith('w2', expect.objectContaining({ floorId: 'fl-2nd Floor', floor: null }), expect.anything());
+  });
+});
+
+describe('adding several beds at once', () => {
+  const ctx = makeCtx();
+  beforeEach(() => vi.clearAllMocks());
+
+  it('codes beds A, B, C... and skips codes already used', () => {
+    expect(nextBedCodes('101', 4, [])).toEqual(['101-A', '101-B', '101-C', '101-D']);
+    expect(nextBedCodes('101', 2, ['101-A', '101-C'])).toEqual(['101-B', '101-D']);
+  });
+
+  it('creates the beds in the room in one transaction', async () => {
+    vi.mocked(repo.findRoomById).mockResolvedValueOnce({ id: 'room-1', name: 'Room 101', isActive: true, ward: { name: 'General' } } as never);
+    vi.mocked(repo.listBedCodesLike).mockResolvedValueOnce(['101-A']);
+    vi.mocked(repo.createBed).mockImplementation(async (d: any) => ({ id: d.code, code: d.code, bedType: d.bedType, status: 'FREE', notes: null, roomId: 'room-1', isActive: true, version: 1, room: { wardId: 'w', name: 'Room 101', ward: { name: 'General', gender: null } } }) as never);
+    const res = await bedsService.createBedsBulk(ctx, { roomId: 'room-1', count: 3, prefix: '101', bedType: 'GENERAL' });
+    expect(res.data.map((b) => b.code)).toEqual(['101-B', '101-C', '101-D']);
+  });
+
+  it('refuses a room that is switched off', async () => {
+    vi.mocked(repo.findRoomById).mockResolvedValueOnce({ id: 'room-1', name: 'Room 101', isActive: false } as never);
+    await expect(bedsService.createBedsBulk(ctx, { roomId: 'room-1', count: 1, prefix: '101', bedType: 'GENERAL' })).rejects.toMatchObject({ code: 'ROOM_INACTIVE' });
   });
 });

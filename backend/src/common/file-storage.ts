@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
+import type { Response } from 'express';
 import { env } from '../config/env.ts';
 
 // Where uploaded files live. Modules store only the key; swapping the local folder for S3 or
@@ -45,14 +46,44 @@ class LocalFileStorage implements FileStorage {
 
 export const fileStorage: FileStorage = new LocalFileStorage(env.STORAGE_LOCAL_DIR);
 
-// Accepted upload types, checked against the file's first bytes rather than the name the
-// browser sends, so a renamed executable is refused.
-const SIGNATURES: { mimeType: string; extension: string; matches: (head: Buffer) => boolean }[] = [
-  { mimeType: 'application/pdf', extension: 'pdf', matches: (h) => h.subarray(0, 5).toString('latin1') === '%PDF-' },
-  { mimeType: 'image/png', extension: 'png', matches: (h) => h.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
-  { mimeType: 'image/jpeg', extension: 'jpg', matches: (h) => h[0] === 0xff && h[1] === 0xd8 && h[2] === 0xff },
+// Accepted upload types, checked against the file's first and last bytes rather than the name the
+// browser sends, so a renamed executable is refused, and so is a truncated or padded file.
+const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+// The IEND chunk: zero length, type, and its fixed CRC.
+const PNG_END = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+// PDF readers look for %%EOF in the last 1024 bytes; a file cut short has none there.
+const pdfEnds = (d: Buffer) => d.subarray(-1024).includes('%%EOF', 0, 'latin1');
+
+const SIGNATURES: { mimeType: string; extension: string; matches: (data: Buffer) => boolean }[] = [
+  { mimeType: 'application/pdf', extension: 'pdf', matches: (d) => d.subarray(0, 5).toString('latin1') === '%PDF-' && pdfEnds(d) },
+  { mimeType: 'image/png', extension: 'png', matches: (d) => d.length >= 20 && d.subarray(0, 8).equals(PNG_HEAD) && d.subarray(-12).equals(PNG_END) },
+  { mimeType: 'image/jpeg', extension: 'jpg', matches: (d) => d.length >= 4 && d[0] === 0xff && d[1] === 0xd8 && d[2] === 0xff && d[d.length - 2] === 0xff && d[d.length - 1] === 0xd9 },
 ];
 
 export function detectFileType(data: Buffer) {
   return SIGNATURES.find((s) => s.matches(data)) ?? null;
+}
+
+// Keeps a readable name for downloads, without path parts or characters that break headers.
+export function safeFileName(name: string, extension: string, fallback = 'document') {
+  const base = name.replace(/\.[^.]*$/, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 80) || fallback;
+  return `${base}.${extension}`;
+}
+
+// Headers for serving a stored file to staff. The sandbox policy stops any script in the file from
+// running, so PDFs and images may open inline for preview; anything else is a download.
+export function setFileHeaders(
+  res: Response,
+  file: { mimeType: string; fileName: string; sizeBytes?: number | null },
+  options: { download?: boolean } = {},
+) {
+  const known = SIGNATURES.find((s) => s.mimeType === file.mimeType);
+  res.setHeader('Content-Type', known ? known.mimeType : 'application/octet-stream');
+  if (file.sizeBytes) res.setHeader('Content-Length', String(file.sizeBytes));
+  const disposition = options.download || !known ? 'attachment' : 'inline';
+  res.setHeader('Content-Disposition', `${disposition}; filename="${safeFileName(file.fileName, known?.extension ?? 'bin')}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+  // Patient and staff files must not stay in shared browser or proxy caches.
+  res.setHeader('Cache-Control', 'private, no-store');
 }

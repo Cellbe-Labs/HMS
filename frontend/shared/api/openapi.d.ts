@@ -3679,7 +3679,7 @@ export interface paths {
         };
         /**
          * The store at a glance
-         * @description Permission: inventory.read. Totals and value at cost by category, counts to act on, what needs ordering (with a suggested quantity and estimated cost), and batches expired or expiring within 30 days.
+         * @description Permission: inventory.read. Totals by count, counts to act on, what needs ordering (with a suggested quantity and estimated cost), and batches expired or expiring within 30 days. The value at cost (totals.valueMinor and byCategory) only with reports.revenue.
          */
         get: {
             parameters: {
@@ -4989,7 +4989,7 @@ export interface paths {
         };
         /**
          * Money received and refunded on one day, by payment mode
-         * @description Permission: billing.read. For shift closing: what the cash drawer, card machine and UPI should show.
+         * @description Permission: reports.read or accounts.post (head cashier, accounts, management). The whole hospital's collection for shift closing: what the cash drawer, card machine and UPI should show. A cashier sees their own takings with /billing/shift-cash.
          */
         get: {
             parameters: {
@@ -7945,7 +7945,7 @@ export interface paths {
         };
         /**
          * Pharmacy dashboard metrics
-         * @description Permission: pharmacy.read. Active medicines count, low stock, near expiry, expired, stock value, today sales.
+         * @description Permission: pharmacy.read. Active medicines count, low stock, near expiry, expired, today's sales count; stock value and today's sales amount only with reports.revenue (null otherwise).
          */
         get: {
             parameters: {
@@ -9042,6 +9042,7 @@ export interface paths {
             parameters: {
                 query?: {
                     wardId?: string;
+                    floorId?: string;
                     bedType?: "GENERAL" | "SEMI_PRIVATE" | "PRIVATE" | "ICU";
                     status?: "FREE" | "OCCUPIED" | "RESERVED" | "CLEANING";
                     search?: string;
@@ -9156,6 +9157,123 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: components["schemas"]["BedDetail"];
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/beds/floors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List floors in building order
+         * @description Permission: beds.read. Wards still on an old free-text floor are moved onto floor records first.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Floors */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["BedFloor"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a floor
+         * @description Permission: beds.manage. Names are unique in the branch, ignoring case.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateBedFloorInput"];
+                };
+            };
+            responses: {
+                /** @description Floor added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["BedFloor"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beds/floors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename, reorder or switch a floor on or off
+         * @description Permission: beds.manage. Optimistic lock on version. Floors are switched off, never deleted.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateBedFloorInput"];
+                };
+            };
+            responses: {
+                /** @description Floor updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["BedFloor"];
                         };
                     };
                 };
@@ -9314,6 +9432,98 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: components["schemas"]["RoomSummary"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/beds/rooms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a room, change its kind, or switch it on or off
+         * @description Permission: beds.manage.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRoomInput"];
+                };
+            };
+            responses: {
+                /** @description Room updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RoomSummary"];
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/beds/beds/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add several beds to a room at once
+         * @description Permission: beds.manage. Codes are <prefix>-A, <prefix>-B and so on; codes already used are skipped.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateBedsBulkInput"];
+                };
+            };
+            responses: {
+                /** @description Beds added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["BedDetail"][];
                         };
                     };
                 };
@@ -25411,6 +25621,303 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/hr/me/attendance/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your own on-duty and missed-punch requests, newest first
+         * @description Permission: hr.attendance.self. 422 NO_STAFF_PROFILE.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data: components["schemas"]["HrAttendanceCorrection"][];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /**
+         * Ask for a day's attendance to be filled in (on duty away from the hospital, or a missed check-in / check-out)
+         * @description Permission: hr.attendance.self. The request waits for someone with hr.attendance.manage (never yourself).
+         *     Times are hospital-local 24-hour HH:MM; a check-out at or before the check-in is the next morning (night shift).
+         *     422 NO_STAFF_PROFILE, DATE_OUT_OF_RANGE (future, or more than 30 days ago), FUTURE_TIME, CORRECTION_PENDING (one pending request per day),
+         *     LEAVE_ON_DAY (approved full-day leave that day).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        workDate: string;
+                        /**
+                         * @description ON_DUTY: hospital work away from the hospital (camp, training, home visit). MISSED_PUNCH: at the hospital but the check-in or check-out did not record.
+                         * @enum {string}
+                         */
+                        kind: "ON_DUTY" | "MISSED_PUNCH";
+                        /** @example 09:00 */
+                        checkInTime: string;
+                        /** @example 17:30 */
+                        checkOutTime: string;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Requested */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["HrAttendanceCorrection"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hr/attendance/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * On-duty and missed-punch requests, newest first
+         * @description Permission: hr.read.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+                    staffId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data: components["schemas"]["HrAttendanceCorrection"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hr/attendance/corrections/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a pending request; the day's attendance is created or updated with its times (source REGULARISED)
+         * @description Permission: hr.attendance.manage. 422 SELF_APPROVAL (your own request), CORRECTION_NOT_PENDING. 409 stale version.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["HrDecisionInput"];
+                };
+            };
+            responses: {
+                /** @description Approved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["HrAttendanceCorrection"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hr/attendance/corrections/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a pending request; attendance is not changed
+         * @description Permission: hr.attendance.manage. 422 SELF_APPROVAL, CORRECTION_NOT_PENDING. 409 stale version.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["HrDecisionInput"];
+                };
+            };
+            responses: {
+                /** @description Rejected */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["HrAttendanceCorrection"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hr/attendance/corrections/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel your own pending request
+         * @description Permission: hr.attendance.self. 403 not your request. 422 CORRECTION_NOT_PENDING. 409 stale version.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Cancelled */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["HrAttendanceCorrection"];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hr/leave-types": {
         parameters: {
             query?: never;
@@ -30080,8 +30587,10 @@ export interface components {
             totals?: {
                 items?: number;
                 units?: number;
-                valueMinor?: number;
+                /** @description Value at cost; null without reports.revenue */
+                valueMinor?: number | null;
             };
+            /** @description Value at cost by category; empty without reports.revenue */
             byCategory?: {
                 category?: components["schemas"]["InventoryCategory"];
                 items?: number;
@@ -31324,9 +31833,11 @@ export interface components {
             lowStockCount: number;
             nearExpiryCount: number;
             expiredCount: number;
-            totalStockValueMinor: number;
+            /** @description Null without reports.revenue */
+            totalStockValueMinor: number | null;
             todaySalesCount: number;
-            todaySalesMinor: number;
+            /** @description Null without reports.revenue */
+            todaySalesMinor: number | null;
         };
         PharmacyMedicineSummary: {
             /**
@@ -31855,9 +32366,16 @@ export interface components {
             wardGender?: "MALE" | "FEMALE" | null;
             /** @description Floor the ward is on; null: not set */
             wardFloor?: string | null;
+            /**
+             * Format: uuid
+             * @description Floor record of the ward; null: not on one
+             */
+            wardFloorId?: string | null;
             /** Format: uuid */
             roomId: string;
             roomName: string;
+            roomCode?: string;
+            roomType?: string | null;
             isActive: boolean;
             occupant?: components["schemas"]["BedOccupantSummary"];
         };
@@ -31919,6 +32437,9 @@ export interface components {
             id: string;
             name: string;
             code: string;
+            /** Format: uuid */
+            floorId?: string | null;
+            /** @description Floor name (from the floor record, else old free text) */
             floor?: string | null;
             description?: string | null;
             /**
@@ -31951,6 +32472,9 @@ export interface components {
         CreateWardInput: {
             name: string;
             code: string;
+            /** Format: uuid */
+            floorId?: string | null;
+            /** @description Old free-text floor, used only without floorId */
             floor?: string | null;
             description?: string | null;
             /**
@@ -31961,6 +32485,8 @@ export interface components {
         };
         UpdateWardInput: {
             name?: string;
+            /** Format: uuid */
+            floorId?: string | null;
             floor?: string | null;
             description?: string | null;
             /**
@@ -31976,6 +32502,40 @@ export interface components {
             name: string;
             code: string;
             roomType?: string | null;
+        };
+        BedFloor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Building order */
+            sortOrder: number;
+            isActive: boolean;
+            wardCount: number;
+            version: number;
+        };
+        CreateBedFloorInput: {
+            name: string;
+            /** @description Left out */
+            sortOrder?: number;
+        };
+        UpdateBedFloorInput: {
+            version: number;
+            name?: string;
+            sortOrder?: number;
+            isActive?: boolean;
+        };
+        UpdateRoomInput: {
+            name?: string;
+            roomType?: string | null;
+            isActive?: boolean;
+        };
+        CreateBedsBulkInput: {
+            /** Format: uuid */
+            roomId: string;
+            count: number;
+            prefix: string;
+            /** @enum {string} */
+            bedType: "GENERAL" | "SEMI_PRIVATE" | "PRIVATE" | "ICU";
         };
         CreateBedInput: {
             /** Format: uuid */
@@ -32143,6 +32703,11 @@ export interface components {
             depositMinor?: number;
             /** @enum {string} */
             depositMode?: "CASH" | "CARD" | "UPI" | "BANK_TRANSFER";
+            /**
+             * Format: date-time
+             * @description When the patient came in; left out, now. Not in the future, at most 7 days back.
+             */
+            admittedAt?: string;
         };
         TransferIpdBedInput: {
             /** Format: uuid */
@@ -35838,9 +36403,17 @@ export interface components {
             checkInAt: string;
             /** Format: date-time */
             checkOutAt: string | null;
-            /** @enum {string} */
-            source: "SELF" | "HR";
+            /**
+             * @description REGULARISED: filled in by an approved on-duty or missed-punch request (correctionId)
+             * @enum {string}
+             */
+            source: "SELF" | "HR" | "REGULARISED";
             note: string | null;
+            /**
+             * Format: uuid
+             * @description The approved request that set these times
+             */
+            correctionId: string | null;
             /** @description Where a self check-in was done from. Null for HR-marked times and rows from before GPS check-in. */
             checkInLocation: components["schemas"]["HrAttendanceLocation"] | null;
             /** @description Where a self check-out was done from. Null when not checked out, HR-marked, or from before GPS check-in. */
@@ -35867,21 +36440,65 @@ export interface components {
                 /** Format: date */
                 date: string;
                 /**
-                 * @description HALF_DAY = approved half-day leave, or checked out after under 4.5 hours of work.
+                 * @description HALF_DAY = approved half-day leave, or checked out after under 4.5 hours of work. ON_DUTY = a full day filled in by an approved on-duty or missed-punch request.
                  * @enum {string}
                  */
-                status: "PRESENT" | "HALF_DAY" | "ABSENT" | "LEAVE" | "OFF";
+                status: "PRESENT" | "ON_DUTY" | "HALF_DAY" | "ABSENT" | "LEAVE" | "OFF";
                 shifts: string[];
                 attendance: components["schemas"]["HrAttendance"] | null;
                 leaveType: string | null;
+                /** @description The pending or approved on-duty / missed-punch request for this day, if any (the latest). */
+                correction: {
+                    /** Format: uuid */
+                    id: string;
+                    /** @enum {string} */
+                    kind: "ON_DUTY" | "MISSED_PUNCH";
+                    /** @enum {string} */
+                    status: "PENDING" | "APPROVED";
+                } | null;
             }[];
             summary: {
                 present: number;
+                onDuty: number;
                 halfDay: number;
                 absent: number;
                 onLeave: number;
                 off: number;
             };
+        };
+        /** @description A request to fill in a day's attendance (regularisation). Approval writes the times to that day's attendance, marked REGULARISED. */
+        HrAttendanceCorrection: {
+            /** Format: uuid */
+            id: string;
+            staff: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+            };
+            /** Format: date */
+            workDate: string;
+            /** @enum {string} */
+            kind: "ON_DUTY" | "MISSED_PUNCH";
+            /** Format: date-time */
+            checkInAt: string;
+            /** Format: date-time */
+            checkOutAt: string;
+            reason: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+            requestedByName: string | null;
+            decidedByName: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decisionNote: string | null;
+            /**
+             * Format: uuid
+             * @description The attendance row written on approval
+             */
+            attendanceId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            version: number;
         };
         HrLeaveTypeInput: {
             code: string;

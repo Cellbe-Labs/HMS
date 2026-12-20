@@ -74,6 +74,34 @@ export const markSelfBody = z.object({
 export type MarkSelfInput = z.infer<typeof markSelfBody>;
 
 export const attendanceQuery = z.object({ staffId: z.uuid(), month });
+// ---- Attendance corrections (on duty / missed punch) --------------------------------------------
+
+export const CORRECTION_KINDS = ['ON_DUTY', 'MISSED_PUNCH'] as const;
+// How far back a day can be filled in.
+export const CORRECTION_MAX_DAYS_BACK = 30;
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour time, for example 09:30');
+
+export const requestCorrectionBody = z
+  .object({
+    workDate: isoDay,
+    kind: z.enum(CORRECTION_KINDS),
+    checkInTime: hhmm,
+    // At or before the check-in: the next morning (night shift).
+    checkOutTime: hhmm,
+    reason: z.string().trim().min(5, 'Say why, in a few words').max(300),
+  })
+  .refine((b) => b.checkInTime !== b.checkOutTime, { path: ['checkOutTime'], message: 'The check-out must be after the check-in' });
+
+export const listCorrectionsQuery = paginationQuery.extend({
+  status: z.enum(LEAVE_STATUSES).optional(),
+  staffId: z.uuid().optional(),
+});
+export const selfCorrectionsQuery = paginationQuery.extend({});
+
+export type RequestCorrectionInput = z.infer<typeof requestCorrectionBody>;
+export type ListCorrectionsQuery = z.infer<typeof listCorrectionsQuery>;
+
 export const selfMonthQuery = z.object({ month });
 
 // ---- Leave -------------------------------------------------------------------------------------

@@ -14,7 +14,7 @@ import { usePatientSearch } from "../hooks/use-patients";
 
 const SEX = { MALE: "M", FEMALE: "F", OTHER: "O", UNKNOWN: "Sex unknown" } as const;
 
-// Home page cards from the patients feature. Each shows only to roles that can read patients.
+// Home page cards from the patients feature. Each says below which roles it is for.
 
 function PatientCount() {
   const patients = usePatientSearch({ page: 1, pageSize: 1 });
@@ -30,8 +30,12 @@ function PatientCount() {
   );
 }
 
+// The hospital's total is a report figure: entry roles (desk, ward, lab) see the patients they work on instead.
 export function PatientCountStat() {
-  return usePermission("patients.read") ? <PatientCount /> : null;
+  const canRead = usePermission("patients.read");
+  const reports = usePermission("reports.read");
+  const mis = usePermission("mis.read");
+  return canRead && (reports || mis) ? <PatientCount /> : null;
 }
 
 function RecentPatients() {
@@ -78,6 +82,9 @@ function RecentPatients() {
   );
 }
 
+// For the desks that register patients; a ward or lab finds its own patients in its worklist.
 export function RecentPatientsCard() {
-  return usePermission("patients.read") ? <RecentPatients /> : null;
+  const canRead = usePermission("patients.read");
+  const registers = usePermission("patients.create");
+  return canRead && registers ? <RecentPatients /> : null;
 }

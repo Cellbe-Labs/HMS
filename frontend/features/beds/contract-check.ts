@@ -2,6 +2,11 @@ import type { paths } from '@/shared/api/openapi';
 import type { components } from '@/shared/api/openapi';
 import type {
   BedDetail,
+  BedFloor,
+  CreateBedFloorInput,
+  CreateBedsBulkInput,
+  UpdateBedFloorInput,
+  UpdateRoomInput,
   BedOccupantSummary,
   BedReservation,
   BedSummary,
@@ -44,3 +49,12 @@ export type _CheckReservationsList = AssertSubtype<BedReservation[], NonNullable
 export type _CheckReserve = AssertSubtype<BedReservation, paths['/beds/reservations']['post']['responses']['201']['content']['application/json']['data']>;
 export type _CheckRelease = AssertSubtype<BedReservation, paths['/beds/reservations/{id}/release']['post']['responses']['200']['content']['application/json']['data']>;
 export type _CheckReserveBody = AssertSubtype<CreateBedReservationInput, paths['/beds/reservations']['post']['requestBody']['content']['application/json']>;
+
+// Floors, room edits and adding several beds at once.
+export type _CheckBedFloor = AssertSubtype<BedFloor, ApiSchemas["BedFloor"]>;
+export type _CheckFloorsList = AssertSubtype<BedFloor[], paths["/beds/floors"]["get"]["responses"]["200"]["content"]["application/json"]["data"]>;
+export type _CheckCreateFloor = AssertSubtype<CreateBedFloorInput, ApiSchemas["CreateBedFloorInput"]>;
+export type _CheckUpdateFloor = AssertSubtype<UpdateBedFloorInput, ApiSchemas["UpdateBedFloorInput"]>;
+export type _CheckUpdateRoom = AssertSubtype<UpdateRoomInput, ApiSchemas["UpdateRoomInput"]>;
+export type _CheckCreateBedsBulk = AssertSubtype<CreateBedsBulkInput, ApiSchemas["CreateBedsBulkInput"]>;
+export type _CheckBedsBulk = AssertSubtype<BedDetail[], paths["/beds/beds/bulk"]["post"]["responses"]["201"]["content"]["application/json"]["data"]>;

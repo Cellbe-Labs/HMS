@@ -6,9 +6,18 @@ import { overview } from "../test-fixtures";
 import { OverviewPage } from "./overview-page";
 
 describe("OverviewPage", () => {
+  it("shows the store what to act on but not what the store is worth", async () => {
+    vi.spyOn(inventoryApi, "getOverview").mockResolvedValue(overview({ totals: { items: 12, units: 940, valueMinor: null }, byCategory: [] }));
+    renderWithApp(<OverviewPage />, { permissions: ["inventory.read", "inventory.purchases.create"] });
+    await screen.findByRole("row", { name: /Gloves, medium/ });
+    expect(screen.queryByText("Stock value")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Stock value by category" })).not.toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Items to order" })).toBeInTheDocument();
+  });
+
   it("shows what to order, with the suggested quantity, supplier and cost", async () => {
     vi.spyOn(inventoryApi, "getOverview").mockResolvedValue(overview());
-    renderWithApp(<OverviewPage />, { permissions: ["inventory.read", "inventory.purchases.create"] });
+    renderWithApp(<OverviewPage />, { permissions: ["inventory.read", "inventory.purchases.create", "reports.revenue"] });
 
     await screen.findByRole("row", { name: /Gloves, medium/ });
     const toOrder = screen.getByRole("table", { name: "Items to order" });
@@ -22,7 +31,7 @@ describe("OverviewPage", () => {
 
   it("lists batches about to expire, and stock value by category", async () => {
     vi.spyOn(inventoryApi, "getOverview").mockResolvedValue(overview());
-    renderWithApp(<OverviewPage />, { permissions: ["inventory.read"] });
+    renderWithApp(<OverviewPage />, { permissions: ["inventory.read", "reports.revenue"] });
 
     await screen.findByText("GZ-009");
     const expiring = screen.getByRole("table", { name: "Expired and expiring batches" });

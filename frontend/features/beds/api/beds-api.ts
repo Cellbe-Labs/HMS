@@ -1,6 +1,11 @@
 import { apiRequest, type Page } from '@/shared/lib/api-client';
 import type {
   BedDetail,
+  BedFloor,
+  CreateBedFloorInput,
+  CreateBedsBulkInput,
+  UpdateBedFloorInput,
+  UpdateRoomInput,
   BedReservation,
   CreateBedReservationInput,
   ListReservationsQuery,
@@ -22,6 +27,7 @@ export const bedsApi = {
   listBeds(query?: ListBedsQuery): Promise<{ data: BedSummary[] }> {
     const params = new URLSearchParams();
     if (query?.wardId) params.append('wardId', query.wardId);
+    if (query?.floorId) params.append('floorId', query.floorId);
     if (query?.bedType) params.append('bedType', query.bedType);
     if (query?.status) params.append('status', query.status);
     if (query?.search) params.append('search', query.search);
@@ -39,6 +45,26 @@ export const bedsApi = {
       method: 'PATCH',
       body,
     });
+  },
+
+  listFloors(): Promise<{ data: BedFloor[] }> {
+    return apiRequest<{ data: BedFloor[] }>('/beds/floors');
+  },
+
+  createFloor(body: CreateBedFloorInput, idempotencyKey?: string): Promise<{ data: BedFloor }> {
+    return apiRequest<{ data: BedFloor }>('/beds/floors', { method: 'POST', body, idempotencyKey });
+  },
+
+  updateFloor(id: string, body: UpdateBedFloorInput): Promise<{ data: BedFloor }> {
+    return apiRequest<{ data: BedFloor }>(`/beds/floors/${id}`, { method: 'PATCH', body });
+  },
+
+  updateRoom(id: string, body: UpdateRoomInput): Promise<{ data: RoomSummary }> {
+    return apiRequest<{ data: RoomSummary }>(`/beds/rooms/${id}`, { method: 'PATCH', body });
+  },
+
+  createBedsBulk(body: CreateBedsBulkInput, idempotencyKey?: string): Promise<{ data: BedDetail[] }> {
+    return apiRequest<{ data: BedDetail[] }>('/beds/beds/bulk', { method: 'POST', body, idempotencyKey });
   },
 
   listWards(): Promise<{ data: WardSummary[] }> {
