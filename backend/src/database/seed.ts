@@ -3,7 +3,7 @@
 // the permission catalog and the Admin role always match the code.
 //
 //   npm run db:seed
-import { DEFAULT_ROLES, PERMISSIONS, ALL_PERMISSIONS } from '../modules/auth/permissions.ts';
+import { DEFAULT_ROLES, PERMISSIONS, ALL_PERMISSIONS, REVOKED_FROM_DEFAULT_ROLES } from '../modules/auth/permissions.ts';
 import { hashPassword, passwordPolicy } from '../modules/auth/passwords.ts';
 import { ID_SEQUENCES } from '../modules/settings/id-formats.ts';
 import { prisma } from './client.ts';
@@ -73,6 +73,15 @@ async function seedRoles(hospitalId: string, newPermissions: Set<string>) {
       // System roles always get every permission. Other roles get only permissions that are new
       // to the catalog and in their default bundle, so an admin's own edits are never undone.
       const grant = existing.isSystem ? role.permissions : role.permissions.filter((key) => newPermissions.has(key));
+      const revoke = existing.isSystem ? [] : (REVOKED_FROM_DEFAULT_ROLES[role.key] ?? []);
+      if (revoke.length > 0) {
+        const removed = await prisma.rolePermission.deleteMany({ where: { roleId: existing.id, permissionKey: { in: [...revoke] } } });
+        if (removed.count > 0) {
+          // Bump the version so an open Roles page reloads before saving over the change.
+          await prisma.role.update({ where: { id: existing.id }, data: { description: role.description, version: { increment: 1 } } });
+          console.log(`Took ${removed.count} permission(s) off ${role.name}: no longer in its default bundle`);
+        }
+      }
       if (grant.length === 0) continue;
       const { count } = await prisma.rolePermission.createMany({
         data: grant.map((permissionKey) => ({ roleId: existing.id, permissionKey })),

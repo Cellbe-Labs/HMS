@@ -2893,6 +2893,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/staff/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your own staff profile
+         * @description Any logged-in user. The staff profile linked to your login, with fees, weekly schedule and upcoming leave. data is null when your login has no staff profile.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["StaffProfile"] | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/staff/{id}": {
         parameters: {
             query?: never;
@@ -22903,7 +22944,7 @@ export interface paths {
         };
         /**
          * Staff who can own enquiries or take complaints
-         * @description Permission: crm.read. Active users of the branch holding crm.manage or crm.complaints.manage.
+         * @description Permission: crm.read or crm.enquiries.manage. Active users of the branch holding crm.manage or crm.complaints.manage.
          */
         get: {
             parameters: {
@@ -22944,7 +22985,7 @@ export interface paths {
         };
         /**
          * Enquiries (leads), newest first
-         * @description Permission: crm.read. Search by name or phone digits.
+         * @description Permission: crm.read or crm.enquiries.manage. Search by name or phone digits.
          */
         get: {
             parameters: {
@@ -22981,7 +23022,7 @@ export interface paths {
         put?: never;
         /**
          * Log an enquiry
-         * @description Permission: crm.manage. The owner defaults to the user logging it.
+         * @description Permission: crm.manage or crm.enquiries.manage. The owner defaults to the user logging it.
          *     422 INVALID_DEPARTMENT, INVALID_CAMPAIGN, INVALID_REFERRAL_SOURCE, INVALID_OWNER.
          */
         post: {
@@ -23032,7 +23073,7 @@ export interface paths {
         };
         /**
          * One enquiry
-         * @description Permission: crm.read.
+         * @description Permission: crm.read or crm.enquiries.manage.
          */
         get: {
             parameters: {
@@ -23066,7 +23107,7 @@ export interface paths {
         head?: never;
         /**
          * Edit an enquiry (details, owner, next follow-up)
-         * @description Permission: crm.manage. 409 when the version is stale. 422 LEAD_CLOSED for a converted or lost enquiry.
+         * @description Permission: crm.manage or crm.enquiries.manage. 409 when the version is stale. 422 LEAD_CLOSED for a converted or lost enquiry.
          */
         patch: {
             parameters: {
@@ -23115,7 +23156,7 @@ export interface paths {
         put?: never;
         /**
          * Move an enquiry along (contacted, appointment booked, converted, lost)
-         * @description Permission: crm.manage. NEW -> CONTACTED -> APPOINTMENT_BOOKED -> CONVERTED, or LOST from any open
+         * @description Permission: crm.manage or crm.enquiries.manage. NEW -> CONTACTED -> APPOINTMENT_BOOKED -> CONVERTED, or LOST from any open
          *     status. LOST needs a reason. CONVERTED may link the patient record. Converted and lost are final.
          *     422 INVALID_TRANSITION, LOST_REASON_REQUIRED. 404 when the patient is not found. 409 when the version is stale.
          */
@@ -23172,7 +23213,7 @@ export interface paths {
         };
         /**
          * Follow-up tasks, first due first
-         * @description Permission: crm.read. due=TODAY (open, due today), OVERDUE (open, due before today), OPEN, DONE.
+         * @description Permission: crm.read or crm.enquiries.manage. due=TODAY (open, due today), OVERDUE (open, due before today), OPEN, DONE.
          *     mine=true keeps the caller's own; ownerId picks another owner.
          */
         get: {
@@ -23207,7 +23248,7 @@ export interface paths {
         put?: never;
         /**
          * Add a follow-up task to an enquiry
-         * @description Permission: crm.manage. The owner defaults to the enquiry's owner, else the caller. Sets the
+         * @description Permission: crm.manage or crm.enquiries.manage. The owner defaults to the enquiry's owner, else the caller. Sets the
          *     enquiry's next follow-up date when it is later or empty. 422 LEAD_CLOSED, INVALID_OWNER.
          */
         post: {
@@ -23267,7 +23308,7 @@ export interface paths {
         put?: never;
         /**
          * Record the outcome of a follow-up
-         * @description Permission: crm.manage. 422 TASK_DONE when already done. 409 when the version is stale.
+         * @description Permission: crm.manage or crm.enquiries.manage. 422 TASK_DONE when already done. 409 when the version is stale.
          */
         post: {
             parameters: {
@@ -23317,7 +23358,7 @@ export interface paths {
         };
         /**
          * Campaigns and camps, newest start first
-         * @description Permission: crm.read. Search by name.
+         * @description Permission: crm.read or crm.enquiries.manage. Search by name.
          */
         get: {
             parameters: {
@@ -23511,7 +23552,7 @@ export interface paths {
         };
         /**
          * Referring doctors and agents
-         * @description Permission: crm.read. Search by name or organisation.
+         * @description Permission: crm.read or crm.enquiries.manage. Search by name or organisation.
          */
         get: {
             parameters: {

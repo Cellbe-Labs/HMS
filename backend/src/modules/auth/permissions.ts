@@ -193,6 +193,7 @@ export const PERMISSIONS = {
 
   'crm.read': { module: 'crm', description: 'View enquiries, follow-ups, campaigns, referral sources, complaints and patient feedback (patient-linked reads are audited)' },
   'crm.manage': { module: 'crm', description: 'Log and update enquiries and follow-ups, run campaigns and messages, and keep the referral source list' },
+  'crm.enquiries.manage': { module: 'crm', description: 'Enquiry desk: log walk-in and phone enquiries, update them and their follow-ups (no campaigns, complaints or referral admin)' },
   'crm.complaints.manage': { module: 'crm', description: 'Log complaints, assign them and move them to resolved and closed' },
 
   'quality.read': { module: 'quality', description: 'View incidents (patient-linked reads are audited), quality indicators, checklists, audits and the quality dashboard' },
@@ -228,6 +229,26 @@ const SYSTEM_ONLY: readonly Permission[] = ['sysadmin.read', 'sysadmin.announcem
 // System admin always has every permission and cannot be edited. Hospital admin has everything
 // except the system-level permissions, so it can change the permissions of every other role.
 // `npm run db:reset-roles` writes these bundles over the roles in the database.
+// Permissions taken out of a default role's bundle. `npm run db:seed` removes them from that role
+// in existing databases too (it otherwise only adds), so the cut reaches hospitals already set up.
+// Every seed applies this list, so to give one back, add it through a separate role (for example
+// Patient relations or Ambulance dispatch) rather than to Front desk itself.
+export const REVOKED_FROM_DEFAULT_ROLES: Readonly<Record<string, readonly Permission[]>> = {
+  // 20 Dec 2026: reception sees only reception work (see the front_desk bundle below).
+  front_desk: [
+    'portal.links.approve',
+    'beds.status.update',
+    'diet.pantry.order',
+    'staff.schedules.manage',
+    'housekeeping.read',
+    'housekeeping.request',
+    'ambulance.read',
+    'ambulance.manage',
+    'crm.read',
+    'crm.manage',
+  ],
+};
+
 export const DEFAULT_ROLES: ReadonlyArray<{
   key: string;
   name: string;
@@ -357,7 +378,12 @@ export const DEFAULT_ROLES: ReadonlyArray<{
   {
     key: 'front_desk',
     name: 'Front desk',
-    description: 'Registration, appointments, admissions.',
+    // The reception / admission counter of a multispecialty hospital: register, book and queue,
+    // OPD bill and collect, admit and estimate, answer enquiries, visitor passes, walk-in lab and
+    // imaging orders, and hand over printed reports. Ambulance, patient relations (CRM),
+    // housekeeping, pantry and doctor schedules have their own roles; give a user those roles too
+    // when one person does both jobs.
+    description: 'Registration, appointments, OPD billing, admissions and enquiries.',
     permissions: [
       'settings.read',
       'patients.read',
@@ -374,37 +400,28 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'frontdesk.enquiry.read',
       'frontdesk.visitors.manage',
       'frontdesk.attendants.manage',
+      'crm.enquiries.manage',
       'opd.visits.list',
       'opd.visits.bill',
       'billing.read',
       'billing.bills.create',
       'billing.payments.record',
+      'billing.payment_links.manage',
       'portal.links.manage',
-      'portal.links.approve',
       'lab.read',
       'lab.orders.create',
       'radiology.read',
       'radiology.orders.create',
       'beds.read',
-      'beds.status.update',
       'beds.reserve',
       'emergency.read',
       'emergency.register',
       'ipd.read',
-      'diet.pantry.order',
       'ipd.admit',
       'ipd.transfer',
-      'staff.schedules.manage',
-      'housekeeping.read',
-      'housekeeping.request',
-      'ambulance.read',
-      'ambulance.manage',
-      'crm.read',
-      'crm.manage',
       'quality.incidents.report',
       'hr.leave.apply',
       'hr.attendance.self',
-      'billing.payment_links.manage',
     ],
   },
   {

@@ -25,7 +25,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 // Every user's own page: who they are in Hospital, their password, and where they are logged in.
-export function MyAccountPage() {
+// `staffProfile` is the page's slot for the person's staff record (staff feature), shown by role.
+export function MyAccountPage({ staffProfile }: { staffProfile?: ReactNode }) {
   const { hospital } = useSessionInfo();
   const me = useMe();
   const sessions = useMySessions();
@@ -51,6 +52,8 @@ export function MyAccountPage() {
             <Row label="Last login">{u.lastLoginAt && <span className="font-mono">{formatDateTime(u.lastLoginAt, hospital.timezone)}</span>}</Row>
           </dl>
         </Card>
+
+        {staffProfile}
 
         <Card title="Password and display">
           <dl>

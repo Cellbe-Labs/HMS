@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, BedDouble, BadgeCheck, CalendarPlus, ConciergeBell, ListOrdered, MessageSquareWarning, Search, UserPlus, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BedDouble, BadgeCheck, CalendarPlus, ConciergeBell, ListOrdered, PhoneCall, Search, UserPlus, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { DoctorsTodayList, useAppointments } from "@/features/appointments";
@@ -22,7 +22,7 @@ const ACTIONS: { href: string; label: string; permission: string; icon: LucideIc
   { href: "/ipd", label: "Admit patient", permission: "ipd.admit", icon: BedDouble },
   { href: "/frontdesk/visitors", label: "Visitor pass", permission: "frontdesk.visitors.manage", icon: BadgeCheck },
   { href: "/frontdesk/enquiry", label: "Enquiry desk", permission: "frontdesk.enquiry.read", icon: ConciergeBell },
-  { href: "/crm/complaints", label: "Complaint", permission: "crm.manage", icon: MessageSquareWarning },
+  { href: "/crm", label: "Log enquiry", permission: "crm.enquiries.manage", icon: PhoneCall },
 ];
 
 function QuickAction({ action }: { action: (typeof ACTIONS)[number] }) {

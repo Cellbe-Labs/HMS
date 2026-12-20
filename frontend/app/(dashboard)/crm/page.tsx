@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Enquiries" };
 
 export default function Page() {
   return (
-    <RequirePermission permission="crm.read">
+    <RequirePermission anyOf={["crm.read", "crm.enquiries.manage"]}>
       <LeadsPage />
     </RequirePermission>
   );

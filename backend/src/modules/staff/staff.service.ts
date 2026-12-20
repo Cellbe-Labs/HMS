@@ -154,6 +154,12 @@ export const staffService = {
     };
   },
 
+  // The logged-in user's own staff profile, or null when their login is not linked to one.
+  async mine(ctx: AuthedContext) {
+    const staff = await repo.findByUserId(ctx.user.hospitalId, ctx.user.id);
+    return staff ? staffService.get(ctx, staff.id) : null;
+  },
+
   async create(ctx: AuthedContext, input: CreateStaffInput) {
     await assertDepartment(ctx, input.departmentId);
     const created = await prisma.$transaction(async (tx) => {

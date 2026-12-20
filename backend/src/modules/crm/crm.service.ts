@@ -194,13 +194,15 @@ const presentComplaint = async (ctx: AuthedContext, row: CrmComplaint) => (await
 
 // ---- Checks ------------------------------------------------------------------------------------
 
-// Users who may own CRM work: holders of crm.manage or crm.complaints.manage in the branch.
+// Users who may own CRM work: holders of crm.manage, crm.enquiries.manage (enquiry desk) or
+// crm.complaints.manage in the branch.
 async function assigneeIds(ctx: AuthedContext, db?: Db) {
-  const [manage, complaints] = await Promise.all([
+  const [manage, enquiries, complaints] = await Promise.all([
     usersService.idsWithPermission(ctx, ctx.user.branchId, 'crm.manage', db),
+    usersService.idsWithPermission(ctx, ctx.user.branchId, 'crm.enquiries.manage', db),
     usersService.idsWithPermission(ctx, ctx.user.branchId, 'crm.complaints.manage', db),
   ]);
-  return new Set([...manage, ...complaints]);
+  return new Set([...manage, ...enquiries, ...complaints]);
 }
 
 async function assertAssignee(ctx: AuthedContext, userId: string | null, db: Db) {

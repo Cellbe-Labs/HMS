@@ -248,7 +248,10 @@ export function AddFollowUpDialog({ lead, onClose }: { lead: CrmLead; onClose: (
 const NEXT_ACTION: Partial<Record<LeadStatus, string>> = { CONTACTED: "Mark contacted", APPOINTMENT_BOOKED: "Appointment booked", CONVERTED: "Mark converted" };
 
 export function LeadsPage() {
-  const canManage = usePermission("crm.manage");
+  // The enquiry desk (front desk) logs and moves enquiries too.
+  const canManageCrm = usePermission("crm.manage");
+  const canLogEnquiries = usePermission("crm.enquiries.manage");
+  const canManage = canManageCrm || canLogEnquiries;
   const list = useListState({ filters: { status: "", source: "" } });
   const leads = useLeads({ ...list.query, status: (list.filters.status || undefined) as LeadStatus | undefined, source: (list.filters.source || undefined) as LeadSource | undefined });
   const change = useChangeLeadStatus();

@@ -54,7 +54,9 @@ function OutcomeDialog({ task, onClose }: { task: CrmTask; onClose: () => void }
 }
 
 export function TasksPage() {
-  const canManage = usePermission("crm.manage");
+  const canManageCrm = usePermission("crm.manage");
+  const canLogEnquiries = usePermission("crm.enquiries.manage");
+  const canManage = canManageCrm || canLogEnquiries;
   const list = useListState({ filters: { due: "TODAY", owner: "mine" } });
   const tasks = useTasks({
     page: list.page,

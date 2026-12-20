@@ -8,6 +8,10 @@ export const staffController = {
     res.json(await staffService.list(authed(req.ctx), req.valid.query));
   }),
 
+  mine: validate({}, async (req, res) => {
+    res.json({ data: await staffService.mine(authed(req.ctx)) });
+  }),
+
   get: validate({ params: staffParams }, async (req, res) => {
     res.json({ data: await staffService.get(authed(req.ctx), req.valid.params.id) });
   }),

@@ -7,6 +7,8 @@ const unwrap = <T,>(res: { data: T }) => res.data;
 export const staffApi = {
   list: (query: StaffQuery) => apiRequest<Page<StaffMember>>("/staff", { query: { ...query } }),
   get: (id: string) => apiRequest<{ data: StaffProfile }>(`/staff/${id}`).then(unwrap),
+  // The logged-in user's own profile; null when their login has no staff record.
+  mine: () => apiRequest<{ data: StaffProfile | null }>("/staff/me").then(unwrap),
   create: (body: StaffValues, idempotencyKey?: string) => apiRequest<{ data: StaffProfile }>("/staff", { method: "POST", body, idempotencyKey }).then(unwrap),
   update: (id: string, body: Partial<StaffValues> & { isActive?: boolean; version: number }) =>
     apiRequest<{ data: StaffProfile }>(`/staff/${id}`, { method: "PATCH", body }).then(unwrap),

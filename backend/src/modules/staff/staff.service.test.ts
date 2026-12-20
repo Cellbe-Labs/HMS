@@ -46,6 +46,20 @@ beforeEach(() => {
   vi.mocked(repo.findWithDetails).mockResolvedValue({ ...doctor, fees: [], schedules: [], leaves: [] } as never);
 });
 
+describe('staffService.mine', () => {
+  it('returns the profile linked to the logged-in user', async () => {
+    vi.mocked(repo.findByUserId).mockResolvedValueOnce({ id: 's1' } as never);
+    const profile = await staffService.mine(ctx);
+    expect(vi.mocked(repo.findByUserId)).toHaveBeenLastCalledWith(ctx.user.hospitalId, ctx.user.id);
+    expect(profile).toMatchObject({ id: 's1', staffType: 'DOCTOR', fees: [], schedule: [] });
+  });
+
+  it('returns null when the login has no staff profile', async () => {
+    vi.mocked(repo.findByUserId).mockResolvedValueOnce(null);
+    expect(await staffService.mine(ctx)).toBeNull();
+  });
+});
+
 describe('staffService', () => {
   it('deactivating a staff member deactivates their login too', async () => {
     vi.mocked(repo.find).mockResolvedValue({ ...doctor, userId: 'u9' } as never);

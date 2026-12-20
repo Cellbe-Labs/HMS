@@ -10,10 +10,15 @@ export const staffKeys = {
   lists: ["staff", "list"] as const,
   list: (query: StaffQuery) => ["staff", "list", query] as const,
   detail: (id: string) => ["staff", id] as const,
+  mine: ["staff", "me"] as const,
 };
 
 export function useStaffList(query: StaffQuery) {
   return useQuery({ queryKey: staffKeys.list(query), queryFn: () => staffApi.list(query), placeholderData: keepPreviousData });
+}
+
+export function useMyStaffProfile() {
+  return useQuery({ queryKey: staffKeys.mine, queryFn: staffApi.mine });
 }
 
 export function useStaffMember(id: string) {
@@ -31,6 +36,7 @@ function useStaffMutation<A, R extends StaffProfile>(mutationFn: (arg: A, idempo
       idem.reset();
       queryClient.setQueryData(staffKeys.detail(profile.id), profile);
       queryClient.invalidateQueries({ queryKey: staffKeys.lists });
+      queryClient.invalidateQueries({ queryKey: staffKeys.mine });
     },
   });
 }

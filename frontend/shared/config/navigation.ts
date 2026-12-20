@@ -132,6 +132,8 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { href: "/frontdesk", label: "Desk home", icon: Home, description: "Today's counts and the jobs reception does most", permission: "appointments.read" },
       { href: "/frontdesk/enquiry", label: "Enquiry desk", icon: ConciergeBell, description: "Free beds, doctors on duty and where an admitted patient is", permission: "frontdesk.enquiry.read" },
+      { href: "/crm", label: "Caller enquiries", icon: PhoneCall, description: "Log walk-in and phone enquiries and see where each one stands", permission: "crm.enquiries.manage" },
+      { href: "/crm/tasks", label: "Enquiry follow-ups", icon: ListTodo, description: "Call-backs due today and overdue", permission: "crm.enquiries.manage" },
       { href: "/frontdesk/visitors", label: "Visitor passes", icon: BadgeCheck, description: "Passes for visitors and attendants of admitted patients", permission: "frontdesk.visitors.manage" },
       { href: "/frontdesk/directory", label: "Directory", icon: Building2, description: "Where each department is, its OPD timings and desk phone", permission: "settings.read" },
       { href: "/frontdesk/shift-cash", label: "Shift cash", icon: Wallet, description: "Your receipts for a shift by cash, card and UPI, to print and hand over", permission: "billing.payments.record" },
@@ -333,11 +335,11 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Hospital setup",
     items: [
-      { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address and registration details on prints" },
-      { href: "/settings/departments", label: "Departments", icon: Layers, description: "Clinical and support departments", permission: "settings.read" },
+      { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address and registration details on prints", permission: "settings.hospital.update" },
+      { href: "/settings/departments", label: "Departments", icon: Layers, description: "Clinical and support departments", permission: "settings.masters.manage" },
       { href: "/settings/services", label: "Services", icon: ReceiptText, description: "What the hospital charges for, and how much", permission: "settings.read" },
-      { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.read" },
-      { href: "/settings/id-formats", label: "ID formats", icon: Hash, description: "How MRNs and bill numbers are made", permission: "settings.read" },
+      { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.masters.manage" },
+      { href: "/settings/id-formats", label: "ID formats", icon: Hash, description: "How MRNs and bill numbers are made", permission: "settings.masters.manage" },
       { href: "/diet/types", label: "Diet types", icon: Salad, description: "Diets that can be ordered and their daily charge", permission: "diet.masters.manage" },
       { href: "/diet/pantry/menu", label: "Pantry menu", icon: Coffee, description: "Pantry items, prices and the diets they suit", permission: "diet.pantry.manage" },
     ],

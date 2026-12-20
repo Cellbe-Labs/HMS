@@ -2,6 +2,7 @@
 export { StaffPage } from "./components/staff-page";
 export { StaffProfilePage } from "./components/staff-profile-page";
 export { LinkedStaffCard } from "./components/linked-staff-card";
+export { MyStaffProfile } from "./components/my-staff-profile";
 export { StaffCountStat } from "./components/staff-count-stat";
 export { useStaffList } from "./hooks/use-staff";
 export type { StaffMember, StaffProfile } from "./types";
