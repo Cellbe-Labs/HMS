@@ -3006,6 +3006,39 @@ paths:
                   data: { $ref: '#/components/schemas/CreditNote' }
         '422': { $ref: '#/components/responses/Error' }
 
+  /billing/bills/{id}/write-off:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Billing ]
+      summary: Write off the unpaid balance of a final bill (a short insurance settlement)
+      description: 'Permission: billing.discount.approve. Issues a credit note for everything still unpaid, the payer''s share included; the reason is prefixed "Balance written off". 422 BILL_NOT_FINAL, 422 NOTHING_DUE, 409 when the bill changed.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [ reason ]
+                  properties:
+                    reason: { type: string, minLength: 5, maxLength: 270 }
+                - $ref: '#/components/schemas/Versioned'
+      responses:
+        '201':
+          description: Written off
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/CreditNote' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
   /appointments/doctors:
     get:
       tags: [ Appointments ]
@@ -10008,7 +10041,7 @@ paths:
     get:
       tags: [ Accounts ]
       summary: The summary journal a day's billing would post, and whether it is posted
-      description: 'Permission: accounts.read. Reads the day''s collections by payment mode and the bills finalised that day from billing.'
+      description: 'Permission: accounts.read. Reads the day''s collections by payment mode, bills finalised and credit notes issued (billing), walk-in counter sales and medicines received (pharmacy), and goods received and returned (inventory).'
       parameters:
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
       responses:
@@ -21158,13 +21191,16 @@ components:
 
     DayEndPreview:
       type: object
-      required: [ date, posted, voucher, collectedMinor, billedMinor, lines ]
+      required: [ date, posted, voucher, collectedMinor, billedMinor, creditedMinor, counterSalesMinor, purchasesMinor, lines ]
       properties:
         date: { type: string, format: date }
         posted: { type: boolean }
         voucher: { allOf: [ { $ref: '#/components/schemas/AccountVoucher' } ], nullable: true }
         collectedMinor: { type: integer, description: Net money taken (payments and deposits less refunds), advance moves excluded }
         billedMinor: { type: integer, description: Total of bills finalised that day }
+        creditedMinor: { type: integer, description: Credit notes (and write-offs) issued that day }
+        counterSalesMinor: { type: integer, description: Walk-in pharmacy counter sales less their returns, taken as cash }
+        purchasesMinor: { type: integer, description: Goods received from suppliers (pharmacy and store) less returns and supplier credits, at cost }
         lines:
           type: array
           items:

@@ -21,6 +21,7 @@ vi.mock('../settings/index.ts', () => ({
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map()) } }));
 vi.mock('./inventory.repository.ts', () => ({
   inventoryRepository: {
+    supplierTotals: vi.fn(),
     findItem: vi.fn(),
     findBatch: vi.fn(),
     takeFromBatchIfEnough: vi.fn(),
@@ -331,5 +332,14 @@ describe('inventoryService.getOverview', () => {
     const o = await inventoryService.getOverview(makeCtx(['inventory.read', 'reports.revenue']));
     expect(o.totals).toEqual({ items: 2, units: 30, valueMinor: 50000 });
     expect(o.byCategory).toHaveLength(1);
+  });
+});
+
+describe('inventoryService.supplierTotals', () => {
+  it('reads goods received and returned for the branch and range', async () => {
+    const range = { start: new Date('2026-12-04T18:30:00Z'), end: new Date('2026-12-05T18:30:00Z') };
+    vi.mocked(repo.supplierTotals).mockResolvedValueOnce({ purchasesMinor: 20000, returnsMinor: 500 });
+    expect(await inventoryService.supplierTotals(store, range)).toEqual({ purchasesMinor: 20000, returnsMinor: 500 });
+    expect(repo.supplierTotals).toHaveBeenCalledWith(store.user.branchId, range);
   });
 });

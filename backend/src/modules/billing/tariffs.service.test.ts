@@ -32,6 +32,7 @@ vi.mock('./tariffs.repository.ts', () => ({
     findCorporate: vi.fn(async () => null),
     rates: vi.fn(async () => [{ serviceId: 'svc-1', priceMinor: 30_000 }]),
     addCredit: vi.fn(async () => true),
+    addWriteOff: vi.fn(async () => true),
     createCreditNote: vi.fn(async (data: Record<string, unknown>) => ({ id: 'cn-1', issuedAt: new Date(), ...data })),
   },
 }));
@@ -41,6 +42,7 @@ const { tariffsRepository: repo } = await import('./tariffs.repository.ts');
 const { billingRepository } = await import('./billing.repository.ts');
 
 const ctx = makeCtx(['billing.bills.create', 'billing.credit_notes.create']);
+const approver = makeCtx(['billing.read', 'billing.discount.approve']);
 const general = { category: 'GENERAL', corporateName: null, insurerName: null };
 const cghs = { category: 'CGHS', corporateName: null, insurerName: null };
 
@@ -100,5 +102,34 @@ describe('credit notes', () => {
       code: 'CREDIT_OVER_DUE',
       message: expect.stringContaining('600.00'),
     });
+  });
+});
+
+describe('write off the balance', () => {
+  // An insurer approved 80,000 of 100,000 but settled only 60,000; the patient paid their 20,000.
+  const shortSettled = { id: 'bill-1', billNumber: 'INV/26-27/00012', patientId: 'patient-1', status: 'FINAL', totalMinor: 100_000, payerShareMinor: 80_000, creditedMinor: 0, paidMinor: 80_000, version: 5 };
+
+  it('credits everything still unpaid, the payer share included', async () => {
+    vi.mocked(billingRepository.findBill).mockResolvedValue(shortSettled as never);
+    const note = await tariffsService.writeOffBalance(approver, 'bill-1', { reason: 'Insurer settled short', version: 5 });
+    expect(repo.addWriteOff).toHaveBeenCalledWith('bill-1', 20_000, expect.anything());
+    expect(repo.addCredit).not.toHaveBeenCalled();
+    expect(note).toMatchObject({ amountMinor: 20_000, reason: 'Balance written off: Insurer settled short' });
+  });
+
+  it('needs a discount approver', async () => {
+    await expect(tariffsService.writeOffBalance(ctx, 'bill-1', { reason: 'Insurer settled short', version: 5 })).rejects.toMatchObject({ status: 403 });
+    expect(repo.addWriteOff).not.toHaveBeenCalled();
+  });
+
+  it('refuses a paid bill, a draft and a changed bill', async () => {
+    vi.mocked(billingRepository.findBill).mockResolvedValue({ ...shortSettled, paidMinor: 100_000 } as never);
+    await expect(tariffsService.writeOffBalance(approver, 'bill-1', { reason: 'Insurer settled short', version: 5 })).rejects.toMatchObject({ code: 'NOTHING_DUE' });
+    vi.mocked(billingRepository.findBill).mockResolvedValue({ ...shortSettled, status: 'DRAFT' } as never);
+    await expect(tariffsService.writeOffBalance(approver, 'bill-1', { reason: 'Insurer settled short', version: 5 })).rejects.toMatchObject({ code: 'BILL_NOT_FINAL' });
+    vi.mocked(billingRepository.findBill).mockResolvedValue(shortSettled as never);
+    await expect(tariffsService.writeOffBalance(approver, 'bill-1', { reason: 'Insurer settled short', version: 4 })).rejects.toMatchObject({ status: 409 });
+    vi.mocked(repo.addWriteOff).mockResolvedValueOnce(false);
+    await expect(tariffsService.writeOffBalance(approver, 'bill-1', { reason: 'Insurer settled short', version: 5 })).rejects.toMatchObject({ status: 409 });
   });
 });

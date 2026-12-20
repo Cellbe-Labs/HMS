@@ -1007,7 +1007,23 @@ export const billingService = {
   // Revenue lines of bills finalised in [start, end), summed per bill and service.
   async revenueLines(ctx: AuthedContext, range: Required<DateRange>) {
     const rows = await repo.revenueLines(ctx.user.branchId, range);
-    return rows.map((r) => ({ billId: r.billId, serviceId: r.serviceId, code: r.code, name: r.name, category: r.category, quantity: Number(r.quantity), totalMinor: Number(r.total) }));
+    return rows.map((r) => ({ billId: r.billId, serviceId: r.serviceId, code: r.code, name: r.name, category: r.category, quantity: Number(r.quantity), totalMinor: Number(r.total), taxMinor: Number(r.tax ?? 0) }));
+  },
+
+  // Credit notes issued in [start, end), summed by the bill's source. The GST share of each note is
+  // the bill's tax in proportion to the amount credited.
+  async creditNoteTotals(ctx: AuthedContext, range: Required<DateRange>) {
+    const rows = await repo.creditNotesIssued(ctx.user.branchId, range);
+    const bySource = new Map<string, { source: string; amountMinor: number; taxMinor: number }>();
+    for (const r of rows) {
+      const amount = Number(r.amount);
+      const tax = Number(r.total) > 0 ? Math.round((amount * Number(r.tax)) / Number(r.total)) : 0;
+      const row = bySource.get(r.source) ?? { source: r.source, amountMinor: 0, taxMinor: 0 };
+      row.amountMinor += amount;
+      row.taxMinor += tax;
+      bySource.set(r.source, row);
+    }
+    return [...bySource.values()];
   },
 
   // Final bills with a balance, from the bills' own paid amounts, with the patient.

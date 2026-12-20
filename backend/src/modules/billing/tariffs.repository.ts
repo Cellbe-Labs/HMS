@@ -125,6 +125,15 @@ export const tariffsRepository = {
     return count === 1;
   },
 
+  // A write-off may credit anything still unpaid, the payer's share included.
+  async addWriteOff(billId: string, amountMinor: number, db: Db) {
+    const count = await db.$executeRaw`
+      UPDATE billing.billing_bill SET credited_minor = credited_minor + ${amountMinor}, version = version + 1, updated_at = now()
+      WHERE id = ${billId}::uuid AND status = 'FINAL'
+        AND credited_minor + ${amountMinor} <= total_minor - paid_minor`;
+    return count === 1;
+  },
+
   async listCreditNotes(branchId: string, query: { page: number; pageSize: number; billId?: string; patientId?: string; search?: string }) {
     const where: Prisma.BillingCreditNoteWhereInput = {
       branchId,

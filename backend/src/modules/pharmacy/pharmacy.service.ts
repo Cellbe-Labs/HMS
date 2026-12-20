@@ -365,6 +365,19 @@ export const pharmacyService = {
     return { batchCount: Number(row.batches), costValueMinor: Number(row.cost ?? 0), mrpValueMinor: Number(row.mrp ?? 0), expiredCostValueMinor: Number(row.expired ?? 0) };
   },
 
+  // For the accounts day-end: walk-in counter sales (taken at the counter, treated as cash) and
+  // their returns, in [start, end). Sales for a patient are billed, so billing posts them.
+  async counterSalesTotals(ctx: AuthedContext, range: { start: Date; end: Date }) {
+    const { sales, returns } = await repo.counterSalesTotals(ctx.user.branchId, range);
+    return { salesMinor: Number(sales.total ?? 0), salesTaxMinor: Number(sales.tax ?? 0), returnsMinor: Number(returns.total ?? 0), returnsTaxMinor: Number(returns.tax ?? 0) };
+  },
+
+  // For the accounts day-end: medicines received (owed to suppliers) and supplier credits, at cost.
+  async supplierTotals(ctx: AuthedContext, range: { start: Date; end: Date }) {
+    const t = await repo.supplierTotals(ctx.user.branchId, range);
+    return { purchasesMinor: Number(t.purchases ?? 0), creditsMinor: Number(t.credits ?? 0) };
+  },
+
   // ---- Overview -------------------------------------------------------------
 
   async getOverview(ctx: AuthedContext) {

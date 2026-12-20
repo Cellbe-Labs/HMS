@@ -385,6 +385,15 @@ export const inventoryRepository = {
     return db.inventoryPurchase.create({ data });
   },
 
+  // Goods received and goods returned to suppliers in a range, at cost (for the accounts day-end).
+  async supplierTotals(branchId: string, range: { start: Date; end: Date }) {
+    const [purchases, returns] = await Promise.all([
+      prisma.inventoryPurchase.aggregate({ where: { branchId, receivedAt: { gte: range.start, lt: range.end } }, _sum: { totalMinor: true } }),
+      prisma.inventoryVendorReturn.aggregate({ where: { branchId, returnedAt: { gte: range.start, lt: range.end } }, _sum: { totalMinor: true } }),
+    ]);
+    return { purchasesMinor: purchases._sum.totalMinor ?? 0, returnsMinor: returns._sum.totalMinor ?? 0 };
+  },
+
   // ---- Indents ----
 
   async listIndents(branchId: string, query: ListIndentsQuery) {

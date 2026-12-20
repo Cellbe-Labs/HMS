@@ -83,8 +83,9 @@ text before relying on any exact list item** (sources at the end).
 - Mark List I non-payable items in the service master so the payer share excludes them.
 - Equipment per day (ventilator, monitor) and doctor visits per day as automatic running-bill
   lines.
-- Accounts: `incomeLedgerFor` still maps the new categories to OPD income except PHARMACY;
-  decide ledgers for INJECTION_IV / CONSUMABLE / IMPLANT / BLOOD / DIET.
+- Done (20 Dec): accounts `incomeLedgerFor` maps INJECTION_IV to Pharmacy income, ICU to IPD
+  income, and CONSUMABLE / IMPLANT / BLOOD / DIET to their own income ledgers (added to older
+  charts automatically). EQUIPMENT, PHYSIOTHERAPY, AMBULANCE, REGISTRATION still go to OPD income.
 
 ## Sources (to verify; not fetched in this session)
 

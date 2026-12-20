@@ -7,6 +7,8 @@ import { dayRangeIn, todayIn } from '../../common/time-zone.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import { usersService } from '../auth/index.ts';
 import { billingService } from '../billing/index.ts';
+import { inventoryService } from '../inventory/index.ts';
+import { pharmacyService } from '../pharmacy/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { accountsRepository as repo, type LedgerWithGroup, type VoucherWithLines } from './accounts.repository.ts';
 import {
@@ -36,6 +38,7 @@ export const DEFAULT_GROUPS: { code: string; name: string; nature: Nature }[] = 
   { code: 'CUR-LIAB', name: 'Current liabilities', nature: 'LIABILITY' },
   { code: 'DUTIES', name: 'Duties and taxes', nature: 'LIABILITY' },
   { code: 'INCOME', name: 'Direct income', nature: 'INCOME' },
+  { code: 'PURCHASES', name: 'Purchase accounts', nature: 'EXPENSE' },
   { code: 'EXPENSES', name: 'Indirect expenses', nature: 'EXPENSE' },
   { code: 'CAPITAL', name: 'Capital account', nature: 'EQUITY' },
 ];
@@ -48,16 +51,34 @@ export const SYSTEM_LEDGERS = {
   IPD_INCOME: { group: 'INCOME', code: 'IPD-INC', name: 'IPD income', cashOrBank: false },
   PHARMACY_INCOME: { group: 'INCOME', code: 'PHARM-INC', name: 'Pharmacy income', cashOrBank: false },
   LAB_INCOME: { group: 'INCOME', code: 'LAB-INC', name: 'Lab and imaging income', cashOrBank: false },
+  CONSUMABLES_INCOME: { group: 'INCOME', code: 'CONS-INC', name: 'Consumables income', cashOrBank: false },
+  IMPLANTS_INCOME: { group: 'INCOME', code: 'IMPL-INC', name: 'Implants income', cashOrBank: false },
+  BLOOD_INCOME: { group: 'INCOME', code: 'BLOOD-INC', name: 'Blood bank income', cashOrBank: false },
+  DIET_INCOME: { group: 'INCOME', code: 'DIET-INC', name: 'Diet income', cashOrBank: false },
+  PHARMACY_PURCHASES: { group: 'PURCHASES', code: 'PHARM-PUR', name: 'Pharmacy purchases', cashOrBank: false },
+  STORE_PURCHASES: { group: 'PURCHASES', code: 'STORE-PUR', name: 'Store purchases', cashOrBank: false },
   GST_OUTPUT: { group: 'DUTIES', code: 'GST-OUT', name: 'GST output', cashOrBank: false },
   SUPPLIERS_PAYABLE: { group: 'CUR-LIAB', code: 'SUPP-PAY', name: 'Suppliers payable', cashOrBank: false },
 } as const;
 export type SystemKey = keyof typeof SYSTEM_LEDGERS;
 
 // Which income ledger a bill line's category goes to.
+// Injections and IV fluids are medicines; room, nursing and ICU are the stay.
 export function incomeLedgerFor(category: string): SystemKey {
-  if (category === 'PHARMACY') return 'PHARMACY_INCOME';
+  if (category === 'PHARMACY' || category === 'INJECTION_IV') return 'PHARMACY_INCOME';
   if (category === 'LAB_TEST' || category === 'IMAGING') return 'LAB_INCOME';
-  if (category === 'ROOM' || category === 'NURSING') return 'IPD_INCOME';
+  if (category === 'ROOM' || category === 'NURSING' || category === 'ICU') return 'IPD_INCOME';
+  if (category === 'CONSUMABLE') return 'CONSUMABLES_INCOME';
+  if (category === 'IMPLANT') return 'IMPLANTS_INCOME';
+  if (category === 'BLOOD') return 'BLOOD_INCOME';
+  if (category === 'DIET') return 'DIET_INCOME';
+  return 'OPD_INCOME';
+}
+
+// Which income ledger a credit note on a bill reduces: the note has no lines, so the bill's source.
+export function creditIncomeLedgerFor(source: string): SystemKey {
+  if (source === 'PHARMACY') return 'PHARMACY_INCOME';
+  if (source === 'IPD') return 'IPD_INCOME';
   return 'OPD_INCOME';
 }
 
@@ -99,12 +120,22 @@ export function netLines(entries: PostingLine[]): PostingLine[] {
   return [...net].filter(([, n]) => n !== 0).map(([ledgerId, n]) => ({ ledgerId, debitMinor: n > 0 ? n : 0, creditMinor: n < 0 ? -n : 0 }));
 }
 
-// The day-end journal from a day's billing: bills raise receivables against income and GST;
-// money taken lands in cash or bank against receivables. ADVANCE moves no money and is skipped.
-export function dayEndEntries(
-  ledgers: Record<SystemKey, string>,
-  billing: { byMode: { mode: string; netMinor: number }[]; revenue: { category: string; totalMinor: number; taxMinor?: number }[] },
-): PostingLine[] {
+export interface DayEndInput {
+  byMode: { mode: string; netMinor: number }[];
+  revenue: { category: string; totalMinor: number; taxMinor?: number }[];
+  // Credit notes issued that day, by the bill's source; taxMinor is their GST share.
+  creditNotes?: { source: string; amountMinor: number; taxMinor: number }[];
+  // Walk-in pharmacy counter sales (no bill), paid at the counter, and their returns.
+  counter?: { salesMinor: number; salesTaxMinor: number; returnsMinor: number; returnsTaxMinor: number };
+  // Goods received from suppliers at cost, less what went back (store returns, pharmacy supplier credits).
+  purchases?: { pharmacyMinor: number; pharmacyCreditsMinor: number; storeMinor: number; storeReturnsMinor: number };
+}
+
+// The day-end journal from a day's billing, pharmacy counter and goods received: bills raise
+// receivables against income and GST; credit notes take them back off; money taken lands in cash
+// or bank against receivables (ADVANCE moves no money and is skipped); walk-in counter sales go
+// straight to cash against pharmacy income; goods received are purchases owed to suppliers.
+export function dayEndEntries(ledgers: Record<SystemKey, string>, billing: DayEndInput): PostingLine[] {
   const entries: PostingLine[] = [];
   const push = (key: SystemKey, signed: number) => {
     if (signed !== 0) entries.push({ ledgerId: ledgers[key], debitMinor: signed > 0 ? signed : 0, creditMinor: signed < 0 ? -signed : 0 });
@@ -115,10 +146,27 @@ export function dayEndEntries(
     push(incomeLedgerFor(r.category), -(r.totalMinor - tax));
     push('GST_OUTPUT', -tax);
   }
+  for (const c of billing.creditNotes ?? []) {
+    push(creditIncomeLedgerFor(c.source), c.amountMinor - c.taxMinor);
+    push('GST_OUTPUT', c.taxMinor);
+    push('PATIENT_RECEIVABLES', -c.amountMinor);
+  }
   for (const m of billing.byMode) {
     if (m.mode === 'ADVANCE') continue;
     push(modeLedger(m.mode), m.netMinor);
     push('PATIENT_RECEIVABLES', -m.netMinor);
+  }
+  if (billing.counter) {
+    const { salesMinor, salesTaxMinor, returnsMinor, returnsTaxMinor } = billing.counter;
+    push('CASH', salesMinor - returnsMinor);
+    push('PHARMACY_INCOME', -(salesMinor - salesTaxMinor - (returnsMinor - returnsTaxMinor)));
+    push('GST_OUTPUT', -(salesTaxMinor - returnsTaxMinor));
+  }
+  if (billing.purchases) {
+    const { pharmacyMinor, pharmacyCreditsMinor, storeMinor, storeReturnsMinor } = billing.purchases;
+    push('PHARMACY_PURCHASES', pharmacyMinor - pharmacyCreditsMinor);
+    push('STORE_PURCHASES', storeMinor - storeReturnsMinor);
+    push('SUPPLIERS_PAYABLE', -(pharmacyMinor - pharmacyCreditsMinor + storeMinor - storeReturnsMinor));
   }
   return netLines(entries);
 }
@@ -232,20 +280,30 @@ async function toVoucher(ctx: AuthedContext, v: VoucherWithLines, db: Db = prism
 
 // ---- Internals ------------------------------------------------------------------------------------
 
-// Creates the default groups and ledgers the first time a branch uses accounts.
+// Creates the default groups and ledgers the first time a branch uses accounts, and later adds any
+// system group or ledger the chart gained since (a branch set up before they existed). A ledger
+// code the branch already uses for its own ledger gets a "-SYS" suffix on the system one.
 async function ensureChart(ctx: AuthedContext, db: Db) {
-  if ((await repo.countGroups(ctx.user.branchId, db)) > 0) return;
+  const systemKeys = Object.keys(SYSTEM_LEDGERS) as SystemKey[];
+  if ((await repo.systemLedgers(ctx.user.branchId, db)).length >= systemKeys.length) return;
   await repo.lock(`chart:${ctx.user.branchId}`, db);
-  if ((await repo.countGroups(ctx.user.branchId, db)) > 0) return;
-  const groups = new Map<string, string>();
+  const have = new Set((await repo.systemLedgers(ctx.user.branchId, db)).map((l) => l.systemKey));
+  const missing = systemKeys.filter((k) => !have.has(k));
+  if (missing.length === 0) return;
+  const fresh = (await repo.countGroups(ctx.user.branchId, db)) === 0;
+  const groups = new Map((await repo.groups(ctx.user.branchId, db)).map((g) => [g.code, g.id]));
   for (const g of DEFAULT_GROUPS) {
+    if (groups.has(g.code) || (!fresh && !missing.some((k) => SYSTEM_LEDGERS[k].group === g.code))) continue;
     const row = await repo.createGroup({ ...scope(ctx), ...stamp(ctx), ...g, isSystem: true }, db);
     groups.set(g.code, row.id);
   }
-  for (const [systemKey, l] of Object.entries(SYSTEM_LEDGERS)) {
-    await repo.createLedger({ ...scope(ctx), ...stamp(ctx), groupId: groups.get(l.group)!, code: l.code, name: l.name, cashOrBank: l.cashOrBank, systemKey }, db);
+  for (const systemKey of missing) {
+    const l = SYSTEM_LEDGERS[systemKey];
+    const code = (await repo.findLedgerByCode(ctx.user.branchId, l.code, db)) ? `${l.code}-SYS` : l.code;
+    await repo.createLedger({ ...scope(ctx), ...stamp(ctx), groupId: groups.get(l.group)!, code, name: l.name, cashOrBank: l.cashOrBank, systemKey }, db);
   }
-  await auditService.record(ctx, { action: 'create', entity: 'account_chart', summary: 'Created the default chart of accounts' }, db);
+  const summary = fresh ? 'Created the default chart of accounts' : `Added system ledgers: ${missing.map((k) => SYSTEM_LEDGERS[k].name).join(', ')}`;
+  await auditService.record(ctx, { action: 'create', entity: 'account_chart', summary }, db);
 }
 
 async function systemLedgers(ctx: AuthedContext, db: Db) {
@@ -300,13 +358,30 @@ async function postVoucher(ctx: AuthedContext, input: PostInput, tx: Db) {
   return voucher;
 }
 
-// What a day's billing would post: collections by mode and the bills finalised that day.
+// What a day would post: collections by mode, bills finalised, credit notes issued, walk-in
+// pharmacy counter sales, and goods received from suppliers.
 async function dayEndDraft(ctx: AuthedContext, date: string, db: Db) {
   const { timezone } = await settingsService.getHospitalSummary(ctx.user.hospitalId);
-  const [collections, revenue] = await Promise.all([billingService.collections(ctx, date), billingService.revenueLines(ctx, dayRangeIn(timezone, date))]);
+  const range = dayRangeIn(timezone, date);
+  const [collections, revenue, creditNotes, counter, pharmacySupply, storeSupply] = await Promise.all([
+    billingService.collections(ctx, date),
+    billingService.revenueLines(ctx, range),
+    billingService.creditNoteTotals(ctx, range),
+    pharmacyService.counterSalesTotals(ctx, range),
+    pharmacyService.supplierTotals(ctx, range),
+    inventoryService.supplierTotals(ctx, range),
+  ]);
   const ledgers = await systemLedgers(ctx, db);
-  const lines = dayEndEntries(ledgers, { byMode: collections.byMode, revenue: revenue as { category: string; totalMinor: number; taxMinor?: number }[] });
-  return { lines, collectedMinor: collections.netMinor, billedMinor: revenue.reduce((s, r) => s + r.totalMinor, 0) };
+  const purchases = { pharmacyMinor: pharmacySupply.purchasesMinor, pharmacyCreditsMinor: pharmacySupply.creditsMinor, storeMinor: storeSupply.purchasesMinor, storeReturnsMinor: storeSupply.returnsMinor };
+  const lines = dayEndEntries(ledgers, { byMode: collections.byMode, revenue, creditNotes, counter, purchases });
+  return {
+    lines,
+    collectedMinor: collections.netMinor,
+    billedMinor: revenue.reduce((s, r) => s + r.totalMinor, 0),
+    creditedMinor: creditNotes.reduce((s, c) => s + c.amountMinor, 0),
+    counterSalesMinor: counter.salesMinor - counter.returnsMinor,
+    purchasesMinor: purchases.pharmacyMinor - purchases.pharmacyCreditsMinor + purchases.storeMinor - purchases.storeReturnsMinor,
+  };
 }
 
 // ---- Service --------------------------------------------------------------------------------------
@@ -432,6 +507,9 @@ export const accountsService = {
       voucher: posted ? await toVoucher(ctx, posted) : null,
       collectedMinor: draft.collectedMinor,
       billedMinor: draft.billedMinor,
+      creditedMinor: draft.creditedMinor,
+      counterSalesMinor: draft.counterSalesMinor,
+      purchasesMinor: draft.purchasesMinor,
       lines: draft.lines.map((l) => ({ ...l, ledgerName: names.get(l.ledgerId) ?? '' })),
     };
   },
@@ -445,8 +523,8 @@ export const accountsService = {
       const existing = await repo.findDayEnd(ctx.user.branchId, dayDate(date), tx);
       if (existing) throw businessRule('DAY_END_POSTED', `${date} is already posted as ${existing.voucherNumber}. Reverse it first to post again.`);
       const draft = await dayEndDraft(ctx, date, tx);
-      if (draft.lines.length === 0) throw businessRule('NOTHING_TO_POST', `There are no bills or collections on ${date}.`);
-      return postVoucher(ctx, { type: 'JOURNAL', voucherDate: date, narration: `Day-end billing summary for ${date}`, lines: draft.lines, source: 'DAY_END', dayEndDate: date }, tx);
+      if (draft.lines.length === 0) throw businessRule('NOTHING_TO_POST', `There are no bills, collections, counter sales or goods received on ${date}.`);
+      return postVoucher(ctx, { type: 'JOURNAL', voucherDate: date, narration: `Day-end summary for ${date}: billing, pharmacy counter and goods received`, lines: draft.lines, source: 'DAY_END', dayEndDate: date }, tx);
     });
     return toVoucher(ctx, voucher);
   },

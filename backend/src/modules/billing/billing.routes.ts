@@ -46,6 +46,8 @@ r.patch('/billing/corporates/:id', corporates, t.updateCorporate);
 
 r.get('/billing/credit-notes', read, t.listCreditNotes);
 r.post('/billing/bills/:id/credit-notes', { permission: 'billing.credit_notes.create' }, t.issueCreditNote);
+// A short insurance settlement: the unpaid balance goes as a credit note, approved like a discount.
+r.post('/billing/bills/:id/write-off', { permission: 'billing.discount.approve' }, t.writeOff);
 
 // Packages: the master is its own permission; applying one is a bill edit.
 const packages = { permission: 'billing.packages.manage' } as const;

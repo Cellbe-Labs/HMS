@@ -110,6 +110,9 @@ export interface DayEndPreview {
   voucher: AccountVoucher | null;
   collectedMinor: number;
   billedMinor: number;
+  creditedMinor: number;
+  counterSalesMinor: number;
+  purchasesMinor: number;
   lines: { ledgerId: string; ledgerName: string; debitMinor: number; creditMinor: number }[];
 }
 

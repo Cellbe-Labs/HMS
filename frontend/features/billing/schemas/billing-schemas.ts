@@ -145,5 +145,10 @@ export const creditNoteSchema = z.object({
   reason: z.string().trim().min(5, "Say why the bill is reduced").max(300),
 });
 
+export const writeOffSchema = z.object({
+  reason: z.string().trim().min(5, "Say why the balance is written off").max(270),
+});
+
+export type WriteOffFormValues = z.infer<typeof writeOffSchema>;
 export type CreditNoteFormInput = z.input<typeof creditNoteSchema>;
 export type CreditNoteFormValues = z.output<typeof creditNoteSchema>;

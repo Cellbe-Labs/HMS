@@ -12,6 +12,7 @@ import {
   tariffRatesBody,
   updateCorporateBody,
   updateTariffBody,
+  writeOffBody,
 } from './billing.schemas.ts';
 import { tariffsService } from './tariffs.service.ts';
 
@@ -50,6 +51,9 @@ export const tariffsController = {
 
   issueCreditNote: validate({ params: idParams, body: creditNoteBody }, async (req, res) => {
     res.status(201).json({ data: await tariffsService.issueCreditNote(authed(req.ctx), req.valid.params.id, req.valid.body) });
+  }),
+  writeOff: validate({ params: idParams, body: writeOffBody }, async (req, res) => {
+    res.status(201).json({ data: await tariffsService.writeOffBalance(authed(req.ctx), req.valid.params.id, req.valid.body) });
   }),
   listCreditNotes: validate({ query: listCreditNotesQuery }, async (req, res) => {
     res.json(await tariffsService.listCreditNotes(authed(req.ctx), req.valid.query));

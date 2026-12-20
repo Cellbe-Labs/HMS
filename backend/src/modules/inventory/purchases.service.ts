@@ -52,6 +52,11 @@ export const purchasesService = {
 
   // ---- Goods received ----
 
+  // For the accounts day-end: what the store received (owed to suppliers) and sent back, at cost.
+  async supplierTotals(ctx: AuthedContext, range: { start: Date; end: Date }) {
+    return repo.supplierTotals(ctx.user.branchId, range);
+  },
+
   async listPurchases(ctx: AuthedContext, query: ListPurchasesQuery) {
     const { rows, total } = await repo.listPurchases(ctx.user.branchId, query);
     return toPage(

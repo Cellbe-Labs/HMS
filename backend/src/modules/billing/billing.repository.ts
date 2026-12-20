@@ -212,14 +212,23 @@ export const billingRepository = {
 
   // Live lines of bills finalised in the range, summed per bill and service.
   async revenueLines(branchId: string, range: Required<DateRange>) {
-    return prisma.$queryRaw<{ billId: string; serviceId: string | null; code: string; name: string; category: string; quantity: bigint; total: bigint }[]>`
+    return prisma.$queryRaw<{ billId: string; serviceId: string | null; code: string; name: string; category: string; quantity: bigint; total: bigint; tax: bigint }[]>`
       SELECT i.bill_id AS "billId", i.service_id AS "serviceId", i.code, i.name, i.category,
-             SUM(i.quantity)::bigint AS quantity, SUM(i.total_minor)::bigint AS total
+             SUM(i.quantity)::bigint AS quantity, SUM(i.total_minor)::bigint AS total, SUM(i.tax_minor)::bigint AS tax
       FROM billing.billing_bill_item i
       JOIN billing.billing_bill b ON b.id = i.bill_id
       WHERE b.branch_id = ${branchId}::uuid AND b.status = 'FINAL' AND i.deleted_at IS NULL
         AND b.finalised_at >= ${range.start} AND b.finalised_at < ${range.end}
       GROUP BY i.bill_id, i.service_id, i.code, i.name, i.category`;
+  },
+
+  // Credit notes issued in the range, with their bill's source and tax share (for the day-end journal).
+  async creditNotesIssued(branchId: string, range: Required<DateRange>) {
+    return prisma.$queryRaw<{ source: string; amount: number; tax: number; total: number }[]>`
+      SELECT b.source::text AS source, n.amount_minor AS amount, b.tax_minor AS tax, b.total_minor AS total
+      FROM billing.billing_credit_note n
+      JOIN billing.billing_bill b ON b.id = n.bill_id
+      WHERE n.branch_id = ${branchId}::uuid AND n.issued_at >= ${range.start} AND n.issued_at < ${range.end}`;
   },
 
   // Final bills with money still due (paid_minor is payments less refunds).

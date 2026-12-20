@@ -229,6 +229,7 @@ A basic emergency flow belongs in v1; full OT and ICU tooling can come later.
 | Tariffs (rate lists) by patient category, chosen on the bill with a reason when different | v1 (built) | Billing, admin |
 | Corporate and government scheme billing: corporate clients with credit terms, payer share on the bill | v1 (built) | Billing |
 | Credit notes on a final bill, with a reason | v1 (built) | Billing |
+| Write off the unpaid balance of a final bill (short insurance settlement) as a credit note, with a reason; needs `billing.discount.approve` | v1 (built) | Billing manager |
 | Package billing (fixed-price surgeries) | v1 (built: package master screen at Billing > Packages (services, quantities, validity, price, tax), apply/remove on a draft bill from the bill page, included services at zero up to the quantity within validity) | Billing |
 | Online payment links | v1 core built: on a final bill, make a link for the patient balance, list, cancel, and mark paid by hand (records a normal receipt in the same transaction). PAYMENT_GATEWAY_ENABLED is off by default: links are kept as not sent (decision 0021); no gateway driver yet, so with the switch on, making a link is refused. No public pay page | Patients |
 | Export to accounting software (Tally, QuickBooks) | Later | Accounts |

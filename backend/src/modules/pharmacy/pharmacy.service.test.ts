@@ -47,6 +47,8 @@ vi.mock('../opd/index.ts', () => ({
 
 vi.mock('./pharmacy.repository.ts', () => ({
   pharmacyRepository: {
+    counterSalesTotals: vi.fn(),
+    supplierTotals: vi.fn(),
     listMedicines: vi.fn(),
     findMedicineById: vi.fn(),
     findMedicineByCode: vi.fn(),
@@ -704,5 +706,20 @@ describe('getOverview', () => {
   it('includes them with reports.revenue', async () => {
     vi.mocked(repo.overviewStats).mockResolvedValue(stats);
     expect(await pharmacyService.getOverview(makeCtx(['pharmacy.read', 'reports.revenue']))).toEqual(stats);
+  });
+});
+
+describe('totals for the accounts day-end', () => {
+  const range = { start: new Date('2026-12-04T18:30:00Z'), end: new Date('2026-12-05T18:30:00Z') };
+
+  it('counts walk-in counter sales and their returns, as numbers', async () => {
+    vi.mocked(repo.counterSalesTotals).mockResolvedValueOnce({ sales: { total: 11800n, tax: 1800n }, returns: { total: null, tax: null } });
+    expect(await pharmacyService.counterSalesTotals(pharmacist, range)).toEqual({ salesMinor: 11800, salesTaxMinor: 1800, returnsMinor: 0, returnsTaxMinor: 0 });
+    expect(repo.counterSalesTotals).toHaveBeenCalledWith(pharmacist.user.branchId, range);
+  });
+
+  it('counts medicines received and supplier credits', async () => {
+    vi.mocked(repo.supplierTotals).mockResolvedValueOnce({ purchases: 50000n, credits: null });
+    expect(await pharmacyService.supplierTotals(pharmacist, range)).toEqual({ purchasesMinor: 50000, creditsMinor: 0 });
   });
 });

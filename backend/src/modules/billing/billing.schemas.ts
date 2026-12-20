@@ -179,6 +179,12 @@ export const creditNoteBody = z.object({
   version,
 });
 
+// Writes off what is still unpaid on a final bill (a short insurance settlement), as a credit note.
+export const writeOffBody = z.object({
+  reason: z.string().trim().min(5, 'Say why the balance is written off').max(270),
+  version,
+});
+
 export const listCreditNotesQuery = paginationQuery.extend({ billId: id.optional(), patientId: id.optional() });
 
 export type TariffInput = z.infer<typeof tariffBody>;
@@ -190,6 +196,7 @@ export type UpdateCorporateInput = z.infer<typeof updateCorporateBody>;
 export type ListCorporatesQuery = z.infer<typeof listCorporatesQuery>;
 export type CreditNoteInput = z.infer<typeof creditNoteBody>;
 export type ListCreditNotesQuery = z.infer<typeof listCreditNotesQuery>;
+export type WriteOffInput = z.infer<typeof writeOffBody>;
 
 // ---- Packages (fixed-price surgeries and bundles) ---------------------------------------------
 

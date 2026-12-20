@@ -36,6 +36,7 @@ vi.mock('./billing.repository.ts', () => ({
     accountTotals: vi.fn(),
     collectionsByMode: vi.fn(),
     shiftCashByMode: vi.fn(),
+    creditNotesIssued: vi.fn(),
   },
 }));
 
@@ -405,5 +406,20 @@ describe('the inpatient running bill (for IPD)', () => {
     ] as never);
     const res = await billingService.runningBill(cashier, 'bill-1');
     expect(res).toMatchObject({ depositAppliedMinor: 70000, dueMinor: 0, status: 'FINAL' });
+  });
+});
+
+describe('creditNoteTotals', () => {
+  it('sums the notes by bill source with their share of the bill tax', async () => {
+    vi.mocked(repo.creditNotesIssued).mockResolvedValue([
+      { source: 'PHARMACY', amount: 5900, tax: 1800, total: 11800 },
+      { source: 'PHARMACY', amount: 1000, tax: 0, total: 5000 },
+      { source: 'IPD', amount: 20000, tax: 0, total: 0 },
+    ]);
+    const range = { start: new Date('2026-12-04T18:30:00Z'), end: new Date('2026-12-05T18:30:00Z') };
+    expect(await billingService.creditNoteTotals(cashier, range)).toEqual([
+      { source: 'PHARMACY', amountMinor: 6900, taxMinor: 900 },
+      { source: 'IPD', amountMinor: 20000, taxMinor: 0 },
+    ]);
   });
 });

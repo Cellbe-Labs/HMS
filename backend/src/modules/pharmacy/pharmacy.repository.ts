@@ -30,6 +30,36 @@ export const pharmacyRepository = {
     return { count: sales[0]?.count ?? 0n, total: sales[0]?.total ?? 0n, tax: sales[0]?.tax ?? 0n, returns: returns[0]?.total ?? 0n };
   },
 
+  // Walk-in counter sales (no bill: paid at the counter) and their returns, with the GST share.
+  async counterSalesTotals(branchId: string, range: { start: Date; end: Date }) {
+    const [sales, returns] = await Promise.all([
+      prisma.$queryRaw<{ total: bigint | null; tax: bigint | null }[]>`
+        SELECT SUM(total_minor)::bigint AS total, SUM(tax_minor)::bigint AS tax
+        FROM pharmacy.pharmacy_sale
+        WHERE branch_id = ${branchId}::uuid AND bill_id IS NULL AND status = 'COMPLETED' AND created_at >= ${range.start} AND created_at < ${range.end}`,
+      prisma.$queryRaw<{ total: bigint | null; tax: bigint | null }[]>`
+        SELECT SUM(r.total_minor)::bigint AS total,
+               SUM(CASE WHEN s.total_minor > 0 THEN ROUND(r.total_minor::numeric * s.tax_minor / s.total_minor) ELSE 0 END)::bigint AS tax
+        FROM pharmacy.pharmacy_return r
+        JOIN pharmacy.pharmacy_sale s ON s.id = r.sale_id
+        WHERE r.branch_id = ${branchId}::uuid AND s.bill_id IS NULL AND r.created_at >= ${range.start} AND r.created_at < ${range.end}`,
+    ]);
+    return { sales: sales[0] ?? { total: null, tax: null }, returns: returns[0] ?? { total: null, tax: null } };
+  },
+
+  // Medicines received from suppliers, and supplier credits for returned stock, in a range.
+  async supplierTotals(branchId: string, range: { start: Date; end: Date }) {
+    const [purchases, credits] = await Promise.all([
+      prisma.$queryRaw<{ total: bigint | null }[]>`
+        SELECT SUM(total_minor)::bigint AS total FROM pharmacy.pharmacy_purchase
+        WHERE branch_id = ${branchId}::uuid AND received_at >= ${range.start} AND received_at < ${range.end}`,
+      prisma.$queryRaw<{ total: bigint | null }[]>`
+        SELECT SUM(credit_amount_minor)::bigint AS total FROM pharmacy.pharmacy_supplier_return
+        WHERE branch_id = ${branchId}::uuid AND status = 'CREDITED' AND deleted_at IS NULL AND credited_at >= ${range.start} AND credited_at < ${range.end}`,
+    ]);
+    return { purchases: purchases[0]?.total ?? null, credits: credits[0]?.total ?? null };
+  },
+
   async salesByMedicine(branchId: string, range: { start: Date; end: Date }, limit: number) {
     return prisma.$queryRaw<{ medicineId: string; code: string; name: string; quantity: bigint; total: bigint }[]>`
       SELECT m.id AS "medicineId", m.code, m.name, SUM(l.quantity)::bigint AS quantity, SUM(l.total_minor)::bigint AS total

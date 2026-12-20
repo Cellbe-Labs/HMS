@@ -60,7 +60,7 @@ export function DayEndPage() {
     <>
       <PageHeader
         title="Day-end posting"
-        description="Posts a day's billing as one summary journal: bills to patient receivables, income and GST; money taken to cash and bank. Once per day."
+        description="Posts a day as one summary journal: bills and credit notes to patient receivables, income and GST; money taken to cash and bank; walk-in pharmacy sales to cash; goods received to suppliers payable. Once per day."
       />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Field label="Day" htmlFor="day-end-date">
@@ -73,8 +73,8 @@ export function DayEndPage() {
           {error}
         </Alert>
       )}
-      <Card title="Summary journal" description={p ? `Billed ${formatMoney(p.billedMinor)}, collected ${formatMoney(p.collectedMinor)}` : undefined}>
-        <DataTable caption="Summary journal lines" columns={lineColumns} rows={p?.lines} rowKey={(l) => l.ledgerId} loading={preview.isPending} error={preview.error?.message} emptyMessage="No bills or collections on this day." />
+      <Card title="Summary journal" description={p ? `Billed ${formatMoney(p.billedMinor)}, credited ${formatMoney(p.creditedMinor)}, collected ${formatMoney(p.collectedMinor)}, counter sales ${formatMoney(p.counterSalesMinor)}, goods received ${formatMoney(p.purchasesMinor)}` : undefined}>
+        <DataTable caption="Summary journal lines" columns={lineColumns} rows={p?.lines} rowKey={(l) => l.ledgerId} loading={preview.isPending} error={preview.error?.message} emptyMessage="No bills, collections, counter sales or goods received on this day." />
         {canPost && p && !p.posted && (
           <div className="mt-3">
             <Button onClick={submit} disabled={post.isPending || p.lines.length === 0 || date >= today}>

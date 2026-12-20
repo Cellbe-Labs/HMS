@@ -22,8 +22,8 @@ import { ApiError } from "@/shared/lib/api-client";
 import { formatDateTime, formatMoney, formatRate } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useBill, useCancelBill, useFinaliseBill, useIssueCreditNote, usePatientAccount, useUpdateBill } from "../hooks/use-billing";
-import { cancelSchema, creditNoteSchema, type CreditNoteFormInput, type CreditNoteFormValues } from "../schemas/billing-schemas";
+import { useBill, useCancelBill, useFinaliseBill, useIssueCreditNote, usePatientAccount, useUpdateBill, useWriteOffBalance } from "../hooks/use-billing";
+import { cancelSchema, creditNoteSchema, writeOffSchema, type CreditNoteFormInput, type CreditNoteFormValues, type WriteOffFormValues } from "../schemas/billing-schemas";
 import { BILL_SOURCE_LABELS, BILL_STATUS, PAYER_KIND_LABELS, type BillDetail, type BillItem } from "../types";
 import { BillEditor, linesOf } from "./bill-editor";
 import { BillTotals } from "./bill-totals";
@@ -137,6 +137,64 @@ function CreditNoteDialog({ bill, open, onClose }: { bill: BillDetail; open: boo
         </Field>
         <Field label="Reason" htmlFor="credit-reason" required error={errors.reason?.message} hint="Printed on the credit note">
           <Input id="credit-reason" invalid={!!errors.reason} {...register("reason")} />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+// A short insurance settlement: everything still unpaid, the payer's share included, goes as one
+// credit note. Only a discount approver can do it.
+function WriteOffDialog({ bill, open, onClose }: { bill: BillDetail; open: boolean; onClose: () => void }) {
+  const { hospital } = useSessionInfo();
+  const writeOff = useWriteOffBalance();
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<WriteOffFormValues>({ resolver: zodResolver(writeOffSchema), defaultValues: { reason: "" } });
+  const close = () => {
+    reset();
+    writeOff.reset();
+    onClose();
+  };
+  const onSubmit = handleSubmit(({ reason }) =>
+    writeOff.mutate(
+      { billId: bill.id, reason, version: bill.version },
+      {
+        onSuccess: (note) => {
+          toast(`Balance written off as ${note.creditNoteNumber}`);
+          close();
+        },
+      },
+    ),
+  );
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      title={`Write off the balance of ${bill.billNumber}`}
+      description={`${formatMoney(bill.dueMinor, hospital.currency)} is still unpaid. It is written off as a credit note and the bill is closed.`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" form="write-off-form" disabled={writeOff.isPending}>
+            Write off balance
+          </Button>
+        </>
+      }
+    >
+      <form id="write-off-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
+        {writeOff.error && (
+          <Alert tone="critical" title="Not written off">
+            {writeOff.error.message}
+          </Alert>
+        )}
+        <Field label="Reason" htmlFor="write-off-reason" required error={errors.reason?.message} hint="For example: insurer settled short, claim number">
+          <Input id="write-off-reason" invalid={!!errors.reason} {...register("reason")} />
         </Field>
       </form>
     </Dialog>
@@ -309,6 +367,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
   const canLink = usePermission("billing.payment_links.manage");
   const canSeePatient = usePermission("patients.read");
   const [crediting, setCrediting] = useState(false);
+  const [writingOff, setWritingOff] = useState(false);
   const [paying, setPaying] = useState<PaymentTarget | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const account = usePatientAccount(bill.data?.patient.id ?? "", bill.data?.status === "FINAL");
@@ -354,6 +413,11 @@ export function BillDetailPage({ billId }: { billId: string }) {
             {b.status === "FINAL" && canCredit && b.patientDueMinor > 0 && (
               <Button variant="secondary" onClick={() => setCrediting(true)}>
                 <FileMinus size={18} aria-hidden /> Issue credit note
+              </Button>
+            )}
+            {b.status === "FINAL" && canApproveDiscount && b.dueMinor > 0 && (
+              <Button variant="secondary" onClick={() => setWritingOff(true)}>
+                <FileMinus size={18} aria-hidden /> Write off balance
               </Button>
             )}
             {b.status !== "DRAFT" && (
@@ -403,6 +467,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
       <PaymentDialog target={paying} onClose={() => setPaying(null)} />
       <CancelDialog bill={b} open={cancelling} onClose={() => setCancelling(false)} />
       {b.status === "FINAL" && <CreditNoteDialog bill={b} open={crediting} onClose={() => setCrediting(false)} />}
+      {b.status === "FINAL" && <WriteOffDialog bill={b} open={writingOff} onClose={() => setWritingOff(false)} />}
     </>
   );
 }

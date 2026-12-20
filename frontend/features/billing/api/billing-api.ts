@@ -48,6 +48,8 @@ export const billingApi = {
 
   issueCreditNote: (billId: string, body: { amountMinor: number; reason: string; version: number }, idempotencyKey?: string) =>
     apiRequest<{ data: CreditNote }>(`/billing/bills/${billId}/credit-notes`, { method: "POST", body, idempotencyKey }).then(unwrap),
+  writeOffBalance: (billId: string, body: { reason: string; version: number }, idempotencyKey?: string) =>
+    apiRequest<{ data: CreditNote }>(`/billing/bills/${billId}/write-off`, { method: "POST", body, idempotencyKey }).then(unwrap),
   listCreditNotes: (query: { page: number; pageSize: number; billId?: string; patientId?: string }) => apiRequest<Page<CreditNote>>("/billing/credit-notes", { query: { ...query } }),
 
   listPackages: (query: { page: number; pageSize: number; search?: string; active?: "true" | "false" }) => apiRequest<Page<BillingPackage>>("/billing/packages", { query: { ...query } }),

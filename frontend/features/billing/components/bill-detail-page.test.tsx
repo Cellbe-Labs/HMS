@@ -173,4 +173,32 @@ describe("BillDetailPage", () => {
     expect(await screen.findByRole("button", { name: "Refund" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel bill" })).not.toBeInTheDocument();
   });
+
+  it("lets a discount approver write off a short insurance settlement", async () => {
+    const short = ipdLines();
+    const user = setup(short, ["billing.read", "billing.discount.approve"]);
+    const writeOff = vi.spyOn(billingApi, "writeOffBalance").mockResolvedValue({
+      id: "cn-1",
+      creditNoteNumber: "CN-26-27-00001",
+      bill: { id: short.id, billNumber: short.billNumber },
+      patientId: short.patient.id,
+      amountMinor: short.dueMinor,
+      reason: "Balance written off: Insurer settled short",
+      issuedAt: "2026-12-05T06:00:00Z",
+    });
+    await user.click(await screen.findByRole("button", { name: "Write off balance" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("₹1,710.00 is still unpaid");
+    await user.click(within(dialog).getByRole("button", { name: "Write off balance" }));
+    expect(await within(dialog).findByText("Say why the balance is written off")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/Reason/), "Insurer settled short");
+    await user.click(within(dialog).getByRole("button", { name: "Write off balance" }));
+    expect(writeOff).toHaveBeenCalledWith(short.id, { reason: "Insurer settled short", version: short.version }, expect.any(String));
+  });
+
+  it("hides the write-off without the discount approval", async () => {
+    setup(ipdLines(), ["billing.read", "billing.credit_notes.create"]);
+    expect(await screen.findByRole("button", { name: "Issue credit note" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Write off balance" })).not.toBeInTheDocument();
+  });
 });

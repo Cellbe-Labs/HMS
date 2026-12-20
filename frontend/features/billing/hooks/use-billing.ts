@@ -202,6 +202,11 @@ export function useIssueCreditNote() {
   );
 }
 
+// Writes off the unpaid balance (a short insurance settlement) as a credit note.
+export function useWriteOffBalance() {
+  return useBillMutationAfter((vars: { billId: string; reason: string; version: number }, key) => billingApi.writeOffBalance(vars.billId, { reason: vars.reason, version: vars.version }, key));
+}
+
 // Like useBillMutation, for calls that return something other than the bill: refetch everything.
 function useBillMutationAfter<V, R>(send: (vars: V, idempotencyKey: string) => Promise<R>) {
   const queryClient = useQueryClient();

@@ -28,6 +28,10 @@ export const accountsRepository = {
     return db.accountsGroup.create({ data });
   },
 
+  async groups(branchId: string, db: Db = prisma) {
+    return db.accountsGroup.findMany({ where: { branchId }, select: { id: true, code: true } });
+  },
+
   async findGroup(branchId: string, id: string, db: Db = prisma) {
     return db.accountsGroup.findFirst({ where: { branchId, id } });
   },

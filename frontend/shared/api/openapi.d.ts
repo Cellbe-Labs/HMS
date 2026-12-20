@@ -5607,6 +5607,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/bills/{id}/write-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write off the unpaid balance of a final bill (a short insurance settlement)
+         * @description Permission: billing.discount.approve. Issues a credit note for everything still unpaid, the payer's share included; the reason is prefixed "Balance written off". 422 BILL_NOT_FINAL, 422 NOTHING_DUE, 409 when the bill changed.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    } & components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description Written off */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["CreditNote"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/appointments/doctors": {
         parameters: {
             query?: never;
@@ -19147,7 +19203,7 @@ export interface paths {
         };
         /**
          * The summary journal a day's billing would post, and whether it is posted
-         * @description Permission: accounts.read. Reads the day's collections by payment mode and the bills finalised that day from billing.
+         * @description Permission: accounts.read. Reads the day's collections by payment mode, bills finalised and credit notes issued (billing), walk-in counter sales and medicines received (pharmacy), and goods received and returned (inventory).
          */
         get: {
             parameters: {
@@ -35243,6 +35299,12 @@ export interface components {
             collectedMinor: number;
             /** @description Total of bills finalised that day */
             billedMinor: number;
+            /** @description Credit notes (and write-offs) issued that day */
+            creditedMinor: number;
+            /** @description Walk-in pharmacy counter sales less their returns */
+            counterSalesMinor: number;
+            /** @description Goods received from suppliers (pharmacy and store) less returns and supplier credits */
+            purchasesMinor: number;
             lines: {
                 /** Format: uuid */
                 ledgerId: string;

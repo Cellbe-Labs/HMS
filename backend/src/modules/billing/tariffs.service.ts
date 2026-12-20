@@ -1,6 +1,6 @@
 import { auditService } from '../../audit/index.ts';
-import { businessRule, conflict, notFound } from '../../common/errors.ts';
-import { assertVersion } from '../../common/optimistic-lock.ts';
+import { businessRule, conflict, forbidden, notFound } from '../../common/errors.ts';
+import { assertVersion, staleRecord } from '../../common/optimistic-lock.ts';
 import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
@@ -18,6 +18,7 @@ import type {
   TariffRatesInput,
   UpdateCorporateInput,
   UpdateTariffInput,
+  WriteOffInput,
 } from './billing.schemas.ts';
 import { tariffsRepository as repo } from './tariffs.repository.ts';
 
@@ -125,6 +126,38 @@ async function corporateOrThrow(ctx: AuthedContext, id: string, db: Db = prisma)
   const c = await repo.findCorporate(ctx.user.branchId, id, db);
   if (!c) throw notFound('Corporate client');
   return c;
+}
+
+// Issues a credit note inside the caller's transaction. A plain note is capped at the patient's
+// share still due; a write-off at everything still unpaid.
+async function creditBill(ctx: AuthedContext, billId: string, input: CreditNoteInput & { writeOff: boolean }, tx: Db) {
+  const bill = await billingRepository.findBill(ctx.user.branchId, billId, tx);
+  if (!bill) throw notFound('Bill');
+  assertVersion('bill', bill, input.version);
+  if (bill.status !== 'FINAL') throw businessRule('BILL_NOT_FINAL', 'A credit note is for a final bill. Change a draft directly.');
+  const added = input.writeOff ? await repo.addWriteOff(bill.id, input.amountMinor, tx) : await repo.addCredit(bill.id, input.amountMinor, tx);
+  if (!added) {
+    if (input.writeOff) throw staleRecord('bill');
+    const left = bill.totalMinor - bill.payerShareMinor - bill.creditedMinor - bill.paidMinor;
+    throw businessRule('CREDIT_OVER_DUE', `Only ${rupees(Math.max(0, left))} is still due from the patient. Refund money already paid instead.`);
+  }
+  const creditNoteNumber = await settingsService.nextId(ctx, 'credit_note', tx);
+  const note = await repo.createCreditNote(
+    { ...scope(ctx), ...stamp(ctx), creditNoteNumber, billId: bill.id, patientId: bill.patientId, amountMinor: input.amountMinor, reason: input.reason },
+    tx,
+  );
+  await auditService.record(
+    ctx,
+    {
+      action: 'create',
+      entity: 'credit_note',
+      entityId: note.id,
+      patientId: bill.patientId,
+      summary: `${input.writeOff ? 'Wrote off' : 'Issued credit note'} ${creditNoteNumber} of ${rupees(input.amountMinor)} on ${bill.billNumber}: ${input.reason}`,
+    },
+    tx,
+  );
+  return { id: note.id, creditNoteNumber, bill: { id: bill.id, billNumber: bill.billNumber }, patientId: bill.patientId, amountMinor: note.amountMinor, reason: note.reason, issuedAt: note.issuedAt };
 }
 
 async function presentTariff(ctx: AuthedContext, t: TariffRow) {
@@ -235,32 +268,19 @@ export const tariffsService = {
   // Takes money off a final bill without cancelling it. Cannot take off more than the patient
   // still owes; if they have paid, refund instead (or as well).
   async issueCreditNote(ctx: AuthedContext, billId: string, input: CreditNoteInput) {
+    return prisma.$transaction((tx) => creditBill(ctx, billId, { ...input, writeOff: false }, tx));
+  },
+
+  // Writes off the whole unpaid balance of a final bill, the payer's share included (an insurer
+  // settled short), as a credit note. Needs billing.discount.approve, like any discount.
+  async writeOffBalance(ctx: AuthedContext, billId: string, input: WriteOffInput) {
+    if (!ctx.user.permissions.has('billing.discount.approve')) throw forbidden('Writing off a balance needs a discount approver.');
     return prisma.$transaction(async (tx) => {
       const bill = await billingRepository.findBill(ctx.user.branchId, billId, tx);
       if (!bill) throw notFound('Bill');
-      assertVersion('bill', bill, input.version);
-      if (bill.status !== 'FINAL') throw businessRule('BILL_NOT_FINAL', 'A credit note is for a final bill. Change a draft directly.');
-      if (!(await repo.addCredit(bill.id, input.amountMinor, tx))) {
-        const left = bill.totalMinor - bill.payerShareMinor - bill.creditedMinor - bill.paidMinor;
-        throw businessRule('CREDIT_OVER_DUE', `Only ${rupees(Math.max(0, left))} is still due from the patient. Refund money already paid instead.`);
-      }
-      const creditNoteNumber = await settingsService.nextId(ctx, 'credit_note', tx);
-      const note = await repo.createCreditNote(
-        { ...scope(ctx), ...stamp(ctx), creditNoteNumber, billId: bill.id, patientId: bill.patientId, amountMinor: input.amountMinor, reason: input.reason },
-        tx,
-      );
-      await auditService.record(
-        ctx,
-        {
-          action: 'create',
-          entity: 'credit_note',
-          entityId: note.id,
-          patientId: bill.patientId,
-          summary: `Issued credit note ${creditNoteNumber} of ${rupees(input.amountMinor)} on ${bill.billNumber}: ${input.reason}`,
-        },
-        tx,
-      );
-      return { id: note.id, creditNoteNumber, bill: { id: bill.id, billNumber: bill.billNumber }, patientId: bill.patientId, amountMinor: note.amountMinor, reason: note.reason, issuedAt: note.issuedAt };
+      const balance = bill.totalMinor - bill.creditedMinor - bill.paidMinor;
+      if (bill.status === 'FINAL' && balance <= 0) throw businessRule('NOTHING_DUE', 'Nothing is unpaid on this bill.');
+      return creditBill(ctx, billId, { amountMinor: balance, reason: `Balance written off: ${input.reason}`, version: input.version, writeOff: true }, tx);
     });
   },
 
