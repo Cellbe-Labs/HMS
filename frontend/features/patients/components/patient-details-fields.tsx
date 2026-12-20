@@ -48,9 +48,24 @@ interface Props {
   existingIdProofLast4?: string | null;
   // "page": each section is a card (register screen). "dialog": plain sections with a divider.
   variant?: "page" | "dialog";
+  // Category and insurance are left off registration for now (new patients are General); billing
+  // and insurance will handle them. The edit dialog still shows them.
+  showPayment?: boolean;
 }
 
-function Section({ id, variant, optional, description, children }: { id: (typeof PATIENT_FORM_SECTIONS)[number]["id"]; variant: "page" | "dialog"; optional?: boolean; description?: string; children: ReactNode }) {
+function Section({
+  id,
+  variant,
+  optional,
+  description,
+  children,
+}: {
+  id: (typeof PATIENT_FORM_SECTIONS)[number]["id"];
+  variant: "page" | "dialog";
+  optional?: boolean;
+  description?: string;
+  children: ReactNode;
+}) {
   const meta = PATIENT_FORM_SECTIONS.find((s) => s.id === id)!;
   const Icon = meta.icon;
   const headingId = `pt-section-${id}`;
@@ -83,7 +98,15 @@ function Section({ id, variant, optional, description, children }: { id: (typeof
 
 // Small selectable chips for a short fixed choice. A real radio group underneath, so it works
 // with the keyboard and screen readers; the chip only changes how the radio looks.
-function Chips<T extends string>({ name, label, required, options, register, error, className = "" }: {
+function Chips<T extends string>({
+  name,
+  label,
+  required,
+  options,
+  register,
+  error,
+  className = "",
+}: {
   name: "gender" | "birthMode";
   label: string;
   required?: boolean;
@@ -121,7 +144,7 @@ const BIRTH_OPTIONS = [
 ] as const;
 
 // The patient's details, used both when registering and when editing.
-export function PatientDetailsFields({ register, control, errors, existingIdProofLast4, variant = "page" }: Props) {
+export function PatientDetailsFields({ register, control, errors, existingIdProofLast4, variant = "page", showPayment = true }: Props) {
   const birthMode = useWatch({ control, name: "birthMode" });
   const dateOfBirth = useWatch({ control, name: "dateOfBirth" });
   const idProofType = useWatch({ control, name: "idProofType" });
@@ -192,36 +215,44 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
         </Field>
       </Section>
 
-      <Section id="payment" variant={variant} description="The category decides the price list used on bills.">
-        <Field label="Patient category" htmlFor="pt-category" error={errors.category?.message} className={SPAN.third}>
-          <Select {...field("category")}>
-            {PATIENT_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {CATEGORY_LABELS[c]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {category === "CORPORATE" && (
-          <Field label="Company" htmlFor="pt-corporateName" required error={errors.corporateName?.message} className={SPAN.third}>
-            <Input autoComplete="off" {...field("corporateName")} />
+      {showPayment && (
+        <Section id="payment" variant={variant} description="The category decides the price list used on bills.">
+          <Field label="Patient category" htmlFor="pt-category" error={errors.category?.message} className={SPAN.third}>
+            <Select {...field("category")}>
+              {PATIENT_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {CATEGORY_LABELS[c]}
+                </option>
+              ))}
+            </Select>
           </Field>
-        )}
-        {cardLabel && (
-          <Field label={cardLabel} htmlFor="pt-categoryCardNumber" required={SCHEME_CATEGORIES.includes(category)} error={errors.categoryCardNumber?.message} className={SPAN.third}>
-            <Input autoComplete="off" className="font-mono uppercase" {...field("categoryCardNumber")} />
+          {category === "CORPORATE" && (
+            <Field label="Company" htmlFor="pt-corporateName" required error={errors.corporateName?.message} className={SPAN.third}>
+              <Input autoComplete="off" {...field("corporateName")} />
+            </Field>
+          )}
+          {cardLabel && (
+            <Field
+              label={cardLabel}
+              htmlFor="pt-categoryCardNumber"
+              required={SCHEME_CATEGORIES.includes(category)}
+              error={errors.categoryCardNumber?.message}
+              className={SPAN.third}
+            >
+              <Input autoComplete="off" className="font-mono uppercase" {...field("categoryCardNumber")} />
+            </Field>
+          )}
+          <Field label="Insurance company" htmlFor="pt-insurerName" error={errors.insurerName?.message} className={SPAN.third}>
+            <Input autoComplete="off" {...field("insurerName")} />
           </Field>
-        )}
-        <Field label="Insurance company" htmlFor="pt-insurerName" error={errors.insurerName?.message} className={SPAN.third}>
-          <Input autoComplete="off" {...field("insurerName")} />
-        </Field>
-        <Field label="Policy number" htmlFor="pt-insurancePolicyNumber" error={errors.insurancePolicyNumber?.message} className={SPAN.third}>
-          <Input autoComplete="off" className="font-mono" {...field("insurancePolicyNumber")} />
-        </Field>
-        <Field label="Policy valid until" htmlFor="pt-insuranceValidUntil" error={errors.insuranceValidUntil?.message} className={SPAN.third}>
-          <DatePicker {...field("insuranceValidUntil")} />
-        </Field>
-      </Section>
+          <Field label="Policy number" htmlFor="pt-insurancePolicyNumber" error={errors.insurancePolicyNumber?.message} className={SPAN.third}>
+            <Input autoComplete="off" className="font-mono" {...field("insurancePolicyNumber")} />
+          </Field>
+          <Field label="Policy valid until" htmlFor="pt-insuranceValidUntil" error={errors.insuranceValidUntil?.message} className={SPAN.third}>
+            <DatePicker {...field("insuranceValidUntil")} />
+          </Field>
+        </Section>
+      )}
 
       <Section
         id="abha"
@@ -271,7 +302,13 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
         <Field label="Name" htmlFor="pt-emergencyName" error={errors.emergencyName?.message} className={SPAN.third}>
           <Input autoComplete="off" {...field("emergencyName")} />
         </Field>
-        <Field label="Relation" htmlFor="pt-emergencyRelation" hint="For example Husband, Mother" error={errors.emergencyRelation?.message} className={SPAN.third}>
+        <Field
+          label="Relation"
+          htmlFor="pt-emergencyRelation"
+          hint="For example Husband, Mother"
+          error={errors.emergencyRelation?.message}
+          className={SPAN.third}
+        >
           <Input autoComplete="off" {...field("emergencyRelation")} />
         </Field>
         <Field label="Phone" htmlFor="pt-emergencyPhone" error={errors.emergencyPhone?.message} className={SPAN.third}>
@@ -296,13 +333,31 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
         <Field label="Nationality" htmlFor="pt-nationality" error={errors.nationality?.message} className={SPAN.third}>
           <Input autoComplete="off" {...field("nationality")} />
         </Field>
-        <Field label="Preferred language" htmlFor="pt-preferredLanguage" hint="For explaining consent and instructions" error={errors.preferredLanguage?.message} className={SPAN.third}>
+        <Field
+          label="Preferred language"
+          htmlFor="pt-preferredLanguage"
+          hint="For explaining consent and instructions"
+          error={errors.preferredLanguage?.message}
+          className={SPAN.third}
+        >
           <Input autoComplete="off" {...field("preferredLanguage")} />
         </Field>
-        <Field label="Referred by" htmlFor="pt-referredBy" hint="A doctor, hospital, camp, or self" error={errors.referredBy?.message} className={SPAN.twoThirds}>
+        <Field
+          label="Referred by"
+          htmlFor="pt-referredBy"
+          hint="A doctor, hospital, camp, or self"
+          error={errors.referredBy?.message}
+          className={SPAN.twoThirds}
+        >
           <Input autoComplete="off" {...field("referredBy")} />
         </Field>
-        <Field label="Guardian name" htmlFor="pt-guardianName" hint="Father, spouse or legal guardian" error={errors.guardianName?.message} className={SPAN.third}>
+        <Field
+          label="Guardian name"
+          htmlFor="pt-guardianName"
+          hint="Father, spouse or legal guardian"
+          error={errors.guardianName?.message}
+          className={SPAN.third}
+        >
           <Input autoComplete="off" {...field("guardianName")} />
         </Field>
         <Field label="Guardian relation" htmlFor="pt-guardianRelation" error={errors.guardianRelation?.message} className={SPAN.third}>
@@ -320,7 +375,13 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
         <Field label="Second contact phone" htmlFor="pt-emergency2Phone" error={errors.emergency2Phone?.message} className={SPAN.third}>
           <Input type="tel" autoComplete="off" className="font-mono" {...field("emergency2Phone")} />
         </Field>
-        <Field label="Note for staff" htmlFor="pt-staffNote" hint="Shown on the patient banner, for example needs a wheelchair. Not for clinical notes." error={errors.staffNote?.message} className={SPAN.full}>
+        <Field
+          label="Note for staff"
+          htmlFor="pt-staffNote"
+          hint="Shown on the patient banner, for example needs a wheelchair. Not for clinical notes."
+          error={errors.staffNote?.message}
+          className={SPAN.full}
+        >
           <Input autoComplete="off" maxLength={200} {...field("staffNote")} />
         </Field>
       </Section>

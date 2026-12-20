@@ -112,7 +112,7 @@ export function RegisterPatientPage({
       <div className="grid items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
         <nav aria-label="Sections of this form" className="sticky top-[76px] hidden flex-col gap-1 lg:flex">
           <p className="px-3 pb-1 text-caption text-ink-muted">Jump to</p>
-          {PATIENT_FORM_SECTIONS.map(({ id, title, icon: Icon }) => (
+          {PATIENT_FORM_SECTIONS.filter((s) => s.id !== "payment").map(({ id, title, icon: Icon }) => (
             <a key={id} href={`#pt-sec-${id}`} className="flex items-center gap-2 rounded-sm px-3 py-2 text-label text-ink-muted hover:bg-primary-soft hover:text-primary">
               <Icon size={16} aria-hidden /> {title}
             </a>
@@ -120,7 +120,7 @@ export function RegisterPatientPage({
         </nav>
         <form onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-5">
           {formError && <Alert tone="critical" title="Not registered">{formError}</Alert>}
-          <PatientDetailsFields register={register} control={control} errors={errors} />
+          <PatientDetailsFields register={register} control={control} errors={errors} showPayment={false} />
           <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-4 py-3">
             <Button type="submit" disabled={registerPatient.isPending}>
               {registerPatient.isPending ? "Registering…" : "Register patient"}
