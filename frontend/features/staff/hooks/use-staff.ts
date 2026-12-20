@@ -22,7 +22,7 @@ export function useMyStaffProfile() {
 }
 
 export function useStaffMember(id: string) {
-  return useQuery({ queryKey: staffKeys.detail(id), queryFn: () => staffApi.get(id) });
+  return useQuery({ queryKey: staffKeys.detail(id), queryFn: () => staffApi.get(id), enabled: id !== "" });
 }
 
 // Every staff write returns the full profile; store it and refresh the lists. Creates also get an
