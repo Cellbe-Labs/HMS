@@ -159,7 +159,7 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    label: "Inpatient care",
+    label: "In-patient care",
     items: [
       { href: "/ipd", label: "Inpatient worklist", icon: Building2, description: "Active admissions, ward rounds, MAR chart and discharge", permission: "ipd.read" },
       { href: "/ipd/estimate", label: "Admission estimate", icon: Calculator, description: "Printable cost estimate: room tariff x days, package, deposit", permission: "ipd.read" },
@@ -358,8 +358,8 @@ export const NAVIGATION: NavGroup[] = [
 // for that role (front desk sees Front desk first); roles not listed keep the usual order.
 export const ROLE_HOME_GROUPS: Record<string, string[]> = {
   front_desk: ["Front desk", "Patients"],
-  doctor: ["Patients", "Inpatient care", "Emergency"],
-  nurse: ["Inpatient care", "Emergency", "Wards and beds"],
+  doctor: ["Patients", "In-patient care", "Emergency"],
+  nurse: ["In-patient care", "Emergency", "Wards and beds"],
   ambulance_dispatch: ["Ambulance"],
   crm: ["Patient relations"],
   billing: ["Billing"],
@@ -367,9 +367,9 @@ export const ROLE_HOME_GROUPS: Record<string, string[]> = {
   insurance_desk: ["Insurance", "Billing"],
   pharmacist: ["Pharmacy"],
   lab: ["Laboratory"],
-  cssd: ["Inpatient care"],
+  cssd: ["In-patient care"],
   blood_bank: ["Blood bank"],
-  dietitian: ["Inpatient care"],
+  dietitian: ["In-patient care"],
   mortuary: ["Mortuary"],
   store: ["Store"],
   housekeeping: ["Wards and beds"],
