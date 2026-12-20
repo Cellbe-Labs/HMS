@@ -173,14 +173,13 @@ function DoctorList({ doctors, value, onChoose }: { doctors: DoctorDay[]; value:
               <li key={d.id}>
                 <button
                   type="button"
-                  disabled={!!reason}
                   aria-pressed={chosen}
                   onClick={() => onChoose(d.id)}
                   className={`flex w-full flex-col gap-1.5 rounded-sm border px-3 py-2.5 text-left transition-colors ${
                     chosen
                       ? "border-primary bg-primary-soft"
                       : reason
-                        ? "cursor-not-allowed border-border bg-surface-sunken text-ink-muted"
+                        ? "border-border bg-surface-sunken text-ink-muted hover:border-primary"
                         : "border-border bg-surface hover:border-primary"
                   }`}
                 >
@@ -356,7 +355,7 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
           )}
         </Step>
 
-        <Step n={2} title="Doctor" done={!!chosen && !blocked} headingRef={doctorHeading} hint={`Who works on ${formatDay(date)}, whether they are in, and their OPD.`}>
+        <Step n={2} title="Doctor" done={!!chosen} headingRef={doctorHeading} hint={`Who works on ${formatDay(date)}, whether they are in, and their OPD. A doctor off that day can still be chosen for another day.`}>
           {doctors.isPending ? (
             <SkeletonList rows={3} label="Finding doctors" />
           ) : doctors.isError ? (
@@ -373,7 +372,12 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
             />
           )}
           {errors.doctorId && <p className="text-label text-critical">{errors.doctorId.message}</p>}
-          {chosen?.presence === "NOT_IN_YET" && (
+          {chosen && blocked && (
+            <Alert tone="warning" title={`${chosen.fullName}: ${blocked.toLowerCase()}`}>
+              Choose another day below to book a future visit with them.
+            </Alert>
+          )}
+          {chosen?.presence === "NOT_IN_YET" && !blocked && (
             <Alert tone="warning" title={`${chosen.fullName} is not in yet`}>
               You can still book. Tell the patient the doctor may start late.
             </Alert>
@@ -538,8 +542,8 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
           <SummaryRow label="Token" value={kind}>{walkIn ? "Next in today's queue, given on booking" : "Given on booking"}</SummaryRow>
         </dl>
         {blocked && (
-          <Alert tone="warning" title={`${chosen?.fullName} cannot be booked`}>
-            {blocked}. Choose another doctor or day.
+          <Alert tone="warning" title={`${chosen?.fullName} cannot be booked on ${formatDay(date)}`}>
+            {blocked}. Choose another day, or another doctor.
           </Alert>
         )}
         {formError && (

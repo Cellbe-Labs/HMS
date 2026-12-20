@@ -73,10 +73,9 @@ describe("BookAppointmentPage", () => {
     expect(push).toHaveBeenCalledWith("/appointments?date=2026-11-02");
   });
 
-  it("keeps doctors on leave and booked or past slots from being chosen, with a reason", async () => {
+  it("marks doctors on leave with a reason, and keeps booked or past slots from being chosen", async () => {
     const { user } = setup();
     const onLeave = await screen.findByRole("button", { name: /Dr Arjun Nair/ });
-    expect(onLeave).toBeDisabled();
     expect(onLeave).toHaveTextContent("On leave");
     await user.click(screen.getByRole("button", { name: /Dr Meera Iyer/ }));
     const taken = await screen.findByRole("button", { name: /^09:00/ });
@@ -95,10 +94,29 @@ describe("BookAppointmentPage", () => {
     await vi.waitFor(() => expect(book).toHaveBeenCalledWith(expect.objectContaining({ kind: "WALK_IN", time: null, channel: "WALK_IN", doctorId: "doc-1" }), expect.any(String)));
   });
 
-  it("does not book a doctor whose OPD has ended", async () => {
-    setup([doctorDay({ sessionStatus: "ENDED" })]);
+  it("does not book a doctor whose OPD has ended for that day", async () => {
+    const { user } = setup([doctorDay({ sessionStatus: "ENDED" })]);
+    await pickPatient(user);
     const doctor = await screen.findByRole("button", { name: /Dr Meera Iyer/ });
-    expect(doctor).toBeDisabled();
     expect(doctor).toHaveTextContent("OPD ended for today");
+    await user.click(doctor);
+    expect(screen.getByRole("button", { name: "Book visit" })).toBeDisabled();
+  });
+
+  it("lets a doctor not working today be chosen, then booked on a later day", async () => {
+    const off = doctorDay({ sessions: [] });
+    const { book, user } = setup([off]);
+    await pickPatient(user);
+    const doctor = await screen.findByRole("button", { name: /Dr Meera Iyer/ });
+    expect(doctor).toHaveTextContent("Not working this day");
+    await user.click(doctor);
+    expect(screen.getByText(/Choose another day below/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Book visit" })).toBeDisabled();
+    vi.mocked(appointmentsApi.listDoctors).mockResolvedValue([doctorDay()]);
+    const days = within(screen.getByRole("group", { name: "Day" })).getAllByRole("button");
+    await user.click(days[1]!);
+    await user.click(await screen.findByRole("button", { name: /^09:15/ }));
+    await user.click(screen.getByRole("button", { name: "Book visit" }));
+    await vi.waitFor(() => expect(book).toHaveBeenCalledWith(expect.objectContaining({ doctorId: "doc-1" }), expect.any(String)));
   });
 });
