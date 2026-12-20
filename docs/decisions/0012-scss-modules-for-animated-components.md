@@ -22,3 +22,7 @@ Tailwind v4 does not run inside Sass, so the two cannot be mixed in one file.
 - Animated pieces are readable and editable: variables for timing, mixins for repeated styles, nesting by part of the scene.
 - Two styling systems exist. The rule above keeps SCSS to a few files; a plain component in SCSS would be a review comment.
 - Global keyframes for small shared motions (rising content, the logo heartbeat, the theme change) stay in `globals.css`, because Tailwind classes reference them by name.
+
+## Update, 20 Dec 2026
+
+`HealingLoader` was redrawn as the hospital cross with a breathing ring and a heartbeat line (one 1.2 s CSS loop, static under reduced motion). The patient-and-IV scene above is gone; SCSS modules remain the rule for animated illustrations.

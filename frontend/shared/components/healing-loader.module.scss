@@ -1,33 +1,18 @@
 // Styles for HealingLoader (healing-loader.tsx). Scoped to this component by CSS Modules.
-// Colours are the design tokens from app/globals.css, so the scene follows the night-shift theme.
-// No background anywhere: the scene floats on whatever it sits on (page ground, card, dialog).
-// Solid objects (monitor screen, pillow, clipboard...) use --surface-sunken, never --surface,
-// so they neither show as white boxes on the ground nor vanish on a white card.
+// Colours are design tokens from app/globals.css, so the mark follows the night-shift theme.
+// Only transform, opacity and stroke-dashoffset animate (GPU friendly). Under reduced motion
+// everything stands still: the cross, no ring, and the full heartbeat line drawn.
 
-// ---- Timing ------------------------------------------------------------------------------
-
+$beat: 1.2s; // one heartbeat, the whole loop
 $ease-soft: cubic-bezier(0.45, 0.05, 0.25, 1);
-$beat: 1.2s; // one heartbeat
-$breath: 4s; // one slow breath
-$drip: 1.4s; // one drop of the IV
-$rise: 3.2s; // one heart or plus drifting up
 
 // An endless animation that stops when the user has turned animations off.
-@mixin loop($name, $duration, $timing: $ease-soft, $delay: 0s) {
-  animation: $name $duration $timing $delay infinite both;
+@mixin loop($name, $timing: $ease-soft, $delay: 0s) {
+  animation: $name $beat $timing $delay infinite both;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
-}
-
-// Shared stroke style for the line drawings.
-@mixin line($color: var(--border-strong), $width: 2) {
-  fill: none;
-  stroke: $color;
-  stroke-width: $width;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 // ---- Layout --------------------------------------------------------------------------------
@@ -36,37 +21,42 @@ $rise: 3.2s; // one heart or plus drifting up
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.25rem;
   max-width: 100%;
   color: var(--ink-muted);
-  // Fades in over a short delay, so a quick load never flashes the scene.
-  animation: loader-in 240ms ease-out 120ms both;
+  // Fades in after a short delay, so a quick load never flashes the mark.
+  animation: loader-in 240ms ease-out 150ms both;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
 }
 
-.scene {
+.mark {
   width: 100%;
   height: auto;
   overflow: visible;
 }
 
 .sm {
-  width: 140px;
+  width: 96px;
+
+  .label {
+    font-size: 12px;
+    line-height: 16px;
+  }
 }
 
 .md {
-  width: 200px;
+  width: 128px;
 }
 
 .lg {
-  width: 300px;
+  width: 152px;
 
   .label {
-    font-size: 15px;
-    line-height: 22px;
+    font-size: 14px;
+    line-height: 20px;
   }
 }
 
@@ -74,422 +64,112 @@ $rise: 3.2s; // one heart or plus drifting up
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
+  letter-spacing: 0.01em;
   text-align: center;
+  white-space: nowrap;
 }
 
-// ---- Heart monitor --------------------------------------------------------------------------
+// ---- The mark ----------------------------------------------------------------------------
 
-.monitorScreen {
-  fill: var(--surface-sunken);
-  stroke: var(--border-strong);
-  stroke-width: 2;
-}
-
-.ecg {
-  @include line(var(--primary), 2.2);
-  stroke-dasharray: 100;
-  @include loop(trace, $beat * 2, linear);
-}
-
-.bpm {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  fill: var(--ink-muted);
-}
-
-.monitorHeart {
-  fill: var(--primary);
+.cross {
   transform-box: fill-box;
   transform-origin: center;
-  @include loop(beat, $beat);
+  @include loop(beat);
 }
 
-// ---- IV drip ------------------------------------------------------------------------------
-
-.pole {
-  @include line(var(--border-strong), 2.5);
+.tile {
+  fill: var(--primary);
 }
 
-.bag {
-  fill: var(--info-soft);
-  stroke: var(--info);
-  stroke-width: 1.5;
+.plus {
+  fill: var(--on-primary);
 }
 
-.fluid {
-  fill: var(--info);
-  opacity: 0.35;
+.ring {
+  fill: var(--primary-soft);
+  stroke: var(--primary);
+  stroke-width: 1;
+  stroke-opacity: 0.35;
+  opacity: 0;
   transform-box: fill-box;
-  transform-origin: bottom;
-  @include loop(drain, $drip * 6);
+  transform-origin: center;
+  @include loop(ring, cubic-bezier(0.2, 0.6, 0.35, 1));
 }
 
-.chamber {
-  fill: var(--surface-sunken);
-  stroke: var(--info);
-  stroke-width: 1.2;
+.ringLate {
+  animation-delay: $beat * 0.5;
 }
 
-.drop {
-  fill: var(--info);
-  @include loop(fall, $drip, ease-in);
+// ---- Heartbeat line ----------------------------------------------------------------------
+
+.track,
+.trace {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.tube {
-  @include line(var(--info), 1.5);
-  stroke-dasharray: 3 4;
-  @include loop(flow, $drip, linear);
-}
-
-// ---- Bed ------------------------------------------------------------------------------------
-
-.frame {
-  fill: var(--border-strong);
-}
-
-.wheel {
-  fill: var(--surface-sunken);
-  stroke: var(--border-strong);
-  stroke-width: 2;
-}
-
-.floor {
-  @include line(var(--border), 2);
-}
-
-// ---- Patient --------------------------------------------------------------------------------
-
-.pillow {
-  fill: var(--surface-sunken);
+.track {
   stroke: var(--border);
   stroke-width: 1.5;
 }
 
-.head {
-  fill: var(--primary-soft);
+.trace {
   stroke: var(--primary);
-  stroke-width: 1.5;
-}
+  stroke-width: 2;
+  stroke-dasharray: 34 100;
+  @include loop(trace, linear);
 
-.eyes,
-.smile {
-  @include line(var(--primary), 1.3);
-}
-
-.blanket {
-  fill: var(--primary);
-  transform-box: fill-box;
-  transform-origin: bottom;
-  @include loop(breathe, $breath);
-}
-
-.blanketFold {
-  @include line(var(--on-primary), 1.3);
-  opacity: 0.5;
-}
-
-// ---- The pulse-check story (moved by the GSAP timeline in healing-loader.tsx) ---------------
-
-.torso {
-  fill: var(--primary-soft);
-  stroke: var(--primary);
-  stroke-width: 1.5;
-}
-
-.eyeOpen {
-  fill: var(--primary);
-}
-
-.wrist {
-  fill: var(--primary-soft);
-  stroke: var(--primary);
-  stroke-width: 1.2;
-}
-
-.pulseRing {
-  fill: none;
-  stroke: var(--success);
-  stroke-width: 1;
-}
-
-// Drawn in by the timeline (stroke-dashoffset 100 -> 0), so hidden until the nurse reaches.
-.reach {
-  @include line(var(--info), 3.5);
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-}
-
-.bubble {
-  fill: var(--surface-sunken);
-  stroke: var(--border-strong);
-  stroke-width: 1.3;
-}
-
-.bubbleHeart {
-  fill: var(--success);
-}
-
-// ---- Nurse ------------------------------------------------------------------------------------
-
-$shift: 3.6s; // the nurse shifting her weight
-$write: 0.9s; // one stroke of the pen
-$glance: 6s; // looking up at the monitor now and then
-
-.nurse {
-  transform-box: fill-box;
-  transform-origin: bottom center;
-  @include loop(sway, $shift);
-}
-
-.scrubs {
-  fill: var(--info-soft);
-  stroke: var(--info);
-  stroke-width: 1.5;
-}
-
-.collar {
-  @include line(var(--info), 1.3);
-}
-
-.nurseHead {
-  transform-box: fill-box;
-  transform-origin: 50% 90%;
-  @include loop(glance, $glance);
-}
-
-.nurseFace {
-  fill: var(--surface-sunken);
-  stroke: var(--border-strong);
-  stroke-width: 1.5;
-}
-
-.cap {
-  fill: var(--surface-sunken);
-  stroke: var(--info);
-  stroke-width: 1.3;
-}
-
-.capCross {
-  fill: var(--primary);
-}
-
-.nurseEye {
-  fill: var(--ink);
-  transform-box: fill-box;
-  transform-origin: center;
-  @include loop(blink, $glance, linear);
-}
-
-.nurseSmile {
-  @include line(var(--ink-muted), 1.1);
-}
-
-.clipboard {
-  fill: var(--surface-sunken);
-  stroke: var(--border-strong);
-  stroke-width: 1.5;
-}
-
-.clip {
-  fill: var(--border-strong);
-}
-
-// The notes write themselves line by line, then the page clears and she starts again.
-.notes {
-  @include line(var(--ink-muted), 1.2);
-  stroke-dasharray: 100;
-  @include loop(write-notes, $write * 6, linear);
-}
-
-.pen {
-  @include loop(scribble, $write, ease-in-out);
-}
-
-.arm {
-  @include line(var(--info), 3.5);
-}
-
-.penLine {
-  @include line(var(--ink), 1.6);
-}
-
-// ---- Healing hearts and plus signs --------------------------------------------------------
-
-.heart {
-  fill: var(--success);
-}
-
-.plus {
-  fill: var(--primary);
-}
-
-.heart,
-.plus {
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-
+  // Still: the whole line drawn, no moving segment.
   @media (prefers-reduced-motion: reduce) {
-    opacity: 0.8;
+    stroke-dasharray: none;
   }
 }
 
-// Four floaters, each starting a little later so they rise one after another.
-@for $i from 1 through 4 {
-  .float#{$i} {
-    @include loop(rise, $rise, ease-out, ($i - 1) * $rise * 0.25);
-  }
-}
-
-// ---- Keyframes --------------------------------------------------------------------------
+// ---- Keyframes ---------------------------------------------------------------------------
 
 @keyframes loader-in {
   from {
     opacity: 0;
+    transform: translateY(4px);
   }
 }
 
-@keyframes trace {
-  from {
-    stroke-dashoffset: 100;
-  }
-  55% {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: -100;
-  }
-}
-
+// Lub-dub: a firm beat, a smaller echo, then rest.
 @keyframes beat {
   0%,
-  45%,
+  40%,
   100% {
     transform: scale(1);
   }
-  15% {
-    transform: scale(1.2);
+  12% {
+    transform: scale(1.07);
+  }
+  24% {
+    transform: scale(1.02);
   }
   30% {
-    transform: scale(1.08);
+    transform: scale(1.045);
   }
 }
 
-@keyframes breathe {
-  0%,
-  100% {
-    transform: scaleY(1);
-  }
-  50% {
-    transform: scaleY(1.06);
-  }
-}
-
-@keyframes fall {
+@keyframes ring {
   0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
+    transform: scale(0.9);
+    opacity: 0.55;
   }
   100% {
-    transform: translateY(7px);
+    transform: scale(1.5);
     opacity: 0;
   }
 }
 
-@keyframes drain {
+// A bright segment runs left to right along the faint track.
+@keyframes trace {
   from {
-    transform: scaleY(1);
+    stroke-dashoffset: 34;
   }
   to {
-    transform: scaleY(0.55);
-  }
-}
-
-@keyframes flow {
-  to {
-    stroke-dashoffset: -14;
-  }
-}
-
-@keyframes sway {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-1.2px) rotate(-1.2deg);
-  }
-}
-
-// Mostly looking at the clipboard; a quick look up at the monitor, then back.
-@keyframes glance {
-  0%,
-  55%,
-  100% {
-    transform: rotate(0deg);
-  }
-  65%,
-  80% {
-    transform: rotate(-9deg) translate(1px, -1px);
-  }
-}
-
-@keyframes blink {
-  0%,
-  44%,
-  48%,
-  100% {
-    transform: scaleY(1);
-  }
-  46% {
-    transform: scaleY(0.1);
-  }
-}
-
-@keyframes scribble {
-  0%,
-  100% {
-    transform: translate(0, 0);
-  }
-  25% {
-    transform: translate(1.6px, 0.6px);
-  }
-  50% {
-    transform: translate(3px, -0.4px);
-  }
-  75% {
-    transform: translate(1.4px, 0.8px);
-  }
-}
-
-@keyframes write-notes {
-  from {
-    stroke-dashoffset: 100;
-  }
-  80% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  95%,
-  to {
-    stroke-dashoffset: 0;
-    opacity: 0;
-  }
-}
-
-@keyframes rise {
-  0% {
-    transform: translateY(6px) scale(0.6);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-22px) scale(1.15);
-    opacity: 0;
+    stroke-dashoffset: -100;
   }
 }
