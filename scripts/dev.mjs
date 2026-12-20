@@ -1,7 +1,7 @@
 // Development launcher: starts the API (backend/) and the web app (frontend/) together.
 // Run from the repo root with `npm run dev`. It refuses to run in production.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 if (process.env.NODE_ENV === 'production') {
@@ -24,6 +24,20 @@ for (const app of apps) {
 if (!existsSync(`${root}backend/.env`)) {
   console.error('backend/.env is missing. Create it (the variables are checked in backend/src/config/env.ts; see backend/README.md).');
   process.exit(1);
+}
+
+// Start the web app from a clean build cache: a stale frontend/.next can serve old pages or fail
+// after branch switches and dependency changes.
+const nextCache = `${root}frontend/.next`;
+if (existsSync(nextCache)) {
+  try {
+    rmSync(nextCache, { recursive: true, force: true });
+    console.log('Removed frontend/.next for a clean start.');
+  } catch (error) {
+    // Usually a running `next dev` still holds the folder open.
+    console.error(`Could not remove frontend/.next (${error.code ?? error.message}). Stop any running web app and try again.`);
+    process.exit(1);
+  }
 }
 
 const children = apps.map((app) => {
