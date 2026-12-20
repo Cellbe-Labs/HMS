@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionContext, type SessionInfo } from '@/shared/lib/session-context';
+import { renderWithApp } from '@/shared/test/render';
 import { bedsApi } from './api/beds-api';
 import { BedBoardPage } from './components/bed-board-page';
 import { BedSetupPage } from './components/bed-setup-page';
@@ -40,6 +41,18 @@ function Wrapper({ children }: { children: React.ReactNode }) {
     </SessionContext.Provider>
   );
 }
+
+describe('BedBoardPage for staff who only view beds', () => {
+  it('hides ward and bed setup and the status buttons', async () => {
+    vi.spyOn(bedsApi, 'listBeds').mockResolvedValue({ data: [mockBedSummaryFree, mockBedSummaryCleaning] });
+    vi.spyOn(bedsApi, 'listWards').mockResolvedValue({ data: [mockWardSummary] });
+    renderWithApp(<BedBoardPage />, { permissions: ['beds.read', 'beds.reserve'], roleKeys: ['front_desk'] });
+    expect(await screen.findByText(mockBedSummaryFree.code)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ward & Bed Setup/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Mark Ready/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Reserve$/ })).not.toBeInTheDocument();
+  });
+});
 
 describe('Beds Feature Components', () => {
   beforeEach(() => {

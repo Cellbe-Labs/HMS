@@ -21,6 +21,7 @@ import { StatusPill } from "@/shared/components/status-pill";
 import { StatCard } from "@/shared/components/stat-card";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { toast } from "@/shared/lib/toast";
 import { useBeds, useUpdateBedStatus, useWards } from "../hooks/use-beds";
 import {
@@ -51,6 +52,9 @@ export function BedBoardPage() {
 
   const { data: wardsData, isLoading: wardsLoading } = useWards();
   const updateStatusMutation = useUpdateBedStatus();
+  // Ward and bed setup is for admins; bed status changes for nursing and housekeeping. Others see the board only.
+  const canManageBeds = usePermission("beds.manage");
+  const canUpdateStatus = usePermission("beds.status.update");
 
   const beds = useMemo(() => bedsData?.data ?? [], [bedsData?.data]);
   const wards = wardsData?.data ?? [];
@@ -138,12 +142,14 @@ export function BedBoardPage() {
               <RefreshCw className={`h-4 w-4 mr-1.5 ${isRefetching ? "animate-spin" : ""}`} />
               Refresh
             </Button>
-            <Link href="/beds/setup">
-              <Button variant="secondary" size="sm">
-                <Settings className="h-4 w-4 mr-1.5" />
-                Ward & Bed Setup
-              </Button>
-            </Link>
+            {canManageBeds && (
+              <Link href="/beds/setup">
+                <Button variant="secondary" size="sm">
+                  <Settings className="h-4 w-4 mr-1.5" />
+                  Ward & Bed Setup
+                </Button>
+              </Link>
+            )}
           </div>
         }
       />
@@ -346,7 +352,7 @@ export function BedBoardPage() {
 
                             {/* Status quick action toolbar */}
                             <div className="pt-3 mt-2 border-t border-border/50 flex justify-end">
-                              {bed.status === "CLEANING" && (
+                              {canUpdateStatus && bed.status === "CLEANING" && (
                                 <Button
                                   variant="secondary"
                                   size="sm"
@@ -357,7 +363,7 @@ export function BedBoardPage() {
                                   Mark Ready
                                 </Button>
                               )}
-                              {bed.status === "FREE" && (
+                              {canUpdateStatus && bed.status === "FREE" && (
                                 <Button
                                   variant="ghost"
                                   size="sm"
@@ -368,7 +374,7 @@ export function BedBoardPage() {
                                   Reserve
                                 </Button>
                               )}
-                              {bed.status === "RESERVED" && (
+                              {canUpdateStatus && bed.status === "RESERVED" && (
                                 <Button
                                   variant="secondary"
                                   size="sm"
