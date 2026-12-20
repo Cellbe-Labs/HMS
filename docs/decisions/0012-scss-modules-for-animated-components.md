@@ -25,4 +25,4 @@ Tailwind v4 does not run inside Sass, so the two cannot be mixed in one file.
 
 ## Update, 20 Dec 2026
 
-`HealingLoader` was redrawn as the hospital cross with a breathing ring and a heartbeat line (one 1.2 s CSS loop, static under reduced motion). The patient-and-IV scene above is gone; SCSS modules remain the rule for animated illustrations.
+The bedside scene was kept and polished: cleaner proportions, even strokes, calmer token colours, no floating hearts or plus signs, and plain CSS loops of 1.6 s or less (no GSAP). It is still static under reduced motion.

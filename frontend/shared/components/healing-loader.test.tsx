@@ -1,13 +1,18 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LOADER_LABEL, HealingLoader } from "./healing-loader";
+import { HealingLoader, LOADER_MESSAGES } from "./healing-loader";
 
 describe("HealingLoader", () => {
-  it("is a polite status with the default words", () => {
+  it("is a polite status that rotates friendly messages when large", () => {
     render(<HealingLoader size="lg" />);
     const status = screen.getByRole("status");
     expect(status).toHaveAttribute("aria-live", "polite");
-    expect(status).toHaveTextContent(DEFAULT_LOADER_LABEL);
+    expect(status).toHaveTextContent(LOADER_MESSAGES[0]!);
+  });
+
+  it("says Loading by default", () => {
+    render(<HealingLoader />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
   });
 
   it("shows the caller's own words", () => {
