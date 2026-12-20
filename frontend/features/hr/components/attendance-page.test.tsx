@@ -25,8 +25,8 @@ function month(attendance: HrAttendance | null): HrMonthAttendance {
     staffId: "staff-1",
     staffName: "Asha Nurse",
     month: today.slice(0, 7),
-    days: [{ date: today, status: attendance ? "PRESENT" : "OFF", shifts: [], attendance, leaveType: null }],
-    summary: { present: attendance ? 1 : 0, halfDay: 0, absent: 0, onLeave: 0, off: attendance ? 0 : 1 },
+    days: [{ date: today, status: attendance ? "PRESENT" : "OFF", shifts: [], attendance, leaveType: null, correction: null }],
+    summary: { present: attendance ? 1 : 0, onDuty: 0, halfDay: 0, absent: 0, onLeave: 0, off: attendance ? 0 : 1 },
   };
 }
 
@@ -38,6 +38,7 @@ const record = (o: Partial<HrAttendance> = {}): HrAttendance => ({
   checkOutAt: null,
   source: "SELF",
   note: null,
+  correctionId: null,
   checkInLocation: null,
   checkOutLocation: null,
   version: 1,

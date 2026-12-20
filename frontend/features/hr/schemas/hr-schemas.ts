@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseMoneyToMinor } from "@/shared/lib/format";
-import type { ApplyLeaveBody, CredentialBody, LeaveTypeBody, ShiftBody, StructureBody } from "../api/hr-api";
+import type { ApplyLeaveBody, CorrectionBody, CredentialBody, LeaveTypeBody, ShiftBody, StructureBody } from "../api/hr-api";
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour time, for example 09:30");
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date");
@@ -78,6 +78,31 @@ export const applyLeaveSchema = z
 export type ApplyLeaveFormInput = z.input<typeof applyLeaveSchema>;
 export type ApplyLeaveFormValues = z.output<typeof applyLeaveSchema>;
 export const applyLeaveToBody = (v: ApplyLeaveFormValues): ApplyLeaveBody => ({ ...v, staffId: null });
+
+// Days an application will count, as the API counts them: calendar days inclusive, a half day 0.5.
+// Null until both dates are valid and in order.
+export function leaveDayCount(fromDate: string, toDate: string, halfDay: boolean): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate) || toDate < fromDate) return null;
+  if (halfDay) return fromDate === toDate ? 0.5 : null;
+  return Math.round((Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
+// ---- On-duty / missed-punch request ----
+
+export const correctionSchema = z
+  .object({
+    workDate: day,
+    kind: z.enum(["ON_DUTY", "MISSED_PUNCH"], { error: "Choose what happened" }),
+    checkInTime: clock,
+    // At or before the check-in: the next morning (night shift).
+    checkOutTime: clock,
+    reason: z.string().trim().min(5, "Say why, in a few words").max(300),
+  })
+  .refine((v) => v.checkInTime !== v.checkOutTime, { path: ["checkOutTime"], message: "The check-out must be after the check-in" });
+
+export type CorrectionFormInput = z.input<typeof correctionSchema>;
+export type CorrectionFormValues = z.output<typeof correctionSchema>;
+export const correctionToBody = (v: CorrectionFormValues): CorrectionBody => v;
 
 // ---- Credential ----
 

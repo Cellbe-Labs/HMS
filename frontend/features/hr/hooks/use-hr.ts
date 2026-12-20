@@ -3,8 +3,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { getCurrentPosition } from "@/shared/lib/geolocation";
-import { hrApi, type ApplyLeaveBody, type CredentialBody, type LeaveTypeBody, type RosterBody, type ShiftBody, type StructureBody } from "../api/hr-api";
-import type { CredentialsQuery, HrAttendance, HrMonthAttendance, HrPayrollRunDetail, LeaveQuery } from "../types";
+import { hrApi, type ApplyLeaveBody, type CorrectionBody, type CredentialBody, type LeaveTypeBody, type RosterBody, type ShiftBody, type StructureBody } from "../api/hr-api";
+import type { CredentialsQuery, HrAttendance, HrMonthAttendance, HrPayrollRunDetail, LeaveQuery, LeaveStatus } from "../types";
 
 export const hrKeys = {
   shifts: ["hr", "shifts"] as const,
@@ -12,6 +12,9 @@ export const hrKeys = {
   attendance: ["hr", "attendance"] as const,
   month: (staffId: string, month: string) => ["hr", "attendance", staffId, month] as const,
   selfMonth: (month: string) => ["hr", "attendance", "me", month] as const,
+  corrections: ["hr", "corrections"] as const,
+  ownCorrections: (query: object) => ["hr", "corrections", "me", query] as const,
+  correctionList: (query: object) => ["hr", "corrections", "list", query] as const,
   leaveTypes: ["hr", "leave-types"] as const,
   leave: ["hr", "leave"] as const,
   leaveList: (query: object) => ["hr", "leave", "list", query] as const,
@@ -105,6 +108,42 @@ export function useSelfAttendance() {
       idem.reset();
       return applyAttendance(queryClient, record);
     },
+  });
+}
+
+// ---- On-duty / missed-punch requests ----
+
+export function useOwnCorrections(query: { page: number; pageSize: number }) {
+  return useQuery({ queryKey: hrKeys.ownCorrections(query), queryFn: () => hrApi.ownCorrections(query), placeholderData: keepPreviousData });
+}
+
+export function useCorrections(query: { page: number; pageSize: number; status?: LeaveStatus }) {
+  return useQuery({ queryKey: hrKeys.correctionList(query), queryFn: () => hrApi.listCorrections(query), placeholderData: keepPreviousData });
+}
+
+// A request or decision changes the calendar too (pending badge, or the day filled in).
+function refreshCorrections(queryClient: QueryClient) {
+  return Promise.all([queryClient.invalidateQueries({ queryKey: hrKeys.corrections }), queryClient.invalidateQueries({ queryKey: hrKeys.attendance })]);
+}
+
+export function useRequestCorrection() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (body: CorrectionBody) => hrApi.requestCorrection(body, idem.keyFor(body)),
+    onSuccess: () => {
+      idem.reset();
+      return refreshCorrections(queryClient);
+    },
+  });
+}
+
+export function useDecideCorrection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision, version, note }: { id: string; decision: "approve" | "reject" | "cancel"; version: number; note?: string | null }) =>
+      hrApi.decideCorrection(id, decision, version, note ?? null),
+    onSuccess: () => refreshCorrections(queryClient),
   });
 }
 

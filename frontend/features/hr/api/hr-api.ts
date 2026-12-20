@@ -2,6 +2,7 @@ import { apiRequest, type Page } from "@/shared/lib/api-client";
 import type {
   CredentialsQuery,
   HrAttendance,
+  HrAttendanceCorrection,
   HrCredential,
   HrLeaveApplication,
   HrLeaveBalance,
@@ -15,6 +16,7 @@ import type {
   HrSalaryStructure,
   HrShift,
   LeaveQuery,
+  LeaveStatus,
   SelfAttendanceBody,
 } from "../types";
 
@@ -46,6 +48,14 @@ export interface ApplyLeaveBody {
   toDate: string;
   halfDay: boolean;
   reason: string | null;
+}
+
+export interface CorrectionBody {
+  workDate: string;
+  kind: "ON_DUTY" | "MISSED_PUNCH";
+  checkInTime: string;
+  checkOutTime: string;
+  reason: string;
 }
 
 export interface CredentialBody {
@@ -80,6 +90,13 @@ export const hrApi = {
   selfCheckOut: (body: SelfAttendanceBody, idempotencyKey?: string) =>
     apiRequest<{ data: HrAttendance }>("/hr/me/attendance/check-out", { method: "POST", body, idempotencyKey }).then(unwrap),
   selfMonth: (month: string) => apiRequest<{ data: HrMonthAttendance }>("/hr/me/attendance", { query: { month } }).then(unwrap),
+
+  ownCorrections: (query: { page: number; pageSize: number }) => apiRequest<Page<HrAttendanceCorrection>>("/hr/me/attendance/corrections", { query: { ...query } }),
+  listCorrections: (query: { page: number; pageSize: number; status?: LeaveStatus }) => apiRequest<Page<HrAttendanceCorrection>>("/hr/attendance/corrections", { query: { ...query } }),
+  requestCorrection: (body: CorrectionBody, idempotencyKey?: string) =>
+    apiRequest<{ data: HrAttendanceCorrection }>("/hr/me/attendance/corrections", { method: "POST", body, idempotencyKey }).then(unwrap),
+  decideCorrection: (id: string, decision: "approve" | "reject" | "cancel", version: number, note: string | null) =>
+    apiRequest<{ data: HrAttendanceCorrection }>(`/hr/attendance/corrections/${id}/${decision}`, { method: "POST", body: decision === "cancel" ? { version } : { version, note } }).then(unwrap),
 
   leaveTypes: () => apiRequest<{ data: HrLeaveType[] }>("/hr/leave-types").then(unwrap),
   createLeaveType: (body: LeaveTypeBody, idempotencyKey?: string) => apiRequest<{ data: HrLeaveType }>("/hr/leave-types", { method: "POST", body, idempotencyKey }).then(unwrap),

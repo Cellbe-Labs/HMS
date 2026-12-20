@@ -1,5 +1,5 @@
 // Test data for the HR feature's tests, shaped like the API's responses.
-import type { HrLeaveApplication, HrSalaryStructure } from "./types";
+import type { HrAttendanceCorrection, HrLeaveApplication, HrLeaveBalance, HrSalaryStructure } from "./types";
 
 export function structure(overrides: Partial<HrSalaryStructure> = {}): HrSalaryStructure {
   return {
@@ -32,6 +32,38 @@ export function leaveApplication(overrides: Partial<HrLeaveApplication> = {}): H
     decisionNote: null,
     createdAt: "2026-12-06T04:30:00Z",
     version: 1,
+    ...overrides,
+  };
+}
+
+export function correctionRequest(overrides: Partial<HrAttendanceCorrection> = {}): HrAttendanceCorrection {
+  return {
+    id: "corr-1",
+    staff: { id: "staff-2", name: "Ravi Ward" },
+    workDate: "2026-12-04",
+    kind: "ON_DUTY",
+    checkInAt: "2026-12-04T03:30:00Z",
+    checkOutAt: "2026-12-04T12:00:00Z",
+    reason: "Health camp at Narela",
+    status: "PENDING",
+    requestedByName: "Ravi Ward",
+    decidedByName: null,
+    decidedAt: null,
+    decisionNote: null,
+    attendanceId: null,
+    createdAt: "2026-12-05T04:30:00Z",
+    version: 1,
+    ...overrides,
+  };
+}
+
+export function leaveBalance(overrides: Partial<HrLeaveBalance["balances"][number]> = {}): HrLeaveBalance["balances"][number] {
+  return {
+    leaveType: { id: "lt-1", code: "CL", name: "Casual leave", yearlyQuota: 12, isPaid: true, isActive: true, version: 1 },
+    quota: 12,
+    used: 3,
+    pending: 2,
+    remaining: 7,
     ...overrides,
   };
 }

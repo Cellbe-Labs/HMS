@@ -3,7 +3,9 @@
 export type LeaveStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type PayrollStatus = "DRAFT" | "FINALISED";
 export type CredentialStatus = "VALID" | "EXPIRING" | "EXPIRED" | "NO_EXPIRY";
-export type DayStatus = "PRESENT" | "HALF_DAY" | "ABSENT" | "LEAVE" | "OFF";
+export type DayStatus = "PRESENT" | "ON_DUTY" | "HALF_DAY" | "ABSENT" | "LEAVE" | "OFF";
+// Why a day needs filling in: hospital work away from the hospital, or a check-in/out that did not record.
+export type CorrectionKind = "ON_DUTY" | "MISSED_PUNCH";
 
 export interface NamedRef {
   id: string;
@@ -34,8 +36,10 @@ export interface HrAttendance {
   workDate: string;
   checkInAt: string;
   checkOutAt: string | null;
-  source: "SELF" | "HR";
+  source: "SELF" | "HR" | "REGULARISED";
   note: string | null;
+  // The approved on-duty / missed-punch request that set these times.
+  correctionId: string | null;
   // Where a self check-in / check-out was done from. Null for HR-marked times.
   checkInLocation: HrAttendanceLocation | null;
   checkOutLocation: HrAttendanceLocation | null;
@@ -63,8 +67,34 @@ export interface HrMonthAttendance {
   staffId: string;
   staffName: string | null;
   month: string;
-  days: { date: string; status: DayStatus; shifts: string[]; attendance: HrAttendance | null; leaveType: string | null }[];
-  summary: { present: number; halfDay: number; absent: number; onLeave: number; off: number };
+  days: {
+    date: string;
+    status: DayStatus;
+    shifts: string[];
+    attendance: HrAttendance | null;
+    leaveType: string | null;
+    // The latest pending or approved on-duty / missed-punch request for the day.
+    correction: { id: string; kind: CorrectionKind; status: "PENDING" | "APPROVED" } | null;
+  }[];
+  summary: { present: number; onDuty: number; halfDay: number; absent: number; onLeave: number; off: number };
+}
+
+export interface HrAttendanceCorrection {
+  id: string;
+  staff: NamedRef;
+  workDate: string;
+  kind: CorrectionKind;
+  checkInAt: string;
+  checkOutAt: string;
+  reason: string;
+  status: LeaveStatus;
+  requestedByName: string | null;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  attendanceId: string | null;
+  createdAt: string;
+  version: number;
 }
 
 export interface HrLeaveType {
@@ -185,6 +215,8 @@ export const LEAVE_STATUS_LABELS: Record<LeaveStatus, string> = { PENDING: "Pend
 export const LEAVE_STATUS_TONES = { PENDING: "warning", APPROVED: "success", REJECTED: "critical", CANCELLED: "neutral" } as const;
 export const CREDENTIAL_LABELS: Record<CredentialStatus, string> = { VALID: "Valid", EXPIRING: "Expiring soon", EXPIRED: "Expired", NO_EXPIRY: "No expiry" };
 export const CREDENTIAL_TONES = { VALID: "success", EXPIRING: "warning", EXPIRED: "critical", NO_EXPIRY: "neutral" } as const;
-export const DAY_LABELS: Record<DayStatus, string> = { PRESENT: "Present", HALF_DAY: "Half day", ABSENT: "Absent", LEAVE: "On leave", OFF: "Off" };
-export const DAY_TONES = { PRESENT: "success", HALF_DAY: "warning", ABSENT: "critical", LEAVE: "info", OFF: "neutral" } as const;
+export const DAY_LABELS: Record<DayStatus, string> = { PRESENT: "Present", ON_DUTY: "On duty", HALF_DAY: "Half day", ABSENT: "Absent", LEAVE: "On leave", OFF: "Off" };
+// On duty is primary (teal): worked, but away or filled in, so it reads apart from present green.
+export const DAY_TONES = { PRESENT: "success", ON_DUTY: "primary", HALF_DAY: "warning", ABSENT: "critical", LEAVE: "info", OFF: "neutral" } as const;
+export const CORRECTION_KIND_LABELS: Record<CorrectionKind, string> = { ON_DUTY: "On duty", MISSED_PUNCH: "Missed check-in/out" };
 export const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

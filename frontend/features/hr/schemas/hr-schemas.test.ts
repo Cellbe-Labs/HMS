@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLeaveSchema, credentialSchema, leaveTypeSchema, runSchema, runToBody, shiftSchema, structureSchema, structureToBody } from "./hr-schemas";
+import { applyLeaveSchema, correctionSchema, leaveDayCount, credentialSchema, leaveTypeSchema, runSchema, runToBody, shiftSchema, structureSchema, structureToBody } from "./hr-schemas";
 
 describe("hr schemas", () => {
   it("accepts a night shift and refuses a zero-length one", () => {
@@ -13,6 +13,23 @@ describe("hr schemas", () => {
     expect(applyLeaveSchema.safeParse({ ...base, halfDay: true }).success).toBe(false);
     expect(applyLeaveSchema.safeParse({ ...base, toDate: "2026-12-09" }).success).toBe(false);
     expect(applyLeaveSchema.safeParse({ ...base, toDate: "2027-01-02" }).success).toBe(false);
+  });
+
+  it("counts leave days as the API does", () => {
+    expect(leaveDayCount("2026-12-10", "2026-12-12", false)).toBe(3);
+    expect(leaveDayCount("2026-12-10", "2026-12-10", true)).toBe(0.5);
+    expect(leaveDayCount("2026-12-10", "2026-12-11", true)).toBeNull();
+    expect(leaveDayCount("2026-12-10", "2026-12-09", false)).toBeNull();
+    expect(leaveDayCount("", "2026-12-09", false)).toBeNull();
+  });
+
+  it("an on-duty request needs a kind, 24h times that differ, and a reason", () => {
+    const base = { workDate: "2026-12-04", kind: "ON_DUTY", checkInTime: "09:00", checkOutTime: "17:30", reason: "Health camp" };
+    expect(correctionSchema.safeParse(base).success).toBe(true);
+    expect(correctionSchema.safeParse({ ...base, checkOutTime: "09:00" }).success).toBe(false);
+    expect(correctionSchema.safeParse({ ...base, checkInTime: "9am" }).success).toBe(false);
+    expect(correctionSchema.safeParse({ ...base, kind: "" }).success).toBe(false);
+    expect(correctionSchema.safeParse({ ...base, reason: "x" }).success).toBe(false);
   });
 
   it("upper-cases the leave type code and reads the quota as a number", () => {
