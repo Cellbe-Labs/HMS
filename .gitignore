@@ -44,3 +44,8 @@ desktop.ini
 
 # IntelliJ IDEA
 .idea
+
+# Database CA certificates (DATABASE_SSL_CA)
+/ca/
+*.pem
+.claude
