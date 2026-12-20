@@ -24,7 +24,7 @@ export const radiologyApi = {
   schedule: (id: string, body: { version: number; scheduledAt: string; room: string | null }) => post(id, "schedule", body),
   perform: (id: string, body: { version: number; note: string | null }) => post(id, "perform", body),
   cancel: (id: string, body: { version: number; reason: string }) => post(id, "cancel", body),
-  saveReport: (id: string, body: { version: number; findings: string; impression: string }) => post(id, "report", body),
+  saveReport: (id: string, body: { version: number; findings: string; impression: string; critical: boolean }) => post(id, "report", body),
   verify: (id: string, body: { version: number }) => post(id, "verify", body),
   addAddendum: (id: string, body: { version: number; text: string; reason: string | null }) => post(id, "addenda", body),
 };

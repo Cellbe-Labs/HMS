@@ -76,6 +76,8 @@ export interface OtSurgery {
   notes: OtNotes & { writtenByName: string | null };
   addenda: { id: string; note: string; authorName: string | null; createdAt: string }[];
   items: OtSurgeryItem[];
+  // CSSD instrument sets used in the surgery.
+  sets: OtSurgerySet[];
   version: number;
 }
 
@@ -89,6 +91,29 @@ export interface OtSchedule {
 export const ITEM_KINDS = ["CONSUMABLE", "IMPLANT"] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export const ITEM_KIND_LABELS: Record<ItemKind, string> = { CONSUMABLE: "Consumable", IMPLANT: "Implant" };
+
+// A CSSD set recorded as used in a surgery (checked issued and in date when recorded).
+export interface OtSurgerySet {
+  id: string;
+  setId: string;
+  code: string;
+  name: string;
+  cycleId: string | null;
+  sterileUntil: string | null;
+  issuedAt: string | null;
+  recordedByName: string | null;
+  createdAt: string;
+}
+
+// A set CSSD has issued and that is still sterile, to pick for a surgery.
+export interface OtIssuedSet {
+  id: string;
+  code: string;
+  name: string;
+  sterileUntil: string | null;
+  issuedAt: string | null;
+  issuedToName: string | null;
+}
 
 export interface OtSurgeryItem {
   id: string;

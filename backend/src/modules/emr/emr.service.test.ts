@@ -29,6 +29,12 @@ vi.mock('../lab/index.ts', () => ({
   },
 }));
 
+vi.mock('../radiology/index.ts', () => ({
+  radiologyService: {
+    releasedReports: vi.fn(async () => [{ orderId: 'r1', accessionNumber: 'RAD-1', studyName: 'X-ray chest PA', modality: 'XRAY', bodyPart: null, impression: 'No active disease.', critical: false, verifiedAt: '2026-12-05T09:00:00.000Z', addendumCount: 0 }]),
+  },
+}));
+
 const NOW = new Date('2026-12-06T06:00:00Z');
 
 function problem(overrides: Record<string, unknown> = {}) {
@@ -71,6 +77,7 @@ const { emrService } = await import('./emr.service.ts');
 const { emrRepository: repo } = await import('./emr.repository.ts');
 const { auditService } = await import('../../audit/index.ts');
 const { labService } = await import('../lab/index.ts');
+const { radiologyService } = await import('../radiology/index.ts');
 
 const doctor = makeCtx(['emr.read', 'emr.problems.manage']);
 
@@ -127,6 +134,8 @@ describe('clinical summary', () => {
     expect(s.admissions).toBeNull();
     expect(s.labResults).toEqual([expect.objectContaining({ testName: 'CBC', parameterName: 'Hb', flag: 'L' })]);
     expect(labService.listOrders).toHaveBeenCalledWith(doctor, expect.objectContaining({ patientId: 'patient-1', status: 'VERIFIED' }));
+    expect(s.imagingReports).toEqual([expect.objectContaining({ accessionNumber: 'RAD-1', impression: 'No active disease.' })]);
+    expect(radiologyService.releasedReports).toHaveBeenCalledWith(doctor, 'patient-1', 5);
     expect(s.vitals).toHaveLength(1);
     expect(auditService.record).toHaveBeenCalledWith(doctor, expect.objectContaining({ action: 'read', entity: 'emr_summary', patientId: 'patient-1' }));
   });

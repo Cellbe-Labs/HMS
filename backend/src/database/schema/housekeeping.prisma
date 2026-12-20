@@ -58,6 +58,8 @@ model HousekeepingRequest {
   doneNote        String?                  @map("done_note")
   verifiedAt      DateTime?                @map("verified_at") @db.Timestamptz(3)
   verifiedBy      String?                  @map("verified_by") @db.Uuid
+  // Why the bed could not be set free after verification (it stays under cleaning until freed by hand).
+  bedFreeNote     String?                  @map("bed_free_note")
   cancelledAt     DateTime?                @map("cancelled_at") @db.Timestamptz(3)
   cancelReason    String?                  @map("cancel_reason")
   version         Int                      @default(1)

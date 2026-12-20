@@ -40,6 +40,20 @@ export const cssdRepository = {
   async findSet(branchId: string, id: string, db: Db = prisma) {
     return db.cssdSet.findFirst({ where: { branchId, id } });
   },
+  // Sets out at a department and still in date, for recording one as used in a surgery.
+  async issuedInDate(branchId: string, now: Date, search: string | undefined, take: number) {
+    return prisma.cssdSet.findMany({
+      where: {
+        branchId,
+        isActive: true,
+        status: 'ISSUED',
+        sterileUntil: { gt: now },
+        ...(search ? { OR: [{ code: { contains: search, mode: 'insensitive' } }, { name: { contains: search, mode: 'insensitive' } }] } : {}),
+      },
+      orderBy: [{ code: 'asc' }, { id: 'asc' }],
+      take,
+    });
+  },
   async findSetByCode(branchId: string, code: string, db: Db = prisma) {
     return db.cssdSet.findFirst({ where: { branchId, code } });
   },

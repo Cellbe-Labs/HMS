@@ -12,8 +12,37 @@ import { forgetSessions, forgetUser } from './session-cache.ts';
 import { hashToken, newRefreshToken, signAccessToken } from './tokens.ts';
 
 // Two tabs refreshing at the same moment both send the same token. A token reused within this
-// window is treated as that race, not as theft.
-const REFRESH_REUSE_GRACE_MS = 30_000;
+// window is treated as that race, not as theft. Kept short: inside it a copied token still works.
+export const REFRESH_REUSE_GRACE_MS = 5_000;
+
+// Wrong passwords per IP, kept beside the per-account count. Once one IP has failed this often
+// in the window, its failures stop counting towards account locks: one device cannot keep
+// arbitrary staff locked out (the per-IP login rate limit still slows it down).
+const ipFailures = new Map<string, { count: number; resetAt: number }>();
+const ipFailureLimit = () => Math.max(env.LOGIN_MAX_FAILED_ATTEMPTS * 2, 10);
+
+// Counts this failure and says whether it may count towards the account lock.
+export function noteIpFailure(ip: string | null, now = Date.now()) {
+  const key = ip ?? 'unknown';
+  if (ipFailures.size > 10_000) for (const [k, v] of ipFailures) if (v.resetAt <= now) ipFailures.delete(k);
+  let entry = ipFailures.get(key);
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 0, resetAt: now + env.LOGIN_LOCK_MINUTES * 60_000 };
+    ipFailures.set(key, entry);
+  }
+  entry.count += 1;
+  return entry.count <= ipFailureLimit();
+}
+export const resetIpFailures = () => ipFailures.clear();
+
+// "pr***@hospital.local": enough to spot a pattern in the audit log, without storing what was
+// typed (often a password typed into the email box, or someone else's address).
+export function maskEmail(input: string) {
+  const at = input.lastIndexOf('@');
+  const local = at >= 0 ? input.slice(0, at) : input;
+  const domain = at >= 0 ? input.slice(at + 1).slice(0, 100) : '';
+  return `${local.slice(0, 2)}***${domain ? `@${domain}` : ''}`;
+}
 
 const invalidCredentials = () => unauthorized('Email or password is incorrect.', 'INVALID_CREDENTIALS');
 const sessionExpired = () => unauthorized('Your session has ended. Log in again.', 'SESSION_EXPIRED');
@@ -41,7 +70,14 @@ export const authService = {
       ? { id: user.id, name: user.fullName, hospitalId: user.hospitalId, branchId: user.branchId }
       : { id: null, name: null, hospitalId: null, branchId: null };
     const failed = (reason: string) =>
-      auditService.record(ctx, { action: 'login_failed', entity: 'user', entityId: user?.id ?? null, summary: `${reason} (${input.email})`, actor });
+      auditService.record(ctx, {
+        action: 'login_failed',
+        entity: 'user',
+        entityId: user?.id ?? null,
+        // A known account is identified by entityId; an unknown email is stored masked only.
+        summary: `${reason} (${user ? user.email : maskEmail(input.email)})`,
+        actor,
+      });
 
     if (!user) {
       await failed('Unknown email');
@@ -55,8 +91,9 @@ export const authService = {
     }
 
     if (!passwordOk) {
-      const attempts = await repo.addFailedLogin(user.id);
-      const lock = env.LOGIN_MAX_FAILED_ATTEMPTS > 0 && attempts >= env.LOGIN_MAX_FAILED_ATTEMPTS;
+      const counts = noteIpFailure(ctx.ip);
+      const attempts = counts ? await repo.addFailedLogin(user.id) : 0;
+      const lock = counts && env.LOGIN_MAX_FAILED_ATTEMPTS > 0 && attempts >= env.LOGIN_MAX_FAILED_ATTEMPTS;
       if (lock) await repo.updateUser(user.id, { failedLoginCount: 0, lockedUntil: new Date(Date.now() + env.LOGIN_LOCK_MINUTES * 60_000) });
       await failed(lock ? 'Wrong password, account locked' : 'Wrong password');
       throw invalidCredentials();

@@ -1,7 +1,21 @@
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
+import { auditService } from '../audit/index.ts';
 import type { Permission } from '../modules/auth/permissions.ts';
 import { AppError, forbidden, unauthorized } from './errors.ts';
 import { idempotency } from './idempotency.ts';
+import { logger } from './logger.ts';
+import type { RequestContext } from './request-context.ts';
+
+// A refused permission goes to the audit log (who, which route pattern, what was missing; never
+// ids or patient data). Written outside any transaction and never in the way of the response.
+export function recordAccessDenied(ctx: RequestContext, action: 'access_denied' | 'privilege_escalation_attempt', summary: string) {
+  const failed = (err: unknown) => logger.warn({ requestId: ctx.requestId, name: (err as Error)?.name }, 'Could not audit a refused request');
+  try {
+    Promise.resolve(auditService.record(ctx, { action, entity: 'access', summary: summary.slice(0, 500) })).catch(failed);
+  } catch (err) {
+    failed(err);
+  }
+}
 
 // Every route states who may call it. There is no default: a route without an access rule
 // does not compile, which is how endpoints deny by default.
@@ -28,14 +42,16 @@ const requireUsablePassword: RequestHandler = (req, _res, next) => {
   );
 };
 
-function guard(access: Access): RequestHandler[] {
+function guard(access: Access, method: string, path: string): RequestHandler[] {
   if (access === 'public') return [];
   if (access === 'session') return [requireSession];
   if (access === 'authenticated') return [requireSession, requireUsablePassword];
   const required = 'permission' in access ? [access.permission] : access.anyPermission;
   const requirePermission = (req: Request, _res: Response, next: NextFunction) => {
     const granted = req.ctx.user?.permissions;
-    next(granted && required.some((p) => granted.has(p)) ? undefined : forbidden());
+    if (granted && required.some((p) => granted.has(p))) return next();
+    recordAccessDenied(req.ctx, 'access_denied', `${method.toUpperCase()} ${path}: needs ${required.join(' or ')}`);
+    next(forbidden());
   };
   return [requireSession, requireUsablePassword, requirePermission];
 }
@@ -64,7 +80,7 @@ export function createRouter(): GuardedRouter {
       routeTable.push({ method, path, access });
       // Logged-in POSTs honour an Idempotency-Key header (see idempotency.ts).
       const extra = method === 'post' && access !== 'public' ? [idempotency] : [];
-      router[method](path, ...guard(access), ...extra, ...handlers);
+      router[method](path, ...guard(access, method, path), ...extra, ...handlers);
     };
   return {
     router,

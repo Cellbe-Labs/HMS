@@ -7,6 +7,7 @@ import type { ListSurgeriesQuery } from './ot.schemas.ts';
 const withAddenda = {
   addenda: { orderBy: { createdAt: 'asc' } },
   items: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+  sets: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
 } satisfies Prisma.OtSurgeryInclude;
 export type SurgeryRow = Prisma.OtSurgeryGetPayload<{ include: typeof withAddenda }>;
 
@@ -74,6 +75,21 @@ export const otRepository = {
   },
   async markItems(ids: string[], data: Prisma.OtSurgeryItemUncheckedUpdateManyInput, db: Db) {
     if (ids.length > 0) await db.otSurgeryItem.updateMany({ where: { id: { in: ids } }, data });
+  },
+
+  // ---- CSSD sets used
+  async addSet(data: Prisma.OtSurgerySetUncheckedCreateInput, db: Db) {
+    return db.otSurgerySet.create({ data });
+  },
+  async findSet(surgeryId: string, id: string, db: Db) {
+    return db.otSurgerySet.findFirst({ where: { id, surgeryId, deletedAt: null } });
+  },
+  // The surgery that already recorded this issue of the set, if any (one issue, one surgery).
+  async setIssueUsedIn(setId: string, issuedAt: Date | null, db: Db) {
+    return db.otSurgerySet.findFirst({ where: { setId, issuedAt, deletedAt: null }, select: { surgeryId: true } });
+  },
+  async removeSet(id: string, updatedBy: string, db: Db) {
+    return db.otSurgerySet.update({ where: { id }, data: { deletedAt: new Date(), updatedBy } });
   },
 
   // A day's bookings across theatres, cancelled ones included (shown struck out).

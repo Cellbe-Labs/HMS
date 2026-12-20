@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import { parse as parseYaml } from 'yaml';
 import { auditRoutes } from './audit/audit.routes.ts';
 import { errorHandler, notFoundHandler } from './common/error-handler.ts';
+import { AppError } from './common/errors.ts';
+import { limiter } from './common/rate-limit.ts';
 import { logger, requestErrorObject, requestLogSerializers } from './common/logger.ts';
 import { registerPatientsMergedHandlers } from './common/patients-merged-handlers.ts';
 import { registerPatientDeceasedHandlers } from './common/patient-deceased-handlers.ts';
@@ -107,6 +109,32 @@ const v1Routers = [
   sysadminRoutes,
 ];
 
+const CHANGES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const allowedOrigin = new URL(env.CORS_ORIGIN).origin;
+
+// Defence in depth on top of SameSite=strict cookies: a change sent by a browser must come from
+// the web app. Browsers always send Origin on these; the web app's /api proxy forwards the
+// browser's own Origin (CORS_ORIGIN, or the host the request came through). Requests without
+// Origin (mobile, scripts with a Bearer token) are not affected. The public routes are left
+// open: the website and the patient's link have no staff cookie to misuse.
+export const sameOriginChanges: RequestHandler = (req, _res, next) => {
+  const origin = req.header('origin');
+  if (!origin || !CHANGES.has(req.method) || req.path.startsWith('/public/')) return next();
+  let host: string | null = null;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.origin === allowedOrigin) return next();
+    host = parsed.host;
+  } catch {
+    // "null" or garbage: refused below.
+  }
+  if (host && host === req.host) return next();
+  next(new AppError(403, 'CSRF_ORIGIN', 'This request came from another website and was refused.'));
+};
+
+// The website and the patient's link: per IP, well above a person clicking around.
+const publicLimiter = limiter({ windowMs: 60_000, limit: 120, message: 'Too many requests from this device. Wait a minute and try again.' });
+
 export function createApp(): Express {
   const app = express();
 
@@ -133,13 +161,18 @@ export function createApp(): Express {
     }
   });
 
-  const openApi = parseYaml(readFileSync(openApiPath, 'utf8'));
-  app.get('/api/openapi.json', (_req, res) => {
-    res.json(openApi);
-  });
-  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApi));
+  // The API docs list every route; not published in production.
+  if (env.NODE_ENV !== 'production') {
+    const openApi = parseYaml(readFileSync(openApiPath, 'utf8'));
+    app.get('/api/openapi.json', (_req, res) => {
+      res.json(openApi);
+    });
+    app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApi));
+  }
 
   const v1 = express.Router();
+  v1.use(sameOriginChanges);
+  v1.use('/public', publicLimiter);
   v1.use(authenticate);
   for (const router of v1Routers) v1.use(router);
   app.use('/api/v1', v1);

@@ -116,6 +116,24 @@ function SummaryCards({ summary, timeZone }: { summary: EmrSummary; timeZone: st
           </table>
         )}
       </Section>
+      <Section title="Recent imaging reports" rows={summary.imagingReports} empty="No released imaging reports.">
+        {(rows) => (
+          <ul className="flex flex-col gap-2">
+            {rows.map((r) => (
+              <li key={r.orderId} className="flex flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono">{r.accessionNumber}</span>
+                  <span className="font-medium">{r.studyName}</span>
+                  {r.critical && <StatusPill tone="critical">Critical finding</StatusPill>}
+                  {r.addendumCount > 0 && <StatusPill tone="info">{r.addendumCount === 1 ? "1 addendum" : `${r.addendumCount} addenda`}</StatusPill>}
+                </span>
+                <span className="whitespace-pre-wrap">{r.impression}</span>
+                <span className="font-mono text-label text-ink-muted">Released {at(r.verifiedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
       <Section title="Recent vitals" rows={summary.vitals} empty="No vitals recorded.">
         {(rows) => (
           <ul className="flex flex-col gap-1">
@@ -151,7 +169,7 @@ export function EmrPatientPage({ patientId, banner }: { patientId: string; banne
   return (
     <div className="flex flex-col gap-6">
       {banner}
-      <PageHeader title="Clinical summary" description="Allergies, problems, visits, admissions, verified results and vitals." />
+      <PageHeader title="Clinical summary" description="Allergies, problems, visits, admissions, verified results, imaging reports and vitals." />
       {summary.isPending ? (
         <ContentSkeleton />
       ) : summary.isError ? (

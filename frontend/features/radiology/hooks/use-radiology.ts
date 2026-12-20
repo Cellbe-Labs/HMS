@@ -50,7 +50,7 @@ export type RadiologyAction =
   | { action: "schedule"; scheduledAt: string; room: string | null }
   | { action: "perform"; note: string | null }
   | { action: "cancel"; reason: string }
-  | { action: "report"; findings: string; impression: string }
+  | { action: "report"; findings: string; impression: string; critical: boolean }
   | { action: "verify" }
   | { action: "addendum"; text: string; reason: string | null };
 
@@ -67,7 +67,7 @@ export function useRadiologyAction(order: Pick<RadiologyOrder, "id" | "version">
         case "cancel":
           return radiologyApi.cancel(order.id, { version, reason: vars.reason });
         case "report":
-          return radiologyApi.saveReport(order.id, { version, findings: vars.findings, impression: vars.impression });
+          return radiologyApi.saveReport(order.id, { version, findings: vars.findings, impression: vars.impression, critical: vars.critical });
         case "verify":
           return radiologyApi.verify(order.id, { version });
         case "addendum":

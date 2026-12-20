@@ -659,6 +659,7 @@ export const bloodbankService = {
           requestNumber: request.requestNumber,
           unitId,
           bagNumber: unit.bagNumber,
+          requestedBy: request.createdBy,
           component: unit.component,
           bloodGroup: unit.bloodGroup,
           patientId: request.patientId,

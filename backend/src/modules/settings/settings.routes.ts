@@ -1,3 +1,4 @@
+import { uploadLimiter } from '../../common/rate-limit.ts';
 import multer from 'multer';
 import { createRouter } from '../../common/router.ts';
 import { settingsController as c } from './settings.controller.ts';
@@ -20,7 +21,7 @@ r.get('/public/hospital/logo/:file', 'public', c.openLogo);
 // Every logged-in user can read the hospital profile: it heads every print.
 r.get('/settings/hospital', 'authenticated', c.getHospital);
 r.put('/settings/hospital', updateHospital, c.updateHospital);
-r.post('/settings/hospital/logo', updateHospital, logoUpload.single('file'), c.uploadLogo);
+r.post('/settings/hospital/logo', updateHospital, uploadLimiter, logoUpload.single('file'), c.uploadLogo);
 r.delete('/settings/hospital/logo', updateHospital, c.removeLogo);
 
 r.get('/settings/departments', read, c.listDepartments);

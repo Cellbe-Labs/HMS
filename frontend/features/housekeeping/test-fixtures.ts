@@ -21,6 +21,7 @@ export function cleaningRequest(overrides: Partial<HousekeepingRequest> = {}): H
     doneAt: null,
     doneNote: null,
     verifiedAt: null,
+    bedFreeNote: null,
     verifiedByName: null,
     cancelledAt: null,
     cancelReason: null,

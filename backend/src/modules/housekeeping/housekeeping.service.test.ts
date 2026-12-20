@@ -4,6 +4,7 @@ import { mockDbModule } from '../../test/mock-db.ts';
 
 vi.mock('../../database/client.ts', () => mockDbModule());
 vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() }, diffChanges: vi.fn(() => null) }));
+vi.mock('../../common/logger.ts', () => ({ logger: { warn: vi.fn() } }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map()) } }));
 vi.mock('../staff/index.ts', () => ({ staffService: { names: vi.fn(async (_c: unknown, ids: string[]) => new Map(ids.map((id) => [id, 'Sunita Devi']))) } }));
 vi.mock('../beds/index.ts', () => ({
@@ -36,6 +37,7 @@ function request(overrides: Record<string, unknown> = {}) {
     doneNote: null,
     verifiedAt: null,
     verifiedBy: null,
+    bedFreeNote: null,
     cancelledAt: null,
     cancelReason: null,
     version: 1,
@@ -66,6 +68,9 @@ vi.mock('./housekeeping.repository.ts', () => ({
 const { housekeepingService: svc, turnaroundMinutes } = await import('./housekeeping.service.ts');
 const { housekeepingRepository: repo } = await import('./housekeeping.repository.ts');
 const { bedsService } = await import('../beds/index.ts');
+const { logger } = await import('../../common/logger.ts');
+const { auditService } = await import('../../audit/index.ts');
+const { businessRule, conflict } = await import('../../common/errors.ts');
 const ctx = makeCtx(['housekeeping.manage']);
 
 beforeEach(() => vi.clearAllMocks());
@@ -112,6 +117,40 @@ describe('housekeepingService', () => {
     expect(bedsService.updateStatus).toHaveBeenCalledWith(ctx, 'bed-1', { status: 'FREE', notes: null });
     expect(r.bedFreed).toBe(true);
     expect(r.turnaroundMinutes).toBe(45);
+  });
+
+  it('retries a bed that changed under it, then frees it', async () => {
+    vi.mocked(repo.findRequest).mockResolvedValue(request({ status: 'DONE' }) as never);
+    vi.mocked(repo.updateRequest).mockResolvedValueOnce(request({ status: 'VERIFIED', verifiedAt: NOW }) as never);
+    vi.mocked(bedsService.updateStatus).mockRejectedValueOnce(conflict('changed'));
+    const r = await svc.verify(ctx, 'hk-1', 1);
+    expect(bedsService.updateStatus).toHaveBeenCalledTimes(2);
+    expect(r.bedFreed).toBe(true);
+    expect(r.bedFreeNote).toBeNull();
+  });
+
+  it('records and logs a bed it could not free, instead of failing silently', async () => {
+    vi.mocked(repo.findRequest).mockResolvedValue(request({ status: 'DONE' }) as never);
+    vi.mocked(repo.updateRequest)
+      .mockResolvedValueOnce(request({ status: 'VERIFIED', verifiedAt: NOW, version: 2 }) as never)
+      .mockImplementationOnce(async (_id, data) => request({ status: 'VERIFIED', verifiedAt: NOW, version: 3, ...(data as object) }) as never);
+    vi.mocked(bedsService.updateStatus).mockRejectedValueOnce(businessRule('BED_OCCUPIED', 'The bed is occupied.'));
+    const r = await svc.verify(ctx, 'hk-1', 1);
+    expect(bedsService.updateStatus).toHaveBeenCalledTimes(1);
+    expect(r.bedFreed).toBe(false);
+    expect(r.bedFreeNote).toContain('Set the bed free on the bed board');
+    expect(repo.updateRequest).toHaveBeenLastCalledWith('hk-1', expect.objectContaining({ bedFreeNote: expect.stringContaining('occupied') }), 2, expect.anything());
+    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'hk-1', reason: 'BED_OCCUPIED' }), expect.any(String));
+    expect(auditService.record).toHaveBeenCalledWith(ctx, expect.objectContaining({ summary: expect.stringContaining('not set free') }));
+  });
+
+  it('leaves a bed alone that is no longer under cleaning', async () => {
+    vi.mocked(repo.findRequest).mockResolvedValue(request({ status: 'DONE' }) as never);
+    vi.mocked(repo.updateRequest).mockResolvedValueOnce(request({ status: 'VERIFIED', verifiedAt: NOW }) as never);
+    vi.mocked(bedsService.bedsBriefs).mockResolvedValueOnce(new Map([['bed-1', { id: 'bed-1', code: 'W1-01', status: 'OCCUPIED', wardName: 'General ward' }]]) as never);
+    const r = await svc.verify(ctx, 'hk-1', 1);
+    expect(bedsService.updateStatus).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ bedFreed: false, bedFreeNote: null });
   });
 
   it('cannot cancel a finished cleaning', async () => {

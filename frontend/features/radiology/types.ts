@@ -57,6 +57,8 @@ export interface RadiologyReport {
   status: "DRAFT" | "FINAL";
   findings: string;
   impression: string;
+  // Marked as a critical finding: on release the ordering doctor is alerted.
+  critical: boolean;
   reportedBy: PersonRef | null;
   reportedAt: string;
   verifiedBy: PersonRef | null;

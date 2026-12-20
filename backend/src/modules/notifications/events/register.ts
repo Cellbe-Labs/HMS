@@ -5,9 +5,11 @@ import { notificationsService as s } from '../notifications.service.ts';
 export function registerNotificationHandlers() {
   subscribe('LabResultVerified', (ctx, event, tx) => s.onLabResultVerified(ctx, event, tx));
   subscribe('LabCriticalResult', (ctx, event, tx) => s.onLabCriticalResult(ctx, event, tx));
+  subscribe('RadiologyCriticalFinding', (ctx, event, tx) => s.onRadiologyCriticalFinding(ctx, event, tx));
   subscribe('PharmacyStockLow', (ctx, event, tx) => s.onPharmacyStockLow(ctx, event, tx));
   subscribe('InventoryStockLow', (ctx, event, tx) => s.onInventoryStockLow(ctx, event, tx));
   subscribe('IpdPatientAdmitted', (ctx, event, tx) => s.onIpdPatientAdmitted(ctx, event, tx));
   subscribe('CssdLoadRecalled', (ctx, event, tx) => s.onCssdLoadRecalled(ctx, event, tx));
+  subscribe('BloodbankUnitIssued', (ctx, event, tx) => s.onBloodUnitIssued(ctx, event, tx));
   subscribe('BedsBedReleased', (ctx, event, tx) => s.onBedReleased(ctx, event, tx));
 }

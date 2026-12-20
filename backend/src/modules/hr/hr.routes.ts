@@ -1,3 +1,4 @@
+import { uploadLimiter } from '../../common/rate-limit.ts';
 import multer from 'multer';
 import { env } from '../../config/env.ts';
 import { createRouter } from '../../common/router.ts';
@@ -53,7 +54,7 @@ r.get('/hr/me/leave/balance', apply, c.ownBalance);
 r.get('/hr/credentials', read, c.listCredentials);
 r.post('/hr/credentials', attendance, c.createCredential);
 r.patch('/hr/credentials/:id', attendance, c.updateCredential);
-r.put('/hr/credentials/:id/document', attendance, upload.single('file'), c.uploadCredentialDocument);
+r.put('/hr/credentials/:id/document', attendance, uploadLimiter, upload.single('file'), c.uploadCredentialDocument);
 r.get('/hr/credentials/:id/document', read, c.openCredentialDocument);
 
 r.get('/hr/salary-structures', payRead, c.listStructures);

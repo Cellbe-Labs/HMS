@@ -20,8 +20,21 @@ import { applyApiErrors } from "@/shared/lib/forms";
 import { formatDateTime, formatMoney } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useAddAddendum, useAddItem, useRemoveItem, useSaveNotes, useSurgery, useSurgeryStatus, useTickChecklist } from "../hooks/use-ot";
-import { addendumSchema, cancelSchema, itemSchema, notesSchema, notesToForm, toItemBody, type ItemFormInput, type ItemFormValues, type NotesFormInput, type NotesFormValues } from "../schemas/ot-schemas";
+import { useAddAddendum, useAddItem, useAddSet, useIssuedSets, useRemoveItem, useRemoveSet, useSaveNotes, useSurgery, useSurgeryStatus, useTickChecklist } from "../hooks/use-ot";
+import {
+  addendumSchema,
+  cancelSchema,
+  itemSchema,
+  notesSchema,
+  notesToForm,
+  surgerySetSchema,
+  toItemBody,
+  type ItemFormInput,
+  type ItemFormValues,
+  type NotesFormInput,
+  type NotesFormValues,
+  type SurgerySetFormValues,
+} from "../schemas/ot-schemas";
 import { ANAESTHESIA_LABELS, ITEM_KIND_LABELS, ITEM_KINDS, PRIORITY_LABELS, SURGERY_STATUS, type AnaesthesiaType, type OtSurgery } from "../types";
 
 const errorText = (e: unknown) => applyApiErrors(e, () => undefined, []) ?? "Something went wrong. Try again.";
@@ -267,6 +280,94 @@ export function ItemsCard({ surgery, canRecord }: { surgery: OtSurgery; canRecor
   );
 }
 
+// CSSD instrument sets used: only a set CSSD issued that is still sterile can be recorded, so a
+// recall of its load can be traced to this patient.
+export function SetsCard({ surgery, canRecord }: { surgery: OtSurgery; canRecord: boolean }) {
+  const { hospital } = useSessionInfo();
+  const open = surgery.status === "SCHEDULED" || surgery.status === "IN_PROGRESS";
+  const editable = canRecord && open;
+  const issued = useIssuedSets(editable);
+  const add = useAddSet(surgery.id);
+  const remove = useRemoveSet(surgery.id);
+  const [error, setError] = useState<string | null>(null);
+  const form = useForm<SurgerySetFormValues>({ resolver: zodResolver(surgerySetSchema), defaultValues: { setId: "" } });
+  if (!editable && surgery.sets.length === 0) return null;
+  const recorded = new Set(surgery.sets.map((s) => s.setId));
+  const choices = (issued.data ?? []).filter((s) => !recorded.has(s.id));
+
+  return (
+    <Card title="Instrument sets (CSSD)" description={open ? "Sets issued by CSSD and still sterile. The sterilisation load is kept for recall tracing." : undefined}>
+      {error && (
+        <Alert tone="warning" title="Not saved">
+          {error}
+        </Alert>
+      )}
+      {surgery.sets.length > 0 ? (
+        <ul className="flex flex-col divide-y divide-border">
+          {surgery.sets.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span>
+                <span className="font-mono">{s.code}</span> {s.name}
+                {s.sterileUntil && (
+                  <span className="text-label text-ink-muted">
+                    {" "}
+                    sterile until <span className="font-mono">{formatDateTime(s.sterileUntil, hospital.timezone)}</span>
+                  </span>
+                )}
+              </span>
+              {editable && (
+                <Button
+                  variant="secondary"
+                  disabled={remove.isPending}
+                  onClick={() => {
+                    setError(null);
+                    remove.mutate(s.id, { onSuccess: () => toast("Set removed"), onError: (e) => setError(errorText(e)) });
+                  }}
+                >
+                  Remove set
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-ink-muted">No set recorded yet.</p>
+      )}
+      {editable && (
+        <form
+          noValidate
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={form.handleSubmit((values) => {
+            setError(null);
+            add.mutate(values.setId, {
+              onSuccess: () => {
+                toast("Set recorded");
+                form.reset({ setId: "" });
+              },
+              onError: (e) => setError(errorText(e)),
+            });
+          })}
+        >
+          <Field label="Set used" htmlFor="surgery-set" required error={form.formState.errors.setId?.message} hint={issued.isSuccess && choices.length === 0 ? "No issued sterile set. Ask CSSD to issue one." : undefined}>
+            <Select id="surgery-set" className="min-w-64" invalid={!!form.formState.errors.setId} disabled={!issued.isSuccess} {...form.register("setId")}>
+              <option value="">{issued.isPending ? "Finding issued sets" : "Pick from issued sets"}</option>
+              {choices.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} {s.name}
+                  {s.issuedToName ? ` (${s.issuedToName})` : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button type="submit" variant="secondary" disabled={add.isPending}>
+            Record set
+          </Button>
+        </form>
+      )}
+    </Card>
+  );
+}
+
 function AddendaCard({ surgery, canRecord }: { surgery: OtSurgery; canRecord: boolean }) {
   const { hospital } = useSessionInfo();
   const add = useAddAddendum(surgery.id);
@@ -489,6 +590,7 @@ export function SurgeryPage({ surgeryId, renderPatient }: { surgeryId: string; r
         <NotesCard surgery={surgery} canRecord={canRecord} />
       </div>
       <ItemsCard surgery={surgery} canRecord={canRecord} />
+      <SetsCard surgery={surgery} canRecord={canRecord} />
       <AddendaCard surgery={surgery} canRecord={canRecord} />
     </div>
   );

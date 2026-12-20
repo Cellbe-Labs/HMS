@@ -25,10 +25,14 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   password_change: "Password changed",
   password_reset: "Password reset",
   permissions_change: "Permissions changed",
+  access_denied: "Access refused",
+  privilege_escalation_attempt: "Tried to raise access",
 };
 
 const ACTION_TONES: Partial<Record<AuditAction, Tone>> = {
   login_failed: "critical",
+  privilege_escalation_attempt: "critical",
+  access_denied: "warning",
   deactivate: "warning",
   delete: "warning",
   password_reset: "warning",

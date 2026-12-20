@@ -82,6 +82,7 @@ model OtSurgery {
 
   addenda OtAddendum[]
   items   OtSurgeryItem[]
+  sets    OtSurgerySet[]
 
   @@unique([branchId, surgeryNumber])
   @@index([branchId, theatreId, plannedStart])
@@ -151,5 +152,36 @@ model OtSurgeryItem {
 
   @@index([surgeryId])
   @@map("ot_surgery_item")
+  @@schema("ot")
+}
+
+// A CSSD instrument set used in a surgery (set id from the cssd module), checked as issued and in
+// date when recorded. Copied at the time so the record reads the same after the set is reprocessed.
+// A line recorded by mistake is kept, marked deleted.
+model OtSurgerySet {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  hospitalId   String    @map("hospital_id") @db.Uuid
+  branchId     String    @map("branch_id") @db.Uuid
+  surgeryId    String    @map("surgery_id") @db.Uuid
+  setId        String    @map("set_id") @db.Uuid
+  setCode      String    @map("set_code")
+  setName      String    @map("set_name")
+  // The sterilisation cycle and expiry of the set when it was used, for tracing a recall.
+  cycleId      String?   @map("cycle_id") @db.Uuid
+  sterileUntil DateTime? @map("sterile_until") @db.Timestamptz(3)
+  // When the set was issued by CSSD: one issue is used in one surgery.
+  issuedAt     DateTime? @map("issued_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedBy    String?   @map("updated_by") @db.Uuid
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  surgery OtSurgery @relation(fields: [surgeryId], references: [id])
+
+  @@index([surgeryId])
+  @@index([setId, issuedAt])
+  @@index([cycleId])
+  @@map("ot_surgery_set")
   @@schema("ot")
 }

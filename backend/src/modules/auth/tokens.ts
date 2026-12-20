@@ -5,6 +5,9 @@ import { env } from '../../config/env.ts';
 // Stamped into every access token. It keeps the product's former name (Hospita) on purpose:
 // changing it would log every user out.
 const ISSUER = 'hospita-api';
+// Required on verify, so no other token signed by this API (the patient portal uses its own key,
+// issuer and audience) can ever pass as a staff token.
+const AUDIENCE = 'hospital-staff';
 
 // The access token names the user and the session (the refresh token family) it belongs to,
 // so ending a session also stops its access tokens straight away.
@@ -12,17 +15,20 @@ export function signAccessToken(userId: string, sessionId: string) {
   return jwt.sign({ sid: sessionId }, env.JWT_ACCESS_SECRET, {
     subject: userId,
     issuer: ISSUER,
+    audience: AUDIENCE,
     algorithm: 'HS256',
     expiresIn: env.ACCESS_TOKEN_TTL_MINUTES * 60,
   });
 }
 
-// Null for a missing, expired or tampered token.
-export function verifyAccessToken(token: string): { userId: string; sessionId: string | null } | null {
+// Null for a missing, expired or tampered token, or one without a session (sid): every access
+// token names its session, so ending the session stops it.
+export function verifyAccessToken(token: string): { userId: string; sessionId: string } | null {
   try {
-    const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, { issuer: ISSUER, algorithms: ['HS256'] });
+    const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, { issuer: ISSUER, audience: AUDIENCE, algorithms: ['HS256'] });
     if (typeof payload !== 'object' || typeof payload.sub !== 'string') return null;
-    return { userId: payload.sub, sessionId: typeof payload.sid === 'string' ? payload.sid : null };
+    if (typeof payload.sid !== 'string' || payload.sid.length === 0) return null;
+    return { userId: payload.sub, sessionId: payload.sid };
   } catch {
     return null;
   }

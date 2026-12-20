@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeCtx } from '../../test/context.ts';
 import { mockDbModule } from '../../test/mock-db.ts';
-import { cycleOutcome, issueBlock, loadBlock } from './lifecycle.ts';
+import { cycleOutcome, issueBlock, loadBlock, useBlock } from './lifecycle.ts';
 
 vi.mock('../../database/client.ts', () => mockDbModule());
 vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn(), recordMany: vi.fn() }, diffChanges: vi.fn(() => null) }));
@@ -53,6 +53,7 @@ vi.mock('./cssd.repository.ts', () => ({
     updateCycle: vi.fn(async (_id: string, d: Record<string, unknown>) => cycle(d)),
     cycleNumbers: vi.fn(async () => new Map([['cyc-1', 'CSSD-2026-000001']])),
     listCycles: vi.fn(async () => ({ rows: [cycle()], total: 1 })),
+    issuedInDate: vi.fn(async () => [set({ status: 'ISSUED', issuedAt: NOW })]),
   },
 }));
 
@@ -86,6 +87,15 @@ describe('lifecycle rules', () => {
     expect(issueBlock(set() as never, NOW)).toBeNull();
     expect(issueBlock(set({ sterileUntil: NOW }) as never, NOW)?.code).toBe('SET_EXPIRED');
     for (const status of ['DIRTY', 'ISSUED', 'IN_CYCLE', 'NEEDS_REPROCESSING']) expect(issueBlock(set({ status }) as never, NOW)?.code).toBe('INVALID_STATUS_CHANGE');
+  });
+
+  it('lets a surgery use only an issued, in-date, active set', () => {
+    const issued = { status: 'ISSUED', issuedAt: NOW };
+    expect(useBlock(set(issued) as never, NOW)).toBeNull();
+    expect(useBlock(set({ ...issued, sterileUntil: NOW }) as never, NOW)?.code).toBe('SET_EXPIRED');
+    expect(useBlock(set({ ...issued, isActive: false }) as never, NOW)?.code).toBe('SET_INACTIVE');
+    expect(useBlock(set({ status: 'NEEDS_REPROCESSING' }) as never, NOW)?.code).toBe('SET_RECALLED');
+    for (const status of ['AVAILABLE', 'DIRTY', 'IN_CYCLE']) expect(useBlock(set({ status }) as never, NOW)?.code).toBe('SET_NOT_ISSUED');
   });
 
   it('reads indicator results', () => {
@@ -152,6 +162,22 @@ describe('issue and return', () => {
 
   it('cannot take back a set that is not out', async () => {
     await expect(cssdService.returnSet(ctx, 'set-1', { version: 1, note: null })).rejects.toMatchObject({ code: 'INVALID_STATUS_CHANGE' });
+  });
+});
+
+describe('for OT', () => {
+  it('gives a surgery the set with its cycle, or refuses one not issued', async () => {
+    vi.mocked(repo.findSet).mockResolvedValueOnce(set({ status: 'ISSUED', issuedAt: NOW }) as never);
+    expect(await cssdService.setForSurgery(ctx, 'set-1')).toMatchObject({ id: 'set-1', code: 'LAP-01', cycleId: 'cyc-1', issuedAt: NOW });
+    await expect(cssdService.setForSurgery(ctx, 'set-1')).rejects.toMatchObject({ code: 'SET_NOT_ISSUED' });
+    vi.mocked(repo.findSet).mockResolvedValueOnce(null);
+    await expect(cssdService.setForSurgery(ctx, 'set-x')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('lists issued sets in date', async () => {
+    const rows = await cssdService.issuedSetsInDate(ctx, 'LAP');
+    expect(repo.issuedInDate).toHaveBeenCalledWith(ctx.user.branchId, NOW, 'LAP', 50);
+    expect(rows).toEqual([expect.objectContaining({ id: 'set-1', code: 'LAP-01' })]);
   });
 });
 

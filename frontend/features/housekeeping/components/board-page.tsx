@@ -48,7 +48,17 @@ function Actions({ r, onOpen }: { r: BoardRequest; onOpen: (o: Open) => void }) 
           onClick={() =>
             move.mutate(
               { request: r, move: { kind: "verify" } },
-              { onSuccess: (v) => toast("bedFreed" in v && v.bedFreed ? `Verified; bed ${r.bed?.code} is free` : "Cleaning verified"), onError: (e) => toast(e.message) },
+              {
+                onSuccess: (v) =>
+                  toast(
+                    "bedFreed" in v && v.bedFreed
+                      ? `Verified; bed ${r.bed?.code} is free`
+                      : v.bedFreeNote
+                        ? `Verified, but bed ${r.bed?.code} is still under cleaning: ${v.bedFreeNote}`
+                        : "Cleaning verified",
+                  ),
+                onError: (e) => toast(e.message),
+              },
             )
           }
         >

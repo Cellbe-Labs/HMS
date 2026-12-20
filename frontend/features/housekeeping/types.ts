@@ -45,6 +45,8 @@ export interface HousekeepingRequest {
   doneAt: string | null;
   doneNote: string | null;
   verifiedAt: string | null;
+  // Why the bed could not be set free after verification; free it on the bed board.
+  bedFreeNote: string | null;
   verifiedByName: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;

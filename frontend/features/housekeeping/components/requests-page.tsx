@@ -24,7 +24,16 @@ export function CleaningRequestsPage() {
     { key: "area", header: "Area", cell: (r) => r.area },
     { key: "type", header: "Type", cell: (r) => CLEANING_TYPE_LABELS[r.cleaningType] },
     { key: "priority", header: "Priority", sortKey: "priority", cell: (r) => <StatusPill tone={PRIORITY[r.priority].tone}>{PRIORITY[r.priority].label}</StatusPill> },
-    { key: "status", header: "Status", cell: (r) => <StatusPill tone={STATUS[r.status].tone}>{STATUS[r.status].label}</StatusPill> },
+    {
+      key: "status",
+      header: "Status",
+      cell: (r) => (
+        <span className="flex flex-col gap-1">
+          <StatusPill tone={STATUS[r.status].tone}>{STATUS[r.status].label}</StatusPill>
+          {r.bedFreeNote && <span className="text-caption text-warning">Bed not freed: {r.bedFreeNote}</span>}
+        </span>
+      ),
+    },
     { key: "staff", header: "Staff", cell: (r) => r.assignedStaff?.name ?? "—" },
     { key: "created", header: "Asked at", sortKey: "createdAt", cell: (r) => <span className="font-mono text-label whitespace-nowrap">{formatDateTime(r.createdAt, hospital.timezone)}</span> },
     { key: "verified", header: "Verified at", sortKey: "verifiedAt", cell: (r) => <span className="font-mono text-label whitespace-nowrap">{formatDateTime(r.verifiedAt, hospital.timezone)}</span> },

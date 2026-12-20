@@ -1,4 +1,4 @@
-import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type { ErrorRequestHandler, Request, RequestHandler } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { Prisma } from '../database/client.ts';
@@ -10,9 +10,29 @@ export const notFoundHandler: RequestHandler = (req, res) => {
   res.status(404).json({ code: 'NOT_FOUND', message: `No route for ${req.method} ${req.path}.`, details: null });
 };
 
+// Refused logins, permissions and rate limits are what probing looks like: one warn line each,
+// with who and where, never the query string, headers or body.
+const SUSPICIOUS = new Set([401, 403, 429]);
+function logSuspicious(req: Request, status: number, code: string) {
+  if (!SUSPICIOUS.has(status)) return;
+  logger.warn(
+    { requestId: req.ctx?.requestId, userId: req.ctx?.user?.id ?? null, ip: req.ctx?.ip ?? req.ip ?? null, code, method: req.method, path: req.originalUrl.split('?')[0] },
+    'Request refused',
+  );
+}
+
+// Only what identifies an unexpected error. Prisma errors carry the query and its arguments
+// (patient data) in the message and meta, so neither is logged in full.
+export function errorSummary(err: unknown) {
+  const e = (err ?? {}) as { name?: unknown; code?: unknown; message?: unknown };
+  const message = typeof e.message === 'string' ? e.message.trim().split('\n')[0]!.slice(0, 200) : undefined;
+  return { name: typeof e.name === 'string' ? e.name : typeof err, code: typeof e.code === 'string' ? e.code : undefined, message };
+}
+
 // The one place errors become HTTP responses, always as { code, message, details }.
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof AppError) {
+    logSuspicious(req, err.status, err.code);
     res.status(err.status).json({ code: err.code, message: err.message, details: err.details ?? null });
     return;
   }
@@ -73,7 +93,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     return;
   }
 
-  logger.error({ err, requestId: req.ctx?.requestId }, 'Unhandled error');
+  logger.error({ error: errorSummary(err), requestId: req.ctx?.requestId }, 'Unhandled error');
   res.status(500).json({
     code: 'INTERNAL_ERROR',
     message: 'Something went wrong. Try again, and contact IT if it keeps happening.',

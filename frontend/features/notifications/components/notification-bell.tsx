@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BedDouble, BrushCleaning, FlaskConical, Package, Pill, SprayCan, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Bell, BedDouble, BrushCleaning, Droplet, FlaskConical, Package, Pill, ScanLine, SprayCan, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/shared/components/button";
@@ -20,12 +20,17 @@ import type { Notification, NotificationKind } from "../types";
 const icons: Record<NotificationKind, LucideIcon> = {
   LAB_RESULT: FlaskConical,
   LAB_CRITICAL: TriangleAlert,
+  RADIOLOGY_CRITICAL: ScanLine,
   PHARMACY_STOCK_LOW: Pill,
   INVENTORY_STOCK_LOW: Package,
   IPD_ADMISSION: BedDouble,
   CSSD_RECALL: SprayCan,
   BED_TO_CLEAN: BrushCleaning,
+  BLOOD_ISSUED: Droplet,
 };
+
+// Kinds that stay on top until acknowledged (as the API lists them with ?critical=true).
+const CRITICAL_KINDS: readonly NotificationKind[] = ["LAB_CRITICAL", "RADIOLOGY_CRITICAL"];
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -113,7 +118,7 @@ function NotificationPanel({ hasCritical, onClose }: { hasCritical: boolean; onC
   const markAll = useMarkAllNotificationsRead();
   // Unacknowledged critical alerts are shown above, not twice.
   const pending = critical.data?.data ?? [];
-  const others = (recent.data?.data ?? []).filter((n) => !(n.kind === "LAB_CRITICAL" && !n.acknowledgedAt));
+  const others = (recent.data?.data ?? []).filter((n) => !(CRITICAL_KINDS.includes(n.kind) && !n.acknowledgedAt));
   const anyUnread = (recent.data?.data ?? []).some((n) => !n.readAt);
 
   return (

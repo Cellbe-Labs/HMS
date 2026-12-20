@@ -31,6 +31,7 @@ export function summary(overrides: Partial<EmrSummary> = {}): EmrSummary {
     opdVisits: [{ id: "o1", visitNumber: "OPD-000001", status: "COMPLETED", doctorName: "Dr Rao", startedAt: "2026-12-01T04:30:00Z", completedAt: "2026-12-01T05:00:00Z" }],
     admissions: null,
     labResults: [{ orderId: "l1", orderNumber: "LAB-1", verifiedAt: "2026-12-02T04:30:00Z", testName: "CBC", parameterName: "Hb", value: "9.1", unit: "g/dL", referenceRange: "12-15", flag: "L" }],
+    imagingReports: [{ orderId: "r1", accessionNumber: "RAD-000001", studyName: "X-ray chest PA", modality: "XRAY", bodyPart: null, impression: "No active disease.", critical: false, verifiedAt: "2026-12-03T04:30:00Z", addendumCount: 0 }],
     vitals: [],
     ...overrides,
   };

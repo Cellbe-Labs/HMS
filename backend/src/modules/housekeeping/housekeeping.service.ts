@@ -1,5 +1,6 @@
 import { auditService } from '../../audit/index.ts';
-import { businessRule, notFound } from '../../common/errors.ts';
+import { AppError, businessRule, notFound } from '../../common/errors.ts';
+import { logger } from '../../common/logger.ts';
 import { assertVersion } from '../../common/optimistic-lock.ts';
 import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
@@ -32,6 +33,29 @@ const asChecklist = (value: unknown): ChecklistItem[] => (Array.isArray(value) ?
 const asItems = (value: unknown): string[] => (Array.isArray(value) ? (value as string[]) : []);
 
 // Minutes from the request to its verification, or null while it is still open.
+// Frees a bed still under cleaning after its clean was verified. bedsService.updateStatus runs its
+// own write (and audit), so it follows the verify commit. A bed taken or reserved meanwhile is left
+// as it is. A clash (the bed changed between the read and the write) is retried once; any other
+// failure is returned as a note instead of being lost, so the bed is not left CLEANING unseen.
+export async function freeCleanedBed(ctx: AuthedContext, bedId: string): Promise<{ freed: boolean; note: string | null; code: string | null }> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const bed = (await bedsService.bedsBriefs(ctx.user.branchId, [bedId])).get(bedId);
+      if (!bed) return { freed: false, note: 'The bed was not found. Check the bed board.', code: 'NOT_FOUND' };
+      if (bed.status !== 'CLEANING') return { freed: false, note: null, code: null };
+      await bedsService.updateStatus(ctx, bedId, { status: 'FREE', notes: null });
+      return { freed: true, note: null, code: null };
+    } catch (error) {
+      lastError = error;
+      if (!(error instanceof AppError && error.status === 409)) break;
+    }
+  }
+  const code = lastError instanceof AppError ? lastError.code : 'UNEXPECTED';
+  const why = lastError instanceof AppError ? lastError.message : 'The bed board could not be updated.';
+  return { freed: false, note: `${why} Set the bed free on the bed board.`, code };
+}
+
 export function turnaroundMinutes(r: Pick<HousekeepingRequest, 'createdAt' | 'verifiedAt'>) {
   return r.verifiedAt ? Math.round((r.verifiedAt.getTime() - r.createdAt.getTime()) / MINUTE) : null;
 }
@@ -68,6 +92,7 @@ async function present(ctx: AuthedContext, rows: HousekeepingRequest[]) {
     doneAt: r.doneAt,
     doneNote: r.doneNote,
     verifiedAt: r.verifiedAt,
+    bedFreeNote: r.bedFreeNote,
     verifiedByName: r.verifiedBy ? (userNames.get(r.verifiedBy) ?? null) : null,
     cancelledAt: r.cancelledAt,
     cancelReason: r.cancelReason,
@@ -213,20 +238,18 @@ export const housekeepingService = {
       return after;
     });
     let bedFreed = false;
+    let final = row;
     if (row.bedId) {
-      // bedsService.updateStatus runs its own write (and audit), so it follows the commit. Only a
-      // bed still under cleaning is freed: one taken or reserved meanwhile is left as it is.
-      const bed = (await bedsService.bedsBriefs(ctx.user.branchId, [row.bedId])).get(row.bedId);
-      if (bed?.status === 'CLEANING') {
-        try {
-          await bedsService.updateStatus(ctx, row.bedId, { status: 'FREE', notes: null });
-          bedFreed = true;
-        } catch {
-          bedFreed = false;
-        }
+      const freed = await freeCleanedBed(ctx, row.bedId);
+      bedFreed = freed.freed;
+      if (freed.note) {
+        // Kept on the request and returned, so the supervisor sees the bed still needs freeing by hand.
+        logger.warn({ requestId: row.id, bedId: row.bedId, reason: freed.code }, 'Verified cleaning could not free the bed');
+        final = await repo.updateRequest(row.id, { bedFreeNote: freed.note, updatedBy: ctx.user.id }, row.version, prisma);
+        await auditService.record(ctx, { action: 'update', entity: 'housekeeping_request', entityId: row.id, summary: `Bed ${row.bedCode ?? ''} not set free after verification: ${freed.note}` });
       }
     }
-    return { ...(await presentOne(ctx, row)), bedFreed };
+    return { ...(await presentOne(ctx, final)), bedFreed };
   },
 
   async cancel(ctx: AuthedContext, id: string, version: number, reason: string) {

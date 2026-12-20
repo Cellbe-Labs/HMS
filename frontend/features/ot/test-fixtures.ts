@@ -1,4 +1,4 @@
-import type { OtSurgery, OtSurgeryItem } from "./types";
+import type { OtSurgery, OtIssuedSet, OtSurgeryItem, OtSurgerySet } from "./types";
 
 export const surgeryItem = (over: Partial<OtSurgeryItem> = {}): OtSurgeryItem => ({
   id: "item-1",
@@ -41,6 +41,30 @@ export const surgery = (over: Partial<OtSurgery> = {}): OtSurgery => ({
   notes: { findings: null, procedureDone: null, implants: null, bloodLossMl: null, complications: null, asaGrade: null, airway: null, anaesthesiaDrugs: null, anaesthesiaStart: null, anaesthesiaEnd: null, writtenByName: null },
   addenda: [],
   items: [],
+  sets: [],
   version: 1,
+  ...over,
+});
+
+export const surgerySet = (over: Partial<OtSurgerySet> = {}): OtSurgerySet => ({
+  id: "line-1",
+  setId: "set-1",
+  code: "LAP-01",
+  name: "Laparotomy set",
+  cycleId: "cyc-1",
+  sterileUntil: "2026-12-20T00:00:00.000Z",
+  issuedAt: "2026-12-06T03:00:00.000Z",
+  recordedByName: "Nurse Asha",
+  createdAt: "2026-12-06T04:00:00.000Z",
+  ...over,
+});
+
+export const issuedSet = (over: Partial<OtIssuedSet> = {}): OtIssuedSet => ({
+  id: "set-1",
+  code: "LAP-01",
+  name: "Laparotomy set",
+  sterileUntil: "2026-12-20T00:00:00.000Z",
+  issuedAt: "2026-12-06T03:00:00.000Z",
+  issuedToName: "Main OT",
   ...over,
 });

@@ -22,6 +22,7 @@ vi.mock('./passwords.ts', async () => ({ ...(await vi.importActual<object>('./pa
 const { usersService } = await import('./users.service.ts');
 const { passwordPolicy } = await import('./passwords.ts');
 const { authRepository: repo } = await import('./auth.repository.ts');
+const { auditService } = await import('../../audit/index.ts');
 
 const ADMIN_ROLE = { id: 'role-admin', isSystem: true, name: 'Admin', permissions: [{ permissionKey: 'roles.update' }] };
 const NURSE_ROLE = { id: 'role-nurse', isSystem: false, name: 'Nurse', permissions: [] };
@@ -160,6 +161,7 @@ describe('privilege escalation', () => {
   ])('cannot %s an account with more access', async (_name, call) => {
     vi.mocked(repo.findUser).mockResolvedValue(userRecord({ roles: [ADMIN_ROLE] }) as never);
     await expect(call()).rejects.toMatchObject({ status: 403, code: 'TARGET_MORE_PRIVILEGED' });
+    expect(auditService.record).toHaveBeenCalledWith(manager, expect.objectContaining({ action: 'privilege_escalation_attempt', entity: 'access' }));
   });
 });
 

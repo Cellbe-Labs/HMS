@@ -22,7 +22,7 @@ import type {
   UpdateSetInput,
 } from './cssd.schemas.ts';
 import { publishLoadRecalled } from './events/load-recalled.ts';
-import { cycleOutcome, isExpired, issueBlock, loadBlock, sterileUntil } from './lifecycle.ts';
+import { cycleOutcome, isExpired, issueBlock, loadBlock, sterileUntil, useBlock } from './lifecycle.ts';
 
 const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 const SET_FIELDS = ['code', 'name', 'contents', 'departmentId', 'sterileDays', 'isActive'] as const;
@@ -202,6 +202,31 @@ export const cssdService = {
       return after;
     });
     return oneSet(ctx, row);
+  },
+
+  // ---- For OT (cssd.read not needed: the caller checks its own permission) ----------------------
+
+  // Sets issued and in date, that a surgery record can name as used.
+  async issuedSetsInDate(ctx: AuthedContext, search?: string) {
+    const rows = await repo.issuedInDate(ctx.user.branchId, new Date(), search, 50);
+    const departments = await settingsService.departmentNames(ctx, rows.flatMap((r) => (r.issuedToDepartmentId ? [r.issuedToDepartmentId] : [])));
+    return rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      sterileUntil: r.sterileUntil?.toISOString() ?? null,
+      issuedAt: r.issuedAt?.toISOString() ?? null,
+      issuedToName: r.issuedToDepartmentId ? (departments.get(r.issuedToDepartmentId) ?? null) : null,
+    }));
+  },
+
+  // The set as used in a surgery now: refused unless issued, in use and in date. Returns what the
+  // surgery record keeps (cycle and expiry for tracing a recall, issue time so one issue is used once).
+  async setForSurgery(ctx: AuthedContext, setId: string, db: Db = prisma) {
+    const s = await setOrThrow(ctx, setId, db);
+    const block = useBlock(s, new Date());
+    if (block) throw businessRule(block.code, `Set ${s.code}: ${block.message}`);
+    return { id: s.id, code: s.code, name: s.name, cycleId: s.lastCycleId, sterileUntil: s.sterileUntil, issuedAt: s.issuedAt };
   },
 
   // Back from a department: used, so it goes into the next cycle. A recalled set brought back

@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PatientAppointmentsTab } from "@/features/appointments";
 import { BillingTimelineSource, PatientBillingTab, PatientServicesTab } from "@/features/billing";
+import { PatientBloodTab } from "@/features/bloodbank";
 import { IpdTimelineSource } from "@/features/ipd";
 import { LabTimelineSource, PatientLabTab } from "@/features/lab";
 import { OpdTimelineSource, PatientOpdTab } from "@/features/opd";
 import { PatientPharmacyTab, PharmacyTimelineSource } from "@/features/pharmacy";
+import { PatientImagingTab } from "@/features/radiology";
 import { PatientProfilePage, QuickActionLink } from "@/features/patients";
 import { AdmitPatientAction } from "./admit-action";
 import { PatientLinkTab } from "@/features/portal";
@@ -37,6 +39,8 @@ async function Profile({ params }: { params: PageProps<"/patients/[id]">["params
         { key: "appointments", label: "Appointments", permission: "appointments.read", content: <PatientAppointmentsTab patientId={id} /> },
         { key: "opd", label: "OPD visits", permission: "opd.visits.list", content: <PatientOpdTab patientId={id} /> },
         { key: "lab", label: "Lab orders", permission: "lab.read", content: <PatientLabTab patientId={id} /> },
+        { key: "imaging", label: "Imaging", permission: "radiology.read", content: <PatientImagingTab patientId={id} /> },
+        { key: "blood", label: "Blood", permission: "bloodbank.read", content: <PatientBloodTab patientId={id} /> },
         { key: "pharmacy", label: "Pharmacy", permission: "pharmacy.read", content: <PatientPharmacyTab patientId={id} /> },
         { key: "billing", label: "Bills and payments", permission: "billing.read", content: <PatientBillingTab patientId={id} /> },
         { key: "services", label: "Services used", permission: "billing.read", content: <PatientServicesTab patientId={id} /> },

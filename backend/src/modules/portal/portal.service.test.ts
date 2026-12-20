@@ -83,6 +83,16 @@ describe('sharing a link', () => {
   });
 });
 
+describe('portal session tokens', () => {
+  it('are signed with their own key: one signed with the staff key does not open the portal', async () => {
+    const jwt = (await import('jsonwebtoken')).default;
+    const { env } = await import('../../config/env.ts');
+    const withStaffKey = jwt.sign({}, env.JWT_ACCESS_SECRET, { subject: 'link-1', audience: 'hospital-portal', issuer: 'hospital-api', algorithm: 'HS256' });
+    expect(verifyPortalSession(withStaffKey)).toBeNull();
+    expect(verifyPortalSession(signPortalSession('link-1'))).toBe('link-1');
+  });
+});
+
 describe('opening a link', () => {
   const details = { token: 'x'.repeat(43), dateOfBirth: '1984-03-14', phoneLast4: '3210' };
 

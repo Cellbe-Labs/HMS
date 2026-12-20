@@ -1,6 +1,7 @@
 import { auditService } from '../../audit/index.ts';
 import { businessRule, notFound } from '../../common/errors.ts';
 import { assertVersion } from '../../common/optimistic-lock.ts';
+import { publish } from '../../common/events.ts';
 import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { env } from '../../config/env.ts';
@@ -68,6 +69,7 @@ function present(ctx: AuthedContext, row: RadiologyOrderRow, patient: PatientRef
             status: row.report.status,
             findings: row.report.findings,
             impression: row.report.impression,
+            critical: row.report.critical,
             reportedBy: user(row.report.reportedBy),
             reportedAt: row.report.reportedAt.toISOString(),
             verifiedBy: user(row.report.verifiedBy),
@@ -149,6 +151,26 @@ export const radiologyService = {
       await auditService.record(ctx, { action: 'read', entity: 'radiology_order', entityId: query.patientId, patientId: query.patientId, summary: 'Viewed imaging orders of a patient' });
     }
     return toPage(rows.map((r) => summary(r, patients.get(r.patientId), staff)), total, query);
+  },
+
+  // Released reports of a patient, newest first, for the clinical summary (the caller audits the
+  // read). Only released reports: drafts never leave radiology.
+  async releasedReports(ctx: AuthedContext, patientId: string, limit: number) {
+    const rows = await repo.releasedForPatient(ctx.user.branchId, patientId, limit);
+    return rows
+      .filter((r) => r.report)
+      .map((r) => ({
+        orderId: r.id,
+        accessionNumber: r.accessionNumber,
+        studyName: r.studyName,
+        modality: r.modality,
+        bodyPart: r.bodyPart,
+        impression: r.report!.impression,
+        critical: r.report!.critical,
+        verifiedAt: r.report!.verifiedAt?.toISOString() ?? null,
+        addendumCount: r.addenda.length,
+      }))
+      .sort((a, b) => (b.verifiedAt ?? '').localeCompare(a.verifiedAt ?? ''));
   },
 
   async getOrder(ctx: AuthedContext, id: string) {
@@ -272,9 +294,9 @@ export const radiologyService = {
       requireStatus(before, ['PERFORMED', 'REPORTED'], 'Mark the study as performed before writing its report.');
       const now = new Date();
       if (before.report) {
-        await repo.updateReport(before.id, { findings: input.findings, impression: input.impression, reportedBy: ctx.user.id, reportedAt: now, updatedBy: ctx.user.id }, tx);
+        await repo.updateReport(before.id, { findings: input.findings, impression: input.impression, critical: input.critical, reportedBy: ctx.user.id, reportedAt: now, updatedBy: ctx.user.id }, tx);
       } else {
-        await repo.createReport({ ...scope(ctx), ...stamp(ctx), orderId: before.id, findings: input.findings, impression: input.impression, status: 'DRAFT', reportedBy: ctx.user.id, reportedAt: now }, tx);
+        await repo.createReport({ ...scope(ctx), ...stamp(ctx), orderId: before.id, findings: input.findings, impression: input.impression, critical: input.critical, status: 'DRAFT', reportedBy: ctx.user.id, reportedAt: now }, tx);
       }
       const after = await repo.update(before.id, { status: 'REPORTED', updatedBy: ctx.user.id }, input.version, tx);
       await auditService.record(
@@ -294,7 +316,8 @@ export const radiologyService = {
     return radiologyService.detail(ctx, row);
   },
 
-  // A second radiologist checks and releases the report. After this it never changes.
+  // A second radiologist checks and releases the report. After this it never changes. A report
+  // marked critical alerts the ordering doctor (RadiologyCriticalFinding), in the same transaction.
   async verify(ctx: AuthedContext, id: string, expectedVersion: number) {
     const row = await prisma.$transaction(async (tx) => {
       const before = await forUpdate(ctx, id, expectedVersion, tx);
@@ -311,11 +334,27 @@ export const radiologyService = {
           entity: 'radiology_report',
           entityId: before.id,
           patientId: before.patientId,
-          summary: `Verified and released the report of ${before.studyName} (${before.accessionNumber})`,
+          summary: `Verified and released the ${before.report.critical ? 'critical ' : ''}report of ${before.studyName} (${before.accessionNumber})`,
           changes: { status: { from: 'REPORTED', to: 'VERIFIED' } },
         },
         tx,
       );
+      if (before.report.critical) {
+        await publish(
+          ctx,
+          {
+            name: 'RadiologyCriticalFinding',
+            orderId: before.id,
+            accessionNumber: before.accessionNumber,
+            studyName: before.studyName,
+            patientId: before.patientId,
+            orderingDoctorId: before.orderingDoctorId,
+            branchId: ctx.user.branchId,
+            hospitalId: ctx.user.hospitalId,
+          },
+          tx,
+        );
+      }
       return after;
     });
     return radiologyService.detail(ctx, row);

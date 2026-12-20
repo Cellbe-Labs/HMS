@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, hkdfSync, randomBytes } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { auditService } from '../../audit/index.ts';
 import { AppError, businessRule, notFound } from '../../common/errors.ts';
@@ -57,14 +57,20 @@ function toLink(link: PortalLink, names: Map<string, string>) {
 const digits = (phone: string) => phone.replace(/\D/g, '');
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
+// Its own key, so a portal token and a staff token can never be swapped: PORTAL_JWT_SECRET, or
+// one derived from JWT_ACCESS_SECRET (HKDF-SHA256, info "portal").
+const PORTAL_KEY = env.PORTAL_JWT_SECRET
+  ? Buffer.from(env.PORTAL_JWT_SECRET)
+  : Buffer.from(hkdfSync('sha256', env.JWT_ACCESS_SECRET, '', 'portal', 32));
+
 export function signPortalSession(linkId: string) {
-  return jwt.sign({}, env.JWT_ACCESS_SECRET, { subject: linkId, audience: AUDIENCE, issuer: ISSUER, algorithm: 'HS256', expiresIn: PORTAL_SESSION_MINUTES * 60 });
+  return jwt.sign({}, PORTAL_KEY, { subject: linkId, audience: AUDIENCE, issuer: ISSUER, algorithm: 'HS256', expiresIn: PORTAL_SESSION_MINUTES * 60 });
 }
 
 export function verifyPortalSession(token: string | undefined) {
   if (!token) return null;
   try {
-    const payload = jwt.verify(token, env.JWT_ACCESS_SECRET, { audience: AUDIENCE, issuer: ISSUER, algorithms: ['HS256'] });
+    const payload = jwt.verify(token, PORTAL_KEY, { audience: AUDIENCE, issuer: ISSUER, algorithms: ['HS256'] });
     return typeof payload === 'object' && typeof payload.sub === 'string' ? payload.sub : null;
   } catch {
     return null;

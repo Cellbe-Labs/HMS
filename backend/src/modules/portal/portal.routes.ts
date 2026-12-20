@@ -1,20 +1,28 @@
-import { rateLimit } from 'express-rate-limit';
+import { ipKey, limiter } from '../../common/rate-limit.ts';
 import { createRouter } from '../../common/router.ts';
-import { env } from '../../config/env.ts';
-import { portalController as c } from './portal.controller.ts';
+import { PORTAL_COOKIE, portalController as c } from './portal.controller.ts';
 import { portalExtrasController as x } from './portal-extras.controller.ts';
+import { verifyPortalSession } from './portal.service.ts';
 
 const r = createRouter();
 const manage = { permission: 'portal.links.manage' } as const;
 
 // Per device, on top of the per-link lock after 5 wrong tries: against guessing across links.
-const verifyLimiter = rateLimit({
+const verifyLimiter = limiter({
   windowMs: 15 * 60_000,
-  limit: env.NODE_ENV === 'test' ? 1000 : 20,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  handler: (_req, res) => {
-    res.status(429).json({ code: 'TOO_MANY_REQUESTS', message: 'Too many tries from this device. Wait 15 minutes and try again.', details: null });
+  limit: 20,
+  message: 'Too many tries from this device. Wait 15 minutes and try again.',
+});
+
+// Asking to see a family member checks an MRN and date of birth: tight, per shared link (so a
+// fresh portal session does not reset it) or per IP, against guessing other patients' details.
+const familyRequestLimiter = limiter({
+  windowMs: 60 * 60_000,
+  limit: 10,
+  message: 'Too many family requests. Wait an hour and try again, or ask the front desk.',
+  key: (req) => {
+    const linkId = verifyPortalSession(req.cookies?.[PORTAL_COOKIE] as string | undefined);
+    return linkId ? `link:${linkId}` : ipKey(req);
   },
 });
 
@@ -49,6 +57,6 @@ r.get('/public/portal/prescriptions', 'public', x.prescriptions);
 r.get('/public/portal/discharge-summaries', 'public', x.dischargeSummaries);
 r.post('/public/portal/feedback', 'public', x.sendFeedback);
 r.get('/public/portal/family', 'public', x.family);
-r.post('/public/portal/family', 'public', x.requestFamily);
+r.post('/public/portal/family', 'public', familyRequestLimiter, x.requestFamily);
 
 export const portalRoutes = r.router;

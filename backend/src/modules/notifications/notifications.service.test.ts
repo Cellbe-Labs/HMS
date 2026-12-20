@@ -24,13 +24,13 @@ vi.mock('./notifications.repository.ts', () => ({
   notificationsRepository: {
     list: vi.fn(async (userId: string, opts: { unread?: boolean; critical?: boolean; skip: number; take: number }) => {
       const rows = table.filter(
-        (r) => r.userId === userId && (!opts.unread || !r.readAt) && (!opts.critical || (r.kind === 'LAB_CRITICAL' && !r.acknowledgedAt)),
+        (r) => r.userId === userId && (!opts.unread || !r.readAt) && (!opts.critical || (r.kind.endsWith('_CRITICAL') && !r.acknowledgedAt)),
       );
       return { rows: rows.slice(opts.skip, opts.skip + opts.take), total: rows.length };
     }),
     countUnread: vi.fn(async (userId: string) => table.filter((r) => r.userId === userId && !r.readAt).length),
     countUnacknowledgedCritical: vi.fn(
-      async (userId: string) => table.filter((r) => r.userId === userId && r.kind === 'LAB_CRITICAL' && !r.acknowledgedAt).length,
+      async (userId: string) => table.filter((r) => r.userId === userId && r.kind.endsWith('_CRITICAL') && !r.acknowledgedAt).length,
     ),
     findOwn: vi.fn(async (userId: string, id: string) => table.find((r) => r.id === id && r.userId === userId) ?? null),
     markRead: vi.fn(async (userId: string, id: string) => {
@@ -126,6 +126,63 @@ describe('LabCriticalResult', () => {
     expect(sent()).toEqual([{ userId: DOCTOR, kind: 'LAB_CRITICAL', title: 'Critical lab value', body: expect.any(String), link: null }]);
     expect(JSON.stringify(table[0])).not.toContain('7.1');
     expect(JSON.stringify(table[0])).not.toContain('Potassium');
+  });
+});
+
+describe('RadiologyCriticalFinding', () => {
+  const event = {
+    name: 'RadiologyCriticalFinding' as const,
+    orderId: 'rad-1',
+    accessionNumber: 'RAD-2026-000001',
+    studyName: 'X-ray chest PA',
+    patientId: 'patient-1',
+    orderingDoctorId: DOCTOR_STAFF,
+    ...ids,
+  };
+
+  it('alerts the ordering doctor and other radiologists, not the one who released it', async () => {
+    holdersByPermission['radiology.read'] = [DOCTOR, 'rad-2', ACTOR];
+    holdersByPermission['radiology.reports.verify'] = ['rad-2', ACTOR];
+    await service.onRadiologyCriticalFinding(ctx, event, tx as never);
+    expect(table.map((r) => r.userId).sort()).toEqual([DOCTOR, 'rad-2']);
+    expect(table.every((r) => r.kind === 'RADIOLOGY_CRITICAL' && r.patientId === 'patient-1' && r.link === '/radiology/orders/rad-1')).toBe(true);
+  });
+
+  it('stays until acknowledged, and hides the study from a doctor without radiology read', async () => {
+    await service.onRadiologyCriticalFinding(ctx, event, tx as never);
+    expect(sent()).toEqual([{ userId: DOCTOR, kind: 'RADIOLOGY_CRITICAL', title: 'Critical imaging finding', body: expect.any(String), link: null }]);
+    expect(JSON.stringify(table[0])).not.toContain('chest');
+    expect(await service.counts(as(DOCTOR))).toEqual({ unread: 1, critical: 1 });
+    const acked = await service.acknowledge(as(DOCTOR), table[0]!.id);
+    expect(acked.acknowledgedAt).toBeInstanceOf(Date);
+  });
+});
+
+describe('BloodbankUnitIssued', () => {
+  const event = {
+    name: 'BloodbankUnitIssued' as const,
+    requestId: 'req-1',
+    requestNumber: 'BR-1',
+    unitId: 'unit-1',
+    bagNumber: 'BAG-1',
+    requestedBy: DOCTOR,
+    component: 'PRBC' as const,
+    bloodGroup: 'O_POS' as const,
+    patientId: 'patient-1',
+    ...ids,
+  };
+
+  it('tells the person who asked for the blood, once per bag', async () => {
+    holdersByPermission['bloodbank.read'] = [DOCTOR];
+    await service.onBloodUnitIssued(ctx, event, tx as never);
+    expect(sent()).toEqual([{ userId: DOCTOR, kind: 'BLOOD_ISSUED', title: 'Blood issued: bag BAG-1', body: expect.stringContaining('BR-1'), link: '/bloodbank/requests/req-1' }]);
+    expect(table[0]).toMatchObject({ entityId: 'unit-1', patientId: 'patient-1' });
+  });
+
+  it('stays quiet when the requester issued it, or is unknown', async () => {
+    await service.onBloodUnitIssued(ctx, { ...event, requestedBy: ctx.user.id }, tx as never);
+    await service.onBloodUnitIssued(ctx, { ...event, requestedBy: null }, tx as never);
+    expect(table).toEqual([]);
   });
 });
 

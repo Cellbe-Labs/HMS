@@ -17,6 +17,12 @@ vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => ne
 vi.mock('../staff/index.ts', () => ({ staffService: { names: vi.fn(async () => new Map([['surgeon-1', 'Dr Mehta']])) } }));
 vi.mock('../ipd/index.ts', () => ({ ipdService: { openAdmissionId: vi.fn(async () => 'adm-1'), runningBillFor: vi.fn(async () => ({ admissionId: 'adm-1', admissionNumber: 'IP-1', billId: 'bill-1' })) } }));
 vi.mock('../billing/index.ts', () => ({ billingService: { changeRunningBill: vi.fn(async () => true) } }));
+vi.mock('../cssd/index.ts', () => ({
+  cssdService: {
+    issuedSetsInDate: vi.fn(async () => []),
+    setForSurgery: vi.fn(async (_c: unknown, id: string) => ({ id, code: 'LAP-01', name: 'Laparotomy set', cycleId: 'cyc-1', sterileUntil: new Date('2026-12-20T00:00:00Z'), issuedAt: new Date('2026-12-06T03:00:00Z') })),
+  },
+}));
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
     brief: vi.fn(async (_c: unknown, id: string) => ({ id, mrn: 'MRN-1', fullName: 'Asha Rao', deceasedAt: null })),
@@ -38,7 +44,7 @@ function surgery(over: Record<string, unknown> = {}) {
     plannedStart: new Date(NOW.getTime() + 3_600_000), plannedMinutes: 90, status: 'SCHEDULED', startedAt: null, completedAt: null,
     cancelledAt: null, cancelReason: null, checklist: {}, findings: null, procedureDone: null, implants: null, bloodLossMl: null,
     complications: null, asaGrade: null, airway: null, anaesthesiaDrugs: null, anaesthesiaStart: null, anaesthesiaEnd: null, notesBy: null,
-    version: 1, createdAt: NOW, updatedAt: NOW, createdBy: null, updatedBy: null, addenda: [], items: [], ...over,
+    version: 1, createdAt: NOW, updatedAt: NOW, createdBy: null, updatedBy: null, addenda: [], items: [], sets: [], ...over,
   };
 }
 
@@ -59,6 +65,10 @@ vi.mock('./ot.repository.ts', () => ({
     findItem: vi.fn(async () => null),
     removeItem: vi.fn(),
     markItems: vi.fn(),
+    addSet: vi.fn(async (d: Record<string, unknown>) => ({ id: 'line-1', ...d })),
+    findSet: vi.fn(async () => null),
+    setIssueUsedIn: vi.fn(async () => null),
+    removeSet: vi.fn(),
   },
 }));
 
@@ -67,6 +77,8 @@ const { otRepository: repo } = await import('./ot.repository.ts');
 const { auditService } = await import('../../audit/index.ts');
 const { billingService } = await import('../billing/index.ts');
 const { ipdService } = await import('../ipd/index.ts');
+const { cssdService } = await import('../cssd/index.ts');
+const { businessRule } = await import('../../common/errors.ts');
 
 const ctx = makeCtx(['ot.read', 'ot.schedule', 'ot.record']);
 const booking = (over: Record<string, unknown> = {}) =>
@@ -181,5 +193,41 @@ describe('consumables and implants', () => {
     await otService.setStatus(ctx, 's-1', { status: 'COMPLETED', version: 1 });
     expect(billingService.changeRunningBill).not.toHaveBeenCalled();
     expect(repo.markItems).toHaveBeenCalledWith(['item-1'], expect.objectContaining({ chargeNote: expect.stringContaining('not admitted') }), expect.anything());
+  });
+});
+
+describe('CSSD sets used', () => {
+  const line = { id: 'line-1', surgeryId: 's-1', setId: 'set-1', setCode: 'LAP-01', setName: 'Laparotomy set', cycleId: 'cyc-1', sterileUntil: new Date('2026-12-20T00:00:00Z'), issuedAt: NOW, createdBy: null, createdAt: NOW };
+
+  it('records an issued, in-date set with its cycle, and shows it on the surgery', async () => {
+    vi.mocked(repo.findSurgery).mockResolvedValueOnce(surgery() as never).mockResolvedValueOnce(surgery({ sets: [line] }) as never);
+    const s = await otService.addSet(ctx, 's-1', 'set-1');
+    expect(cssdService.setForSurgery).toHaveBeenCalledWith(ctx, 'set-1', expect.anything());
+    expect(repo.addSet).toHaveBeenCalledWith(expect.objectContaining({ surgeryId: 's-1', setId: 'set-1', setCode: 'LAP-01', cycleId: 'cyc-1' }), expect.anything());
+    expect(s.sets).toEqual([expect.objectContaining({ setId: 'set-1', code: 'LAP-01', cycleId: 'cyc-1' })]);
+    expect(auditService.record).toHaveBeenCalledWith(ctx, expect.objectContaining({ entity: 'ot_surgery_set', patientId: 'patient-1' }), expect.anything());
+  });
+
+  it('refuses a set CSSD has not issued, or one past its sterile date', async () => {
+    vi.mocked(cssdService.setForSurgery).mockRejectedValueOnce(businessRule('SET_NOT_ISSUED', 'x'));
+    await expect(otService.addSet(ctx, 's-1', 'set-1')).rejects.toMatchObject({ code: 'SET_NOT_ISSUED' });
+    vi.mocked(cssdService.setForSurgery).mockRejectedValueOnce(businessRule('SET_EXPIRED', 'x'));
+    await expect(otService.addSet(ctx, 's-1', 'set-1')).rejects.toMatchObject({ code: 'SET_EXPIRED' });
+    expect(repo.addSet).not.toHaveBeenCalled();
+  });
+
+  it('uses one issue of a set in one surgery only, and nothing after completion', async () => {
+    vi.mocked(repo.setIssueUsedIn).mockResolvedValueOnce({ surgeryId: 's-other' });
+    await expect(otService.addSet(ctx, 's-1', 'set-1')).rejects.toMatchObject({ code: 'SET_ALREADY_USED' });
+    vi.mocked(repo.findSurgery).mockResolvedValueOnce(surgery({ status: 'COMPLETED' }) as never);
+    await expect(otService.addSet(ctx, 's-1', 'set-1')).rejects.toMatchObject({ code: 'SURGERY_CLOSED' });
+    expect(repo.addSet).not.toHaveBeenCalled();
+  });
+
+  it('removes a set recorded by mistake, keeping the line', async () => {
+    vi.mocked(repo.findSet).mockResolvedValueOnce(line as never);
+    await otService.removeSet(ctx, 's-1', 'line-1');
+    expect(repo.removeSet).toHaveBeenCalledWith('line-1', ctx.user.id, expect.anything());
+    await expect(otService.removeSet(ctx, 's-1', 'missing')).rejects.toMatchObject({ status: 404 });
   });
 });

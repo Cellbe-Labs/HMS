@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { booleanQuery } from '../../common/pagination.ts';
 
+// Kinds that stay on top until the recipient acknowledges them.
+export const CRITICAL_KINDS = ['LAB_CRITICAL', 'RADIOLOGY_CRITICAL'] as const;
+
 export const idParams = z.object({ id: z.uuid() });
 
 export const listNotificationsQuery = z.object({

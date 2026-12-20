@@ -34,6 +34,16 @@ export function issueBlock(s: SetLike, now: Date): { code: string; message: stri
   return null;
 }
 
+// Why an issued set cannot be recorded as used in a surgery, with an error code, or null if it can:
+// it must be out at a department (issued), in use and still in its sterile date.
+export function useBlock(s: SetLike, now: Date): { code: string; message: string } | null {
+  if (!s.isActive) return { code: 'SET_INACTIVE', message: 'This set is not in use.' };
+  if (s.status === 'NEEDS_REPROCESSING') return { code: 'SET_RECALLED', message: 'This set was recalled: its load failed an indicator. Do not use it.' };
+  if (s.status !== 'ISSUED') return { code: 'SET_NOT_ISSUED', message: 'Only a set issued by CSSD can be recorded as used.' };
+  if (!s.sterileUntil || s.sterileUntil.getTime() <= now.getTime()) return { code: 'SET_EXPIRED', message: 'This set is past its sterile date. Do not use it; send it back to CSSD.' };
+  return null;
+}
+
 export const sterileUntil = (endedAt: Date, sterileDays: number) => new Date(endedAt.getTime() + sterileDays * DAY);
 
 export type CycleOutcome = 'FAILED' | 'COMPLETED' | 'RELEASE' | 'WAIT';

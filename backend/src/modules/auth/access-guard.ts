@@ -1,4 +1,5 @@
 import { AppError } from '../../common/errors.ts';
+import { recordAccessDenied } from '../../common/router.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import { authRepository as repo } from './auth.repository.ts';
@@ -17,6 +18,7 @@ function missing(ctx: AuthedContext, keys: Iterable<string>) {
 export function assertCanGrant(ctx: AuthedContext, permissionKeys: Iterable<string>) {
   const lacking = missing(ctx, permissionKeys);
   if (lacking.length > 0) {
+    recordAccessDenied(ctx, 'privilege_escalation_attempt', `Tried to give access they do not have: ${lacking.join(', ')}`);
     throw new AppError(403, 'PRIVILEGE_ESCALATION', 'You cannot give access that you do not have yourself.', { missing: lacking });
   }
 }
@@ -31,6 +33,7 @@ export async function assertCanManage(ctx: AuthedContext, target: { id: string; 
   const roles = await repo.findRoles(ctx.user.hospitalId, target.roles.map((r) => r.id), db);
   const lacking = missing(ctx, permissionsOf(roles));
   if (lacking.length > 0) {
+    recordAccessDenied(ctx, 'privilege_escalation_attempt', `Tried to manage a user with more access (missing ${lacking.join(', ')})`);
     throw new AppError(403, 'TARGET_MORE_PRIVILEGED', 'You cannot manage an account that has more access than your own.', { missing: lacking });
   }
 }

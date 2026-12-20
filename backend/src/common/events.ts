@@ -33,6 +33,19 @@ export interface LabCriticalResultEvent {
   hospitalId: string;
 }
 
+// A radiologist released an imaging report marked as a critical finding. Notifications alerts the
+// ordering doctor (staff id) and the radiologists, inside the release transaction.
+export interface RadiologyCriticalFindingEvent {
+  name: 'RadiologyCriticalFinding';
+  orderId: string;
+  accessionNumber: string;
+  studyName: string;
+  patientId: string;
+  orderingDoctorId: string | null;
+  branchId: string;
+  hospitalId: string;
+}
+
 export interface IpdPatientAdmittedEvent {
   name: 'IpdPatientAdmitted';
   admissionId: string;
@@ -84,14 +97,18 @@ export interface PatientsMergedEvent {
   hospitalId: string;
 }
 
-// A blood bag was issued to a patient on a blood request. Billing adds the charge for the
-// component to the patient's bill (inside the issue transaction).
+// A blood bag was issued to a patient on a blood request (inside the issue transaction, after the
+// bag was claimed, so once per bag). Blood bank has already charged an admitted patient's running
+// bill itself (billId on the unit), so no handler may charge it again. Notifications tells the
+// person who asked for the blood that the bag is on its way.
 export interface BloodbankUnitIssuedEvent {
   name: 'BloodbankUnitIssued';
   requestId: string;
   requestNumber: string;
   unitId: string;
   bagNumber: string;
+  // The user who raised the blood request (auth user id), told of the issue.
+  requestedBy: string | null;
   component: 'WHOLE_BLOOD' | 'PRBC' | 'FFP' | 'PLATELETS' | 'CRYO';
   bloodGroup: 'A_POS' | 'A_NEG' | 'B_POS' | 'B_NEG' | 'AB_POS' | 'AB_NEG' | 'O_POS' | 'O_NEG';
   patientId: string;
@@ -163,6 +180,7 @@ export type DomainEvent =
   | OpdVisitCompletedEvent
   | LabResultVerifiedEvent
   | LabCriticalResultEvent
+  | RadiologyCriticalFindingEvent
   | IpdPatientAdmittedEvent
   | PharmacyStockLowEvent
   | InventoryStockLowEvent

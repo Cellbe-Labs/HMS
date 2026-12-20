@@ -14,6 +14,9 @@ export const AUDIT_ACTIONS = [
   'password_change',
   'password_reset',
   'permissions_change',
+  // Security events: a refused permission, or an attempt to grant or take over more access.
+  'access_denied',
+  'privilege_escalation_attempt',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

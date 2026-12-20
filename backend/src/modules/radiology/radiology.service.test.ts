@@ -5,6 +5,7 @@ import { mockDbModule, tx } from '../../test/mock-db.ts';
 
 vi.mock('../../database/client.ts', () => mockDbModule());
 vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() } }));
+vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
 vi.mock('../../config/env.ts', () => ({ env: { PACS_VIEWER_URL: 'https://pacs.example/viewer?study={accession}' } }));
 
 const SERVICES = new Map([
@@ -78,6 +79,7 @@ const draft = (overrides: Record<string, unknown> = {}) => ({
   orderId: 'order-1',
   findings: 'Lungs clear.',
   impression: 'Normal study.',
+  critical: false,
   status: 'DRAFT',
   reportedBy: 'rad-1',
   reportedAt: NOW,
@@ -107,6 +109,7 @@ const { billingService } = await import('../billing/index.ts');
 const { ipdService } = await import('../ipd/index.ts');
 const { settingsService } = await import('../settings/index.ts');
 const { auditService } = await import('../../audit/index.ts');
+const { publish } = await import('../../common/events.ts');
 
 const staff = makeCtx(['radiology.read', 'radiology.orders.create', 'radiology.reports.write', 'radiology.reports.verify']);
 const ward = makeCtx(['radiology.read']);
@@ -239,15 +242,15 @@ describe('the worklist', () => {
 describe('reporting', () => {
   it('writes a draft report on a performed study', async () => {
     vi.mocked(repo.find).mockResolvedValueOnce(order({ status: 'PERFORMED' }) as never);
-    await radiologyService.saveReport(staff, 'order-1', { version: 1, findings: 'Lungs clear.', impression: 'Normal.' });
+    await radiologyService.saveReport(staff, 'order-1', { version: 1, findings: 'Lungs clear.', impression: 'Normal.', critical: false });
     expect(repo.createReport).toHaveBeenCalledWith(expect.objectContaining({ orderId: 'order-1', status: 'DRAFT', reportedBy: ADMIN_ID }), tx);
     expect(repo.update).toHaveBeenCalledWith('order-1', expect.objectContaining({ status: 'REPORTED' }), 1, tx);
   });
 
   it('refuses a report before the study is performed, and editing a released one', async () => {
-    await expect(radiologyService.saveReport(staff, 'order-1', { version: 1, findings: 'x', impression: 'y' })).rejects.toMatchObject({ code: 'INVALID_STATUS_CHANGE' });
+    await expect(radiologyService.saveReport(staff, 'order-1', { version: 1, findings: 'x', impression: 'y', critical: false })).rejects.toMatchObject({ code: 'INVALID_STATUS_CHANGE' });
     vi.mocked(repo.find).mockResolvedValueOnce(order({ status: 'VERIFIED', report: draft({ status: 'FINAL' }) }) as never);
-    await expect(radiologyService.saveReport(staff, 'order-1', { version: 1, findings: 'x', impression: 'y' })).rejects.toMatchObject({ code: 'REPORT_RELEASED' });
+    await expect(radiologyService.saveReport(staff, 'order-1', { version: 1, findings: 'x', impression: 'y', critical: false })).rejects.toMatchObject({ code: 'REPORT_RELEASED' });
   });
 
   it('is verified by a second radiologist, never the one who wrote it', async () => {
@@ -256,6 +259,25 @@ describe('reporting', () => {
     expect(repo.updateReport).toHaveBeenCalledWith('order-1', expect.objectContaining({ status: 'FINAL', verifiedBy: ADMIN_ID, verifiedAt: NOW }), tx);
     vi.mocked(repo.find).mockResolvedValueOnce(order({ status: 'REPORTED', report: draft({ reportedBy: ADMIN_ID }) }) as never);
     await expect(radiologyService.verify(staff, 'order-1', 1)).rejects.toMatchObject({ code: 'SAME_PERSON_VERIFY' });
+  });
+
+  it('alerts the ordering doctor when a critical report is released, and only then', async () => {
+    vi.mocked(repo.find).mockResolvedValueOnce(order({ status: 'PERFORMED' }) as never);
+    await radiologyService.saveReport(staff, 'order-1', { version: 1, findings: 'Large right pneumothorax.', impression: 'Tension pneumothorax.', critical: true });
+    expect(repo.createReport).toHaveBeenCalledWith(expect.objectContaining({ critical: true }), tx);
+    expect(publish).not.toHaveBeenCalled();
+    vi.mocked(repo.find).mockResolvedValueOnce(order({ status: 'REPORTED', report: draft({ critical: true }) }) as never);
+    await radiologyService.verify(staff, 'order-1', 1);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith(
+      staff,
+      expect.objectContaining({ name: 'RadiologyCriticalFinding', orderId: 'order-1', patientId: 'patient-1', orderingDoctorId: 'doc-1', accessionNumber: 'RAD-2026-000001' }),
+      tx,
+    );
+    vi.mocked(publish).mockClear();
+    vi.mocked(repo.find).mockResolvedValueOnce(order({ status: 'REPORTED', report: draft() }) as never);
+    await radiologyService.verify(staff, 'order-1', 1);
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('corrects a released report with an addendum, not an edit', async () => {

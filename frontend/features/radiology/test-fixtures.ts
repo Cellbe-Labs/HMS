@@ -39,6 +39,7 @@ export const draftReport = {
   status: "DRAFT" as const,
   findings: "Lungs clear.",
   impression: "Normal chest radiograph.",
+  critical: false,
   reportedBy: { id: "rad-1", name: "Dr Iyer" },
   reportedAt: "2026-12-06T05:00:00.000Z",
   verifiedBy: null,

@@ -132,3 +132,7 @@ export const toItemBody = (v: ItemFormValues): ItemBody => ({
   implantSerial: v.kind === "IMPLANT" ? v.implantSerial : null,
   implantBatch: v.kind === "IMPLANT" ? v.implantBatch : null,
 });
+
+// A CSSD set used in the surgery, picked from the sets issued and still sterile.
+export const surgerySetSchema = z.object({ setId: z.string().min(1, "Choose a set") });
+export type SurgerySetFormValues = z.output<typeof surgerySetSchema>;

@@ -44,6 +44,20 @@ export interface EmrSummary {
         flag: "NORMAL" | "L" | "H" | "LL" | "HH" | null;
       }[]
     | null;
+  // Released radiology reports, newest first; null when radiology could not be read.
+  imagingReports:
+    | {
+        orderId: string;
+        accessionNumber: string;
+        studyName: string;
+        modality: "XRAY" | "CT" | "MRI" | "USG" | "OTHER";
+        bodyPart: string | null;
+        impression: string;
+        critical: boolean;
+        verifiedAt: string | null;
+        addendumCount: number;
+      }[]
+    | null;
   vitals:
     | {
         id: string;

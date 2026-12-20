@@ -7,7 +7,7 @@ model NotificationsNotification {
   branchId       String    @map("branch_id") @db.Uuid
   // The recipient (auth_user id).
   userId         String    @map("user_id") @db.Uuid
-  // LAB_RESULT, LAB_CRITICAL, PHARMACY_STOCK_LOW, INVENTORY_STOCK_LOW, IPD_ADMISSION.
+  // LAB_RESULT, LAB_CRITICAL, RADIOLOGY_CRITICAL, PHARMACY_STOCK_LOW, INVENTORY_STOCK_LOW, IPD_ADMISSION, CSSD_RECALL, BED_TO_CLEAN, BLOOD_ISSUED.
   kind           String
   title          String
   body           String?

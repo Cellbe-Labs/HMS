@@ -99,7 +99,7 @@ function request(overrides: Record<string, unknown> = {}) {
     version: 1,
     createdAt: NOW,
     updatedAt: NOW,
-    createdBy: null,
+    createdBy: 'doc-user-1',
     updatedBy: null,
     crossmatches: [],
     units: [],
@@ -282,8 +282,10 @@ describe('requests, cross-match and issue', () => {
     expect(auditService.record).toHaveBeenCalledWith(staff, expect.objectContaining({ patientId: 'patient-1', entity: 'blood_unit' }), expect.anything());
   });
 
-  it('charges the issued bag to the running bill of an admitted patient', async () => {
+  it('charges the issued bag to the running bill of an admitted patient, once', async () => {
     await bloodbankService.issue(staff, 'req-1', 1, 'unit-1');
+    expect(billingService.changeRunningBill).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith(staff, expect.objectContaining({ name: 'BloodbankUnitIssued', requestedBy: 'doc-user-1' }), expect.anything());
     expect(billingService.changeRunningBill).toHaveBeenCalledWith(staff, 'run-1', expect.objectContaining({ add: [expect.objectContaining({ code: 'BB-PRBC', quantity: 1, unitPriceMinor: 150000 })] }), expect.anything());
     expect(repo.updateUnit).toHaveBeenCalledWith('unit-1', { billId: 'run-1', chargeNote: null }, undefined, expect.anything());
   });
@@ -313,6 +315,7 @@ describe('requests, cross-match and issue', () => {
     vi.mocked(repo.claimUnit).mockResolvedValueOnce(0);
     await expect(bloodbankService.issue(staff, 'req-1', 1, 'unit-1')).rejects.toMatchObject({ code: 'UNIT_NOT_AVAILABLE' });
     expect(publish).not.toHaveBeenCalled();
+    expect(billingService.changeRunningBill).not.toHaveBeenCalled();
   });
 
   it('refuses a stale request version and an expired bag', async () => {

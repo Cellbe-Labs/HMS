@@ -11,11 +11,12 @@ import { ipdService } from '../ipd/index.ts';
 import { labService } from '../lab/index.ts';
 import { opdService } from '../opd/index.ts';
 import { patientsService } from '../patients/index.ts';
+import { radiologyService } from '../radiology/index.ts';
 import { emrRepository as repo } from './emr.repository.ts';
 import type { CreateProblemInput, ListProblemsQuery, UpdateProblemInput } from './emr.schemas.ts';
 
 // How many of each the clinical summary shows.
-export const SUMMARY_LIMIT = { opdVisits: 5, admissions: 5, labOrders: 3, vitals: 5 } as const;
+export const SUMMARY_LIMIT = { opdVisits: 5, admissions: 5, labOrders: 3, imaging: 5, vitals: 5 } as const;
 
 const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 const scope = (ctx: AuthedContext) => ({ hospitalId: ctx.user.hospitalId, branchId: ctx.user.branchId });
@@ -165,11 +166,11 @@ export const emrService = {
   // ---- Clinical summary ------------------------------------------------------------------------
 
   // The patient at a glance: allergies, active problems, recent OPD visits, admissions, verified
-  // lab results and vitals. Other modules' parts are read through their services; a part that
+  // lab results, released imaging reports and vitals. Other modules' parts are read through their services; a part that
   // cannot be loaded is null, so the rest still shows.
   async summary(ctx: AuthedContext, patientId: string) {
     const patient = await patientsService.brief(ctx, patientId);
-    const [allergies, problems, opd, ipd, lab, vitals] = await Promise.all([
+    const [allergies, problems, opd, ipd, lab, imaging, vitals] = await Promise.all([
       soft('allergies', () => patientsService.allergies(ctx, patientId)),
       repo.activeProblems(ctx.user.hospitalId, patientId),
       soft('opd', () =>
@@ -195,6 +196,7 @@ export const emrService = {
           ),
         );
       }),
+      soft('imaging', () => radiologyService.releasedReports(ctx, patientId, SUMMARY_LIMIT.imaging)),
       soft('vitals', () => patientsService.listVitals(ctx, patientId, { page: 1, pageSize: SUMMARY_LIMIT.vitals })),
     ]);
     await auditService.record(ctx, { action: 'read', entity: 'emr_summary', entityId: patientId, patientId, summary: `Viewed the clinical summary of ${patient.fullName} (${patient.mrn})` });
@@ -219,6 +221,7 @@ export const emrService = {
           }))
         : null,
       labResults: lab,
+      imagingReports: imaging,
       vitals: vitals
         ? vitals.data.map((v) => ({
             id: v.id,

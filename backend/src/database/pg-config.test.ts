@@ -70,5 +70,15 @@ describe('pg-config', () => {
     const local = 'postgresql://postgres:root@localhost:5432/Hospital';
     expect(buildMigrationUrl(local)).toBe(local);
   });
-});
 
+  it('refuses an unverified TLS connection in production, and allows a verified one', () => {
+    const url = 'postgres://avnadmin:secret@pg-demo.aivencloud.com:15160/defaultdb?sslmode=require';
+    expect(() => buildPgConfig(url, { production: true })).toThrow(/DATABASE_SSL_CA/);
+    expect(() => buildPgConfig('postgres://a:b@db.example.org/x?sslaccept=accept_invalid_certs', { production: true })).toThrow(/verify/);
+    const pem = '-----BEGIN CERTIFICATE-----\\nABC\\n-----END CERTIFICATE-----';
+    expect(buildPgConfig(url, { sslCa: pem, production: true }).ssl).toMatchObject({ rejectUnauthorized: true });
+    expect(buildPgConfig('postgres://a:b@db.example.org/x?sslmode=verify-full', { production: true }).ssl).toBeUndefined();
+    // Development keeps working without a CA.
+    expect(buildPgConfig(url, { production: false }).ssl).toEqual({ rejectUnauthorized: false });
+  });
+});

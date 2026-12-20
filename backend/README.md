@@ -57,15 +57,18 @@ The API checks its own variables at startup (`src/config/env.ts`) and refuses to
 | `DATABASE_URL` | (required) | PostgreSQL connection the API runs as: the restricted `hospital_app` login |
 | `MIGRATION_DATABASE_URL` | `DATABASE_URL` | The database owner, for migrations and `db:app-role` |
 | `APP_DB_ROLE`, `APP_DB_PASSWORD` | `hospital_app`, (required) | The login `db:app-role` creates or updates. Lower-case name; password at least 16 characters. Must match the login in `DATABASE_URL` |
-| `JWT_ACCESS_SECRET` | (required) | Signs access tokens. At least 32 random characters |
+| `DATABASE_SSL_CA` | | CA certificate (file path or PEM) for a managed database. In production the API refuses a TLS connection that does not verify the certificate |
+| `AUTO_MIGRATE` | `true` (`false` in production) | Apply pending migrations when the API starts |
+| `JWT_ACCESS_SECRET` | (required) | Signs access tokens. At least 32 random characters; in production a placeholder ("change", "secret", "example", fewer than 10 different characters) is refused |
+| `PORTAL_JWT_SECRET` | derived from `JWT_ACCESS_SECRET` | Signs patient portal sessions. Optional: without it a separate key is derived (HKDF), so a portal token never works as a staff token |
 | `FIELD_ENCRYPTION_KEY` | (required) | 32 random bytes, base64. Encrypts patient ID numbers. Back it up |
 | `PORT` | `4100` | HTTP port |
 | `NODE_ENV` | `development` | `development`, `test` or `production` |
 | `LOG_LEVEL` | `info` | Pino log level (`debug` for more detail) |
-| `CORS_ORIGIN` | `http://localhost:3100` | Origin allowed to call the API directly |
+| `CORS_ORIGIN` | `http://localhost:3100` | The web app origin (a URL). Allowed to call the API directly; changes (POST, PUT, PATCH, DELETE) whose `Origin` is neither this nor the host the request came through get 403 `CSRF_ORIGIN` |
 | `ACCESS_TOKEN_TTL_MINUTES` | `15` | Access token lifetime |
 | `REFRESH_TOKEN_TTL_HOURS` | `12` | Longest a session can last |
-| `COOKIE_SECURE` | `false` | `true` in production (HTTPS only cookies) |
+| `COOKIE_SECURE` | `false` | `true` in production (HTTPS only cookies); the API refuses to start in production without it |
 | `LOGIN_MAX_FAILED_ATTEMPTS` | `5` | Wrong passwords before lockout (`0` = never lock, for local development) |
 | `LOGIN_LOCK_MINUTES` | `15` | Lockout length |
 | `TEMPORARY_PASSWORD_TTL_HOURS` | `72` | A temporary password stops working after this |
@@ -74,6 +77,10 @@ The API checks its own variables at startup (`src/config/env.ts`) and refuses to
 | `UPLOAD_MAX_MB` | `10` | Largest upload allowed |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | | First Admin, used by `db:seed` only when no Admin exists |
 | `SEED_HOSPITAL_NAME`, `SEED_COUNTRY`, `SEED_TIMEZONE`, `SEED_CURRENCY` | | Placeholders for the first hospital profile |
+
+`AI_FEATURES_ENABLED=true` needs `ANTHROPIC_API_KEY`. With `NODE_ENV=production`, `/api/docs` and `/api/openapi.json` are not served.
+
+Rate limits (429 `TOO_MANY_REQUESTS`, per IP unless noted): login 30 per 15 min, refresh and logout 60 a minute, every `/public/*` route 120 a minute, portal link check 20 per 15 min, portal family request 10 an hour per link. `uploadLimiter` in `src/common/rate-limit.ts` (30 a minute per user) is for routes that take a file. Refused requests (401, 403, 429) are logged as a warning with request id, user, IP and path; refused permissions and privilege escalation attempts are also written to the audit log. Wrong passwords lock an account, but once one IP has failed 10 times (or twice the lockout limit) in the lock window, its failures stop counting towards account locks.
 
 The API trusts `X-Forwarded-For` only from loopback and private addresses (the web app's container). The public HTTPS proxy in front must set `X-Forwarded-For` to the client's IP, or rate limits and the audit log see the proxy's address.
 

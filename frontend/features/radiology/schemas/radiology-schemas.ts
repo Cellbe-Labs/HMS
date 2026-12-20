@@ -40,6 +40,8 @@ export function localToIso(local: string, timeZone: string) {
 export const reportSchema = z.object({
   findings: z.string().trim().min(1, "Write the findings").max(20_000),
   impression: z.string().trim().min(1, "Write the impression").max(5_000),
+  // A finding the ordering doctor must hear about now: alerted on release.
+  critical: z.boolean(),
 });
 export type ReportFormValues = z.output<typeof reportSchema>;
 

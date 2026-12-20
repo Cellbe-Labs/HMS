@@ -1,3 +1,4 @@
+import { uploadLimiter } from '../../common/rate-limit.ts';
 import multer from 'multer';
 import { env } from '../../config/env.ts';
 import { createRouter } from '../../common/router.ts';
@@ -30,7 +31,7 @@ r.post('/lab/orders/:id/verify', { permission: 'lab.results.verify' }, c.verifyO
 r.post('/lab/orders/:id/correct', { permission: 'lab.results.verify' }, c.correctResult);
 r.post('/lab/orders/:id/outsource', { permission: 'lab.outsource.manage' }, c.outsourceItems);
 r.post('/lab/orders/:id/outsource/receive', { permission: 'lab.outsource.manage' }, c.receiveOutsourced);
-r.post('/lab/orders/:id/items/:itemId/outside-report', { permission: 'lab.outsource.manage' }, upload.single('file'), c.uploadOutsideReport);
+r.post('/lab/orders/:id/items/:itemId/outside-report', { permission: 'lab.outsource.manage' }, uploadLimiter, upload.single('file'), c.uploadOutsideReport);
 r.get('/lab/orders/:id/items/:itemId/outside-report', { permission: 'lab.read' }, c.openOutsideReport);
 
 export const labRoutes = r.router;

@@ -16,7 +16,7 @@ beforeEach(() => vi.restoreAllMocks());
 
 describe("radiology schemas", () => {
   it("needs findings and an impression", () => {
-    const issues = reportSchema.safeParse({ findings: " ", impression: "" }).error?.issues.map((i) => i.message);
+    const issues = reportSchema.safeParse({ findings: " ", impression: "", critical: false }).error?.issues.map((i) => i.message);
     expect(issues).toEqual(["Write the findings", "Write the impression"]);
   });
 
@@ -38,8 +38,20 @@ describe("RadiologyOrderPage", () => {
     await user.type(await screen.findByLabelText(/Findings/), "Lungs clear.");
     await user.type(screen.getByLabelText(/Impression/), "Normal chest radiograph.");
     await user.click(screen.getByRole("button", { name: "Save draft report" }));
-    await vi.waitFor(() => expect(save).toHaveBeenCalledWith("rad-1", { version: 3, findings: "Lungs clear.", impression: "Normal chest radiograph." }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith("rad-1", { version: 3, findings: "Lungs clear.", impression: "Normal chest radiograph.", critical: false }));
     expect(screen.getByRole("link", { name: /Open images/ })).toHaveAttribute("href", "https://pacs.example/viewer?accession=RAD-2026-000001");
+  });
+
+  it("marks a report as a critical finding", async () => {
+    vi.spyOn(radiologyApi, "getOrder").mockResolvedValue(radiologyOrder());
+    const save = vi.spyOn(radiologyApi, "saveReport").mockResolvedValue(radiologyOrder({ status: "REPORTED", report: { ...draftReport, critical: true }, version: 4 }));
+    renderWithApp(<RadiologyOrderPage orderId="rad-1" />, { permissions: RADIOLOGIST });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/Findings/), "Large right pneumothorax.");
+    await user.type(screen.getByLabelText(/Impression/), "Tension pneumothorax.");
+    await user.click(screen.getByRole("checkbox", { name: /Critical finding/ }));
+    await user.click(screen.getByRole("button", { name: "Save draft report" }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith("rad-1", expect.objectContaining({ critical: true })));
   });
 
   it("does not save an empty report", async () => {

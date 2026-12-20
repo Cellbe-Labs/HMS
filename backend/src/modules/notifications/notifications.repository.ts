@@ -1,4 +1,5 @@
 import { prisma, type Db, type Prisma } from '../../database/client.ts';
+import { CRITICAL_KINDS } from './notifications.schemas.ts';
 
 export type NewNotification = Omit<Prisma.NotificationsNotificationUncheckedCreateInput, 'id' | 'createdAt' | 'updatedAt'>;
 
@@ -21,7 +22,7 @@ export const notificationsRepository = {
       userId,
       ...(opts.unread ? { readAt: null } : {}),
       // Critical alerts still waiting for an acknowledgement.
-      ...(opts.critical ? { kind: 'LAB_CRITICAL', acknowledgedAt: null } : {}),
+      ...(opts.critical ? { kind: { in: [...CRITICAL_KINDS] }, acknowledgedAt: null } : {}),
     };
     const [rows, total] = await Promise.all([
       db.notificationsNotification.findMany({
@@ -41,7 +42,7 @@ export const notificationsRepository = {
   },
 
   countUnacknowledgedCritical(userId: string, db: Db = prisma) {
-    return db.notificationsNotification.count({ where: { userId, kind: 'LAB_CRITICAL', acknowledgedAt: null } });
+    return db.notificationsNotification.count({ where: { userId, kind: { in: [...CRITICAL_KINDS] }, acknowledgedAt: null } });
   },
 
   findOwn(userId: string, id: string, db: Db = prisma) {

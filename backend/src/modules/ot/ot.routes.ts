@@ -12,6 +12,7 @@ r.post('/ot/theatres', theatres, c.createTheatre);
 r.patch('/ot/theatres/:id', theatres, c.updateTheatre);
 
 r.get('/ot/schedule', read, c.schedule);
+r.get('/ot/cssd-sets', record, c.issuedSets);
 r.get('/ot/surgeries', read, c.list);
 r.post('/ot/surgeries', schedule, c.book);
 r.get('/ot/surgeries/:id', read, c.get);
@@ -22,5 +23,7 @@ r.put('/ot/surgeries/:id/notes', record, c.notes);
 r.post('/ot/surgeries/:id/addenda', record, c.addendum);
 r.post('/ot/surgeries/:id/items', record, c.addItem);
 r.delete('/ot/surgeries/:id/items/:itemId', record, c.removeItem);
+r.post('/ot/surgeries/:id/sets', record, c.addSet);
+r.delete('/ot/surgeries/:id/sets/:setLineId', record, c.removeSet);
 
 export const otRoutes = r.router;

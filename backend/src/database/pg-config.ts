@@ -7,6 +7,8 @@ export interface BuildPgConfigOptions {
   sslCa?: string;
   /** PostgreSQL startup options passed to pg (e.g. '-c TimeZone=UTC'). */
   options?: string;
+  /** Refuse TLS without certificate checks. Defaults to NODE_ENV=production. */
+  production?: boolean;
 }
 
 const LENIENT_SSL_MODES = new Set(['prefer', 'allow', 'require', 'no-verify']);
@@ -28,7 +30,7 @@ function loadCaCertificate(sslCa: string): string {
  */
 export function buildPgConfig(
   connectionString: string,
-  { sslCa, options }: BuildPgConfigOptions = {},
+  { sslCa, options, production = process.env['NODE_ENV'] === 'production' }: BuildPgConfigOptions = {},
 ): pg.PoolConfig {
   const base: pg.PoolConfig = { connectionString, ...(options ? { options } : {}) };
 
@@ -63,6 +65,12 @@ export function buildPgConfig(
   }
 
   if (!hasRootCert && ((sslmode && LENIENT_SSL_MODES.has(sslmode)) || sslaccept === 'accept_invalid_certs')) {
+    // Encrypted but unverified: anyone on the path can pose as the database. Fine on a laptop.
+    if (production) {
+      throw new Error(
+        'The database connection does not verify the server certificate. In production set DATABASE_SSL_CA to the provider CA certificate (file path or PEM), or use sslmode=verify-full with sslrootcert.',
+      );
+    }
     return {
       ...base,
       connectionString: stripSslQueryParams(),

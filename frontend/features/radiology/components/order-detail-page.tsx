@@ -11,7 +11,7 @@ import { Button, buttonClass } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
 import { DetailList, DetailRow } from "@/shared/components/detail-list";
 import { Dialog } from "@/shared/components/dialog";
-import { Field, Input, Textarea } from "@/shared/components/field";
+import { Checkbox, Field, Input, Textarea } from "@/shared/components/field";
 import { DateTimePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
 import { PageSkeleton } from "@/shared/components/skeleton";
@@ -156,7 +156,7 @@ export function ReportEditor({ order }: { order: RadiologyOrder }) {
     formState: { errors, isDirty },
   } = useForm<ReportFormValues>({
     resolver: zodResolver(reportSchema),
-    defaultValues: { findings: order.report?.findings ?? "", impression: order.report?.impression ?? "" },
+    defaultValues: { findings: order.report?.findings ?? "", impression: order.report?.impression ?? "", critical: order.report?.critical ?? false },
   });
   const submit = handleSubmit((v) => act.mutate({ action: "report", ...v }, { onSuccess: () => toast("Draft report saved") }));
   return (
@@ -168,6 +168,12 @@ export function ReportEditor({ order }: { order: RadiologyOrder }) {
       <Field label="Impression" htmlFor="rad-impression" required error={errors.impression?.message}>
         <Textarea id="rad-impression" rows={4} invalid={!!errors.impression} {...register("impression")} />
       </Field>
+      <Checkbox
+        id="rad-critical"
+        label="Critical finding"
+        description="On release, the ordering doctor gets an alert that stays until they acknowledge it."
+        {...register("critical")}
+      />
       <div className="flex justify-end">
         <Button type="submit" disabled={act.isPending || (!isDirty && !!order.report)}>
           Save draft report
@@ -219,6 +225,11 @@ function ReleasedReport({ order }: { order: RadiologyOrder }) {
   const report = order.report!;
   return (
     <div className="flex flex-col gap-4">
+      {report.critical && (
+        <Alert tone="critical" title="Critical finding">
+          The ordering doctor was alerted when this report was released.
+        </Alert>
+      )}
       <div>
         <h3 className="text-label font-semibold text-ink-muted">Findings</h3>
         <p className="whitespace-pre-wrap">{report.findings}</p>
@@ -405,6 +416,11 @@ function OrderView({ order }: { order: RadiologyOrder }) {
             </>
           }
         >
+          {order.report?.critical && (
+            <Alert tone="critical" title="Marked as a critical finding">
+              The ordering doctor will get an alert when you release it.
+            </Alert>
+          )}
           <ActionError error={act.error} fallback="Not released" />
         </Dialog>
       )}

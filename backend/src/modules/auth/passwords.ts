@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { env } from '../../config/env.ts';
 
 const COST = 12;
+export const MAX_PASSWORD_BYTES = 72;
 
 // Compared against when the email is unknown, so a wrong email takes as long as a wrong password.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', COST);
@@ -11,6 +12,8 @@ export const passwordPolicy = z
   .string()
   .min(10, 'Use at least 10 characters')
   .max(128, 'Use at most 128 characters')
+  // bcrypt reads only the first 72 bytes; anything after would be silently ignored.
+  .refine((value) => Buffer.byteLength(value, 'utf8') <= MAX_PASSWORD_BYTES, 'Use a shorter password: at most 72 bytes (about 72 letters, fewer with accents or other scripts)')
   .refine((value) => /[A-Za-z]/.test(value) && /\d/.test(value), 'Use at least one letter and one number');
 
 export function hashPassword(password: string) {

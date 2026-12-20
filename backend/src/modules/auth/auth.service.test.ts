@@ -26,7 +26,8 @@ vi.mock('./passwords.ts', async () => ({
   hashPassword: vi.fn(async () => 'new-hash'),
 }));
 
-const { authService } = await import('./auth.service.ts');
+const { authService, maskEmail, resetIpFailures, REFRESH_REUSE_GRACE_MS } = await import('./auth.service.ts');
+const { passwordPolicy } = await vi.importActual<typeof import('./passwords.ts')>('./passwords.ts');
 const { authRepository: repo } = await import('./auth.repository.ts');
 const { verifyPassword } = await import('./passwords.ts');
 const { auditService } = await import('../../audit/index.ts');
@@ -54,6 +55,7 @@ function user(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  resetIpFailures();
   vi.mocked(settingsService.getHospitalSummary).mockResolvedValue({ sessionIdleMinutes: 30 } as never);
   vi.mocked(repo.updateUser).mockResolvedValue({} as never);
   vi.mocked(repo.createRefreshToken).mockResolvedValue({} as never);
@@ -67,6 +69,36 @@ describe('authService.login', () => {
     await expect(authService.login(ctx, { email: 'nobody@x.in', password: 'x' })).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
     expect(verifyPassword).toHaveBeenCalledWith('x', null);
     expect(auditService.record).toHaveBeenCalledWith(ctx, expect.objectContaining({ action: 'login_failed' }));
+    // What was typed is not stored: only a masked form.
+    const summary = vi.mocked(auditService.record).mock.calls[0]![1].summary!;
+    expect(summary).toContain('no***@x.in');
+    expect(summary).not.toContain('nobody');
+  });
+
+  it('masks emails for the audit log', () => {
+    expect(maskEmail('priya.nair@hospital.local')).toBe('pr***@hospital.local');
+    expect(maskEmail('MyPassword123')).toBe('My***');
+  });
+
+  it('stops counting the failures from one IP towards account locks after its own limit', async () => {
+    vi.mocked(verifyPassword).mockResolvedValue(false);
+    vi.mocked(repo.addFailedLogin).mockResolvedValue(1);
+    const attacker = { ...ctx, ip: '203.0.113.7' };
+    for (let i = 0; i < 10; i += 1) {
+      vi.mocked(repo.findUserForLogin).mockResolvedValue(user({ id: `u${i}` }) as never);
+      await expect(authService.login(attacker, { email: `u${i}@hospital.local`, password: 'wrong' })).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+    }
+    expect(repo.addFailedLogin).toHaveBeenCalledTimes(10);
+
+    // The 11th failure from that IP no longer counts, so it cannot lock the account.
+    vi.mocked(repo.addFailedLogin).mockClear();
+    vi.mocked(repo.findUserForLogin).mockResolvedValue(user() as never);
+    await expect(authService.login(attacker, { email: 'nurse@hospital.local', password: 'wrong' })).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+    expect(repo.addFailedLogin).not.toHaveBeenCalled();
+
+    // Another IP still counts.
+    await expect(authService.login({ ...ctx, ip: '10.0.0.8' }, { email: 'nurse@hospital.local', password: 'wrong' })).rejects.toThrow();
+    expect(repo.addFailedLogin).toHaveBeenCalledWith('u1');
   });
 
   it('counts a wrong password in the database and locks on the count it returns', async () => {
@@ -185,6 +217,13 @@ describe('authService.refresh', () => {
     expect(repo.revokeFamily).not.toHaveBeenCalled();
   });
 
+  it('keeps the race window short, so a copied token is useful for seconds only', async () => {
+    expect(REFRESH_REUSE_GRACE_MS).toBe(5_000);
+    vi.mocked(repo.findRefreshToken).mockResolvedValue(stored({ revokedAt: new Date(Date.now() - 10_000) }) as never);
+    await expect(authService.refresh(ctx, 'raw-token')).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+    expect(repo.revokeFamily).toHaveBeenCalledWith('f1');
+  });
+
   it('rejects an expired session', async () => {
     vi.mocked(repo.findRefreshToken).mockResolvedValue(stored({ expiresAt: new Date(Date.now() - 1) }) as never);
     await expect(authService.refresh(ctx, 'raw-token')).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
@@ -218,5 +257,14 @@ describe('authService.changePassword', () => {
 
     expect(vi.mocked(repo.updateUser).mock.calls[0]![1]).toMatchObject({ passwordHash: 'new-hash', mustChangePassword: false });
     expect(repo.revokeAllForUser).toHaveBeenCalledWith('u1', 'current-family', expect.anything());
+  });
+});
+
+describe('password policy', () => {
+  it('refuses more than 72 bytes, which bcrypt would silently cut', () => {
+    expect(passwordPolicy.safeParse('a1'.repeat(36)).success).toBe(true);
+    const tooLong = passwordPolicy.safeParse('a1' + 'é'.repeat(40));
+    expect(tooLong.success).toBe(false);
+    expect(tooLong.error?.issues[0]?.message).toMatch(/72 bytes/);
   });
 });

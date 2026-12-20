@@ -12,6 +12,7 @@ export const otKeys = {
   schedules: ["ot", "schedule"] as const,
   schedule: (date: string) => ["ot", "schedule", date] as const,
   surgery: (id: string) => ["ot", "surgery", id] as const,
+  issuedSets: ["ot", "cssd-sets"] as const,
 };
 
 export function useTheatres(includeInactive = false) {
@@ -106,4 +107,27 @@ export function useAddItem(id: string) {
 export function useRemoveItem(id: string) {
   const store = useStore();
   return useMutation({ mutationFn: (itemId: string) => otApi.removeItem(id, itemId), onSuccess: store, meta: { invalidates: [otKeys.surgery(id)] } });
+}
+
+// Sets CSSD has issued and that are still sterile; only fetched while the surgery can take one.
+export function useIssuedSets(enabled: boolean) {
+  return useQuery({ queryKey: otKeys.issuedSets, queryFn: otApi.issuedSets, enabled, ...CACHE.live() });
+}
+
+export function useAddSet(id: string) {
+  const idem = useIdempotencyKey();
+  const store = useStore();
+  return useMutation({
+    mutationFn: (setId: string) => otApi.addSet(id, setId, idem.keyFor({ setId })),
+    onSuccess: (s) => {
+      idem.reset();
+      store(s);
+    },
+    meta: { invalidates: [otKeys.issuedSets] },
+  });
+}
+
+export function useRemoveSet(id: string) {
+  const store = useStore();
+  return useMutation({ mutationFn: (lineId: string) => otApi.removeSet(id, lineId), onSuccess: store, meta: { invalidates: [otKeys.surgery(id), otKeys.issuedSets] } });
 }

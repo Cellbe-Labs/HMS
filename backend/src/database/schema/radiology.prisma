@@ -117,6 +117,8 @@ model RadiologyReport {
   orderId    String                @unique @map("order_id") @db.Uuid
   findings   String
   impression String
+  // A finding that needs the ordering doctor now (e.g. pneumothorax). Alerted on release.
+  critical   Boolean               @default(false)
   status     RadiologyReportStatus @default(DRAFT)
   reportedBy String?               @map("reported_by") @db.Uuid
   reportedAt DateTime              @map("reported_at") @db.Timestamptz(3)

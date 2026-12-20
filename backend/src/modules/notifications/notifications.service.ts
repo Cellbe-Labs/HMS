@@ -1,11 +1,13 @@
 import type {
   BedsBedReleasedEvent,
+  BloodbankUnitIssuedEvent,
   CssdLoadRecalledEvent,
   InventoryStockLowEvent,
   IpdPatientAdmittedEvent,
   LabCriticalResultEvent,
   LabResultVerifiedEvent,
   PharmacyStockLowEvent,
+  RadiologyCriticalFindingEvent,
 } from '../../common/events.ts';
 import { businessRule, notFound } from '../../common/errors.ts';
 import { skipTake, toPage } from '../../common/pagination.ts';
@@ -14,9 +16,9 @@ import type { Db } from '../../database/client.ts';
 import { usersService } from '../auth/index.ts';
 import { staffService } from '../staff/index.ts';
 import { notificationsRepository as repo, type NewNotification } from './notifications.repository.ts';
-import type { ListNotificationsQuery } from './notifications.schemas.ts';
+import { CRITICAL_KINDS, type ListNotificationsQuery } from './notifications.schemas.ts';
 
-export const NOTIFICATION_KINDS = ['LAB_RESULT', 'LAB_CRITICAL', 'PHARMACY_STOCK_LOW', 'INVENTORY_STOCK_LOW', 'IPD_ADMISSION', 'CSSD_RECALL', 'BED_TO_CLEAN'] as const;
+export const NOTIFICATION_KINDS = ['LAB_RESULT', 'LAB_CRITICAL', 'RADIOLOGY_CRITICAL', 'PHARMACY_STOCK_LOW', 'INVENTORY_STOCK_LOW', 'IPD_ADMISSION', 'CSSD_RECALL', 'BED_TO_CLEAN', 'BLOOD_ISSUED'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 interface Message {
@@ -97,7 +99,7 @@ export const notificationsService = {
 
   async acknowledge(ctx: AuthedContext, id: string) {
     const row = await ownOrThrow(ctx, id);
-    if (row.kind !== 'LAB_CRITICAL') throw businessRule('NOT_CRITICAL', 'Only critical alerts need an acknowledgement.');
+    if (!(CRITICAL_KINDS as readonly string[]).includes(row.kind)) throw businessRule('NOT_CRITICAL', 'Only critical alerts need an acknowledgement.');
     await repo.acknowledge(ctx.user.id, id);
     return (await repo.findOwn(ctx.user.id, id))!;
   },
@@ -150,6 +152,33 @@ export const notificationsService = {
           labReaders.has(userId)
             ? { title: `Critical value: ${e.parameterName}`, body: `${e.value} is ${level}. Review the patient now.`, link: `/lab/orders/${e.orderId}` }
             : { title: 'Critical lab value', body: 'A patient of yours has a critical lab result. Contact the lab now.', link: null },
+      },
+      tx,
+    );
+  },
+
+  // A released imaging report marked critical: to the ordering doctor and the radiologists who
+  // release reports. Stays until acknowledged, like a critical lab value.
+  async onRadiologyCriticalFinding(ctx: AuthedContext, e: RadiologyCriticalFindingEvent, tx: Db) {
+    const [readers, verifiers, doctorUserId] = await Promise.all([
+      holders(ctx, e.branchId, 'radiology.read', tx),
+      holders(ctx, e.branchId, 'radiology.reports.verify', tx),
+      staffService.userId(ctx, e.orderingDoctorId, tx),
+    ]);
+    await deliver(
+      ctx,
+      {
+        kind: 'RADIOLOGY_CRITICAL',
+        recipients: [doctorUserId, ...verifiers],
+        entityId: e.orderId,
+        patientId: e.patientId,
+        branchId: e.branchId,
+        hospitalId: e.hospitalId,
+        skipActor: true,
+        message: (userId) =>
+          readers.has(userId)
+            ? { title: `Critical imaging finding: ${e.studyName}`, body: `Report ${e.accessionNumber} has a critical finding. Review the patient now.`, link: `/radiology/orders/${e.orderId}` }
+            : { title: 'Critical imaging finding', body: 'A patient of yours has a critical imaging report. Contact radiology now.', link: null },
       },
       tx,
     );
@@ -234,6 +263,31 @@ export const notificationsService = {
         skipActor: true,
         skipIfUnread: true,
         message: () => ({ title: 'Bed to clean', body: 'A patient has left a bed. Clean it so it can be given to the next patient.', link: '/housekeeping' }),
+      },
+      tx,
+    );
+  },
+
+  // A bag was issued on a blood request: whoever asked for it knows it is on its way to the ward.
+  // The issue transaction claims the bag first, so this runs once per bag (and rolls back with it).
+  async onBloodUnitIssued(ctx: AuthedContext, e: BloodbankUnitIssuedEvent, tx: Db) {
+    if (!e.requestedBy) return;
+    const readers = await holders(ctx, e.branchId, 'bloodbank.read', tx);
+    await deliver(
+      ctx,
+      {
+        kind: 'BLOOD_ISSUED',
+        recipients: [e.requestedBy],
+        entityId: e.unitId,
+        patientId: e.patientId,
+        branchId: e.branchId,
+        hospitalId: e.hospitalId,
+        skipActor: true,
+        message: (userId) => ({
+          title: `Blood issued: bag ${e.bagNumber}`,
+          body: `Issued on request ${e.requestNumber}. Check the bag against the patient at the bedside before transfusing.`,
+          link: readers.has(userId) ? `/bloodbank/requests/${e.requestId}` : null,
+        }),
       },
       tx,
     );

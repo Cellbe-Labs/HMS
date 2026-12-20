@@ -18,10 +18,19 @@ const envSchema = z.object({
     .optional()
     .or(z.literal('').transform(() => undefined)),
   // Automatically apply pending Prisma migrations when the API server boots (server.ts).
-  AUTO_MIGRATE: booleanString.default(true),
-  // Origin of the web app, for CORS. The web app normally calls the API through its own /api proxy.
-  CORS_ORIGIN: z.string().default('http://localhost:3100'),
+  // Defaults to true, except in production, where migrations are applied on purpose (db:deploy).
+  AUTO_MIGRATE: booleanString.optional(),
+  // Origin of the web app, for CORS and the cross-site check on changes (app.ts). The web app
+  // normally calls the API through its own /api proxy.
+  CORS_ORIGIN: z.url({ protocol: /^https?$/, error: 'CORS_ORIGIN must be a URL such as https://hospital.example.org' }).default('http://localhost:3100'),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+  // Signs the patient portal session. Optional: without it a separate key is derived from
+  // JWT_ACCESS_SECRET (HKDF, "portal"), so a portal token can never be used as a staff token.
+  PORTAL_JWT_SECRET: z
+    .string()
+    .min(32, 'PORTAL_JWT_SECRET must be at least 32 characters')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
   ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
   // Absolute session length; staff log in again after this, whatever their activity.
   REFRESH_TOKEN_TTL_HOURS: z.coerce.number().int().positive().default(12),
@@ -80,10 +89,27 @@ const envSchema = z.object({
   AI_MODEL: z.string().min(1).default('claude-opus-5-5'),
 });
 
-export type Env = z.infer<typeof envSchema>;
+// A secret copied from an example or typed by hand: refused in production.
+export function isWeakSecret(value: string) {
+  return /change|secret|example|placeholder|replace|dummy/i.test(value) || new Set(value).size < 10;
+}
 
-function loadEnv(): Env {
-  const parsed = envSchema.safeParse(process.env);
+const checkedSchema = envSchema
+  .superRefine((e, ctx) => {
+    const problem = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (e.AI_FEATURES_ENABLED && !e.ANTHROPIC_API_KEY) problem('ANTHROPIC_API_KEY', 'AI_FEATURES_ENABLED=true needs ANTHROPIC_API_KEY');
+    if (e.NODE_ENV !== 'production') return;
+    if (!e.COOKIE_SECURE) problem('COOKIE_SECURE', 'must be true in production (cookies only over HTTPS)');
+    if (isWeakSecret(e.JWT_ACCESS_SECRET)) problem('JWT_ACCESS_SECRET', 'looks like a placeholder; use a long random value in production');
+    if (e.PORTAL_JWT_SECRET && isWeakSecret(e.PORTAL_JWT_SECRET)) problem('PORTAL_JWT_SECRET', 'looks like a placeholder; use a long random value in production');
+  })
+  .transform((e) => ({ ...e, AUTO_MIGRATE: e.AUTO_MIGRATE ?? e.NODE_ENV !== 'production' }));
+
+export type Env = z.infer<typeof checkedSchema>;
+
+// Exported for tests; the app uses env below.
+export function parseEnv(source: NodeJS.ProcessEnv): Env {
+  const parsed = checkedSchema.safeParse(source);
   if (!parsed.success) {
     const problems = parsed.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`).join('\n');
     throw new Error(`Invalid environment configuration:\n${problems}`);
@@ -91,4 +117,4 @@ function loadEnv(): Env {
   return parsed.data;
 }
 
-export const env = loadEnv();
+export const env = parseEnv(process.env);

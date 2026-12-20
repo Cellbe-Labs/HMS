@@ -10,6 +10,8 @@ info:
     with the `refreshToken` from the login response.
 
     **Errors.** Every error has the shape `{ code, message, details }`. `message` is safe to show to staff.
+    A POST, PUT, PATCH or DELETE whose `Origin` header is another website gets 403 `CSRF_ORIGIN` (not `/public/*`).
+    Every `/public/*` route is rate limited per IP (429 `TOO_MANY_REQUESTS`).
 
     **Money** is in integer minor units (paise). **Rates** are in basis points (1800 = 18%). **Times** are UTC ISO-8601.
 
@@ -124,6 +126,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/Error' }
 
   /auth/logout:
     post:
@@ -132,6 +135,7 @@ paths:
       security: []
       responses:
         '204': { description: Logged out. Cookies are cleared. }
+        '429': { $ref: '#/components/responses/Error' }
 
   /auth/me:
     get:
@@ -3601,7 +3605,7 @@ paths:
     post:
       tags: [ OPD ]
       summary: Start the consultation for an appointment
-      description: 'Permission: opd.consult. The appointment must be checked in or with the doctor (422 APPOINTMENT_NOT_READY); a checked-in patient moves to with the doctor. An appointment has one visit: starting again returns it. Gives the visit number.'
+      description: 'Permission: opd.consult. The appointment must be checked in or with the doctor (422 APPOINTMENT_NOT_READY); a checked-in patient moves to with the doctor. An appointment has one visit: starting again returns it. Gives the visit number. 422 PATIENT_DECEASED when the patient''s death is recorded.'
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -6334,7 +6338,7 @@ paths:
     post:
       tags: [ Notifications ]
       summary: Acknowledge a critical alert
-      description: Any logged-in user, for their own LAB_CRITICAL alert (also marks it read). 422 NOT_CRITICAL for other kinds; another user's notification is 404.
+      description: Any logged-in user, for their own LAB_CRITICAL or RADIOLOGY_CRITICAL alert (also marks it read). 422 NOT_CRITICAL for other kinds; another user's notification is 404.
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       responses:
@@ -6994,6 +6998,80 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
+  /ot/cssd-sets:
+    get:
+      tags: [ Operation theatre ]
+      summary: CSSD sets issued and still sterile, to record as used in a surgery
+      description: 'Permission: ot.record. At most 50, by code.'
+      parameters:
+        - { name: search, in: query, description: Code or name, schema: { type: string, maxLength: 60 } }
+      responses:
+        '200':
+          description: Issued sets in date
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/OtIssuedSet' } }
+
+  /ot/surgeries/{id}/sets:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Operation theatre ]
+      summary: Record a CSSD instrument set used in the surgery
+      description: |
+        Permission: ot.record. Before completion only (422 SURGERY_CLOSED). The set must be issued by CSSD and within its
+        sterile date: 422 SET_NOT_ISSUED, SET_RECALLED, SET_EXPIRED, SET_INACTIVE. One issue of a set goes with one surgery
+        (422 SET_ALREADY_USED). The set's sterilisation cycle is kept for tracing a recall. Audited.
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ setId ]
+              properties:
+                setId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/OtSurgery' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /ot/surgeries/{id}/sets/{setLineId}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+      - { name: setLineId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [ Operation theatre ]
+      summary: Remove a CSSD set recorded by mistake
+      description: 'Permission: ot.record. Before completion only (422 SURGERY_CLOSED). The line is kept, marked removed. Audited.'
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/OtSurgery' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
   /icu/patients:
     get:
       tags: [ ICU ]
@@ -7266,6 +7344,7 @@ paths:
                 version: { type: integer }
                 findings: { type: string, minLength: 1, maxLength: 20000 }
                 impression: { type: string, minLength: 1, maxLength: 5000 }
+                critical: { type: boolean, default: false, description: 'A critical finding: on release the ordering doctor and radiologists get an alert that stays until acknowledged.' }
       responses:
         '200': { $ref: '#/components/responses/RadiologyOrderResponse' }
         '409': { $ref: '#/components/responses/Error' }
@@ -7276,7 +7355,7 @@ paths:
     post:
       tags: [ Radiology ]
       summary: Verify and release the report
-      description: 'Permission: radiology.reports.verify. Only a REPORTED order; the report becomes FINAL and never changes. 422 SAME_PERSON_VERIFY (the writer cannot verify), REPORT_MISSING, INVALID_STATUS_CHANGE. 409 STALE_RECORD.'
+      description: 'Permission: radiology.reports.verify. Only a REPORTED order; the report becomes FINAL and never changes. A report marked critical raises a RADIOLOGY_CRITICAL alert to the ordering doctor and radiologists. 422 SAME_PERSON_VERIFY (the writer cannot verify), REPORT_MISSING, INVALID_STATUS_CHANGE. 409 STALE_RECORD.'
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
@@ -10126,7 +10205,7 @@ paths:
       summary: Add a policy to a patient
       description: |
         Permission: insurance.manage. The policy number is stored encrypted with a blind index.
-        422 INVALID_INSURER, INVALID_TPA. 409 DUPLICATE_POLICY.
+        422 INVALID_INSURER, INVALID_TPA, PATIENT_DECEASED. 409 DUPLICATE_POLICY.
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
@@ -10216,7 +10295,7 @@ paths:
       summary: Draft a pre-authorisation
       description: |
         Permission: insurance.manage. Takes a PA number. The admission, if given, must be of the policy's patient.
-        422 POLICY_INACTIVE, POLICY_EXPIRED, WRONG_PATIENT, ABOVE_SUM_INSURED.
+        422 POLICY_INACTIVE, POLICY_EXPIRED, WRONG_PATIENT, ABOVE_SUM_INSURED, PATIENT_DECEASED.
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
@@ -10977,7 +11056,7 @@ paths:
     post:
       tags: [ Housekeeping ]
       summary: Verify a finished cleaning (a bed under cleaning goes back to free)
-      description: 'Permission: housekeeping.manage. Done requests only (422 INVALID_STATUS). bedFreed says whether the bed was set free (it is left alone when no longer under cleaning). 409 when the version is stale.'
+      description: 'Permission: housekeeping.manage. Done requests only (422 INVALID_STATUS). bedFreed says whether the bed was set free (it is left alone when no longer under cleaning). A bed that changed meanwhile is retried once; if it still cannot be freed, the reason is logged, audited and kept in bedFreeNote. 409 when the version is stale.'
       requestBody:
         required: true
         content:
@@ -14495,6 +14574,7 @@ paths:
             application/json:
               schema: { type: object, properties: { data: { $ref: '#/components/schemas/PortalFamilyMember' } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/Error' }
   /sysadmin/status:
     get:
       tags: [ System admin ]
@@ -15277,7 +15357,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [ LAB_RESULT, LAB_CRITICAL, PHARMACY_STOCK_LOW, INVENTORY_STOCK_LOW, IPD_ADMISSION, CSSD_RECALL, BED_TO_CLEAN ]
+      enum: [ LAB_RESULT, LAB_CRITICAL, RADIOLOGY_CRITICAL, PHARMACY_STOCK_LOW, INVENTORY_STOCK_LOW, IPD_ADMISSION, CSSD_RECALL, BED_TO_CLEAN, BLOOD_ISSUED ]
 
     Notification:
       type: object
@@ -15290,7 +15370,7 @@ components:
         link: { type: string, nullable: true, description: 'An app path such as /lab/orders/{id}' }
         patientId: { type: string, format: uuid, nullable: true }
         readAt: { type: string, format: date-time, nullable: true }
-        acknowledgedAt: { type: string, format: date-time, nullable: true, description: 'Set only on LAB_CRITICAL alerts once acknowledged' }
+        acknowledgedAt: { type: string, format: date-time, nullable: true, description: 'Set only on critical (LAB_CRITICAL, RADIOLOGY_CRITICAL) alerts once acknowledged' }
         createdAt: { type: string, format: date-time }
 
     NotificationCounts:
@@ -15298,7 +15378,7 @@ components:
       required: [ unread, critical ]
       properties:
         unread: { type: integer }
-        critical: { type: integer, description: 'LAB_CRITICAL alerts not yet acknowledged' }
+        critical: { type: integer, description: 'Critical alerts (lab or imaging) not yet acknowledged' }
 
     BedAvailability:
       type: object
@@ -15738,7 +15818,7 @@ components:
 
     AuditAction:
       type: string
-      enum: [ read, create, update, delete, deactivate, reactivate, login, login_failed, logout, password_change, password_reset, permissions_change ]
+      enum: [ read, create, update, delete, deactivate, reactivate, login, login_failed, logout, password_change, password_reset, permissions_change, access_denied, privilege_escalation_attempt ]
 
     AuditLog:
       type: object
@@ -19313,7 +19393,7 @@ components:
 
     OtSurgery:
       type: object
-      required: [ id, surgeryNumber, patient, admissionId, theatre, surgeon, anaesthetist, procedureName, anaesthesiaType, priority, plannedStart, plannedEnd, plannedMinutes, status, startedAt, completedAt, cancelledAt, cancelReason, checklist, notes, addenda, items, version ]
+      required: [ id, surgeryNumber, patient, admissionId, theatre, surgeon, anaesthetist, procedureName, anaesthesiaType, priority, plannedStart, plannedEnd, plannedMinutes, status, startedAt, completedAt, cancelledAt, cancelReason, checklist, notes, addenda, items, sets, version ]
       properties:
         id: { type: string, format: uuid }
         surgeryNumber: { type: string }
@@ -19375,6 +19455,10 @@ components:
           type: array
           description: Consumables and implants used, removed lines left out.
           items: { $ref: '#/components/schemas/OtSurgeryItem' }
+        sets:
+          type: array
+          description: CSSD instrument sets used, removed lines left out.
+          items: { $ref: '#/components/schemas/OtSurgerySet' }
         version: { type: integer }
 
     OtSchedule:
@@ -19540,11 +19624,12 @@ components:
 
     RadiologyReport:
       type: object
-      required: [ status, findings, impression, reportedBy, reportedAt, verifiedBy, verifiedAt ]
+      required: [ status, findings, impression, critical, reportedBy, reportedAt, verifiedBy, verifiedAt ]
       properties:
         status: { type: string, enum: [ DRAFT, FINAL ] }
         findings: { type: string }
         impression: { type: string }
+        critical: { type: boolean, description: 'Marked as a critical finding' }
         reportedBy: { allOf: [ { $ref: '#/components/schemas/RadiologyPersonRef' } ], nullable: true }
         reportedAt: { type: string, format: date-time }
         verifiedBy: { allOf: [ { $ref: '#/components/schemas/RadiologyPersonRef' } ], nullable: true }
@@ -20139,7 +20224,7 @@ components:
         version: { type: integer }
     EmrSummary:
       type: object
-      required: [ patient, allergies, activeProblems, opdVisits, admissions, labResults, vitals ]
+      required: [ patient, allergies, activeProblems, opdVisits, admissions, labResults, imagingReports, vitals ]
       properties:
         patient:
           type: object
@@ -20198,6 +20283,23 @@ components:
               unit: { type: string, nullable: true }
               referenceRange: { type: string, nullable: true }
               flag: { type: string, nullable: true, enum: [ NORMAL, L, H, LL, HH, null ] }
+        imagingReports:
+          type: array
+          nullable: true
+          description: Up to 5 released (verified) radiology reports, newest first. Null when radiology could not be read.
+          items:
+            type: object
+            required: [ orderId, accessionNumber, studyName, modality, bodyPart, impression, critical, verifiedAt, addendumCount ]
+            properties:
+              orderId: { type: string, format: uuid }
+              accessionNumber: { type: string }
+              studyName: { type: string }
+              modality: { type: string, enum: [ XRAY, CT, MRI, USG, OTHER ] }
+              bodyPart: { type: string, nullable: true }
+              impression: { type: string }
+              critical: { type: boolean }
+              verifiedAt: { type: string, format: date-time, nullable: true }
+              addendumCount: { type: integer, description: Addenda added after release; open the order to read them }
         vitals:
           type: array
           nullable: true
@@ -21396,7 +21498,7 @@ components:
       enum: [ OPEN, ASSIGNED, IN_PROGRESS, DONE, VERIFIED, CANCELLED ]
     HousekeepingRequest:
       type: object
-      required: [ id, cleaningType, priority, status, bed, area, note, admissionId, checklist, assignedStaff, assignedAt, startedAt, doneAt, doneNote, verifiedAt, verifiedByName, cancelledAt, cancelReason, requestedByName, createdAt, turnaroundMinutes, version ]
+      required: [ id, cleaningType, priority, status, bed, area, note, admissionId, checklist, assignedStaff, assignedAt, startedAt, doneAt, doneNote, verifiedAt, bedFreeNote, verifiedByName, cancelledAt, cancelReason, requestedByName, createdAt, turnaroundMinutes, version ]
       properties:
         id: { type: string, format: uuid }
         cleaningType: { $ref: '#/components/schemas/HousekeepingCleaningType' }
@@ -21432,6 +21534,7 @@ components:
         doneAt: { type: string, format: date-time, nullable: true }
         doneNote: { type: string, nullable: true }
         verifiedAt: { type: string, format: date-time, nullable: true }
+        bedFreeNote: { type: string, nullable: true, description: 'Why the bed could not be set free after verification (free it on the bed board). Null when freed or not needed.' }
         verifiedByName: { type: string, nullable: true }
         cancelledAt: { type: string, format: date-time, nullable: true }
         cancelReason: { type: string, nullable: true }
@@ -23110,6 +23213,31 @@ components:
         unitPriceMinor: { type: [ integer, 'null' ], minimum: 0, maximum: 1000000000, description: 'Paise. Only without serviceId.' }
         implantSerial: { type: [ string, 'null' ], maxLength: 100 }
         implantBatch: { type: [ string, 'null' ], maxLength: 100 }
+
+    OtSurgerySet:
+      type: object
+      required: [ id, setId, code, name, cycleId, sterileUntil, issuedAt, recordedByName, createdAt ]
+      properties:
+        id: { type: string, format: uuid, description: The line on the surgery }
+        setId: { type: string, format: uuid, description: The CSSD set }
+        code: { type: string }
+        name: { type: string }
+        cycleId: { type: [ string, 'null' ], format: uuid, description: Sterilisation cycle the set came from, for tracing a recall }
+        sterileUntil: { type: [ string, 'null' ], format: date-time }
+        issuedAt: { type: [ string, 'null' ], format: date-time, description: When CSSD issued the set }
+        recordedByName: { type: [ string, 'null' ] }
+        createdAt: { type: string, format: date-time }
+
+    OtIssuedSet:
+      type: object
+      required: [ id, code, name, sterileUntil, issuedAt, issuedToName ]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        sterileUntil: { type: [ string, 'null' ], format: date-time }
+        issuedAt: { type: [ string, 'null' ], format: date-time }
+        issuedToName: { type: [ string, 'null' ], description: Department the set was issued to }
 
     OtSurgeryItem:
       type: object

@@ -109,3 +109,9 @@ export const itemBody = z
   .refine((b) => !b.serviceId || b.unitPriceMinor === null, { path: ['unitPriceMinor'], message: 'A service from the master keeps its own price' });
 
 export type ItemInput = z.infer<typeof itemBody>;
+
+// ---- CSSD instrument sets used ----------------------------------------------------------------
+
+export const setParams = z.object({ id: z.uuid(), setLineId: z.uuid() });
+export const surgerySetBody = z.object({ setId: z.uuid({ error: 'Choose a set' }) });
+export const issuedSetsQuery = z.object({ search: z.string().trim().max(60).optional() });

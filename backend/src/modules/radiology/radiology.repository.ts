@@ -79,6 +79,16 @@ export const radiologyRepository = {
     return { rows, total };
   },
 
+  // A patient's latest released (verified) studies with their reports, newest first.
+  async releasedForPatient(branchId: string, patientId: string, take: number, db: Db = prisma) {
+    return db.radiologyOrder.findMany({
+      where: { branchId, patientId, deletedAt: null, status: 'VERIFIED', report: { is: { status: 'FINAL', deletedAt: null } } },
+      include: orderInclude,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take,
+    });
+  },
+
   async repointPatient(fromId: string, toId: string, db: Db) {
     await db.radiologyOrder.updateMany({ where: { patientId: fromId }, data: { patientId: toId } });
   },

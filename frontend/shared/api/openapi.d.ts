@@ -109,6 +109,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                429: components["responses"]["Error"];
             };
         };
         delete?: never;
@@ -143,6 +144,7 @@ export interface paths {
                     };
                     content?: never;
                 };
+                429: components["responses"]["Error"];
             };
         };
         delete?: never;
@@ -6791,7 +6793,7 @@ export interface paths {
         put?: never;
         /**
          * Start the consultation for an appointment
-         * @description Permission: opd.consult. The appointment must be checked in or with the doctor (422 APPOINTMENT_NOT_READY); a checked-in patient moves to with the doctor. An appointment has one visit: starting again returns it. Gives the visit number.
+         * @description Permission: opd.consult. The appointment must be checked in or with the doctor (422 APPOINTMENT_NOT_READY); a checked-in patient moves to with the doctor. An appointment has one visit: starting again returns it. Gives the visit number. 422 PATIENT_DECEASED when the patient's death is recorded.
          */
         post: {
             parameters: {
@@ -12054,7 +12056,7 @@ export interface paths {
         put?: never;
         /**
          * Acknowledge a critical alert
-         * @description Any logged-in user, for their own LAB_CRITICAL alert (also marks it read). 422 NOT_CRITICAL for other kinds; another user's notification is 404.
+         * @description Any logged-in user, for their own LAB_CRITICAL or RADIOLOGY_CRITICAL alert (also marks it read). 422 NOT_CRITICAL for other kinds; another user's notification is 404.
          */
         post: {
             parameters: {
@@ -13356,6 +13358,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ot/cssd-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CSSD sets issued and still sterile, to record as used in a surgery
+         * @description Permission: ot.record. At most 50, by code.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Code or name */
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Issued sets in date */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["OtIssuedSet"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ot/surgeries/{id}/sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a CSSD instrument set used in the surgery
+         * @description Permission: ot.record. Before completion only (422 SURGERY_CLOSED). The set must be issued by CSSD and within its
+         *     sterile date: 422 SET_NOT_ISSUED, SET_RECALLED, SET_EXPIRED, SET_INACTIVE. One issue of a set goes with one surgery
+         *     (422 SET_ALREADY_USED). The set's sterilisation cycle is kept for tracing a recall. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        setId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Recorded */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["OtSurgery"];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ot/surgeries/{id}/sets/{setLineId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+                setLineId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a CSSD set recorded by mistake
+         * @description Permission: ot.record. Before completion only (422 SURGERY_CLOSED). The line is kept, marked removed. Audited.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                    setLineId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["OtSurgery"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/icu/patients": {
         parameters: {
             query?: never;
@@ -13874,6 +14029,11 @@ export interface paths {
                         version: number;
                         findings: string;
                         impression: string;
+                        /**
+                         * @description A critical finding: on release the ordering doctor and radiologists get an alert that stays until acknowledged.
+                         * @default false
+                         */
+                        critical?: boolean;
                     };
                 };
             };
@@ -13902,7 +14062,7 @@ export interface paths {
         put?: never;
         /**
          * Verify and release the report
-         * @description Permission: radiology.reports.verify. Only a REPORTED order; the report becomes FINAL and never changes. 422 SAME_PERSON_VERIFY (the writer cannot verify), REPORT_MISSING, INVALID_STATUS_CHANGE. 409 STALE_RECORD.
+         * @description Permission: radiology.reports.verify. Only a REPORTED order; the report becomes FINAL and never changes. A report marked critical raises a RADIOLOGY_CRITICAL alert to the ordering doctor and radiologists. 422 SAME_PERSON_VERIFY (the writer cannot verify), REPORT_MISSING, INVALID_STATUS_CHANGE. 409 STALE_RECORD.
          */
         post: {
             parameters: {
@@ -19370,7 +19530,7 @@ export interface paths {
         /**
          * Add a policy to a patient
          * @description Permission: insurance.manage. The policy number is stored encrypted with a blind index.
-         *     422 INVALID_INSURER, INVALID_TPA. 409 DUPLICATE_POLICY.
+         *     422 INVALID_INSURER, INVALID_TPA, PATIENT_DECEASED. 409 DUPLICATE_POLICY.
          */
         post: {
             parameters: {
@@ -19515,7 +19675,7 @@ export interface paths {
         /**
          * Draft a pre-authorisation
          * @description Permission: insurance.manage. Takes a PA number. The admission, if given, must be of the policy's patient.
-         *     422 POLICY_INACTIVE, POLICY_EXPIRED, WRONG_PATIENT, ABOVE_SUM_INSURED.
+         *     422 POLICY_INACTIVE, POLICY_EXPIRED, WRONG_PATIENT, ABOVE_SUM_INSURED, PATIENT_DECEASED.
          */
         post: {
             parameters: {
@@ -20960,7 +21120,7 @@ export interface paths {
         put?: never;
         /**
          * Verify a finished cleaning (a bed under cleaning goes back to free)
-         * @description Permission: housekeeping.manage. Done requests only (422 INVALID_STATUS). bedFreed says whether the bed was set free (it is left alone when no longer under cleaning). 409 when the version is stale.
+         * @description Permission: housekeeping.manage. Done requests only (422 INVALID_STATUS). bedFreed says whether the bed was set free (it is left alone when no longer under cleaning). A bed that changed meanwhile is retried once; if it still cannot be freed, the reason is logged, audited and kept in bedFreeNote. 409 when the version is stale.
          */
         post: {
             parameters: {
@@ -27898,6 +28058,7 @@ export interface paths {
                     };
                 };
                 400: components["responses"]["ValidationError"];
+                429: components["responses"]["Error"];
             };
         };
         delete?: never;
@@ -29304,7 +29465,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        NotificationKind: "LAB_RESULT" | "LAB_CRITICAL" | "PHARMACY_STOCK_LOW" | "INVENTORY_STOCK_LOW" | "IPD_ADMISSION" | "CSSD_RECALL" | "BED_TO_CLEAN";
+        NotificationKind: "LAB_RESULT" | "LAB_CRITICAL" | "RADIOLOGY_CRITICAL" | "PHARMACY_STOCK_LOW" | "INVENTORY_STOCK_LOW" | "IPD_ADMISSION" | "CSSD_RECALL" | "BED_TO_CLEAN" | "BLOOD_ISSUED";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -29319,7 +29480,7 @@ export interface components {
             readAt: string | null;
             /**
              * Format: date-time
-             * @description Set only on LAB_CRITICAL alerts once acknowledged
+             * @description Set only on critical (LAB_CRITICAL, RADIOLOGY_CRITICAL) alerts once acknowledged
              */
             acknowledgedAt: string | null;
             /** Format: date-time */
@@ -29327,7 +29488,7 @@ export interface components {
         };
         NotificationCounts: {
             unread: number;
-            /** @description LAB_CRITICAL alerts not yet acknowledged */
+            /** @description Critical alerts (lab or imaging) not yet acknowledged */
             critical: number;
         };
         BedAvailability: {
@@ -29734,7 +29895,7 @@ export interface components {
             invoice?: boolean;
         };
         /** @enum {string} */
-        AuditAction: "read" | "create" | "update" | "delete" | "deactivate" | "reactivate" | "login" | "login_failed" | "logout" | "password_change" | "password_reset" | "permissions_change";
+        AuditAction: "read" | "create" | "update" | "delete" | "deactivate" | "reactivate" | "login" | "login_failed" | "logout" | "password_change" | "password_reset" | "permissions_change" | "access_denied" | "privilege_escalation_attempt";
         AuditLog: {
             /** Format: uuid */
             id?: string;
@@ -33421,6 +33582,8 @@ export interface components {
             }[];
             /** @description Consumables and implants used, removed lines left out. */
             items: components["schemas"]["OtSurgeryItem"][];
+            /** @description CSSD instrument sets used, removed lines left out. */
+            sets: components["schemas"]["OtSurgerySet"][];
             version: number;
         };
         OtSchedule: {
@@ -33582,6 +33745,8 @@ export interface components {
             status: "DRAFT" | "FINAL";
             findings: string;
             impression: string;
+            /** @description Marked as a critical finding */
+            critical: boolean;
             reportedBy: components["schemas"]["RadiologyPersonRef"] | null;
             /** Format: date-time */
             reportedAt: string;
@@ -34239,6 +34404,22 @@ export interface components {
                 referenceRange: string | null;
                 /** @enum {string|null} */
                 flag: "NORMAL" | "L" | "H" | "LL" | "HH" | null;
+            }[] | null;
+            /** @description Up to 5 released (verified) radiology reports, newest first. Null when radiology could not be read. */
+            imagingReports: {
+                /** Format: uuid */
+                orderId: string;
+                accessionNumber: string;
+                studyName: string;
+                /** @enum {string} */
+                modality: "XRAY" | "CT" | "MRI" | "USG" | "OTHER";
+                bodyPart: string | null;
+                impression: string;
+                critical: boolean;
+                /** Format: date-time */
+                verifiedAt: string | null;
+                /** @description Addenda added after release; open the order to read them */
+                addendumCount: number;
             }[] | null;
             vitals: {
                 /** Format: uuid */
@@ -35426,6 +35607,8 @@ export interface components {
             doneNote: string | null;
             /** Format: date-time */
             verifiedAt: string | null;
+            /** @description Why the bed could not be set free after verification (free it on the bed board). Null when freed or not needed. */
+            bedFreeNote: string | null;
             verifiedByName: string | null;
             /** Format: date-time */
             cancelledAt: string | null;
@@ -37046,6 +37229,47 @@ export interface components {
             unitPriceMinor?: number | null;
             implantSerial?: string | null;
             implantBatch?: string | null;
+        };
+        OtSurgerySet: {
+            /**
+             * Format: uuid
+             * @description The line on the surgery
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The CSSD set
+             */
+            setId: string;
+            code: string;
+            name: string;
+            /**
+             * Format: uuid
+             * @description Sterilisation cycle the set came from
+             */
+            cycleId: string | null;
+            /** Format: date-time */
+            sterileUntil: string | null;
+            /**
+             * Format: date-time
+             * @description When CSSD issued the set
+             */
+            issuedAt: string | null;
+            recordedByName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        OtIssuedSet: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            /** Format: date-time */
+            sterileUntil: string | null;
+            /** Format: date-time */
+            issuedAt: string | null;
+            /** @description Department the set was issued to */
+            issuedToName: string | null;
         };
         OtSurgeryItem: {
             /** Format: uuid */

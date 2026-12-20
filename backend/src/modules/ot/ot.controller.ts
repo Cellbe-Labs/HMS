@@ -6,13 +6,16 @@ import {
   createSurgeryBody,
   idParams,
   itemBody,
+  issuedSetsQuery,
   itemParams,
   listSurgeriesQuery,
   listTheatresQuery,
   notesBody,
   rescheduleBody,
   scheduleQuery,
+  setParams,
   statusBody,
+  surgerySetBody,
   theatreBody,
   updateTheatreBody,
 } from './ot.schemas.ts';
@@ -61,5 +64,14 @@ export const otController = {
   }),
   removeItem: validate({ params: itemParams }, async (req, res) => {
     res.json({ data: await otService.removeItem(authed(req.ctx), req.valid.params.id, req.valid.params.itemId) });
+  }),
+  issuedSets: validate({ query: issuedSetsQuery }, async (req, res) => {
+    res.json({ data: await otService.issuedSets(authed(req.ctx), req.valid.query.search) });
+  }),
+  addSet: validate({ params: idParams, body: surgerySetBody }, async (req, res) => {
+    res.status(201).json({ data: await otService.addSet(authed(req.ctx), req.valid.params.id, req.valid.body.setId) });
+  }),
+  removeSet: validate({ params: setParams }, async (req, res) => {
+    res.json({ data: await otService.removeSet(authed(req.ctx), req.valid.params.id, req.valid.params.setLineId) });
   }),
 };

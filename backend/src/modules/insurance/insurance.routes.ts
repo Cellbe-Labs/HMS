@@ -1,3 +1,4 @@
+import { uploadLimiter } from '../../common/rate-limit.ts';
 import multer from 'multer';
 import { env } from '../../config/env.ts';
 import { createRouter } from '../../common/router.ts';
@@ -25,14 +26,14 @@ r.get('/insurance/preauths/:id', read, c.getPreauth);
 r.post('/insurance/preauths/:id/status', manage, c.transitionPreauth);
 r.post('/insurance/preauths/:id/enhancements', manage, c.requestEnhancement);
 r.post('/insurance/preauths/:id/enhancements/:enhancementId/decision', manage, c.decideEnhancement);
-r.post('/insurance/preauths/:id/documents', manage, upload.single('file'), c.uploadPreauthDocument);
+r.post('/insurance/preauths/:id/documents', manage, uploadLimiter, upload.single('file'), c.uploadPreauthDocument);
 
 r.get('/insurance/claims', read, c.listClaims);
 r.post('/insurance/claims', manage, c.createClaim);
 r.get('/insurance/claims/:id', read, c.getClaim);
 r.post('/insurance/claims/:id/status', manage, c.transitionClaim);
 r.post('/insurance/claims/:id/settlement', manage, c.settleClaim);
-r.post('/insurance/claims/:id/documents', manage, upload.single('file'), c.uploadClaimDocument);
+r.post('/insurance/claims/:id/documents', manage, uploadLimiter, upload.single('file'), c.uploadClaimDocument);
 
 r.get('/insurance/documents/:id/file', read, c.openDocument);
 

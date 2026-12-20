@@ -1,3 +1,4 @@
+import { uploadLimiter } from '../../common/rate-limit.ts';
 import multer from 'multer';
 import { env } from '../../config/env.ts';
 import { createRouter } from '../../common/router.ts';
@@ -26,7 +27,7 @@ r.get('/assets/:id', read, c.getAsset);
 r.patch('/assets/:id', manage, c.updateAsset);
 r.post('/assets/:id/condemn', manage, c.condemnAsset);
 r.post('/assets/:id/pm-schedules', manage, c.createSchedule);
-r.post('/assets/:id/calibrations', manage, upload.single('file'), c.recordCalibration);
+r.post('/assets/:id/calibrations', manage, uploadLimiter, upload.single('file'), c.recordCalibration);
 r.get('/assets/:id/calibrations/:calibrationId/certificate', read, c.openCertificate);
 
 export const assetsRoutes = r.router;

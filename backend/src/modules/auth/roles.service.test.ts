@@ -40,6 +40,11 @@ describe('rolesService.updatePermissions', () => {
       code: 'PRIVILEGE_ESCALATION',
       details: { missing: ['audit.read'] },
     });
+    expect(auditService.record).toHaveBeenCalledWith(ctx, {
+      action: 'privilege_escalation_attempt',
+      entity: 'access',
+      summary: 'Tried to give access they do not have: audit.read',
+    });
   });
 
   it('lets the editor keep or remove permissions they do not have', async () => {

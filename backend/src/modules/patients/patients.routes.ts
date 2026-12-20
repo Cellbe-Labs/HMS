@@ -1,3 +1,4 @@
+import { uploadLimiter } from '../../common/rate-limit.ts';
 import multer from 'multer';
 import { env } from '../../config/env.ts';
 import { createRouter } from '../../common/router.ts';
@@ -14,7 +15,7 @@ r.post('/patients', { permission: 'patients.create' }, c.register);
 // Before /patients/:id, so "duplicates" is not read as an id.
 r.get('/patients/duplicates', { permission: 'patients.merge' }, c.duplicates);
 r.post('/patients/merge', { permission: 'patients.merge' }, c.merge);
-r.put('/patients/:id/photo', { permission: 'patients.update' }, upload.single('file'), c.uploadPhoto);
+r.put('/patients/:id/photo', { permission: 'patients.update' }, uploadLimiter, upload.single('file'), c.uploadPhoto);
 r.get('/patients/:id/photo', read, c.openPhoto);
 r.get('/patients/:id', read, c.get);
 r.patch('/patients/:id', { permission: 'patients.update' }, c.update);
@@ -26,7 +27,7 @@ r.post('/patients/:id/vitals', { permission: 'patients.vitals.record' }, c.recor
 r.post('/patients/:id/vitals/:vitalsId/entered-in-error', { permission: 'patients.vitals.record' }, c.markVitalsEnteredInError);
 
 r.get('/patients/:id/documents', read, c.listDocuments);
-r.post('/patients/:id/documents', { permission: 'patients.documents.upload' }, upload.single('file'), c.uploadDocument);
+r.post('/patients/:id/documents', { permission: 'patients.documents.upload' }, uploadLimiter, upload.single('file'), c.uploadDocument);
 r.get('/patients/:id/documents/:documentId/file', read, c.openDocument);
 r.delete('/patients/:id/documents/:documentId', { permission: 'patients.documents.delete' }, c.removeDocument);
 r.get('/patients/:id/consents', read, c.listConsents);

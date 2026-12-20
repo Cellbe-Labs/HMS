@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { requestErrorObject, requestLogSerializers } from './logger.ts';
+import { pino } from 'pino';
+import { REDACT_PATHS, requestErrorObject, requestLogSerializers } from './logger.ts';
 
 describe('request log lines', () => {
   it('keep the path but drop the query string, which can hold names and phone numbers', () => {
@@ -30,5 +31,15 @@ describe('failed request lines', () => {
     const err = new Error('socket hang up');
     const value = { res: { statusCode: 500 }, err, responseTime: 12 };
     expect(requestErrorObject({}, { statusCode: 500 }, err, value)).toBe(value);
+  });
+});
+
+describe('redaction', () => {
+  it('removes sensitive fields at the top level and nested, and Prisma meta', () => {
+    const lines: string[] = [];
+    const log = pino({ redact: { paths: REDACT_PATHS, remove: true } }, { write: (line: string) => lines.push(line) });
+    log.info({ phone: '98765', patient: { fullName: 'Anita', contact: { email: 'a@x.in', nested: { token: 't' } } }, err: { meta: { target: 'x' } }, ok: 1 });
+    expect(lines[0]).not.toMatch(/98765|Anita|a@x.in|"token"|"meta"/);
+    expect(lines[0]).toContain('"ok":1');
   });
 });

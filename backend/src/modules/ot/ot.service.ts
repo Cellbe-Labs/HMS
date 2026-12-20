@@ -8,6 +8,7 @@ import { prisma, type Db } from '../../database/client.ts';
 import type { OtTheatre } from '../../database/generated/client.ts';
 import { usersService } from '../auth/index.ts';
 import { billingService } from '../billing/index.ts';
+import { cssdService } from '../cssd/index.ts';
 import { ipdService } from '../ipd/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
@@ -98,13 +99,24 @@ function toSurgery(
       chargeNote: i.chargeNote,
       createdAt: i.createdAt.toISOString(),
     })),
+    sets: s.sets.map((x) => ({
+      id: x.id,
+      setId: x.setId,
+      code: x.setCode,
+      name: x.setName,
+      cycleId: x.cycleId,
+      sterileUntil: x.sterileUntil?.toISOString() ?? null,
+      issuedAt: x.issuedAt?.toISOString() ?? null,
+      recordedByName: x.createdBy ? (refs.users.get(x.createdBy) ?? null) : null,
+      createdAt: x.createdAt.toISOString(),
+    })),
     version: s.version,
   };
 }
 
 async function present(ctx: AuthedContext, rows: SurgeryRow[]) {
   const staffIds = rows.flatMap((r) => [r.surgeonId, r.anaesthetistId]).filter((id): id is string => !!id);
-  const userIds = rows.flatMap((r) => [r.notesBy, ...r.addenda.map((a) => a.authorId)]).filter((id): id is string => !!id);
+  const userIds = rows.flatMap((r) => [r.notesBy, ...r.addenda.map((a) => a.authorId), ...r.sets.map((x) => x.createdBy)]).filter((id): id is string => !!id);
   const [patients, staff, theatres, users] = await Promise.all([
     patientsService.briefs(ctx, rows.map((r) => r.patientId)),
     staffService.names(ctx, staffIds),
@@ -442,6 +454,60 @@ export const otService = {
       if (!item) throw notFound('Surgery item');
       await repo.removeItem(item.id, ctx.user.id, tx);
       await auditService.record(ctx, { action: 'delete', entity: 'ot_surgery_item', entityId: item.id, patientId: s.patientId, summary: `Removed ${item.quantity} x ${item.name} from ${s.surgeryNumber}` }, tx);
+      return surgeryOrThrow(ctx, id, tx);
+    });
+    return one(ctx, row);
+  },
+
+  // ---- CSSD instrument sets used ---------------------------------------------------------------
+
+  // Sets CSSD has issued that are still in date: the ones a surgery can record as used.
+  async issuedSets(ctx: AuthedContext, search?: string) {
+    return cssdService.issuedSetsInDate(ctx, search);
+  },
+
+  // Records a sterile set used in the surgery, until it is completed. Only a set issued by CSSD and
+  // still in its sterile date; one issue of a set goes with one surgery. The set's cycle is kept,
+  // so a later load recall can be traced to this patient.
+  async addSet(ctx: AuthedContext, id: string, setId: string) {
+    const row = await prisma.$transaction(async (tx) => {
+      const s = await surgeryOrThrow(ctx, id, tx);
+      if (s.status === 'COMPLETED' || s.status === 'CANCELLED') throw businessRule('SURGERY_CLOSED', 'Sets can only be recorded before the surgery is completed.');
+      const set = await cssdService.setForSurgery(ctx, setId, tx);
+      const used = await repo.setIssueUsedIn(set.id, set.issuedAt, tx);
+      if (used) {
+        throw businessRule('SET_ALREADY_USED', used.surgeryId === id ? `Set ${set.code} is already recorded on this surgery.` : `Set ${set.code} was already used in another surgery. Send it back to CSSD.`);
+      }
+      const created = await repo.addSet(
+        {
+          hospitalId: ctx.user.hospitalId,
+          branchId: ctx.user.branchId,
+          ...stamp(ctx),
+          surgeryId: id,
+          setId: set.id,
+          setCode: set.code,
+          setName: set.name,
+          cycleId: set.cycleId,
+          sterileUntil: set.sterileUntil,
+          issuedAt: set.issuedAt,
+        },
+        tx,
+      );
+      await auditService.record(ctx, { action: 'create', entity: 'ot_surgery_set', entityId: created.id, patientId: s.patientId, summary: `Recorded CSSD set ${set.code} (${set.name}) used in ${s.surgeryNumber}` }, tx);
+      return surgeryOrThrow(ctx, id, tx);
+    });
+    return one(ctx, row);
+  },
+
+  // A set recorded by mistake. Kept, marked removed.
+  async removeSet(ctx: AuthedContext, id: string, lineId: string) {
+    const row = await prisma.$transaction(async (tx) => {
+      const s = await surgeryOrThrow(ctx, id, tx);
+      if (s.status === 'COMPLETED' || s.status === 'CANCELLED') throw businessRule('SURGERY_CLOSED', 'Sets can only be removed before the surgery is completed.');
+      const line = await repo.findSet(id, lineId, tx);
+      if (!line) throw notFound('Surgery set');
+      await repo.removeSet(line.id, ctx.user.id, tx);
+      await auditService.record(ctx, { action: 'delete', entity: 'ot_surgery_set', entityId: line.id, patientId: s.patientId, summary: `Removed CSSD set ${line.setCode} from ${s.surgeryNumber}` }, tx);
       return surgeryOrThrow(ctx, id, tx);
     });
     return one(ctx, row);

@@ -195,7 +195,7 @@ A basic emergency flow belongs in v1; full OT and ICU tooling can come later.
 | Substitute / generic suggestions | Later | Pharmacist |
 | Narcotic and controlled drug register | v1 (built: Schedule H/H1/X/NDPS flag, running balance per batch on every stock change, prescriber reg. no. on dispense, witness for wastage, printable register) | Pharmacist |
 | Return expired stock to supplier | v1 (built: draft, sent (takes stock), credited; expiry report 30/60/90 days at cost; generic substitutes in the dispense dialog) | Pharmacist |
-| CSSD: instrument sets, sterilisation cycles, issue and return (`cssd`) | v1 (built: chemical and biological indicators, a failed indicator recalls the whole load and alerts CSSD staff, sterile-until date, expired sets cannot be issued) | CSSD staff |
+| CSSD: instrument sets, sterilisation cycles, issue and return (`cssd`) | v1 (built: chemical and biological indicators, a failed indicator recalls the whole load and alerts CSSD staff, sterile-until date, expired sets cannot be issued; OT records the issued, in-date sets used in each surgery with their load, for recall tracing) | CSSD staff |
 
 ## 9. Laboratory and radiology (`lab`)
 
@@ -210,7 +210,7 @@ A basic emergency flow belongs in v1; full OT and ICU tooling can come later.
 | Results visible to the ordering doctor | v1 (built) | Doctors |
 | Test packages / panels (e.g. full body checkup), one package price from the service master | v1 (built) | Lab admin |
 | Direct import from lab machines (analyzer interface) | Later | Lab staff |
-| Radiology orders and report writing (X-ray, CT, MRI, USG) | v1 (built, `radiology` module: worklist, draft report, verify by a second person, addenda; inpatient studies charged to the admission's running bill on order; a final bill leaves a note on the order) | Radiologists |
+| Radiology orders and report writing (X-ray, CT, MRI, USG) | v1 (built, `radiology` module: worklist, draft report, verify by a second person, addenda; inpatient studies charged to the admission's running bill on order; a final bill leaves a note on the order; a report marked critical alerts the ordering doctor on release until acknowledged; released reports on the EMR summary and an Imaging tab on the patient record) | Radiologists |
 | Image viewing via PACS / DICOM | v1 (built as a viewer link: `PACS_VIEWER_URL` with the accession number; no image storage of our own) | Radiologists |
 | Outsourced test tracking: outside lab, sent, expected and received times, their reference; worklist filter for outsourced and overdue; the outside report file (PDF, JPEG or PNG, type checked by content) attached once received, opened from the order (audited) and noted on the printed report | v1 (built) | Lab staff |
 

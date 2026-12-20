@@ -1,5 +1,5 @@
 import { apiRequest } from "@/shared/lib/api-client";
-import type { AnaesthesiaType, ItemKind, OtNotes, OtSchedule, OtSurgery, OtTheatre, Priority } from "../types";
+import type { AnaesthesiaType, ItemKind, OtIssuedSet, OtNotes, OtSchedule, OtSurgery, OtTheatre, Priority } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 const surgeryUrl = (id: string, path = "") => `/ot/surgeries/${id}${path}`;
@@ -54,4 +54,9 @@ export const otApi = {
   addItem: (id: string, body: ItemBody, idempotencyKey?: string) =>
     apiRequest<{ data: OtSurgery }>(surgeryUrl(id, "/items"), { method: "POST", body, idempotencyKey }).then(unwrap),
   removeItem: (id: string, itemId: string) => apiRequest<{ data: OtSurgery }>(surgeryUrl(id, `/items/${itemId}`), { method: "DELETE" }).then(unwrap),
+  // CSSD sets issued and still sterile, to record as used.
+  issuedSets: () => apiRequest<{ data: OtIssuedSet[] }>("/ot/cssd-sets").then(unwrap),
+  addSet: (id: string, setId: string, idempotencyKey?: string) =>
+    apiRequest<{ data: OtSurgery }>(surgeryUrl(id, "/sets"), { method: "POST", body: { setId }, idempotencyKey }).then(unwrap),
+  removeSet: (id: string, lineId: string) => apiRequest<{ data: OtSurgery }>(surgeryUrl(id, `/sets/${lineId}`), { method: "DELETE" }).then(unwrap),
 };

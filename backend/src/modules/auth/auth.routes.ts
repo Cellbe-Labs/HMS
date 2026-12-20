@@ -1,24 +1,23 @@
-import { rateLimit } from 'express-rate-limit';
-import { env } from '../../config/env.ts';
+import { limiter } from '../../common/rate-limit.ts';
 import { createRouter } from '../../common/router.ts';
 import { authController as c } from './auth.controller.ts';
 
 const r = createRouter();
 
 // Per-IP limit on top of the per-account lockout, against password guessing across many accounts.
-const loginLimiter = rateLimit({
+const loginLimiter = limiter({
   windowMs: 15 * 60_000,
-  limit: env.NODE_ENV === 'test' ? 1000 : 30,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  handler: (_req, res) => {
-    res.status(429).json({ code: 'TOO_MANY_REQUESTS', message: 'Too many login attempts from this device. Wait 15 minutes and try again.', details: null });
-  },
+  limit: 30,
+  message: 'Too many login attempts from this device. Wait 15 minutes and try again.',
 });
 
+// Per IP: the web app refreshes about once every access-token lifetime, so 60 a minute is
+// far above normal use and stops token guessing and log flooding.
+const sessionLimiter = limiter({ windowMs: 60_000, limit: 60, message: 'Too many requests from this device. Wait a minute and try again.' });
+
 r.post('/auth/login', 'public', loginLimiter, c.login);
-r.post('/auth/refresh', 'public', c.refresh);
-r.post('/auth/logout', 'public', c.logout);
+r.post('/auth/refresh', 'public', sessionLimiter, c.refresh);
+r.post('/auth/logout', 'public', sessionLimiter, c.logout);
 r.get('/auth/me', 'session', c.me);
 r.post('/auth/change-password', 'session', c.changePassword);
 r.get('/auth/sessions', 'authenticated', c.mySessions);
