@@ -79,7 +79,7 @@ export const pharmacyRepository = {
     const [rows, total] = await Promise.all([
       db.pharmacyMedicine.findMany({
         where,
-        orderBy: [{ name: 'asc' }, { code: 'asc' }],
+        orderBy: [{ name: 'asc' }, { code: 'asc' }, { id: 'asc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
         include: {
@@ -172,7 +172,7 @@ export const pharmacyRepository = {
     const [rows, total] = await Promise.all([
       db.pharmacyBatch.findMany({
         where,
-        orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
+        orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }, { id: 'asc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
         include: {
@@ -256,7 +256,7 @@ export const pharmacyRepository = {
     const [rows, total] = await Promise.all([
       db.pharmacyPurchase.findMany({
         where,
-        orderBy: { receivedAt: 'desc' },
+        orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
         include: {
@@ -354,7 +354,7 @@ export const pharmacyRepository = {
     const [rows, total] = await Promise.all([
       db.pharmacySale.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
         include: {

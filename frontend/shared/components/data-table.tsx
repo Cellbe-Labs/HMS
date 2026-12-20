@@ -2,7 +2,8 @@
 
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { Button } from "./button";
 import { HealingLoader } from "./healing-loader";
 import { Pagination } from "./pagination";
 import { Skeleton } from "./skeleton";
@@ -18,6 +19,7 @@ import { useMinimumLoading } from "@/shared/hooks/use-minimum-loading";
 //     loading={query.isPending}              placeholder rows and the HealingLoader
 //     busy={query.isPlaceholderData}         loading bar while the next page or search loads
 //     error={query.error?.message}           shown in place of the rows
+//     onRetry={() => query.refetch()}        a "Try again" button under the error
 //     emptyMessage="No patients yet."
 //     toolbar={<SearchInput ... />}          search and filters above the table
 //     sort={list.sort} onSortChange={list.setSort}   sorting done by the API (paginated lists)
@@ -64,6 +66,7 @@ export interface DataTableProps<T> {
   // Older rows are still showing while a new page or search loads (keepPreviousData).
   busy?: boolean;
   error?: ReactNode;
+  onRetry?: () => void;
   emptyMessage?: string;
   toolbar?: ReactNode;
   sort?: SortState | null;
@@ -104,6 +107,7 @@ export function DataTable<T>({
   loading,
   busy,
   error,
+  onRetry,
   emptyMessage = "Nothing to show.",
   toolbar,
   sort,
@@ -138,6 +142,14 @@ export function DataTable<T>({
     ? [...columns, { key: "__actions", header: <span className="sr-only">{actionsHeader}</span>, cell: actions, className: "w-px whitespace-nowrap text-right" }]
     : columns;
   const empty = !loading && !error && shownRows?.length === 0;
+
+  // A delete or a narrower filter can leave the list on a page past the end: go to the last page.
+  const lastPage = pagination ? Math.max(1, Math.ceil(pagination.total / pagination.pageSize)) : 1;
+  const pastEnd = Boolean(pagination && !busy && pagination.page > lastPage);
+  const onPageChange = pagination?.onPageChange;
+  useEffect(() => {
+    if (pastEnd) onPageChange?.(lastPage);
+  }, [pastEnd, lastPage, onPageChange]);
 
   const openRow = (event: MouseEvent<HTMLTableRowElement>, row: T) => {
     if (!rowHref || (event.target as HTMLElement).closest(INTERACTIVE)) return;
@@ -200,8 +212,15 @@ export function DataTable<T>({
               ))
             ) : error ? (
               <tr>
-                <td colSpan={allColumns.length} role="alert" className="p-6 text-center font-medium text-critical">
-                  {error}
+                <td colSpan={allColumns.length} className="p-6 text-center">
+                  <p role="alert" className="font-medium text-critical">
+                    {error}
+                  </p>
+                  {onRetry && (
+                    <Button variant="secondary" size="sm" className="mt-3" onClick={onRetry}>
+                      Try again
+                    </Button>
+                  )}
                 </td>
               </tr>
             ) : empty ? (

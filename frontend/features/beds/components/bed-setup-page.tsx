@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Bed, Plus, PlusCircle } from "lucide-react";
 import { PageHeader } from "@/shared/components/page-header";
-import { Button } from "@/shared/components/button";
+import { Button, buttonClass } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
 import { DataTable } from "@/shared/components/data-table";
 import { StatusPill } from "@/shared/components/status-pill";
@@ -158,11 +158,8 @@ export function BedSetupPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <Link href="/beds">
-          <Button variant="ghost">
-            <ArrowLeft className="h-4 w-4 mr-1.5" />
-            Back to the bed board
-          </Button>
+        <Link href="/beds" aria-label="Back to the bed board" title="Back to the bed board" className={buttonClass("ghost")}>
+          <ArrowLeft size={20} aria-hidden />
         </Link>
       </div>
 

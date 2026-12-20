@@ -194,7 +194,7 @@ export const patientsRepository = {
   async listVitals(patientId: string, query: { page: number; pageSize: number }) {
     const where = { patientId, ...active };
     const [rows, total] = await prisma.$transaction([
-      prisma.patientVitals.findMany({ where, orderBy: { recordedAt: 'desc' }, ...skipTake(query) }),
+      prisma.patientVitals.findMany({ where, orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }], ...skipTake(query) }),
       prisma.patientVitals.count({ where }),
     ]);
     return { rows, total };

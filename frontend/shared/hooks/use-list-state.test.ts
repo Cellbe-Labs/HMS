@@ -19,7 +19,10 @@ describe("useListState", () => {
       act(change);
       expect(result.current.page).toBe(1);
     };
-    backToFirstPage(() => result.current.setSearch("gauze"));
+    act(() => result.current.setPage(3));
+    act(() => result.current.setSearch("gauze"));
+    act(() => vi.advanceTimersByTime(300));
+    expect(result.current.page).toBe(1);
     backToFirstPage(() => result.current.setFilter("status", "false"));
     backToFirstPage(() => result.current.setSort({ key: "code", direction: "asc" }));
     expect(result.current.query.sort).toBe("code");
@@ -31,5 +34,17 @@ describe("useListState", () => {
     expect(result.current.query.search).toBeUndefined();
     act(() => vi.advanceTimersByTime(300));
     expect(result.current.query.search).toBe("gauze");
+  });
+
+  it("keeps the old page until the new search is sent, then starts at page 1", () => {
+    const { result } = renderHook(() => useListState());
+    act(() => result.current.setPage(3));
+    act(() => result.current.setSearch("gauze"));
+    // No request for page 1 of the old search while typing.
+    expect(result.current.query).toMatchObject({ page: 3, search: undefined });
+    act(() => vi.advanceTimersByTime(300));
+    expect(result.current.query).toMatchObject({ page: 1, search: "gauze" });
+    act(() => result.current.setPage(2));
+    expect(result.current.query).toMatchObject({ page: 2, search: "gauze" });
   });
 });

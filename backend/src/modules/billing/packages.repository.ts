@@ -12,7 +12,7 @@ export const packagesRepository = {
       ...(query.search ? { OR: [{ code: { contains: query.search, mode: 'insensitive' } }, { name: { contains: query.search, mode: 'insensitive' } }] } : {}),
     };
     const [rows, total] = await prisma.$transaction([
-      prisma.billingPackage.findMany({ where, include: withServices, orderBy: [{ isActive: 'desc' }, { name: 'asc' }], ...skipTake(query) }),
+      prisma.billingPackage.findMany({ where, include: withServices, orderBy: [{ isActive: 'desc' }, { name: 'asc' }, { id: 'asc' }], ...skipTake(query) }),
       prisma.billingPackage.count({ where }),
     ]);
     return { rows, total };

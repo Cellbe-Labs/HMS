@@ -47,14 +47,16 @@ export function sortQuery<const F extends string>(fields: readonly [F, ...F[]]) 
     );
 }
 
-// Prisma `orderBy` for the requested sort, or the list's usual order. A requested sort ends with
-// the id, so rows with equal values keep a fixed order and never repeat across pages.
+// Prisma `orderBy` for the requested sort, or the list's usual order. Both end with the id (unless
+// the usual order already has it), so rows with equal values keep a fixed order and never repeat
+// or go missing across pages.
 export function orderByFor<F extends string, O extends object>(
   sort: Sort<F> | undefined,
   columns: Record<F, (direction: SortDirection) => O>,
   fallback: O[],
 ): O[] {
-  return sort ? [columns[sort.field](sort.direction), { id: 'asc' } as O] : fallback;
+  if (sort) return [columns[sort.field](sort.direction), { id: 'asc' } as O];
+  return fallback.some((order) => 'id' in order) ? fallback : [...fallback, { id: 'asc' } as O];
 }
 
 // Query-string booleans arrive as "true" / "false".

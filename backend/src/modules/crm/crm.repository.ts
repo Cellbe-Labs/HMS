@@ -89,7 +89,7 @@ export const crmRepository = {
 
   async listTasks(where: Prisma.CrmTaskWhereInput, page: { page: number; pageSize: number }) {
     const [rows, total] = await prisma.$transaction([
-      prisma.crmTask.findMany({ where, include: taskInclude, orderBy: [{ dueOn: 'asc' }, { createdAt: 'asc' }], ...skipTake(page) }),
+      prisma.crmTask.findMany({ where, include: taskInclude, orderBy: [{ dueOn: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }], ...skipTake(page) }),
       prisma.crmTask.count({ where }),
     ]);
     return { rows, total };

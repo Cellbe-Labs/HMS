@@ -79,6 +79,32 @@ describe("DataTable", () => {
   });
 });
 
+describe("DataTable recovery", () => {
+  it("offers Try again under the error", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    render(<DataTable caption="Items" columns={columns} rows={undefined} rowKey={(r) => r.id} error="Items could not load" onRetry={onRetry} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Items could not load");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves to the last page when the current one is past the end", () => {
+    const onPageChange = vi.fn();
+    const table = (page: number, busy = false) => (
+      <DataTable caption="Items" columns={columns} rows={[]} rowKey={(r) => r.id} busy={busy} pagination={{ page, pageSize: 25, total: 30, onPageChange }} />
+    );
+    const { rerender } = render(table(3, true));
+    // Not while the next page is still loading.
+    expect(onPageChange).not.toHaveBeenCalled();
+    rerender(table(3));
+    expect(onPageChange).toHaveBeenCalledWith(2);
+    onPageChange.mockClear();
+    rerender(table(2));
+    expect(onPageChange).not.toHaveBeenCalled();
+  });
+});
+
 describe("toSortParam", () => {
   it("writes the API's sort parameter", () => {
     expect(toSortParam({ key: "name", direction: "asc" })).toBe("name");

@@ -1,6 +1,6 @@
 "use client";
 
-import { Printer } from "lucide-react";
+import { ArrowLeft, Printer } from "lucide-react";
 import Link from "next/link";
 import { Button, buttonClass } from "./button";
 
@@ -40,8 +40,8 @@ export function PrintLayout({ hospital, title, subtitle, backHref, backLabel = "
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface p-3 print:hidden">
         <div className="flex items-center gap-2">
           {backHref && (
-            <Link href={backHref} className={buttonClass("secondary", "sm")}>
-              {backLabel}
+            <Link href={backHref} aria-label={backLabel} title={backLabel} className={buttonClass("secondary", "sm")}>
+              <ArrowLeft size={20} aria-hidden />
             </Link>
           )}
           <span className="font-medium text-ink">{title}</span>

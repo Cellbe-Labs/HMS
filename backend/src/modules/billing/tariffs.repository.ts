@@ -14,7 +14,7 @@ export const tariffsRepository = {
       ...(query.search ? { OR: [{ code: { contains: query.search, mode: 'insensitive' } }, { name: { contains: query.search, mode: 'insensitive' } }] } : {}),
     };
     const [rows, total] = await prisma.$transaction([
-      prisma.billingTariff.findMany({ where, include: rateCount, orderBy: [{ isActive: 'desc' }, { name: 'asc' }], ...skipTake(query) }),
+      prisma.billingTariff.findMany({ where, include: rateCount, orderBy: [{ isActive: 'desc' }, { name: 'asc' }, { id: 'asc' }], ...skipTake(query) }),
       prisma.billingTariff.count({ where }),
     ]);
     return { rows, total };
@@ -69,7 +69,7 @@ export const tariffsRepository = {
       ...(query.search ? { OR: [{ code: { contains: query.search, mode: 'insensitive' } }, { name: { contains: query.search, mode: 'insensitive' } }] } : {}),
     };
     const [rows, total] = await prisma.$transaction([
-      prisma.billingCorporate.findMany({ where, orderBy: [{ isActive: 'desc' }, { name: 'asc' }], ...skipTake(query) }),
+      prisma.billingCorporate.findMany({ where, orderBy: [{ isActive: 'desc' }, { name: 'asc' }, { id: 'asc' }], ...skipTake(query) }),
       prisma.billingCorporate.count({ where }),
     ]);
     return { rows, total };

@@ -113,7 +113,7 @@ export const opdRepository = {
     const [rows, total] = await Promise.all([
       db.opdVisit.findMany({
         where,
-        orderBy: { completedAt: 'desc' },
+        orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
         include: {

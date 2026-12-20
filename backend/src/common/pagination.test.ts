@@ -21,7 +21,11 @@ describe('list sorting', () => {
   });
 
   it('keeps the usual order when no sort is asked for', () => {
-    expect(orderByFor(undefined, columns, [{ createdAt: 'desc' }])).toEqual([{ createdAt: 'desc' }]);
+    expect(orderByFor(undefined, columns, [{ createdAt: 'desc' }, { id: 'desc' }])).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+  });
+
+  it('adds the id to a usual order without one, so pages never overlap', () => {
+    expect(orderByFor(undefined, columns, [{ createdAt: 'desc' }])).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
   });
 
   it('ends a requested sort with the id, so pages never overlap', () => {

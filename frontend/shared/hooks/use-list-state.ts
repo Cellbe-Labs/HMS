@@ -17,20 +17,23 @@ export function useListState<F extends Record<string, string> = Record<string, n
   filters: initialFilters = {} as F,
   sort: initialSort = null,
 }: { pageSize?: number; filters?: F; sort?: SortState | null } = {}) {
-  const [page, setPage] = useState(1);
-  const [search, setSearchValue] = useState("");
+  const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<F>(initialFilters);
   const [sort, setSortValue] = useState<SortState | null>(initialSort);
   const debouncedSearch = useDebouncedValue(search.trim());
+  // The page belongs to the search it was chosen for: a new (debounced) search starts at page 1
+  // in the same render, so typing never fetches page 1 of the old search on the way.
+  const [paged, setPaged] = useState({ page: 1, search: "" });
+  const page = paged.search === debouncedSearch ? paged.page : 1;
+  // Asking for the page already shown keeps the same state, so the DataTable page clamp cannot loop.
+  const setPage = (next: number) =>
+    setPaged((current) => (current.page === next && current.search === debouncedSearch ? current : { page: next, search: debouncedSearch }));
 
   return {
     page,
     setPage,
     search,
-    setSearch: (value: string) => {
-      setSearchValue(value);
-      setPage(1);
-    },
+    setSearch,
     // The search actually sent to the API (trimmed, after typing pauses).
     debouncedSearch,
     filters,
