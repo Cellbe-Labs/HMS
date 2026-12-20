@@ -1,6 +1,7 @@
 export { BedBoardPage } from './components/bed-board-page';
 export { BedSetupPage } from './components/bed-setup-page';
 export { ReservationsPage } from './components/reservations-page';
+export { BedPicker } from './components/bed-picker';
 export { bedsApi } from './api/beds-api';
 export {
   useBeds,

@@ -20,7 +20,7 @@ const data: HrMonthAttendance = {
   month: "2026-12",
   days: [
     day("2026-12-01", "PRESENT", {
-      attendance: { id: "a1", staffId: "staff-1", workDate: "2026-12-01", checkInAt: "2026-12-01T03:30:00Z", checkOutAt: "2026-12-01T11:30:00Z", source: "SELF", note: null, version: 1 },
+      attendance: { id: "a1", staffId: "staff-1", workDate: "2026-12-01", checkInAt: "2026-12-01T03:30:00Z", checkOutAt: "2026-12-01T11:30:00Z", source: "SELF", note: null, checkInLocation: null, checkOutLocation: null, version: 1 },
     }),
     day("2026-12-02", "HALF_DAY"),
     day("2026-12-03", "ABSENT", { shifts: ["Morning"] }),
@@ -75,5 +75,28 @@ describe("AttendanceCalendar day details", () => {
     expect(details).toHaveTextContent("Checked in09:00");
     expect(details).toHaveTextContent("Checked out17:00");
     expect(details).toHaveTextContent("Worked8 h 00 min");
+  });
+
+  it("shows where a GPS check-in and check-out were done from, in words and mono figures", async () => {
+    const loc = (distanceMeters: number, accuracyMeters: number) => ({ latitude: 18.52, longitude: 73.85, accuracyMeters, distanceMeters, ip: "10.0.0.5", userAgent: "Phone" });
+    const gps: HrMonthAttendance = {
+      ...data,
+      days: [
+        day("2026-12-01", "PRESENT", {
+          attendance: { ...data.days[0]!.attendance!, checkInLocation: loc(42, 12.4), checkOutLocation: loc(180, 30) },
+        }),
+      ],
+    };
+    renderWithApp(<AttendanceCalendar month="2026-12" onMonthChange={() => {}} today="2026-12-06" timeZone="Asia/Kolkata" data={gps} loading={false} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: /1 Dec 2026, Present/ }));
+    const details = screen.getByRole("region", { name: "Details for 1 Dec 2026" });
+    expect(details).toHaveTextContent("Checked in fromInside hospital (GPS)42 m away, ±12 m");
+    expect(details).toHaveTextContent("Checked out fromInside hospital (GPS)180 m away, ±30 m");
+  });
+
+  it("says when a self check-in has no location recorded", async () => {
+    renderWithApp(<AttendanceCalendar month="2026-12" onMonthChange={() => {}} today="2026-12-06" timeZone="Asia/Kolkata" data={data} loading={false} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: /1 Dec 2026, Present/ }));
+    expect(screen.getByRole("region", { name: "Details for 1 Dec 2026" })).toHaveTextContent("Checked in fromNo location recorded");
   });
 });

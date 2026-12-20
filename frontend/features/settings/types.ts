@@ -39,6 +39,11 @@ export interface Hospital {
   timezone: string;
   currency: string;
   sessionIdleMinutes: number;
+  // Where the hospital is, for GPS-checked staff check-in; null until set.
+  latitude: number | null;
+  longitude: number | null;
+  // How far from that point a self check-in still counts as inside.
+  geofenceRadiusMeters: number;
   branch: { id: string; code: string; name: string } | null;
   updatedAt: string;
 }

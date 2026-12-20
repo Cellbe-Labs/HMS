@@ -15,6 +15,14 @@ const optionalUrl = z
   .refine((value) => value === "" || z.url().safeParse(value).success, "Enter a full web address, starting with https://")
   .transform((value) => value || null);
 
+// A decimal-degree coordinate typed as text; empty means none.
+const coordinate = (limit: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .refine((v) => v === "" || (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= limit), message)
+    .transform((v) => (v === "" ? null : Number(v)));
+
 const code = z
   .string()
   .trim()
@@ -57,7 +65,11 @@ export const hospitalSchema = z.object({
     .length(3, "Use the 3-letter currency code, for example INR")
     .transform((value) => value.toUpperCase()),
   sessionIdleMinutes: z.coerce.number<string>().int().min(5, "At least 5 minutes").max(120, "At most 120 minutes"),
-});
+  // Where the hospital is, for GPS-checked staff check-in. Empty means not set.
+  latitude: coordinate(90, "Latitude is between -90 and 90"),
+  longitude: coordinate(180, "Longitude is between -180 and 180"),
+  geofenceRadiusMeters: z.coerce.number<string>().int("Use whole metres").min(50, "At least 50 m").max(5000, "At most 5000 m"),
+}).refine((v) => (v.latitude === null) === (v.longitude === null), { message: "Enter both latitude and longitude, or neither", path: ["longitude"] });
 
 export const departmentSchema = z.object({
   code,

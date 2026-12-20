@@ -80,21 +80,35 @@ model HrRosterEntry {
 }
 
 model HrAttendance {
-  id         String             @id @default(uuid(7)) @db.Uuid
-  hospitalId String             @map("hospital_id") @db.Uuid
-  branchId   String             @map("branch_id") @db.Uuid
-  staffId    String             @map("staff_id") @db.Uuid
+  id                     String             @id @default(uuid(7)) @db.Uuid
+  hospitalId             String             @map("hospital_id") @db.Uuid
+  branchId               String             @map("branch_id") @db.Uuid
+  staffId                String             @map("staff_id") @db.Uuid
   // The local day of the check-in.
-  workDate   DateTime           @map("work_date") @db.Date
-  checkInAt  DateTime           @map("check_in_at") @db.Timestamptz(3)
-  checkOutAt DateTime?          @map("check_out_at") @db.Timestamptz(3)
-  source     HrAttendanceSource
-  note       String?
-  version    Int                @default(1)
-  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy  String?            @map("created_by") @db.Uuid
-  updatedBy  String?            @map("updated_by") @db.Uuid
+  workDate               DateTime           @map("work_date") @db.Date
+  checkInAt              DateTime           @map("check_in_at") @db.Timestamptz(3)
+  checkOutAt             DateTime?          @map("check_out_at") @db.Timestamptz(3)
+  source                 HrAttendanceSource
+  note                   String?
+  // Where a self check-in / check-out was done from (GPS from the browser, then IP and device).
+  // Only those two moments are recorded. HR-marked times have none of these.
+  checkInLatitude        Float?             @map("check_in_latitude")
+  checkInLongitude       Float?             @map("check_in_longitude")
+  checkInAccuracyMeters  Float?             @map("check_in_accuracy_meters")
+  checkInDistanceMeters  Int?               @map("check_in_distance_meters")
+  checkInIp              String?            @map("check_in_ip")
+  checkInUserAgent       String?            @map("check_in_user_agent")
+  checkOutLatitude       Float?             @map("check_out_latitude")
+  checkOutLongitude      Float?             @map("check_out_longitude")
+  checkOutAccuracyMeters Float?             @map("check_out_accuracy_meters")
+  checkOutDistanceMeters Int?               @map("check_out_distance_meters")
+  checkOutIp             String?            @map("check_out_ip")
+  checkOutUserAgent      String?            @map("check_out_user_agent")
+  version                Int                @default(1)
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy              String?            @map("created_by") @db.Uuid
+  updatedBy              String?            @map("updated_by") @db.Uuid
 
   @@unique([staffId, workDate])
   @@index([branchId, workDate])

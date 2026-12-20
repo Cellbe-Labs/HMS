@@ -1443,7 +1443,7 @@ paths:
     post:
       tags: [ Patients ]
       summary: Record a consent, signed on screen or on paper
-      description: 'Permission: patients.consents.record. Needs a signature drawn on screen (signaturePng) or a scanned form already uploaded as a CONSENT_FORM document of this patient (documentId), or both. 422 SIGNATURE_OR_FORM_REQUIRED, INVALID_SIGNATURE, INVALID_DOCUMENT, DETAILS_REQUIRED.'
+      description: 'Permission: patients.consents.record. Needs a signature drawn on screen (signaturePng) or a scanned form already uploaded as a CONSENT_FORM document of this patient (documentId), or both. A patient under 18 cannot sign for themselves: a guardian signs (422 GUARDIAN_REQUIRED). A left-thumb impression needs a witness (422 WITNESS_REQUIRED). 422 SIGNATURE_OR_FORM_REQUIRED, INVALID_SIGNATURE, INVALID_DOCUMENT.'
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -13333,13 +13333,21 @@ paths:
     post:
       tags: [ HR ]
       summary: Check yourself in now
-      description: 'Permission: hr.attendance.self. 422 NO_STAFF_PROFILE, ALREADY_CHECKED_IN.'
+      description: 'Permission: hr.attendance.self. 422 NO_STAFF_PROFILE, ALREADY_CHECKED_IN, HOSPITAL_LOCATION_NOT_SET (no hospital location on the profile), LOCATION_TOO_INACCURATE (accuracyMeters over 200), OUTSIDE_HOSPITAL (farther than the geofence radius; the message gives the distance, details.distanceMeters and details.radiusMeters). GPS position required; where it was done from (position, distance, IP, device) is stored on the attendance row.'
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
+        required: true
         content:
           application/json:
-            schema: { type: object, properties: { note: { type: string, nullable: true, maxLength: 200 } } }
+            schema:
+              type: object
+              required: [ latitude, longitude, accuracyMeters ]
+              properties:
+                note: { type: string, nullable: true, maxLength: 200 }
+                latitude: { type: number, minimum: -90, maximum: 90, description: From the browser's Geolocation API }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+                accuracyMeters: { type: number, exclusiveMinimum: 0, description: 'GPS accuracy radius. Over 200 m is refused (LOCATION_TOO_INACCURATE).' }
       responses:
         '201':
           description: Checked in
@@ -13351,13 +13359,21 @@ paths:
     post:
       tags: [ HR ]
       summary: Check yourself out now
-      description: 'Permission: hr.attendance.self. 422 NO_STAFF_PROFILE, NOT_CHECKED_IN.'
+      description: 'Permission: hr.attendance.self. 422 NO_STAFF_PROFILE, NOT_CHECKED_IN, ALREADY_CHECKED_OUT, HOSPITAL_LOCATION_NOT_SET (no hospital location on the profile), LOCATION_TOO_INACCURATE (accuracyMeters over 200), OUTSIDE_HOSPITAL (farther than the geofence radius; the message gives the distance, details.distanceMeters and details.radiusMeters). GPS position required; where it was done from (position, distance, IP, device) is stored on the attendance row.'
       parameters:
         - $ref: '#/components/parameters/idempotencyKey'
       requestBody:
+        required: true
         content:
           application/json:
-            schema: { type: object, properties: { note: { type: string, nullable: true, maxLength: 200 } } }
+            schema:
+              type: object
+              required: [ latitude, longitude, accuracyMeters ]
+              properties:
+                note: { type: string, nullable: true, maxLength: 200 }
+                latitude: { type: number, minimum: -90, maximum: 90, description: From the browser's Geolocation API }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+                accuracyMeters: { type: number, exclusiveMinimum: 0, description: 'GPS accuracy radius. Over 200 m is refused (LOCATION_TOO_INACCURATE).' }
       responses:
         '200':
           description: Checked out
@@ -15287,6 +15303,9 @@ components:
         timezone: { type: string, example: Asia/Kolkata }
         currency: { type: string, minLength: 3, maxLength: 3, example: INR }
         sessionIdleMinutes: { type: integer, minimum: 5, maximum: 120, description: Staff are logged out after this long without activity. }
+        latitude: { type: [ number, 'null' ], minimum: -90, maximum: 90, example: 18.5204, description: 'Where the hospital is, for GPS-checked staff check-in. Send both latitude and longitude, or neither (null clears). Left out: unchanged. Unset: self check-in is refused.' }
+        longitude: { type: [ number, 'null' ], minimum: -180, maximum: 180, example: 73.8567 }
+        geofenceRadiusMeters: { type: integer, minimum: 50, maximum: 5000, default: 300, description: How far from the hospital point a self check-in still counts as inside. Left out, unchanged. }
         hfrId:
           type:
             - string
@@ -16957,20 +16976,37 @@ components:
 
     ConsentType:
       type: string
-      description: 'PROCEDURE, ANAESTHESIA and OTHER need details (what exactly is consented to).'
-      enum: [ GENERAL_TREATMENT, PROCEDURE, ANAESTHESIA, BLOOD_TRANSFUSION, HIGH_RISK, HIV_TEST, PHOTO_VIDEO, DATA_SHARING, OTHER ]
+      description: 'Consents taken in Indian hospitals. PROCEDURE, ANAESTHESIA, HIGH_RISK, MTP and OTHER need details (the procedure). Informed consents (PROCEDURE, ANAESTHESIA, HIGH_RISK, BLOOD_TRANSFUSION, MTP) also need the risks explained and the doctor who explained them. MTP is Form C under the MTP Act; PCPNDT is the Form F declaration for ultrasound in pregnancy; LAMA covers leaving against medical advice (DAMA).'
+      enum: [ GENERAL_TREATMENT, PROCEDURE, ANAESTHESIA, BLOOD_TRANSFUSION, HIGH_RISK, ICU_ADMISSION, HIV_TEST, LAMA, REFUSAL_OF_TREATMENT, MTP, PCPNDT, PHOTO_VIDEO, RESEARCH, DATA_SHARING, OTHER ]
+
+    ConsentRelation:
+      type: string
+      description: How a guardian or legal representative is related to the patient. Consents recorded before this list may hold free text.
+      enum: [ FATHER, MOTHER, SPOUSE, SON, DAUGHTER, LEGAL_GUARDIAN, OTHER ]
 
     ConsentInput:
       type: object
-      required: [ type, givenBy, signerName ]
+      required: [ type, givenBy, signerName, declarationAccepted ]
       properties:
         type: { $ref: '#/components/schemas/ConsentType' }
-        details: { type: string, nullable: true, maxLength: 500, description: 'The procedure, risks explained, or what is shared' }
+        details: { type: string, nullable: true, maxLength: 500, description: 'The procedure or treatment, or what is shared' }
+        nature: { type: string, nullable: true, maxLength: 1000, description: What the procedure involves }
+        risks: { type: string, nullable: true, maxLength: 1000, description: The risks and complications explained }
+        alternatives: { type: string, nullable: true, maxLength: 1000 }
+        benefits: { type: string, nullable: true, maxLength: 1000, description: The expected benefits }
         givenBy: { type: string, enum: [ PATIENT, GUARDIAN ] }
         signerName: { type: string, minLength: 1, maxLength: 120 }
-        signerRelation: { type: string, nullable: true, maxLength: 60, description: Required when a guardian signs }
+        signerRelation: { allOf: [ { $ref: '#/components/schemas/ConsentRelation' } ], nullable: true, description: Required when a guardian signs }
+        guardianIdProof: { type: object, nullable: true, required: [ type, number ], description: 'The guardian''s ID. Stored encrypted; Aadhaar keeps only the last 4 digits.', properties: { type: { $ref: '#/components/schemas/IdProofType' }, number: { type: string, maxLength: 40 } } }
+        signedWith: { type: string, enum: [ SIGNATURE, THUMB_IMPRESSION ], default: SIGNATURE, description: THUMB_IMPRESSION (left-thumb impression) needs a witness }
         witnessName: { type: string, nullable: true, maxLength: 120 }
+        witnessRelation: { type: string, nullable: true, maxLength: 60, description: 'The witness''s relation to the patient, or role (staff nurse)' }
+        doctorName: { type: string, nullable: true, maxLength: 120, description: The doctor who explained it. Required for informed consents. }
+        doctorRegistrationNumber: { type: string, nullable: true, maxLength: 40, description: 'Medical council registration number' }
         language: { type: string, nullable: true, maxLength: 40, description: The language it was explained in }
+        interpreterName: { type: string, nullable: true, maxLength: 120, description: 'Set when an interpreter explained it' }
+        place: { type: string, nullable: true, maxLength: 120, description: 'Where it was signed (OT reception, Ward 3)' }
+        declarationAccepted: { type: boolean, enum: [ true ], description: 'The signer declared it was explained in a language they understand and their questions were answered' }
         signaturePng: { type: string, nullable: true, maxLength: 500000, description: 'The signature drawn on screen: a PNG, base64 (a data: URL prefix is allowed)' }
         documentId: { type: string, format: uuid, nullable: true, description: 'A scanned form: a CONSENT_FORM document of this patient' }
 
@@ -16980,11 +17016,22 @@ components:
         id: { type: string, format: uuid }
         type: { $ref: '#/components/schemas/ConsentType' }
         details: { type: string, nullable: true }
+        nature: { type: string, nullable: true }
+        risks: { type: string, nullable: true }
+        alternatives: { type: string, nullable: true }
+        benefits: { type: string, nullable: true }
         givenBy: { type: string, enum: [ PATIENT, GUARDIAN ] }
         signerName: { type: string }
-        signerRelation: { type: string, nullable: true }
+        signerRelation: { type: string, nullable: true, description: A ConsentRelation, or free text on older consents }
+        guardianIdProof: { type: object, nullable: true, properties: { type: { $ref: '#/components/schemas/IdProofType' }, last4: { type: string } } }
+        signedWith: { type: string, enum: [ SIGNATURE, THUMB_IMPRESSION ] }
         witnessName: { type: string, nullable: true }
+        witnessRelation: { type: string, nullable: true }
+        doctorName: { type: string, nullable: true }
+        doctorRegistrationNumber: { type: string, nullable: true }
         language: { type: string, nullable: true }
+        interpreterName: { type: string, nullable: true }
+        place: { type: string, nullable: true }
         hasSignature: { type: boolean }
         document: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, title: { type: string } } }
         status: { type: string, enum: [ GIVEN, WITHDRAWN ] }
@@ -18008,6 +18055,7 @@ components:
         wardId: { type: string, format: uuid }
         wardName: { type: string }
         wardGender: { type: string, enum: [ MALE, FEMALE ], nullable: true, description: 'Ward kept for one gender; null: anyone' }
+        wardFloor: { type: string, nullable: true, description: 'Floor the ward is on; null: not set' }
         roomId: { type: string, format: uuid }
         roomName: { type: string }
         isActive: { type: boolean }
@@ -22089,7 +22137,7 @@ components:
 
     HrAttendance:
       type: object
-      required: [ id, staffId, workDate, checkInAt, checkOutAt, source, note, version ]
+      required: [ id, staffId, workDate, checkInAt, checkOutAt, source, note, checkInLocation, checkOutLocation, version ]
       properties:
         id: { type: string, format: uuid }
         staffId: { type: string, format: uuid }
@@ -22098,7 +22146,26 @@ components:
         checkOutAt: { type: string, format: date-time, nullable: true }
         source: { type: string, enum: [ SELF, HR ] }
         note: { type: string, nullable: true }
+        checkInLocation:
+          description: Where a self check-in was done from. Null for HR-marked times and rows from before GPS check-in.
+          allOf: [ { $ref: '#/components/schemas/HrAttendanceLocation' } ]
+          nullable: true
+        checkOutLocation:
+          description: Where a self check-out was done from. Null when not checked out, HR-marked, or from before GPS check-in.
+          allOf: [ { $ref: '#/components/schemas/HrAttendanceLocation' } ]
+          nullable: true
         version: { type: integer }
+
+    HrAttendanceLocation:
+      type: object
+      required: [ latitude, longitude, accuracyMeters, distanceMeters, ip, userAgent ]
+      properties:
+        latitude: { type: number }
+        longitude: { type: number }
+        accuracyMeters: { type: number, nullable: true, description: GPS accuracy radius the browser reported }
+        distanceMeters: { type: integer, nullable: true, description: Distance from the hospital point at the time }
+        ip: { type: string, nullable: true }
+        userAgent: { type: string, nullable: true }
 
     HrMonthAttendance:
       type: object

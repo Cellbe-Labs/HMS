@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { bedsApi } from "@/features/beds";
 import { renderWithApp } from "@/shared/test/render";
 import { ipdApi } from "../api/ipd-api";
 import { admission } from "../test-fixtures";
@@ -8,19 +9,6 @@ import type { IpdMedicationOrderDetail, IpdNoteDetail } from "../types";
 import { AdmissionDetailPage } from "./admission-detail-page";
 
 vi.mock("@/features/patients", () => ({ PatientHeader: () => null }));
-vi.mock("@/features/beds", () => ({
-  BED_TYPE_LABELS: { GENERAL: "General" },
-  bedSuits: () => true,
-  useBeds: () => ({
-    isPending: false,
-    data: {
-      data: [
-        { id: "bed-7", code: "G-07", wardName: "General", bedType: "GENERAL", wardGender: null },
-        { id: "bed-9", code: "G-09", wardName: "General", bedType: "GENERAL", wardGender: null },
-      ],
-    },
-  }),
-}));
 
 const note: IpdNoteDetail = {
   id: "note-1",
@@ -89,15 +77,18 @@ describe("AdmissionDetailPage", () => {
   });
 
   it("makes the desk choose the new bed instead of moving to the first free one", async () => {
+    const bed = { bedType: "GENERAL", status: "FREE", wardId: "w-1", wardName: "General", wardGender: null, wardFloor: null, roomId: "r-1", roomName: "Room 1", isActive: true } as const;
+    vi.spyOn(bedsApi, "listBeds").mockResolvedValue({ data: [{ ...bed, id: "bed-7", code: "G-07" }, { ...bed, id: "bed-9", code: "G-09" }] });
     const user = setup(["ipd.transfer"]);
     const transfer = vi.spyOn(ipdApi, "transferBed").mockResolvedValue({ data: admission() });
 
     await user.click(await screen.findByRole("button", { name: "Move to another bed" }));
-    expect(screen.getByLabelText(/New bed/)).toHaveValue("");
+    expect(screen.queryByText(/Chosen bed/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Move patient" }));
     expect(transfer).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getByLabelText(/New bed/), "bed-9");
+    await user.click(await screen.findByRole("button", { name: /Room 1/ }));
+    await user.click(screen.getByRole("radio", { name: /G-09/ }));
     await user.type(screen.getByLabelText(/Reason for the move/), " Needs isolation ");
     await user.click(screen.getByRole("button", { name: "Move patient" }));
     expect(transfer).toHaveBeenCalledWith("adm-1", { toBedId: "bed-9", notes: "Needs isolation" }, expect.any(String));

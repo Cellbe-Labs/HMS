@@ -8,6 +8,8 @@ vi.mock('../../common/file-storage.ts', () => ({ fileStorage: { put: vi.fn(), re
 vi.mock('../settings/index.ts', () => ({
   settingsService: {
     getHospitalSummary: vi.fn(async () => ({ name: 'City Hospital', timezone: 'Asia/Kolkata' })),
+    // Hospital at Connaught Place, New Delhi; 300 m counts as inside.
+    getHospitalLocation: vi.fn(async () => ({ latitude: 28.6315, longitude: 77.2167, geofenceRadiusMeters: 300 })),
     getDepartment: vi.fn(async () => ({ id: 'dept-1' })),
     nextId: vi.fn(async () => 'PAY-2026-000001'),
   },
@@ -49,8 +51,12 @@ function leave(o: Record<string, unknown> = {}) {
   };
 }
 
+const noLocation = Object.fromEntries(
+  ['In', 'Out'].flatMap((w) => ['Latitude', 'Longitude', 'AccuracyMeters', 'DistanceMeters', 'Ip', 'UserAgent'].map((f) => [`check${w}${f}`, null])),
+);
+
 function attendanceRow(o: Record<string, unknown> = {}) {
-  return { id: 'att-1', staffId: 'staff-me', workDate: new Date('2026-12-06T00:00:00Z'), checkInAt: new Date('2026-12-06T04:11:00Z'), checkOutAt: null, source: 'SELF', note: null, version: 1, ...o };
+  return { id: 'att-1', staffId: 'staff-me', workDate: new Date('2026-12-06T00:00:00Z'), checkInAt: new Date('2026-12-06T04:11:00Z'), checkOutAt: null, source: 'SELF', note: null, version: 1, ...noLocation, ...o };
 }
 
 vi.mock('./hr.repository.ts', () => ({
@@ -79,8 +85,12 @@ vi.mock('./hr.repository.ts', () => ({
 
 const { hrService, computePayslip, dayStatus, findOverlaps, leaveDays, shiftSpan } = await import('./hr.service.ts');
 const { hrRepository: repo } = await import('./hr.repository.ts');
+const { auditService } = await import('../../audit/index.ts');
+const { settingsService } = await import('../settings/index.ts');
 
 const ctx = makeCtx(['hr.leave.apply', 'hr.leave.approve']);
+// A GPS fix about 50 m from the hospital, accurate to 20 m.
+const here = { note: null, latitude: 28.6319, longitude: 77.2168, accuracyMeters: 20 };
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -267,7 +277,7 @@ describe('attendance', () => {
     // 00:20 IST on 7 Dec is still 6 Dec in UTC.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-06T18:50:00Z'));
-    const result = await hrService.selfIn(ctx, null);
+    const result = await hrService.selfIn(ctx, here);
     expect(vi.mocked(repo.findAttendance).mock.calls[0]![1]).toEqual(new Date('2026-12-07T00:00:00Z'));
     expect(vi.mocked(repo.createAttendance).mock.calls[0]![0]).toMatchObject({ staffId: 'staff-me', workDate: new Date('2026-12-07T00:00:00Z'), source: 'SELF' });
     expect(result.workDate).toBe('2026-12-07');
@@ -275,18 +285,18 @@ describe('attendance', () => {
 
   it('refuses a second check-in on the same day, saying when the first was', async () => {
     vi.mocked(repo.findAttendance).mockResolvedValueOnce(attendanceRow() as never);
-    await expect(hrService.selfIn(ctx, null)).rejects.toMatchObject({ code: 'ALREADY_CHECKED_IN', message: 'Already checked in today at 09:41.' });
+    await expect(hrService.selfIn(ctx, here)).rejects.toMatchObject({ code: 'ALREADY_CHECKED_IN', message: 'Already checked in today at 09:41.' });
     expect(repo.createAttendance).not.toHaveBeenCalled();
   });
 
   it('refuses checking out without a check-in', async () => {
-    await expect(hrService.selfOut(ctx, null)).rejects.toMatchObject({ code: 'NOT_CHECKED_IN' });
+    await expect(hrService.selfOut(ctx, here)).rejects.toMatchObject({ code: 'NOT_CHECKED_IN' });
     expect(repo.updateAttendance).not.toHaveBeenCalled();
   });
 
   it('refuses a second check-out once the day is closed', async () => {
     vi.mocked(repo.findAttendance).mockResolvedValueOnce(attendanceRow({ checkOutAt: new Date('2026-12-06T12:35:00Z') }) as never);
-    await expect(hrService.selfOut(ctx, null)).rejects.toMatchObject({ code: 'ALREADY_CHECKED_OUT', message: 'Already checked out today at 18:05.' });
+    await expect(hrService.selfOut(ctx, here)).rejects.toMatchObject({ code: 'ALREADY_CHECKED_OUT', message: 'Already checked out today at 18:05.' });
   });
 
   it('refuses a check-out before the check-in', async () => {
@@ -300,7 +310,7 @@ describe('attendance', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-07T03:00:00Z')); // 08:30 IST
     vi.mocked(repo.findOpenAttendance).mockResolvedValueOnce(attendanceRow({ checkInAt: new Date('2026-12-06T14:30:00Z'), version: 4 }) as never);
-    const result = await hrService.selfOut(ctx, null);
+    const result = await hrService.selfOut(ctx, here);
     expect(vi.mocked(repo.findOpenAttendance).mock.calls[0]![1]).toEqual(new Date('2026-12-06T00:00:00Z'));
     expect(vi.mocked(repo.updateAttendance).mock.calls[0]![3]).toBe(4);
     expect(result.checkOutAt).toEqual(new Date('2026-12-07T03:00:00Z'));
@@ -309,5 +319,64 @@ describe('attendance', () => {
   it('does not close a check-in left open for days', async () => {
     vi.mocked(repo.findOpenAttendance).mockResolvedValueOnce(attendanceRow({ checkInAt: new Date('2026-12-04T04:00:00Z') }) as never);
     await expect(hrService.markOut(ctx, { staffId: 'staff-me', at: new Date('2026-12-06T05:00:00Z'), note: null })).rejects.toMatchObject({ code: 'NOT_CHECKED_IN' });
+  });
+});
+
+describe('GPS-checked self attendance', () => {
+  it('checks in from inside the hospital and keeps where it was done from', async () => {
+    const result = await hrService.selfIn(ctx, here);
+    const data = vi.mocked(repo.createAttendance).mock.calls[0]![0];
+    expect(data).toMatchObject({ checkInLatitude: 28.6319, checkInLongitude: 77.2168, checkInAccuracyMeters: 20, checkInIp: '127.0.0.1', checkInUserAgent: 'vitest' });
+    expect(data.checkInDistanceMeters).toBeGreaterThan(30);
+    expect(data.checkInDistanceMeters).toBeLessThan(60);
+    expect(result.checkInLocation).toMatchObject({ latitude: 28.6319, accuracyMeters: 20, ip: '127.0.0.1' });
+    expect(result.checkOutLocation).toBeNull();
+    expect(auditService.record).toHaveBeenCalledWith(
+      ctx,
+      expect.objectContaining({ summary: expect.stringMatching(/\(self, GPS, \d+ m from hospital\)$/) }),
+      expect.anything(),
+    );
+  });
+
+  it('refuses a check-in from outside the geofence, saying how far away', async () => {
+    // India Gate, about 2.3 km away.
+    await expect(hrService.selfIn(ctx, { ...here, latitude: 28.6129, longitude: 77.2295 })).rejects.toMatchObject({
+      code: 'OUTSIDE_HOSPITAL',
+      message: expect.stringMatching(/^You are \d+\.\d km from the hospital\. Check in from inside the hospital\.$/),
+    });
+    expect(repo.createAttendance).not.toHaveBeenCalled();
+  });
+
+  it('refuses a check-out from outside the geofence', async () => {
+    vi.mocked(repo.findOpenAttendance).mockResolvedValueOnce(attendanceRow() as never);
+    await expect(hrService.selfOut(ctx, { ...here, latitude: 28.6129, longitude: 77.2295 })).rejects.toMatchObject({ code: 'OUTSIDE_HOSPITAL', message: expect.stringContaining('Check out from inside') });
+    expect(repo.updateAttendance).not.toHaveBeenCalled();
+  });
+
+  it('refuses a fix too imprecise to tell inside from outside', async () => {
+    await expect(hrService.selfIn(ctx, { ...here, accuracyMeters: 1500 })).rejects.toMatchObject({ code: 'LOCATION_TOO_INACCURATE' });
+    expect(repo.createAttendance).not.toHaveBeenCalled();
+  });
+
+  it('refuses self check-in until the hospital location is set', async () => {
+    vi.mocked(settingsService.getHospitalLocation).mockResolvedValueOnce({ latitude: null, longitude: null, geofenceRadiusMeters: 300 });
+    await expect(hrService.selfIn(ctx, here)).rejects.toMatchObject({ code: 'HOSPITAL_LOCATION_NOT_SET' });
+    expect(repo.createAttendance).not.toHaveBeenCalled();
+  });
+
+  it('stores the check-out position on the open row', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-06T12:00:00Z'));
+    vi.mocked(repo.findOpenAttendance).mockResolvedValueOnce(attendanceRow() as never);
+    await hrService.selfOut(ctx, here);
+    expect(vi.mocked(repo.updateAttendance).mock.calls[0]![1]).toMatchObject({ checkOutLatitude: 28.6319, checkOutAccuracyMeters: 20, checkOutIp: '127.0.0.1' });
+    vi.useRealTimers();
+  });
+
+  it('HR-marked times carry no location', async () => {
+    await hrService.markIn(ctx, { staffId: 'staff-me', at: null, note: null });
+    const data = vi.mocked(repo.createAttendance).mock.calls[0]![0];
+    expect(data.checkInLatitude).toBeUndefined();
+    expect(settingsService.getHospitalLocation).not.toHaveBeenCalled();
   });
 });

@@ -338,3 +338,15 @@ describe('ward and bed update bodies', async () => {
     expect(updateBedBody.parse({ notes: null })).toEqual({ notes: null });
   });
 });
+
+describe('bedsService.listBeds', () => {
+  it("returns each bed's ward floor, null when the ward has none", async () => {
+    const bed = (id: string, floor: string | null) => ({
+      id, code: id, bedType: 'GENERAL', status: 'FREE', notes: null, roomId: 'room-1', isActive: true, assignments: [],
+      room: { name: 'Room 1', wardId: 'ward-1', ward: { name: 'General', gender: null, floor } },
+    });
+    vi.mocked(repo.listBeds).mockResolvedValueOnce([bed('B-1', '2nd Floor'), bed('B-2', null)] as never);
+    const res = await bedsService.listBeds(makeCtx(), {});
+    expect(res.data.map((b) => b.wardFloor)).toEqual(['2nd Floor', null]);
+  });
+});

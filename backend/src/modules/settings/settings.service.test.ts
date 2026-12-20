@@ -237,6 +237,21 @@ describe('updateHospitalBody', () => {
     expect(zone('UTC')).toBe(true);
     expect(zone('Mars/Olympus')).toBe(false);
   });
+
+  it('takes the hospital location as both coordinates or neither, within range', async () => {
+    const { updateHospitalBody } = await import('./settings.schemas.ts');
+    const base = {
+      name: 'City Hospital', addressLine1: '1 MG Road', city: 'Pune', state: 'MH', postalCode: '411001', country: 'IN',
+      phone: '9876543210', timezone: 'Asia/Kolkata', currency: 'INR', sessionIdleMinutes: 15, version: 1,
+    };
+    const ok = (extra: object) => updateHospitalBody.safeParse({ ...base, ...extra }).success;
+    expect(ok({})).toBe(true);
+    expect(ok({ latitude: 18.5204, longitude: 73.8567, geofenceRadiusMeters: 300 })).toBe(true);
+    expect(ok({ latitude: null, longitude: null })).toBe(true);
+    expect(ok({ latitude: 18.5204 })).toBe(false);
+    expect(ok({ latitude: 91, longitude: 73.8567 })).toBe(false);
+    expect(ok({ latitude: 18.5, longitude: 73.8, geofenceRadiusMeters: 10 })).toBe(false);
+  });
 });
 
 describe('settingsService.getPublicHospital', () => {

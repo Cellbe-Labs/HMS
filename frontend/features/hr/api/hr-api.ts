@@ -15,6 +15,7 @@ import type {
   HrSalaryStructure,
   HrShift,
   LeaveQuery,
+  SelfAttendanceBody,
 } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
@@ -73,8 +74,11 @@ export const hrApi = {
   checkIn: (staffId: string, idempotencyKey?: string) => apiRequest<{ data: HrAttendance }>("/hr/attendance/check-in", { method: "POST", body: { staffId }, idempotencyKey }).then(unwrap),
   checkOut: (staffId: string, idempotencyKey?: string) => apiRequest<{ data: HrAttendance }>("/hr/attendance/check-out", { method: "POST", body: { staffId }, idempotencyKey }).then(unwrap),
   month: (staffId: string, month: string) => apiRequest<{ data: HrMonthAttendance }>("/hr/attendance", { query: { staffId, month } }).then(unwrap),
-  selfCheckIn: (idempotencyKey?: string) => apiRequest<{ data: HrAttendance }>("/hr/me/attendance/check-in", { method: "POST", body: {}, idempotencyKey }).then(unwrap),
-  selfCheckOut: (idempotencyKey?: string) => apiRequest<{ data: HrAttendance }>("/hr/me/attendance/check-out", { method: "POST", body: {}, idempotencyKey }).then(unwrap),
+  // GPS required: the body carries where the device is (see shared/lib/geolocation.ts).
+  selfCheckIn: (body: SelfAttendanceBody, idempotencyKey?: string) =>
+    apiRequest<{ data: HrAttendance }>("/hr/me/attendance/check-in", { method: "POST", body, idempotencyKey }).then(unwrap),
+  selfCheckOut: (body: SelfAttendanceBody, idempotencyKey?: string) =>
+    apiRequest<{ data: HrAttendance }>("/hr/me/attendance/check-out", { method: "POST", body, idempotencyKey }).then(unwrap),
   selfMonth: (month: string) => apiRequest<{ data: HrMonthAttendance }>("/hr/me/attendance", { query: { month } }).then(unwrap),
 
   leaveTypes: () => apiRequest<{ data: HrLeaveType[] }>("/hr/leave-types").then(unwrap),

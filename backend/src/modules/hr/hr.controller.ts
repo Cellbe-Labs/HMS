@@ -57,10 +57,10 @@ export const hrController = {
     res.json({ data: await s.markOut(authed(req.ctx), req.valid.body) });
   }),
   selfCheckIn: validate({ body: markSelfBody }, async (req, res) => {
-    res.status(201).json({ data: await s.selfIn(authed(req.ctx), req.valid.body.note) });
+    res.status(201).json({ data: await s.selfIn(authed(req.ctx), req.valid.body) });
   }),
   selfCheckOut: validate({ body: markSelfBody }, async (req, res) => {
-    res.json({ data: await s.selfOut(authed(req.ctx), req.valid.body.note) });
+    res.json({ data: await s.selfOut(authed(req.ctx), req.valid.body) });
   }),
   monthAttendance: validate({ query: attendanceQuery }, async (req, res) => {
     res.json({ data: await s.monthAttendance(authed(req.ctx), req.valid.query.staffId, req.valid.query.month) });

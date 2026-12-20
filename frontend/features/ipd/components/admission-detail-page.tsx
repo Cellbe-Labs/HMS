@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { PatientHeader } from '@/features/patients';
-import { BED_TYPE_LABELS, bedSuits, useBeds } from '@/features/beds';
+import { BedPicker } from '@/features/beds';
 import { Alert } from '@/shared/components/alert';
 import { Button, buttonClass } from '@/shared/components/button';
 import { Dialog } from '@/shared/components/dialog';
@@ -423,12 +423,9 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
   );
 }
 
-// Rendered only while open, so the free beds are read when the desk asks for them.
+// Rendered only while open, so the beds are read when the desk asks for them.
 function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail; onClose: () => void }) {
   const transfer = useTransferBed(admission.id);
-  const freeBeds = useBeds({ status: 'FREE' });
-  // Only beds whose ward takes this patient.
-  const beds = freeBeds.data?.data.filter((b) => bedSuits(b, admission.gender));
   // The new bed is always chosen, never pre-picked: a move to the wrong bed is easy to miss.
   const [bedId, setBedId] = useState('');
   const [notes, setNotes] = useState('');
@@ -454,29 +451,15 @@ function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail;
   return (
     <Dialog open onClose={close} title="Move to another bed">
       <form onSubmit={save} className="flex flex-col gap-4">
-        {(error || freeBeds.error) && (
+        {error && (
           <Alert tone="critical" title="The patient was not moved">
-            {error ?? freeBeds.error?.message}
+            {error}
           </Alert>
         )}
         <p>
           Now in <span className="font-mono">{admission.bedCode}</span>, {admission.wardName}.
         </p>
-        <Field
-          label="New bed"
-          htmlFor="transfer-bed"
-          required
-          hint={freeBeds.isPending ? 'Finding free beds…' : beds && beds.length === 0 ? 'No bed is free.' : undefined}
-        >
-          <Select id="transfer-bed" value={bedId} onChange={(e) => setBedId(e.target.value)} disabled={freeBeds.isPending} required>
-            <option value="">{beds && beds.length === 0 ? 'No free bed' : 'Choose a free bed'}</option>
-            {(beds ?? []).map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.wardName} · {b.code} ({BED_TYPE_LABELS[b.bedType]})
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <BedPicker label="New bed" required value={bedId} gender={admission.gender} onChange={setBedId} />
         <Field label="Reason for the move" htmlFor="transfer-notes">
           <Input id="transfer-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>

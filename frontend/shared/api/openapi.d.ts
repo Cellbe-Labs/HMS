@@ -25266,7 +25266,7 @@ export interface paths {
         put?: never;
         /**
          * Check yourself in now
-         * @description Permission: hr.attendance.self. 422 NO_STAFF_PROFILE, ALREADY_CHECKED_IN.
+         * @description Permission: hr.attendance.self. 422 NO_STAFF_PROFILE, ALREADY_CHECKED_IN, HOSPITAL_LOCATION_NOT_SET (no hospital location on the profile), LOCATION_TOO_INACCURATE (accuracyMeters over 200), OUTSIDE_HOSPITAL (farther than the geofence radius; the message gives the distance, details.distanceMeters and details.radiusMeters). GPS position required; where it was done from (position, distance, IP, device) is stored on the attendance row.
          */
         post: {
             parameters: {
@@ -25278,10 +25278,15 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: {
+            requestBody: {
                 content: {
                     "application/json": {
                         note?: string | null;
+                        /** @description From the browser's Geolocation API */
+                        latitude: number;
+                        longitude: number;
+                        /** @description GPS accuracy radius. Over 200 m is refused (LOCATION_TOO_INACCURATE). */
+                        accuracyMeters: number;
                     };
                 };
             };
@@ -25317,7 +25322,7 @@ export interface paths {
         put?: never;
         /**
          * Check yourself out now
-         * @description Permission: hr.attendance.self. 422 NO_STAFF_PROFILE, NOT_CHECKED_IN.
+         * @description Permission: hr.attendance.self. 422 NO_STAFF_PROFILE, NOT_CHECKED_IN, ALREADY_CHECKED_OUT, HOSPITAL_LOCATION_NOT_SET (no hospital location on the profile), LOCATION_TOO_INACCURATE (accuracyMeters over 200), OUTSIDE_HOSPITAL (farther than the geofence radius; the message gives the distance, details.distanceMeters and details.radiusMeters). GPS position required; where it was done from (position, distance, IP, device) is stored on the attendance row.
          */
         post: {
             parameters: {
@@ -25329,10 +25334,15 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: {
+            requestBody: {
                 content: {
                     "application/json": {
                         note?: string | null;
+                        /** @description From the browser's Geolocation API */
+                        latitude: number;
+                        longitude: number;
+                        /** @description GPS accuracy radius. Over 200 m is refused (LOCATION_TOO_INACCURATE). */
+                        accuracyMeters: number;
                     };
                 };
             };
@@ -29042,6 +29052,18 @@ export interface components {
             /** @description Staff are logged out after this long without activity. */
             sessionIdleMinutes: number;
             /**
+             * @description Where the hospital is, for GPS-checked staff check-in. Send both latitude and longitude, or neither (null clears). Left out: unchanged. Unset: self check-in is refused.
+             * @example 18.5204
+             */
+            latitude?: number | null;
+            /** @example 73.8567 */
+            longitude?: number | null;
+            /**
+             * @description How far from the hospital point a self check-in still counts as inside. Left out
+             * @default 300
+             */
+            geofenceRadiusMeters: number;
+            /**
              * @description ABDM Health Facility Registry ID
              * @example IN2910000123
              */
@@ -31773,6 +31795,8 @@ export interface components {
              * @enum {string|null}
              */
             wardGender?: "MALE" | "FEMALE" | null;
+            /** @description Floor the ward is on; null: not set */
+            wardFloor?: string | null;
             /** Format: uuid */
             roomId: string;
             roomName: string;
@@ -35759,7 +35783,21 @@ export interface components {
             /** @enum {string} */
             source: "SELF" | "HR";
             note: string | null;
+            /** @description Where a self check-in was done from. Null for HR-marked times and rows from before GPS check-in. */
+            checkInLocation: components["schemas"]["HrAttendanceLocation"] | null;
+            /** @description Where a self check-out was done from. Null when not checked out, HR-marked, or from before GPS check-in. */
+            checkOutLocation: components["schemas"]["HrAttendanceLocation"] | null;
             version: number;
+        };
+        HrAttendanceLocation: {
+            latitude: number;
+            longitude: number;
+            /** @description GPS accuracy radius the browser reported */
+            accuracyMeters: number | null;
+            /** @description Distance from the hospital point at the time */
+            distanceMeters: number | null;
+            ip: string | null;
+            userAgent: string | null;
         };
         HrMonthAttendance: {
             /** Format: uuid */

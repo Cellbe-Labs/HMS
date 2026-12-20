@@ -156,6 +156,7 @@ export const bedsService = {
           wardId: b.room.wardId,
           wardName: b.room.ward.name,
           wardGender: b.room.ward.gender ?? null,
+          wardFloor: b.room.ward.floor ?? null,
           roomId: b.roomId,
           roomName: b.room.name,
           isActive: b.isActive,

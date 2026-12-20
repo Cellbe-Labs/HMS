@@ -35,6 +35,7 @@ import type {
 const HOSPITAL_FIELDS = [
   'name', 'legalName', 'logoUrl', 'addressLine1', 'addressLine2', 'city', 'state', 'postalCode', 'country',
   'phone', 'email', 'website', 'taxNumber', 'registrationNumber', 'hfrId', 'timezone', 'currency', 'sessionIdleMinutes',
+  'latitude', 'longitude', 'geofenceRadiusMeters',
 ] as const;
 const DEPARTMENT_FIELDS = ['code', 'name', 'kind', 'floor', 'wing', 'opdTimings', 'phone', 'isActive'] as const;
 const TAX_FIELDS = ['name', 'rateBasisPoints', 'isActive'] as const;
@@ -155,6 +156,15 @@ export const settingsService = {
     if (!hospital) throw notFound('Hospital');
     const { id, name, timezone, currency, sessionIdleMinutes, country } = hospital;
     return { id, name, timezone, currency, sessionIdleMinutes, country };
+  },
+
+  // Where the hospital is and how far from it counts as inside, for GPS-checked check-in (hr).
+  // latitude/longitude are null until an admin sets them on the hospital profile.
+  async getHospitalLocation(hospitalId: string) {
+    const hospital = await repo.findHospital(hospitalId);
+    if (!hospital) throw notFound('Hospital');
+    const { latitude, longitude, geofenceRadiusMeters } = hospital;
+    return { latitude, longitude, geofenceRadiusMeters };
   },
 
   // ---- Departments ----

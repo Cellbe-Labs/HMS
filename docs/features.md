@@ -40,7 +40,7 @@ Same name on both sides: `frontend/features/<module>` and `backend/src/modules/<
 | Specialty clinics | `specialty` | antenatal care, dialysis sessions, physiotherapy plans | + |
 | Insurance & TPA | `insurance` | payers, patient policies, pre-authorisations, claims | + |
 | Accounts | `accounts` | chart of accounts, ledgers, vouchers, trial balance, day-end posting | + |
-| HR & payroll | `hr` | shifts, duty roster, attendance, leave, credentials, payroll | + |
+| HR & payroll | `hr` | shifts, duty roster, attendance (self check-in and check-out need GPS inside the hospital radius set on the hospital profile; position, distance, IP and device kept on the day, decision 0026), leave, credentials, payroll | + |
 | Housekeeping | `housekeeping` | checklists, cleaning requests, discharge bed release | + |
 | Diet & kitchen | `diet` | diet types, inpatient diet orders, ward meal list, pantry orders to the bed (menu, queue, charged to the running bill on delivery; NBM and diet-tag checks) | + |
 | Ambulance | `ambulance` | fleet, crew, dispatch trips | + |
@@ -136,7 +136,7 @@ Every other module hangs off the patient record, so this is built first.
 
 | Feature | Priority | Main users |
 |---|---|---|
-| Admission form: admitting doctor, reason, ward/bed, advance deposit | v1 (built) | Front desk |
+| Admission form: admitting doctor, reason, ward/bed (picked floor, then room, then bed on a tile map; busy and other-gender beds shown but not selectable; same picker on bed transfer), advance deposit | v1 (built) | Front desk |
 | Daily doctor rounds notes and progress notes | v1 (built) | Doctors |
 | Medication orders and administration chart (who gave what, when) | v1 (built) | Doctors, nurses |
 | Nursing notes and vitals chart | v1 (built) | Nurses |

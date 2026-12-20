@@ -10,6 +10,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { ApiError } from "@/shared/lib/api-client";
 import { todayIn } from "@/shared/lib/format";
+import { GeolocationError } from "@/shared/lib/geolocation";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useMarkAttendance, useMonthAttendance, useSelfAttendance, useSelfMonth } from "../hooks/use-hr";
@@ -37,7 +38,10 @@ export function attendanceToast(a: HrAttendance, kind: "in" | "out", timeZone: s
   return `${verb} out at ${clock(a.checkOutAt, timeZone)}, ${workedLabel(a.checkInAt, a.checkOutAt)}`;
 }
 
-export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "The server could not be reached. Try again.");
+// API refusals (OUTSIDE_HOSPITAL gives the distance) and location failures (permission denied,
+// timeout) both carry a message written to be shown as is.
+export const errorText = (e: unknown) =>
+  e instanceof ApiError || e instanceof GeolocationError ? e.message : "The server could not be reached. Try again.";
 
 export type AttendanceState = { state: "none" } | { state: "open"; record: HrAttendance } | { state: "done"; record: HrAttendance };
 

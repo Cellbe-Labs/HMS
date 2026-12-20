@@ -60,8 +60,14 @@ export const updateHospitalBody = z.object({
   timezone: z.string().max(64).refine(isTimeZone, 'Unknown time zone'),
   currency: z.string().trim().length(3).transform((value) => value.toUpperCase()),
   sessionIdleMinutes: z.number().int().min(5).max(120),
+  // Where the hospital is, for GPS-checked staff check-in. Both or neither; null clears them.
+  // Left out: unchanged.
+  latitude: z.number().min(-90).max(90).nullish(),
+  longitude: z.number().min(-180).max(180).nullish(),
+  // How far from that point still counts as inside the hospital.
+  geofenceRadiusMeters: z.number().int().min(50).max(5000).optional(),
   version,
-});
+}).refine((v) => (v.latitude == null) === (v.longitude == null), { message: 'Enter both latitude and longitude, or neither', path: ['longitude'] });
 
 export type UpdateHospitalInput = z.infer<typeof updateHospitalBody>;
 

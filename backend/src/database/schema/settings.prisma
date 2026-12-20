@@ -2,32 +2,37 @@
 // Owned by the settings module. Only its repository queries these tables.
 
 model Hospital {
-  id                 String   @id @default(uuid(7)) @db.Uuid
-  name               String
-  legalName          String?  @map("legal_name")
-  logoUrl            String?  @map("logo_url")
-  addressLine1       String   @map("address_line1")
-  addressLine2       String?  @map("address_line2")
-  city               String
-  state              String
-  postalCode         String   @map("postal_code")
-  country            String   @db.Char(2)
-  phone              String
-  email              String?
-  website            String?
-  taxNumber          String?  @map("tax_number")
-  registrationNumber String?  @map("registration_number")
+  id                   String   @id @default(uuid(7)) @db.Uuid
+  name                 String
+  legalName            String?  @map("legal_name")
+  logoUrl              String?  @map("logo_url")
+  addressLine1         String   @map("address_line1")
+  addressLine2         String?  @map("address_line2")
+  city                 String
+  state                String
+  postalCode           String   @map("postal_code")
+  country              String   @db.Char(2)
+  phone                String
+  email                String?
+  website              String?
+  taxNumber            String?  @map("tax_number")
+  registrationNumber   String?  @map("registration_number")
   // ABDM Health Facility Registry ID, e.g. IN2910000123. Optional.
-  hfrId              String?  @map("hfr_id")
-  timezone           String   @default("Asia/Kolkata")
-  currency           String   @default("INR") @db.Char(3)
-  sessionIdleMinutes Int      @default(15) @map("session_idle_minutes")
-  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  hfrId                String?  @map("hfr_id")
+  timezone             String   @default("Asia/Kolkata")
+  currency             String   @default("INR") @db.Char(3)
+  sessionIdleMinutes   Int      @default(15) @map("session_idle_minutes")
+  // Where the hospital is, for GPS-checked staff check-in. Unset: self check-in is refused.
+  latitude             Float?
+  longitude            Float?
+  // How far from that point a check-in still counts as inside the hospital.
+  geofenceRadiusMeters Int      @default(300) @map("geofence_radius_meters")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   // Optimistic locking: every edit sends the version it loaded; see common/optimistic-lock.ts.
-  version            Int      @default(1)
-  createdBy          String?  @map("created_by") @db.Uuid
-  updatedBy          String?  @map("updated_by") @db.Uuid
+  version              Int      @default(1)
+  createdBy            String?  @map("created_by") @db.Uuid
+  updatedBy            String?  @map("updated_by") @db.Uuid
 
   branches Branch[]
 

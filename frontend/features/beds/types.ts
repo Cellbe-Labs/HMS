@@ -24,6 +24,8 @@ export interface BedSummary {
   wardName: string;
   // Set when the ward takes one gender only.
   wardGender?: WardGender | null;
+  // Floor of the ward, null when not set.
+  wardFloor?: string | null;
   roomId: string;
   roomName: string;
   isActive: boolean;

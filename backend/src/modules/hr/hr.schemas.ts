@@ -64,7 +64,14 @@ export const markAttendanceBody = z.object({
   note: optionalText(200),
 });
 
-export const markSelfBody = z.object({ note: optionalText(200) });
+// Self check-in / check-out sends where the browser says the device is (GPS required).
+export const markSelfBody = z.object({
+  note: optionalText(200),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracyMeters: z.number().positive().max(100_000),
+});
+export type MarkSelfInput = z.infer<typeof markSelfBody>;
 
 export const attendanceQuery = z.object({ staffId: z.uuid(), month });
 export const selfMonthQuery = z.object({ month });

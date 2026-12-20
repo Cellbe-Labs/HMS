@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/shared/components/toaster";
 import { ApiError } from "@/shared/lib/api-client";
 import { todayIn } from "@/shared/lib/format";
@@ -10,6 +10,14 @@ import type { HrAttendance, HrMonthAttendance } from "../types";
 import { attendanceToast, MyAttendanceCard, MyCheckInCard } from "./attendance-page";
 
 const TZ = "Asia/Kolkata";
+
+// The browser's GPS: succeeds with a fix inside the hospital unless a test says otherwise.
+const FIX = { latitude: 18.5204, longitude: 73.8567, accuracy: 15 };
+function mockGeolocation(impl: Geolocation["getCurrentPosition"]) {
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition: vi.fn(impl) } });
+}
+beforeEach(() => mockGeolocation((ok) => ok({ coords: FIX } as GeolocationPosition)));
+afterEach(() => Object.defineProperty(navigator, "geolocation", { configurable: true, value: undefined }));
 
 function month(attendance: HrAttendance | null): HrMonthAttendance {
   const today = todayIn(TZ);
@@ -30,6 +38,8 @@ const record = (o: Partial<HrAttendance> = {}): HrAttendance => ({
   checkOutAt: null,
   source: "SELF",
   note: null,
+  checkInLocation: null,
+  checkOutLocation: null,
   version: 1,
   ...o,
 });
@@ -61,6 +71,7 @@ describe("MyAttendanceCard", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Check in" }));
     expect(checkIn).toHaveBeenCalledTimes(1);
+    expect(checkIn.mock.calls[0]![0]).toEqual({ latitude: 18.5204, longitude: 73.8567, accuracyMeters: 15 });
     expect(await screen.findByText(/^Checked in at \d{2}:\d{2}$/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Check out" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Check in" })).not.toBeInTheDocument();
@@ -88,6 +99,35 @@ describe("MyCheckInCard", () => {
     expect(await screen.findByText(/In since/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Check out" }));
     expect(checkOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks to allow location access when the browser refuses it, without calling the API", async () => {
+    mockGeolocation((_ok, fail) => fail!({ code: 1 } as GeolocationPositionError));
+    vi.spyOn(hrApi, "selfMonth").mockResolvedValue(month(null));
+    const checkIn = vi.spyOn(hrApi, "selfCheckIn");
+    renderWithApp(<MyCheckInCard />, { permissions: ["hr.attendance.self"] });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Check in" }));
+    expect(await screen.findByText(/Allow location access to check in/)).toBeInTheDocument();
+    expect(checkIn).not.toHaveBeenCalled();
+  });
+
+  it("says when finding the location timed out", async () => {
+    mockGeolocation((_ok, fail) => fail!({ code: 3 } as GeolocationPositionError));
+    vi.spyOn(hrApi, "selfMonth").mockResolvedValue(month(null));
+    renderWithApp(<MyCheckInCard />, { permissions: ["hr.attendance.self"] });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Check in" }));
+    expect(await screen.findByText(/Finding your location took too long/)).toBeInTheDocument();
+  });
+
+  it("shows the API's distance message when checking in from outside the hospital", async () => {
+    vi.spyOn(hrApi, "selfMonth").mockResolvedValue(month(null));
+    vi.spyOn(hrApi, "selfCheckIn").mockRejectedValue(
+      new ApiError(422, { code: "OUTSIDE_HOSPITAL", message: "You are 1.2 km from the hospital. Check in from inside the hospital.", details: { distanceMeters: 1200, radiusMeters: 300 } }),
+    );
+    renderWithApp(<MyCheckInCard />, { permissions: ["hr.attendance.self"] });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Check in" }));
+    expect(await screen.findByText("You are 1.2 km from the hospital. Check in from inside the hospital.")).toBeInTheDocument();
+    expect(screen.getByText("Not marked")).toBeInTheDocument();
   });
 
   it("is hidden for a login with no staff profile", async () => {

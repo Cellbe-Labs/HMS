@@ -36,7 +36,27 @@ export interface HrAttendance {
   checkOutAt: string | null;
   source: "SELF" | "HR";
   note: string | null;
+  // Where a self check-in / check-out was done from. Null for HR-marked times.
+  checkInLocation: HrAttendanceLocation | null;
+  checkOutLocation: HrAttendanceLocation | null;
   version: number;
+}
+
+export interface HrAttendanceLocation {
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number | null;
+  distanceMeters: number | null;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+// What a self check-in / check-out sends: the browser's GPS fix.
+export interface SelfAttendanceBody {
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number;
+  note?: string | null;
 }
 
 export interface HrMonthAttendance {

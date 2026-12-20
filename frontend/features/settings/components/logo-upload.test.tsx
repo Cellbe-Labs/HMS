@@ -28,6 +28,9 @@ const hospital: Hospital = {
   timezone: "Asia/Kolkata",
   currency: "INR",
   sessionIdleMinutes: 15,
+  latitude: null,
+  longitude: null,
+  geofenceRadiusMeters: 300,
   branch: null,
   updatedAt: "2026-11-01T04:00:00Z",
 };

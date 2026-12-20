@@ -1,13 +1,18 @@
 import { auditService } from '../../audit/index.ts';
 import { businessRule } from '../../common/errors.ts';
+import { distanceMeters, formatDistance } from '../../common/geo.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { localParts, todayIn } from '../../common/time-zone.ts';
 import { prisma, Prisma } from '../../database/client.ts';
 import type { HrAttendance } from '../../database/generated/client.ts';
+import { settingsService } from '../settings/index.ts';
 import { staffService } from '../staff/index.ts';
 import { addDays, dayDate, daysInMonth, isoDay, monthRange, ownStaffId, parseMonth, scope, stamp, staffNameOrThrow, timezone } from './hr.shared.ts';
 import { hrRepository as repo } from './hr.repository.ts';
-import type { MarkAttendanceInput } from './hr.schemas.ts';
+import type { MarkAttendanceInput, MarkSelfInput } from './hr.schemas.ts';
+
+const location = (lat: number | null, lng: number | null, accuracy: number | null, distance: number | null, ip: string | null, userAgent: string | null) =>
+  lat != null && lng != null ? { latitude: lat, longitude: lng, accuracyMeters: accuracy, distanceMeters: distance, ip, userAgent } : null;
 
 const toAttendance = (a: HrAttendance) => ({
   id: a.id,
@@ -17,8 +22,51 @@ const toAttendance = (a: HrAttendance) => ({
   checkOutAt: a.checkOutAt,
   source: a.source,
   note: a.note,
+  // Where a self check-in / check-out was done from. Null for HR-marked times.
+  checkInLocation: location(a.checkInLatitude, a.checkInLongitude, a.checkInAccuracyMeters, a.checkInDistanceMeters, a.checkInIp, a.checkInUserAgent),
+  checkOutLocation: location(a.checkOutLatitude, a.checkOutLongitude, a.checkOutAccuracyMeters, a.checkOutDistanceMeters, a.checkOutIp, a.checkOutUserAgent),
   version: a.version,
 });
+
+// A GPS fix less precise than this cannot tell inside the hospital from the street outside.
+export const MAX_GPS_ACCURACY_METERS = 200;
+
+// Where a self check-in / check-out was done from, already checked against the hospital geofence.
+interface Fix {
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number;
+  distanceMeters: number;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+async function locate(ctx: AuthedContext, input: MarkSelfInput, action: 'in' | 'out'): Promise<Fix> {
+  const hospital = await settingsService.getHospitalLocation(ctx.user.hospitalId);
+  if (hospital.latitude === null || hospital.longitude === null) {
+    throw businessRule('HOSPITAL_LOCATION_NOT_SET', "Ask an admin to set the hospital's location in Hospital profile.");
+  }
+  if (input.accuracyMeters > MAX_GPS_ACCURACY_METERS) {
+    throw businessRule(
+      'LOCATION_TOO_INACCURATE',
+      `Your location is only accurate to ${formatDistance(input.accuracyMeters)}. Turn on GPS or move near a window, then try again.`,
+      { accuracyMeters: input.accuracyMeters, maxAccuracyMeters: MAX_GPS_ACCURACY_METERS },
+    );
+  }
+  const distance = Math.round(distanceMeters(input, { latitude: hospital.latitude, longitude: hospital.longitude }));
+  if (distance > hospital.geofenceRadiusMeters) {
+    throw businessRule(
+      'OUTSIDE_HOSPITAL',
+      `You are ${formatDistance(distance)} from the hospital. Check ${action} from inside the hospital.`,
+      { distanceMeters: distance, radiusMeters: hospital.geofenceRadiusMeters },
+    );
+  }
+  return { latitude: input.latitude, longitude: input.longitude, accuracyMeters: input.accuracyMeters, distanceMeters: distance, ip: ctx.ip, userAgent: ctx.userAgent };
+}
+
+// The audit summary says how it was done; never the raw position.
+const how = (source: 'SELF' | 'HR', fix: Fix | null) =>
+  fix ? ` (self, GPS, ${formatDistance(fix.distanceMeters)} from hospital)` : source === 'SELF' ? ' (self)' : '';
 
 // Under this many hours between check-in and check-out counts as a half day.
 export const HALF_DAY_MINUTES = 4.5 * 60;
@@ -72,7 +120,7 @@ async function monthAttendance(ctx: AuthedContext, staffId: string, value: strin
 export const attendanceService = {
   // ---- Attendance ------------------------------------------------------------------------------
 
-  async checkIn(ctx: AuthedContext, staffId: string, at: Date | null, note: string | null, source: 'SELF' | 'HR') {
+  async checkIn(ctx: AuthedContext, staffId: string, at: Date | null, note: string | null, source: 'SELF' | 'HR', fix: Fix | null = null) {
     await staffNameOrThrow(ctx, staffId);
     const tz = await timezone(ctx);
     const when = source === 'SELF' || !at ? new Date() : at;
@@ -85,8 +133,16 @@ export const attendanceService = {
       return await prisma.$transaction(async (tx) => {
         const existing = await repo.findAttendance(staffId, dayDate(workDate), tx);
         if (existing) throw already(existing);
-        const row = await repo.createAttendance({ ...scope(ctx), ...stamp(ctx), staffId, workDate: dayDate(workDate), checkInAt: when, source, note }, tx);
-        await auditService.record(ctx, { action: 'create', entity: 'hr_attendance', entityId: row.id, summary: `Checked in for ${workDate}${source === 'SELF' ? ' (self)' : ''}` }, tx);
+        const where = fix && {
+          checkInLatitude: fix.latitude,
+          checkInLongitude: fix.longitude,
+          checkInAccuracyMeters: fix.accuracyMeters,
+          checkInDistanceMeters: fix.distanceMeters,
+          checkInIp: fix.ip,
+          checkInUserAgent: fix.userAgent,
+        };
+        const row = await repo.createAttendance({ ...scope(ctx), ...stamp(ctx), staffId, workDate: dayDate(workDate), checkInAt: when, source, note, ...where }, tx);
+        await auditService.record(ctx, { action: 'create', entity: 'hr_attendance', entityId: row.id, summary: `Checked in for ${workDate}${how(source, fix)}` }, tx);
         return toAttendance(row);
       });
     } catch (error) {
@@ -99,7 +155,7 @@ export const attendanceService = {
     }
   },
 
-  async checkOut(ctx: AuthedContext, staffId: string, at: Date | null, note: string | null, source: 'SELF' | 'HR') {
+  async checkOut(ctx: AuthedContext, staffId: string, at: Date | null, note: string | null, source: 'SELF' | 'HR', fix: Fix | null = null) {
     await staffNameOrThrow(ctx, staffId);
     const tz = await timezone(ctx);
     const when = source === 'SELF' || !at ? new Date() : at;
@@ -118,8 +174,16 @@ export const attendanceService = {
       }
       if (when <= open.checkInAt) throw businessRule('INVALID_TIME', 'The check-out must be after the check-in.');
       // Pinned to the version read: two check-outs racing cannot both close the record.
-      const row = await repo.updateAttendance(open.id, { checkOutAt: when, note: note ?? open.note, updatedBy: ctx.user.id }, tx, open.version);
-      await auditService.record(ctx, { action: 'update', entity: 'hr_attendance', entityId: row.id, summary: `Checked out for ${isoDay(row.workDate)}${source === 'SELF' ? ' (self)' : ''}` }, tx);
+      const where = fix && {
+        checkOutLatitude: fix.latitude,
+        checkOutLongitude: fix.longitude,
+        checkOutAccuracyMeters: fix.accuracyMeters,
+        checkOutDistanceMeters: fix.distanceMeters,
+        checkOutIp: fix.ip,
+        checkOutUserAgent: fix.userAgent,
+      };
+      const row = await repo.updateAttendance(open.id, { checkOutAt: when, note: note ?? open.note, updatedBy: ctx.user.id, ...where }, tx, open.version);
+      await auditService.record(ctx, { action: 'update', entity: 'hr_attendance', entityId: row.id, summary: `Checked out for ${isoDay(row.workDate)}${how(source, fix)}` }, tx);
       return toAttendance(row);
     });
   },
@@ -132,12 +196,16 @@ export const attendanceService = {
     return this.checkOut(ctx, input.staffId, input.at, input.note, 'HR');
   },
 
-  async selfIn(ctx: AuthedContext, note: string | null) {
-    return this.checkIn(ctx, await ownStaffId(ctx), null, note, 'SELF');
+  // Self check-in / check-out need a GPS fix inside the hospital geofence. Where it was done from
+  // (position, distance, IP, device) is kept on the attendance row, for attendance only.
+  async selfIn(ctx: AuthedContext, input: MarkSelfInput) {
+    const staffId = await ownStaffId(ctx);
+    return this.checkIn(ctx, staffId, null, input.note, 'SELF', await locate(ctx, input, 'in'));
   },
 
-  async selfOut(ctx: AuthedContext, note: string | null) {
-    return this.checkOut(ctx, await ownStaffId(ctx), null, note, 'SELF');
+  async selfOut(ctx: AuthedContext, input: MarkSelfInput) {
+    const staffId = await ownStaffId(ctx);
+    return this.checkOut(ctx, staffId, null, input.note, 'SELF', await locate(ctx, input, 'out'));
   },
 
   async monthAttendance(ctx: AuthedContext, staffId: string, month: string) {

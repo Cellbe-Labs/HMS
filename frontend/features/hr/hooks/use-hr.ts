@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
+import { getCurrentPosition } from "@/shared/lib/geolocation";
 import { hrApi, type ApplyLeaveBody, type CredentialBody, type LeaveTypeBody, type RosterBody, type ShiftBody, type StructureBody } from "../api/hr-api";
 import type { CredentialsQuery, HrAttendance, HrMonthAttendance, HrPayrollRunDetail, LeaveQuery } from "../types";
 
@@ -94,7 +95,12 @@ export function useSelfAttendance() {
   const queryClient = useQueryClient();
   const idem = useIdempotencyKey();
   return useMutation({
-    mutationFn: (kind: "in" | "out") => (kind === "in" ? hrApi.selfCheckIn(idem.keyFor({ kind })) : hrApi.selfCheckOut(idem.keyFor({ kind }))),
+    // Finds the device's position first (GPS required); a GeolocationError carries a message to show.
+    mutationFn: async (kind: "in" | "out") => {
+      const body = await getCurrentPosition();
+      const key = idem.keyFor({ kind, ...body });
+      return kind === "in" ? hrApi.selfCheckIn(body, key) : hrApi.selfCheckOut(body, key);
+    },
     onSuccess: (record) => {
       idem.reset();
       return applyAttendance(queryClient, record);

@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { LocateFixed } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
@@ -12,6 +13,7 @@ import { applyApiErrors } from "@/shared/lib/forms";
 import { ContentSkeleton } from "@/shared/components/skeleton";
 import { useMinimumLoading } from "@/shared/hooks/use-minimum-loading";
 import { formatDateTime } from "@/shared/lib/format";
+import { GeolocationError, getCurrentPosition, type Position } from "@/shared/lib/geolocation";
 import { useHospital, useUpdateHospital } from "../hooks/use-settings";
 import { hospitalSchema, type HospitalFormInput, type HospitalValues } from "../schemas/settings-schemas";
 import type { Hospital } from "../types";
@@ -39,6 +41,9 @@ function toFormValues(h: Hospital): HospitalFormInput {
     timezone: h.timezone,
     currency: h.currency,
     sessionIdleMinutes: String(h.sessionIdleMinutes),
+    latitude: h.latitude === null ? "" : String(h.latitude),
+    longitude: h.longitude === null ? "" : String(h.longitude),
+    geofenceRadiusMeters: String(h.geofenceRadiusMeters),
   };
 }
 
@@ -64,6 +69,7 @@ function HospitalForm({ hospital, canEdit }: { hospital: Hospital; canEdit: bool
     register,
     handleSubmit,
     setError,
+    setValue,
     reset,
     formState: { errors, isDirty },
   } = useForm<HospitalFormInput, unknown, HospitalValues>({
@@ -159,6 +165,26 @@ function HospitalForm({ hospital, canEdit }: { hospital: Hospital; canEdit: bool
         </Field>
       </Section>
 
+      <Section title="Location for staff check-in" description="Staff check in and out from their phone with GPS, and only within this distance of the hospital.">
+        <Field label="Latitude" htmlFor="latitude" hint="Decimal degrees, for example 18.5204." error={errors.latitude?.message}>
+          <Input inputMode="decimal" className="max-w-40 font-mono" {...field("latitude")} />
+        </Field>
+        <Field label="Longitude" htmlFor="longitude" hint="Decimal degrees, for example 73.8567." error={errors.longitude?.message}>
+          <Input inputMode="decimal" className="max-w-40 font-mono" {...field("longitude")} />
+        </Field>
+        <Field label="Check-in radius (metres)" htmlFor="geofenceRadiusMeters" required hint="Between 50 and 5000. 300 suits most campuses." error={errors.geofenceRadiusMeters?.message}>
+          <Input type="number" inputMode="numeric" min={50} max={5000} className="max-w-24 font-mono" {...field("geofenceRadiusMeters")} />
+        </Field>
+        {canEdit && (
+          <UseMyLocation
+            onFound={(p) => {
+              setValue("latitude", p.latitude.toFixed(6), { shouldDirty: true, shouldValidate: true });
+              setValue("longitude", p.longitude.toFixed(6), { shouldDirty: true, shouldValidate: true });
+            }}
+          />
+        )}
+      </Section>
+
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" disabled={!isDirty || update.isPending}>
@@ -170,6 +196,40 @@ function HospitalForm({ hospital, canEdit }: { hospital: Hospital; canEdit: bool
         </div>
       )}
     </form>
+  );
+}
+
+// Fills latitude and longitude from this device's GPS: stand inside the hospital and press it.
+function UseMyLocation({ onFound }: { onFound: (p: Position) => void }) {
+  const [state, setState] = useState<{ busy: boolean; message: string | null; accuracy: number | null }>({ busy: false, message: null, accuracy: null });
+  const locate = () => {
+    setState({ busy: true, message: null, accuracy: null });
+    getCurrentPosition().then(
+      (p) => {
+        onFound(p);
+        setState({ busy: false, message: null, accuracy: Math.round(p.accuracyMeters) });
+      },
+      (e: unknown) => setState({ busy: false, message: e instanceof GeolocationError ? e.message : "Your location could not be found.", accuracy: null }),
+    );
+  };
+  return (
+    <div className="flex flex-col gap-2 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" variant="secondary" onClick={locate} disabled={state.busy}>
+          <LocateFixed size={18} aria-hidden /> {state.busy ? "Finding location…" : "Use my current location"}
+        </Button>
+        {state.accuracy !== null && (
+          <span className="text-label text-ink-muted" role="status">
+            Filled in, accurate to <span className="font-mono">{state.accuracy} m</span>. Save to keep it.
+          </span>
+        )}
+      </div>
+      {state.message && (
+        <Alert tone="warning" title="Location not found">
+          {state.message.replace("to check in", "to fill in the hospital location")}
+        </Alert>
+      )}
+    </div>
   );
 }
 

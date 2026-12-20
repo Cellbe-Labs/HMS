@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
-import { BED_TYPE_LABELS, bedSuits, useBeds } from '@/features/beds';
+import { BedPicker } from '@/features/beds';
 import { PatientPicker, usePatient, type PickedPatient } from '@/features/patients';
 import { useStaffList } from '@/features/staff';
 import { Alert } from '@/shared/components/alert';
@@ -34,10 +34,9 @@ const SOURCES: Record<AdmitFormInput['source'], string> = {
 
 const MODE_LABELS: Record<(typeof DEPOSIT_MODES)[number], string> = { CASH: 'Cash', CARD: 'Card', UPI: 'UPI', BANK_TRANSFER: 'Bank transfer' };
 
-// Rendered only while open, so doctors and free beds are read when the desk asks for them.
+// Rendered only while open, so doctors and beds are read when the desk asks for them.
 function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId = '', initialVisitId }: Omit<AdmitDialogProps, 'open'>) {
   const admit = useAdmit();
-  const beds = useBeds({ status: 'FREE' });
   // The admitting doctor is a login (a user id): only doctors with a login can be chosen.
   const doctors = useStaffList({ page: 1, pageSize: 100, staffType: 'DOCTOR', isActive: true, sort: 'fullName' });
   const allDoctors = doctors.data?.data ?? [];
@@ -64,10 +63,8 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
       depositMode: 'CASH',
     },
   });
-  const [patientId, deposit] = useWatch({ control, name: ['patientId', 'deposit'] });
-  // Only beds whose ward takes this patient (a female ward is not offered for a man).
+  const [patientId, deposit, bedId] = useWatch({ control, name: ['patientId', 'deposit', 'bedId'] });
   const patient = usePatient(patientId);
-  const suitableBeds = (beds.data?.data ?? []).filter((b) => bedSuits(b, patient.data?.gender));
   const choosePatient = (p: PickedPatient | null) => {
     setPicked(p);
     setValue('patientId', p?.id ?? '', { shouldValidate: p !== null });
@@ -173,26 +170,16 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
               </Select>
             )}
           </Field>
-          <Field
-            label="Bed"
-            htmlFor="admit-bed"
-            required
-            error={errors.bedId?.message}
-            hint={beds.error ? 'The list of free beds could not load.' : undefined}
-          >
-            {beds.isPending ? (
-              <Skeleton className="h-10 w-full" />
-            ) : (
-              <Select id="admit-bed" invalid={!!errors.bedId} className="font-mono" {...register('bedId')}>
-                <option value="">{suitableBeds.length === 0 ? 'No free bed' : 'Choose a free bed'}</option>
-                {suitableBeds.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.code} · {b.wardName} ({BED_TYPE_LABELS[b.bedType]})
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
+          <div className="sm:col-span-2">
+            <BedPicker
+              label="Bed"
+              required
+              value={bedId}
+              gender={patient.data?.gender}
+              error={errors.bedId?.message}
+              onChange={(id) => setValue('bedId', id, { shouldValidate: id !== '' })}
+            />
+          </div>
           <Field label="Reason for admission" htmlFor="admit-reason" required error={errors.reason?.message} className="sm:col-span-2">
             <Input id="admit-reason" invalid={!!errors.reason} {...register('reason')} />
           </Field>

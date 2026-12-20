@@ -6,7 +6,7 @@ import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { ContentSkeleton } from "@/shared/components/skeleton";
 import { formatDay } from "@/shared/lib/format";
-import { DAY_LABELS, type DayStatus, type HrMonthAttendance } from "../types";
+import { DAY_LABELS, type DayStatus, type HrAttendanceLocation, type HrMonthAttendance } from "../types";
 
 type Day = HrMonthAttendance["days"][number];
 
@@ -49,6 +49,24 @@ const workedMinutes = (d: Day) =>
   d.attendance?.checkOutAt ? Math.round((new Date(d.attendance.checkOutAt).getTime() - new Date(d.attendance.checkInAt).getTime()) / 60_000) : null;
 
 export const formatHours = (minutes: number) => `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+
+// "1.2 km" or "85 m".
+export const distanceLabel = (meters: number) => (meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`);
+
+// Where a self check-in / check-out was done from: a word first (never colour alone), then the
+// distance from the hospital and the GPS accuracy, in mono. The API stores a position only when
+// it was inside the hospital's check-in radius, so a recorded one is always inside.
+export function whereLabel(loc: HrAttendanceLocation) {
+  return (
+    <span className="flex flex-col">
+      <span className="font-semibold">Inside hospital (GPS)</span>
+      <span className="font-mono text-label text-ink-muted">
+        {loc.distanceMeters !== null ? `${distanceLabel(loc.distanceMeters)} away` : "Distance unknown"}
+        {loc.accuracyMeters !== null ? `, ±${Math.round(loc.accuracyMeters)} m` : ""}
+      </span>
+    </span>
+  );
+}
 
 // Weeks of 7 cells; null = a day outside this month.
 export function monthWeeks(month: string): (string | null)[][] {
@@ -226,6 +244,9 @@ export function AttendanceCalendar({ month, onMonthChange, today, timeZone, data
             {workedMinutes(selected) !== null ? formatHours(workedMinutes(selected)!) : "—"}
           </Detail>
           {selected.attendance?.source === "HR" && <Detail label="Marked by">HR</Detail>}
+          {selected.attendance?.source === "SELF" && !selected.attendance.checkInLocation && <Detail label="Checked in from">No location recorded</Detail>}
+          {selected.attendance?.checkInLocation && <Detail label="Checked in from">{whereLabel(selected.attendance.checkInLocation)}</Detail>}
+          {selected.attendance?.checkOutLocation && <Detail label="Checked out from">{whereLabel(selected.attendance.checkOutLocation)}</Detail>}
         </section>
       )}
     </div>
