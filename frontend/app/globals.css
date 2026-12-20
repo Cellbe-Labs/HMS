@@ -156,10 +156,18 @@
     outline-color: var(--critical);
   }
 
-  /* Slim, token-coloured scrollbars everywhere (dropdown lists, sidebar, dialogs, wide tables), in
-     both themes. Firefox and Chromium read the standard properties; Safari reads ::-webkit-scrollbar. */
+  /* Slim, token-coloured scrollbars that show only while the pointer is over (or focus is in) the
+     area that scrolls, so screens look clean but a long list still says it scrolls. Dropdown lists
+     always show theirs, so a long list never looks short. Chromium and Firefox read the standard
+     properties; Safari reads ::-webkit-scrollbar. Phones already hide bars until you scroll. */
   * {
     scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  *:hover,
+  *:focus-within,
+  [role="listbox"] {
     scrollbar-color: var(--border-strong) transparent;
   }
 
@@ -168,23 +176,22 @@
     height: 8px;
   }
 
-  ::-webkit-scrollbar-track {
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--border);
+    background-color: transparent;
     border-radius: 999px;
     border: 2px solid transparent;
     background-clip: padding-box;
   }
 
-  ::-webkit-scrollbar-thumb:hover {
+  *:hover::-webkit-scrollbar-thumb,
+  *:focus-within::-webkit-scrollbar-thumb,
+  [role="listbox"]::-webkit-scrollbar-thumb {
     background-color: var(--border-strong);
-  }
-
-  ::-webkit-scrollbar-corner {
-    background: transparent;
   }
 
   /* Thin bar along the top of a table while its next page or search loads. */
