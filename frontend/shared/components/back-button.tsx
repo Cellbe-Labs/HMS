@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
+import { Suspense } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 // Goes to the previous page, or to `fallback` when this tab has no history. Arrow only on screen;
@@ -21,7 +22,18 @@ export function BackButton({ fallback = "/", className = "" }: { fallback?: stri
 }
 
 // For layouts: hidden on the first page of an area, where there is nowhere to go back to.
-export function BackButtonExceptOn({ paths, ...props }: { paths: string[]; fallback?: string; className?: string }) {
+// The pathname is only known at request time on dynamic routes, so it streams in under Suspense.
+type ExceptOnProps = { paths: string[]; fallback?: string; className?: string };
+
+export function BackButtonExceptOn(props: ExceptOnProps) {
+  return (
+    <Suspense fallback={null}>
+      <BackButtonUnlessOn {...props} />
+    </Suspense>
+  );
+}
+
+function BackButtonUnlessOn({ paths, ...props }: ExceptOnProps) {
   const pathname = usePathname();
   return paths.includes(pathname) ? null : <BackButton {...props} />;
 }
