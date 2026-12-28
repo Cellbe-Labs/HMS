@@ -1,15 +1,41 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Field, Input } from "@/shared/components/field";
 import { ApiError } from "@/shared/lib/api-client";
+import { applyApiErrors } from "@/shared/lib/forms";
 import { useLogin } from "../hooks/use-auth";
 import { loginSchema, type LoginValues } from "../schemas/auth-schemas";
+
+const LOGIN_ERROR_TITLES: Record<string, string> = {
+  INVALID_CREDENTIALS: "Email or password is incorrect",
+  ACCOUNT_LOCKED: "Account locked",
+  ACCOUNT_DISABLED: "Account deactivated",
+  TEMPORARY_PASSWORD_EXPIRED: "Temporary password expired",
+  TOO_MANY_REQUESTS: "Too many login attempts",
+  DATABASE_UNAVAILABLE: "Database unavailable",
+  SERVICE_UNAVAILABLE: "Server unavailable",
+  VALIDATION_ERROR: "Check the form",
+};
+
+function loginErrorAlert(error: unknown): { title: string; message: string } | null {
+  if (!error) return null;
+  if (!(error instanceof ApiError)) {
+    return { title: "Could not reach server", message: "Check your internet connection and try again." };
+  }
+  const title = LOGIN_ERROR_TITLES[error.code] ?? "Could not log in";
+  const message =
+    error.code === "INVALID_CREDENTIALS"
+      ? `${error.message} Check your work email and password, or ask an admin to reset it.`
+      : error.message;
+  return { title, message };
+}
 
 // Only same-app paths, so a crafted link cannot send staff to another site after login.
 function safeNextPath() {
@@ -30,10 +56,12 @@ function loggedOutReason() {
 export function LoginForm() {
   const router = useRouter();
   const login = useLogin();
+  const [showPassword, setShowPassword] = useState(false);
   const reason = useSyncExternalStore(noSubscribe, loggedOutReason, () => null);
   const {
     register,
     handleSubmit,
+    setError,
     setValue,
     formState: { errors },
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
@@ -53,22 +81,46 @@ export function LoginForm() {
   }, [setValue]);
 
   const onSubmit = handleSubmit((values) => {
-    login.mutate(values, { onSuccess: () => router.replace(safeNextPath()) });
+    login.mutate(values, {
+      onSuccess: () => router.replace(safeNextPath()),
+      onError: (err) => applyApiErrors(err, setError, ["email", "password"]),
+    });
   });
 
-  const errorMessage =
-    login.error instanceof ApiError ? login.error.message : login.error ? "The server could not be reached. Try again." : null;
+  const errorAlert = loginErrorAlert(login.error);
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
-      {reason && !errorMessage && <Alert tone="info" title={reason} />}
-      {errorMessage && <Alert tone="critical" title="Could not log in">{errorMessage}</Alert>}
+      {reason && !errorAlert && <Alert tone="info" title={reason} />}
+      {errorAlert && (
+        <Alert tone="critical" title={errorAlert.title}>
+          {errorAlert.message}
+        </Alert>
+      )}
 
       <Field label="Work email" htmlFor="email" error={errors.email?.message}>
         <Input id="email" type="email" autoComplete="username" autoFocus invalid={!!errors.email} {...register("email")} />
       </Field>
       <Field label="Password" htmlFor="password" error={errors.password?.message}>
-        <Input id="password" type="password" autoComplete="current-password" invalid={!!errors.password} {...register("password")} />
+        <div className="relative">
+          <Input
+            id="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            invalid={!!errors.password}
+            className="pr-10"
+            {...register("password")}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((value) => !value)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-pressed={showPassword}
+            className="absolute inset-y-0 right-0 flex items-center px-3 text-ink-muted hover:text-ink"
+          >
+            {showPassword ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+          </button>
+        </div>
       </Field>
 
       <Button type="submit" disabled={login.isPending} className="mt-2 w-full">

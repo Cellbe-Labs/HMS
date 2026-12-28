@@ -46,6 +46,13 @@ export function maskEmail(input: string) {
 
 const invalidCredentials = () => unauthorized('Email or password is incorrect.', 'INVALID_CREDENTIALS');
 const sessionExpired = () => unauthorized('Your session has ended. Log in again.', 'SESSION_EXPIRED');
+const accountLocked = (minutes: number) =>
+  new AppError(
+    401,
+    'ACCOUNT_LOCKED',
+    `Too many failed attempts. Try again in ${minutes} min or ask an admin to unlock or reset your password.`,
+    { retryAfterMinutes: minutes },
+  );
 
 export interface IssuedSession {
   accessToken: string;
@@ -86,8 +93,8 @@ export const authService = {
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       await failed('Account locked');
-      const minutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000);
-      throw new AppError(401, 'ACCOUNT_LOCKED', `Too many failed attempts. Try again in ${minutes} min or ask an admin to reset your password.`);
+      const minutes = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000));
+      throw accountLocked(minutes);
     }
 
     if (!passwordOk) {
@@ -96,6 +103,7 @@ export const authService = {
       const lock = counts && env.LOGIN_MAX_FAILED_ATTEMPTS > 0 && attempts >= env.LOGIN_MAX_FAILED_ATTEMPTS;
       if (lock) await repo.updateUser(user.id, { failedLoginCount: 0, lockedUntil: new Date(Date.now() + env.LOGIN_LOCK_MINUTES * 60_000) });
       await failed(lock ? 'Wrong password, account locked' : 'Wrong password');
+      if (lock) throw accountLocked(env.LOGIN_LOCK_MINUTES);
       throw invalidCredentials();
     }
 
@@ -107,7 +115,10 @@ export const authService = {
     const expiresAt = temporaryPasswordExpiresAt(user);
     if (expiresAt && expiresAt <= new Date()) {
       await failed('Temporary password expired');
-      throw unauthorized('Your temporary password has expired. Ask an admin to reset it.', 'TEMPORARY_PASSWORD_EXPIRED');
+      throw unauthorized(
+        `Your temporary password expired after ${env.TEMPORARY_PASSWORD_TTL_HOURS} hours. Ask an admin to reset your password.`,
+        'TEMPORARY_PASSWORD_EXPIRED',
+      );
     }
 
     return prisma.$transaction(async (tx) => {

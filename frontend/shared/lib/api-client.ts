@@ -97,6 +97,28 @@ export function apiUrl(path: string) {
   return `${API_BASE}${path}`;
 }
 
+function fallbackErrorBody(status: number, payload: unknown): ApiErrorBody {
+  const maybeMessage =
+    payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string" ? payload.message : null;
+  if (status === 429) {
+    return { code: "TOO_MANY_REQUESTS", message: maybeMessage ?? "Too many requests. Wait a moment and try again.", details: null };
+  }
+  if (status === 502 || status === 503 || status === 504) {
+    return {
+      code: "SERVICE_UNAVAILABLE",
+      message: maybeMessage ?? "The server is temporarily unavailable or starting up. Try again in a few seconds.",
+      details: null,
+    };
+  }
+  if (status >= 500) {
+    return { code: "SERVER_ERROR", message: maybeMessage ?? "The server returned an error. Try again, and contact IT if it keeps happening.", details: null };
+  }
+  if (maybeMessage) {
+    return { code: "REQUEST_ERROR", message: maybeMessage, details: null };
+  }
+  return { code: "NETWORK_ERROR", message: "The server could not be reached. Check your connection and try again.", details: null };
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   let res = await send(path, options);
 
@@ -112,9 +134,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
     const body: ApiErrorBody =
-      payload && typeof payload.code === "string"
-        ? payload
-        : { code: "NETWORK_ERROR", message: "The server could not be reached. Check your connection and try again.", details: null };
+      payload && typeof payload === "object" && typeof payload.code === "string" && typeof payload.message === "string"
+        ? (payload as ApiErrorBody)
+        : fallbackErrorBody(res.status, payload);
     throw new ApiError(res.status, body);
   }
   return payload as T;

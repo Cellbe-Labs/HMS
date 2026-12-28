@@ -107,7 +107,10 @@ describe('authService.login', () => {
     vi.mocked(verifyPassword).mockResolvedValue(false);
     vi.mocked(repo.addFailedLogin).mockResolvedValueOnce(5);
 
-    await expect(authService.login(ctx, { email: 'nurse@hospital.local', password: 'wrong' })).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+    await expect(authService.login(ctx, { email: 'nurse@hospital.local', password: 'wrong' })).rejects.toMatchObject({
+      code: 'ACCOUNT_LOCKED',
+      details: { retryAfterMinutes: 15 },
+    });
     expect(repo.addFailedLogin).toHaveBeenCalledWith('u1');
     const update = vi.mocked(repo.updateUser).mock.calls[0]![1];
     expect(update.failedLoginCount).toBe(0);
