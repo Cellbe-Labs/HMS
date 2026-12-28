@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, LockOpen, LogOut, Pencil } from "lucide-react";
+import { KeyRound, Lock, LockOpen, LogOut, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Alert } from "@/shared/components/alert";
@@ -13,8 +13,9 @@ import { usePermission } from "@/shared/hooks/use-permission";
 import { ApiError } from "@/shared/lib/api-client";
 import { formatDateTime, formatPhone } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
+import { toast } from "@/shared/lib/toast";
 import { roleNames } from "../types";
-import { useEndAllUserSessions, useEndUserSession, useUnlockUser, useUpdateUser, useUser, useUserSessions } from "../hooks/use-auth";
+import { useEndAllUserSessions, useEndUserSession, useLockUser, useUnlockUser, useUpdateUser, useUser, useUserSessions } from "../hooks/use-auth";
 import { ResetPasswordDialog } from "./reset-password-dialog";
 import { SessionsList } from "./sessions-list";
 import { UserFormDialog } from "./user-form-dialog";
@@ -53,12 +54,13 @@ export function UserDetailPage({ userId, linkedStaff, activity, embedded = false
   const sessions = useUserSessions(userId, canManageSessions);
   const endSession = useEndUserSession(userId);
   const endAll = useEndAllUserSessions(userId);
+  const lock = useLockUser();
   const unlock = useUnlockUser();
   const update = useUpdateUser();
 
   const [editing, setEditing] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [confirm, setConfirm] = useState<"deactivate" | "reactivate" | "end-all" | null>(null);
+  const [confirm, setConfirm] = useState<"lock" | "deactivate" | "reactivate" | "end-all" | null>(null);
 
   if (showLoading || user.isPending) return <PageSkeleton />;
   if (user.isError) {
@@ -69,10 +71,11 @@ export function UserDetailPage({ userId, linkedStaff, activity, embedded = false
   const u = user.data;
   const isMe = u.id === myId;
   const locked = !!u.lockedUntil && new Date(u.lockedUntil) > new Date();
-  const actionError = [update.error, unlock.error, endAll.error, endSession.error].find((e) => e instanceof ApiError) as ApiError | undefined;
+  const actionError = [update.error, lock.error, unlock.error, endAll.error, endSession.error].find((e) => e instanceof ApiError) as ApiError | undefined;
 
   const runConfirm = () => {
     const done = { onSuccess: () => setConfirm(null) };
+    if (confirm === "lock") lock.mutate({ id: u.id }, { onSuccess: () => { setConfirm(null); toast("Account locked"); } });
     if (confirm === "deactivate") update.mutate({ id: u.id, values: { isActive: false }, version: u.version }, done);
     if (confirm === "reactivate") update.mutate({ id: u.id, values: { isActive: true }, version: u.version }, done);
     if (confirm === "end-all") endAll.mutate(undefined, done);
@@ -97,11 +100,15 @@ export function UserDetailPage({ userId, linkedStaff, activity, embedded = false
               <Pencil size={16} aria-hidden /> Edit
             </Button>
           )}
-          {canUpdate && locked && (
-            <Button variant="secondary" disabled={unlock.isPending} onClick={() => unlock.mutate(u.id)}>
+          {canUpdate && u.isActive && !isMe && (locked ? (
+            <Button variant="secondary" disabled={unlock.isPending} onClick={() => unlock.mutate(u.id, { onSuccess: () => toast("Account unlocked") })}>
               <LockOpen size={16} aria-hidden /> Unlock
             </Button>
-          )}
+          ) : (
+            <Button variant="secondary" disabled={lock.isPending} onClick={() => setConfirm("lock")}>
+              <Lock size={16} aria-hidden /> Lock
+            </Button>
+          ))}
           {canReset && u.isActive && (
             <Button variant="secondary" onClick={() => setResetting(true)}>
               <KeyRound size={16} aria-hidden /> Reset password
@@ -117,8 +124,8 @@ export function UserDetailPage({ userId, linkedStaff, activity, embedded = false
 
       {isMe && <Alert tone="info" title="This is your own account">Change your password and devices on My account. You cannot deactivate yourself or change your own roles.</Alert>}
       {locked && (
-        <Alert tone="critical" title="Locked after too many wrong passwords">
-          Unlocks by itself at <span className="font-mono">{formatDateTime(u.lockedUntil, hospital.timezone)}</span>. Unlock now if you are sure it was them.
+        <Alert tone="critical" title="Account is locked">
+          Unlocks automatically at <span className="font-mono">{formatDateTime(u.lockedUntil, hospital.timezone)}</span>. Unlock now to allow login immediately.
         </Alert>
       )}
       {actionError && <Alert tone="critical" title="Not done">{actionError.message}</Alert>}
@@ -189,19 +196,35 @@ export function UserDetailPage({ userId, linkedStaff, activity, embedded = false
         open={confirm !== null}
         onClose={() => setConfirm(null)}
         title={
-          confirm === "deactivate" ? `Deactivate ${u.fullName}?` : confirm === "reactivate" ? `Reactivate ${u.fullName}?` : `Log ${u.fullName} out everywhere?`
+          confirm === "lock"
+            ? `Lock ${u.fullName}?`
+            : confirm === "deactivate"
+              ? `Deactivate ${u.fullName}?`
+              : confirm === "reactivate"
+                ? `Reactivate ${u.fullName}?`
+                : `Log ${u.fullName} out everywhere?`
         }
-        confirmLabel={confirm === "deactivate" ? "Deactivate login" : confirm === "reactivate" ? "Reactivate login" : "Log out everywhere"}
+        confirmLabel={
+          confirm === "lock"
+            ? "Lock account"
+            : confirm === "deactivate"
+              ? "Deactivate login"
+              : confirm === "reactivate"
+                ? "Reactivate login"
+                : "Log out everywhere"
+        }
         tone={confirm === "reactivate" ? "primary" : "danger"}
-        pending={update.isPending || endAll.isPending}
+        pending={lock.isPending || update.isPending || endAll.isPending}
         onConfirm={runConfirm}
       >
         <p>
-          {confirm === "deactivate"
-            ? "They are logged out at once and cannot log in until reactivated. Their records and audit history are kept."
-            : confirm === "reactivate"
-              ? "They can log in again with their current password."
-              : "Every device they are logged in on is logged out now. Their password does not change. Use this if a device was lost or left logged in."}
+          {confirm === "lock"
+            ? "They are logged out at once and cannot log in for 24 hours unless unlocked earlier. Their password stays the same."
+            : confirm === "deactivate"
+              ? "They are logged out at once and cannot log in until reactivated. Their records and audit history are kept."
+              : confirm === "reactivate"
+                ? "They can log in again with their current password."
+                : "Every device they are logged in on is logged out now. Their password does not change. Use this if a device was lost or left logged in."}
         </p>
       </ConfirmDialog>
     </>

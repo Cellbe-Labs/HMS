@@ -5,6 +5,7 @@ import {
   changePasswordBody,
   createUserBody,
   listUsersQuery,
+  lockUserBody,
   loginBody,
   resetPasswordBody,
   sessionParams,
@@ -77,6 +78,10 @@ export const authController = {
   // Returns { temporaryPassword } only when the API generated it.
   resetPassword: validate({ params: idParams, body: resetPasswordBody }, async (req, res) => {
     res.json({ data: await usersService.resetPassword(authed(req.ctx), req.valid.params.id, req.valid.body.temporaryPassword) });
+  }),
+
+  lockUser: validate({ params: idParams, body: lockUserBody }, async (req, res) => {
+    res.json({ data: await usersService.lock(authed(req.ctx), req.valid.params.id, req.valid.body.minutes) });
   }),
 
   unlockUser: validate({ params: idParams }, async (req, res) => {

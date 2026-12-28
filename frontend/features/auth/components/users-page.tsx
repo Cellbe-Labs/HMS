@@ -1,18 +1,22 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Lock, LockOpen, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
+import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { useListState } from "@/shared/hooks/use-list-state";
+import { ApiError } from "@/shared/lib/api-client";
 import { formatDateTime, formatPhone } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
-import { useRoles, useUsers } from "../hooks/use-auth";
+import { toast } from "@/shared/lib/toast";
+import { useLockUser, useRoles, useUnlockUser, useUsers } from "../hooks/use-auth";
 import { roleNames, type User, type UserStatus as Status } from "../types";
 import { UserFormDialog } from "./user-form-dialog";
 import { UserStatus } from "./user-status";
@@ -27,12 +31,17 @@ const STATUS_FILTERS: { value: Status | ""; label: string }[] = [
 
 // Every login account. Actions on one account are on its own page (UserDetailPage).
 export function UsersPage() {
-  const { hospital } = useSessionInfo();
+  const { hospital, userId: myId } = useSessionInfo();
   const canCreate = usePermission("users.create");
+  const canUpdate = usePermission("users.update");
   const [adding, setAdding] = useState(false);
+  const [locking, setLocking] = useState<User | null>(null);
   const list = useListState({ filters: { roleId: "", status: "" } });
   const users = useUsers({ ...list.query, roleId: list.filters.roleId || undefined, status: (list.filters.status as Status) || undefined });
   const roles = useRoles();
+  const lock = useLockUser();
+  const unlock = useUnlockUser();
+  const actionError = [lock.error, unlock.error].find((e) => e instanceof ApiError) as ApiError | undefined;
 
   const columns: Column<User>[] = [
     {
@@ -72,6 +81,7 @@ export function UsersPage() {
           )
         }
       />
+      {actionError && <Alert tone="critical" title="Could not update lock">{actionError.message}</Alert>}
       <DataTable
         caption="Users"
         columns={columns}
@@ -85,6 +95,28 @@ export function UsersPage() {
         onSortChange={list.setSort}
         pagination={users.data && { ...users.data.meta, onPageChange: list.setPage }}
         emptyMessage="No users match these filters."
+        actions={
+          canUpdate
+            ? (u) => {
+                if (!u.isActive || u.id === myId) return null;
+                const isLocked = !!u.lockedUntil && new Date(u.lockedUntil) > new Date();
+                return isLocked ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={unlock.isPending}
+                    onClick={() => unlock.mutate(u.id, { onSuccess: () => toast(`Unlocked ${u.fullName}`) })}
+                  >
+                    <LockOpen size={15} aria-hidden /> Unlock
+                  </Button>
+                ) : (
+                  <Button variant="ghost" size="sm" disabled={lock.isPending} onClick={() => setLocking(u)}>
+                    <Lock size={15} aria-hidden /> Lock
+                  </Button>
+                );
+              }
+            : undefined
+        }
         toolbar={
           <>
             <SearchInput label="Search users" placeholder="Search by name, email or phone" value={list.search} onChange={list.setSearch} />
@@ -107,6 +139,28 @@ export function UsersPage() {
         }
       />
       {canCreate && <UserFormDialog user={null} open={adding} onClose={() => setAdding(false)} />}
+      <ConfirmDialog
+        open={locking !== null}
+        onClose={() => setLocking(null)}
+        title={locking ? `Lock ${locking.fullName}?` : "Lock account?"}
+        confirmLabel="Lock account"
+        tone="danger"
+        pending={lock.isPending}
+        onConfirm={() => {
+          if (!locking) return;
+          lock.mutate(
+            { id: locking.id },
+            {
+              onSuccess: () => {
+                toast(`Locked ${locking.fullName}`);
+                setLocking(null);
+              },
+            },
+          );
+        }}
+      >
+        <p>They are logged out at once and cannot log in for 24 hours unless unlocked earlier. Their password stays the same.</p>
+      </ConfirmDialog>
     </>
   );
 }

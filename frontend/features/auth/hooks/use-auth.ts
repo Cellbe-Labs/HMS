@@ -85,10 +85,21 @@ export function useUser(id: string) {
   return useQuery({ queryKey: authKeys.user(id), queryFn: () => authApi.getUser(id) });
 }
 
+export function useLockUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, minutes }: { id: string; minutes?: number }) => authApi.lockUser(id, minutes),
+    onSuccess: (_data, { id }) => {
+      queryClient.invalidateQueries({ queryKey: authKeys.allUsers });
+      queryClient.invalidateQueries({ queryKey: authKeys.userSessions(id) });
+    },
+  });
+}
+
 export function useUnlockUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: authApi.unlockUser,
+    mutationFn: (id: string) => authApi.unlockUser(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.allUsers }),
   });
 }

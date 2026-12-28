@@ -184,7 +184,35 @@ export const usersService = {
     return temporaryPassword ? {} : { temporaryPassword: password };
   },
 
-  // Clears a lockout after too many wrong passwords, keeping the current password.
+  // Locks an active account for `minutes` (default 24 hours) and ends all active sessions.
+  async lock(ctx: AuthedContext, id: string, minutes = 24 * 60) {
+    if (id === ctx.user.id) throw businessRule('CANNOT_LOCK_SELF', 'You cannot lock your own account.');
+    const until = new Date(Date.now() + minutes * 60_000);
+    const result = await prisma.$transaction(async (tx) => {
+      const user = await userOrThrow(ctx, id, tx);
+      await assertCanManage(ctx, user, tx);
+      if (!user.isActive) throw businessRule('ACCOUNT_DISABLED', 'Deactivated accounts cannot be locked.');
+      const after = await repo.updateUser(id, { failedLoginCount: 0, lockedUntil: until, updatedBy: ctx.user.id }, tx);
+      await repo.revokeAllForUser(id, null, tx);
+      await auditService.record(
+        ctx,
+        {
+          action: 'update',
+          entity: 'user',
+          entityId: id,
+          summary: `Locked ${user.fullName} until ${until.toISOString()}`,
+          changes: { lockedUntil: { from: user.lockedUntil?.toISOString() ?? null, to: until.toISOString() } },
+        },
+        tx,
+      );
+      return after;
+    });
+    forgetUser(id);
+    forgetSessions();
+    return result;
+  },
+
+  // Clears a lockout after too many wrong passwords or an admin lock, keeping the current password.
   async unlock(ctx: AuthedContext, id: string) {
     return prisma.$transaction(async (tx) => {
       const user = await userOrThrow(ctx, id, tx);

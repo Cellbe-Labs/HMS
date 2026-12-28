@@ -20,6 +20,8 @@ export const authApi = {
     apiRequest<{ data: { temporaryPassword?: string } }>(`/users/${id}/reset-password`, { method: "POST", body: temporaryPassword ? { temporaryPassword } : {} }).then(
       (res) => res.data,
     ),
+  lockUser: (id: string, minutes?: number) =>
+    apiRequest<{ data: User }>(`/users/${id}/lock`, { method: "POST", body: minutes ? { minutes } : {} }).then((res) => res.data),
   unlockUser: (id: string) => apiRequest<{ data: User }>(`/users/${id}/unlock`, { method: "POST" }).then((res) => res.data),
   userSessions: (id: string) => apiRequest<{ data: Session[] }>(`/users/${id}/sessions`).then((res) => res.data),
   endUserSession: (id: string, sessionId: string) => apiRequest<void>(`/users/${id}/sessions/${sessionId}`, { method: "DELETE" }),

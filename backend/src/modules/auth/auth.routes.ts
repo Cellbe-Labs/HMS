@@ -30,6 +30,7 @@ r.get('/users/:id', { permission: 'users.read' }, c.getUser);
 // Activation changes also need users.deactivate; the service checks that.
 r.patch('/users/:id', { anyPermission: ['users.update', 'users.deactivate'] }, c.updateUser);
 r.post('/users/:id/reset-password', { permission: 'users.reset_password' }, c.resetPassword);
+r.post('/users/:id/lock', { permission: 'users.update' }, c.lockUser);
 r.post('/users/:id/unlock', { permission: 'users.update' }, c.unlockUser);
 r.get('/users/:id/sessions', { permission: 'users.sessions.manage' }, c.listUserSessions);
 r.post('/users/:id/sessions/end-all', { permission: 'users.sessions.manage' }, c.endAllUserSessions);

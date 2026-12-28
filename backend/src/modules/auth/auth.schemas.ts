@@ -59,6 +59,10 @@ export const resetPasswordBody = z.object({
   temporaryPassword: passwordPolicy.optional(),
 });
 
+export const lockUserBody = z.object({
+  minutes: z.coerce.number().int().min(1).max(60 * 24 * 30).optional(),
+});
+
 export const sessionParams = z.object({ sessionId: z.uuid('Invalid session id') });
 export const userSessionParams = z.object({ id: z.uuid(), sessionId: z.uuid('Invalid session id') });
 

@@ -46,13 +46,15 @@ export function maskEmail(input: string) {
 
 const invalidCredentials = () => unauthorized('Email or password is incorrect.', 'INVALID_CREDENTIALS');
 const sessionExpired = () => unauthorized('Your session has ended. Log in again.', 'SESSION_EXPIRED');
-const accountLocked = (minutes: number) =>
-  new AppError(
+const accountLocked = (minutes: number) => {
+  const wait = minutes >= 60 ? `${Math.ceil(minutes / 60)} hr` : `${minutes} min`;
+  return new AppError(
     401,
     'ACCOUNT_LOCKED',
-    `Too many failed attempts. Try again in ${minutes} min or ask an admin to unlock or reset your password.`,
+    `Account is locked. Try again in ${wait} or ask an admin to unlock or reset your password.`,
     { retryAfterMinutes: minutes },
   );
+};
 
 export interface IssuedSession {
   accessToken: string;

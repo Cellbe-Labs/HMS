@@ -156,6 +156,7 @@ describe('privilege escalation', () => {
   it.each([
     ['update', () => usersService.update(manager, 'u2', { fullName: 'Taken Over', version: 1 })],
     ['resetPassword', () => usersService.resetPassword(manager, 'u2')],
+    ['lock', () => usersService.lock(manager, 'u2')],
     ['unlock', () => usersService.unlock(manager, 'u2')],
     ['endAllSessions', () => usersService.endAllSessions(manager, 'u2')],
   ])('cannot %s an account with more access', async (_name, call) => {
@@ -177,6 +178,27 @@ describe('usersService.resetPassword', () => {
   it('does not echo a password the admin chose', async () => {
     vi.mocked(repo.findUser).mockResolvedValue(userRecord() as never);
     expect(await usersService.resetPassword(makeCtx(['users.reset_password']), 'u2', 'Chosen12345')).toEqual({});
+  });
+});
+
+describe('usersService.lock', () => {
+  it('locks an active account, revokes active sessions and keeps the password', async () => {
+    vi.mocked(repo.findUser).mockResolvedValue(userRecord() as never);
+    await usersService.lock(makeCtx(['users.update']), 'u2', 60);
+    const data = vi.mocked(repo.updateUser).mock.calls[0]![1];
+    expect(data.failedLoginCount).toBe(0);
+    expect(data.lockedUntil).toBeInstanceOf(Date);
+    expect(data).not.toHaveProperty('passwordHash');
+    expect(repo.revokeAllForUser).toHaveBeenCalledWith('u2', null, expect.anything());
+  });
+
+  it('refuses locking your own account', async () => {
+    await expect(usersService.lock(makeCtx(['users.update']), ADMIN_ID)).rejects.toMatchObject({ code: 'CANNOT_LOCK_SELF' });
+  });
+
+  it('refuses locking a deactivated account', async () => {
+    vi.mocked(repo.findUser).mockResolvedValue(userRecord({ isActive: false }) as never);
+    await expect(usersService.lock(makeCtx(['users.update']), 'u2')).rejects.toMatchObject({ code: 'ACCOUNT_DISABLED' });
   });
 });
 
