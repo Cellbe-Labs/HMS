@@ -18,7 +18,6 @@ The two apps share no code. They agree only on the HTTP API in `openapi.yaml`, a
 
 ## Repository layout
 
-
 ```
 hospital/
 ├── backend/            Express API (see backend/README.md)
