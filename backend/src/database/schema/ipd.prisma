@@ -9,6 +9,16 @@ enum IpdAdmissionStatus {
   @@schema("ipd")
 }
 
+enum IpdDischargeDisposition {
+  NORMAL
+  LAMA
+  REFERRED_OUT
+  DECEASED
+
+  @@map("ipd_discharge_disposition")
+  @@schema("ipd")
+}
+
 enum IpdNoteKind {
   ROUND
   PROGRESS
@@ -42,9 +52,12 @@ model IpdAdmission {
   billId            String?            @map("bill_id") @db.Uuid
   status            IpdAdmissionStatus @default(ADMITTED)
   admittedAt        DateTime           @default(now()) @map("admitted_at") @db.Timestamptz(3)
-  dischargedAt      DateTime?          @map("discharged_at") @db.Timestamptz(3)
-  dischargedBy      String?            @map("discharged_by") @db.Uuid
-  dischargeReason   String?            @map("discharge_reason")
+  dischargedAt         DateTime?                @map("discharged_at") @db.Timestamptz(3)
+  dischargedBy         String?                  @map("discharged_by") @db.Uuid
+  dischargeReason      String?                  @map("discharge_reason")
+  dischargeDisposition IpdDischargeDisposition? @map("discharge_disposition")
+  referralTo           String?                  @map("referral_to") @db.VarChar(255)
+  dispositionNote      String?                  @map("disposition_note")
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   version           Int                @default(1)

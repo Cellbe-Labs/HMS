@@ -1,8 +1,14 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
 import type { UpdateOpdVisitBody } from "../schemas/opd-schemas";
-import type { OpdVisit, OpdVisitsQuery, OpdVisitSummary } from "../types";
+import type {
+  CreateOpdTemplateBody,
+  OpdPrescriptionTemplate,
+  OpdVisit,
+  OpdVisitsQuery,
+  OpdVisitSummary,
+} from "../types";
 
-const unwrap = <T,>(res: { data: T }) => res.data;
+const unwrap = <T>(res: { data: T }) => res.data;
 
 export const opdApi = {
   list: (query: OpdVisitsQuery) =>
@@ -15,8 +21,7 @@ export const opdApi = {
       idempotencyKey,
     }).then(unwrap),
 
-  get: (id: string) =>
-    apiRequest<{ data: OpdVisit }>(`/opd/visits/${id}`).then(unwrap),
+  get: (id: string) => apiRequest<{ data: OpdVisit }>(`/opd/visits/${id}`).then(unwrap),
 
   save: (id: string, body: UpdateOpdVisitBody) =>
     apiRequest<{ data: OpdVisit }>(`/opd/visits/${id}`, {
@@ -37,5 +42,18 @@ export const opdApi = {
       body: { version },
       idempotencyKey,
     }).then(unwrap),
-};
 
+  listTemplates: () =>
+    apiRequest<{ data: OpdPrescriptionTemplate[] }>("/opd/templates").then(unwrap),
+
+  createTemplate: (body: CreateOpdTemplateBody) =>
+    apiRequest<{ data: OpdPrescriptionTemplate }>("/opd/templates", {
+      method: "POST",
+      body,
+    }).then(unwrap),
+
+  deleteTemplate: (id: string) =>
+    apiRequest<{ data: { id: string } }>(`/opd/templates/${id}`, {
+      method: "DELETE",
+    }).then(unwrap),
+};

@@ -71,13 +71,47 @@ export interface OpdVisit extends OpdVisitSummary {
   complaints: string | null;
   examination: string | null;
   diagnosis: string | null;
+  icd10Code: string | null;
+  icd10Description: string | null;
   advice: string | null;
   followUpDate: string | null;
   admissionAdvised: boolean;
   admissionReason: string | null;
+  referredToDoctor: DoctorRef | null;
+  referredToDepartment: { id: string; name: string | null } | null;
+  referralNote: string | null;
   medicines: OpdMedicineItem[];
   orders: OpdOrderItem[];
   completedBy: DoctorRef | null;
+}
+
+export interface OpdMedicineTemplateItem {
+  medicine: string;
+  dose: string;
+  frequency: string;
+  duration: string;
+  instructions?: string | null;
+}
+
+export interface OpdPrescriptionTemplate {
+  id: string;
+  name: string;
+  diagnosis: string | null;
+  icd10Code: string | null;
+  advice: string | null;
+  isShared: boolean;
+  medicines: OpdMedicineTemplateItem[];
+  doctorId: string | null;
+  createdAt: string;
+}
+
+export interface CreateOpdTemplateBody {
+  name: string;
+  diagnosis?: string | null;
+  icd10Code?: string | null;
+  advice?: string | null;
+  isShared: boolean;
+  medicines: OpdMedicineTemplateItem[];
 }
 
 export interface OpdVisitsQuery {
@@ -90,4 +124,3 @@ export interface OpdVisitsQuery {
   status?: OpdVisitStatus;
   toBill?: boolean;
 }
-

@@ -5,8 +5,21 @@ import { prisma, type Db } from '../../database/client.ts';
 import { bedsService } from '../beds/index.ts';
 import { billingService, headTotals, payableSummary } from '../billing/index.ts';
 import { ipdRepository as repo } from './ipd.repository.ts';
-import type { CreateIpdDischargeSummaryInput, DischargeIpdAdmissionInput, FinaliseIpdBillInput } from './ipd.schemas.ts';
-import { admissionOrThrow, assertOpen, claimFailed, readAudit, rupees, scope, stamp, type Admission } from './ipd.shared.ts';
+import type {
+  CreateIpdDischargeSummaryInput,
+  DischargeIpdAdmissionInput,
+  FinaliseIpdBillInput,
+} from './ipd.schemas.ts';
+import {
+  admissionOrThrow,
+  assertOpen,
+  claimFailed,
+  readAudit,
+  rupees,
+  scope,
+  stamp,
+  type Admission,
+} from './ipd.shared.ts';
 import { admissionsService } from './admissions.service.ts';
 
 // Room charge lines as the running bill will carry them.
@@ -16,7 +29,10 @@ function roomBillLines(lines: Awaited<ReturnType<typeof bedsService.chargeableDa
     name: `Room charge, ${l.wardName} bed ${l.bedCode} (${l.from === l.to ? l.from : `${l.from} to ${l.to}`})`,
     quantity: l.days,
     unitPriceMinor: l.dailyRateMinor,
-    tax: l.taxPercent > 0 ? { name: `GST ${l.taxPercent}%`, rateBasisPoints: l.taxPercent * 100 } : null,
+    tax:
+      l.taxPercent > 0
+        ? { name: `GST ${l.taxPercent}%`, rateBasisPoints: l.taxPercent * 100 }
+        : null,
   }));
 }
 
@@ -35,11 +51,18 @@ export const dischargeService = {
 
   async billView(ctx: AuthedContext, admission: Admission, db: Db = prisma) {
     const [bill, depositBalanceMinor] = await Promise.all([
-      admission.billId ? billingService.runningBill(ctx, admission.billId, db) : Promise.resolve(null),
+      admission.billId
+        ? billingService.runningBill(ctx, admission.billId, db)
+        : Promise.resolve(null),
       billingService.depositBalance(ctx, admission.patientId, db),
     ]);
     const final = bill !== null && bill.status !== 'DRAFT';
-    const rooms = await bedsService.chargeableDays(ctx, admission.id, admission.dischargedAt ?? new Date(), db);
+    const rooms = await bedsService.chargeableDays(
+      ctx,
+      admission.id,
+      admission.dischargedAt ?? new Date(),
+      db,
+    );
 
     const items = (bill?.items ?? []).filter((i) => final || i.category !== 'ROOM');
     const otherItems = items.filter((i) => i.category !== 'ROOM');
@@ -50,14 +73,26 @@ export const dischargeService = {
     const totalMinor = final ? bill.totalMinor : itemsTotalMinor + roomChargesTotalMinor;
     const paidMinor = bill?.paidMinor ?? 0;
     // Before finalising, the deposit that would be used; after, what was used.
-    const depositAppliedMinor = final ? bill.depositAppliedMinor : Math.min(depositBalanceMinor, totalMinor);
+    const depositAppliedMinor = final
+      ? bill.depositAppliedMinor
+      : Math.min(depositBalanceMinor, totalMinor);
     const balanceDueMinor = final ? bill.dueMinor : Math.max(0, totalMinor - depositAppliedMinor);
     // The bill by head (room, doctor, medicines ...) and who pays what. Before finalising, room
     // charges so far count under Room and the deposit that would be used counts as paid.
     const roomHeadLines = final
       ? []
-      : rooms.lines.map((l) => ({ category: 'ROOM', quantity: l.days, unitPriceMinor: l.dailyRateMinor, taxMinor: l.amountMinor - l.days * l.dailyRateMinor, totalMinor: l.amountMinor }));
-    const payerShareMinor = !bill ? 0 : final ? bill.payerShareMinor : await billingService.payerShareEstimate(ctx, bill.id, totalMinor, db);
+      : rooms.lines.map((l) => ({
+          category: 'ROOM',
+          quantity: l.days,
+          unitPriceMinor: l.dailyRateMinor,
+          taxMinor: l.amountMinor - l.days * l.dailyRateMinor,
+          totalMinor: l.amountMinor,
+        }));
+    const payerShareMinor = !bill
+      ? 0
+      : final
+        ? bill.payerShareMinor
+        : await billingService.payerShareEstimate(ctx, bill.id, totalMinor, db);
     const heads = headTotals([...items, ...roomHeadLines]);
     const payable = payableSummary({
       totalMinor,
@@ -74,7 +109,15 @@ export const dischargeService = {
       billId: admission.billId,
       billNumber: bill?.billNumber ?? null,
       billStatus: bill?.status ?? 'NONE',
-      items: otherItems.map((i) => ({ id: i.id, code: i.code, name: i.name, category: i.category, quantity: i.quantity, unitPriceMinor: i.unitPriceMinor, totalMinor: i.totalMinor })),
+      items: otherItems.map((i) => ({
+        id: i.id,
+        code: i.code,
+        name: i.name,
+        category: i.category,
+        quantity: i.quantity,
+        unitPriceMinor: i.unitPriceMinor,
+        totalMinor: i.totalMinor,
+      })),
       itemsTotalMinor,
       roomCharges: rooms.lines.map((l) => ({
         bedCode: l.bedCode,
@@ -104,12 +147,19 @@ export const dischargeService = {
   async finaliseInTx(ctx: AuthedContext, admission: Admission, tx: Db) {
     let billId = admission.billId;
     if (!billId) {
-      billId = await billingService.createRunningBill(ctx, { patientId: admission.patientId, note: `Inpatient stay ${admission.admissionNumber}` }, tx);
+      billId = await billingService.createRunningBill(
+        ctx,
+        { patientId: admission.patientId, note: `Inpatient stay ${admission.admissionNumber}` },
+        tx,
+      );
       await repo.updateAdmission(admission.id, { billId, updatedBy: ctx.user.id }, tx);
     }
     let bill = await billingService.runningBill(ctx, billId, tx);
     if (bill.status === 'CANCELLED') {
-      throw businessRule('BILL_CANCELLED', 'The bill of this stay was cancelled. Ask billing to make a new one before discharge.');
+      throw businessRule(
+        'BILL_CANCELLED',
+        'The bill of this stay was cancelled. Ask billing to make a new one before discharge.',
+      );
     }
     if (bill.status === 'DRAFT') {
       const rooms = await bedsService.chargeableDays(ctx, admission.id, new Date(), tx);
@@ -123,10 +173,22 @@ export const dischargeService = {
   // Step two of discharge: the final bill, with the deposit applied. Needs the signed summary.
   async finaliseBill(ctx: AuthedContext, id: string, input: FinaliseIpdBillInput) {
     return prisma.$transaction(async (tx) => {
-      if (!(await repo.claimOpenAdmission(ctx.user.branchId, id, input.version, { updatedBy: ctx.user.id }, tx))) await claimFailed(ctx, id, tx);
+      if (
+        !(await repo.claimOpenAdmission(
+          ctx.user.branchId,
+          id,
+          input.version,
+          { updatedBy: ctx.user.id },
+          tx,
+        ))
+      )
+        await claimFailed(ctx, id, tx);
       const admission = await admissionOrThrow(ctx, id, tx);
       if (!admission.dischargeSummary) {
-        throw businessRule('DISCHARGE_SUMMARY_REQUIRED', 'The doctor must sign the discharge summary before the final bill.');
+        throw businessRule(
+          'DISCHARGE_SUMMARY_REQUIRED',
+          'The doctor must sign the discharge summary before the final bill.',
+        );
       }
       const { bill } = await this.finaliseInTx(ctx, admission, tx);
       await auditService.record(
@@ -146,7 +208,11 @@ export const dischargeService = {
 
   // ---- Discharge summary and discharge ------------------------------------------------------
 
-  async saveDischargeSummary(ctx: AuthedContext, admissionId: string, input: CreateIpdDischargeSummaryInput) {
+  async saveDischargeSummary(
+    ctx: AuthedContext,
+    admissionId: string,
+    input: CreateIpdDischargeSummaryInput,
+  ) {
     const admission = await admissionOrThrow(ctx, admissionId);
     assertOpen(admission, 'Changing the discharge summary');
 
@@ -201,11 +267,23 @@ export const dischargeService = {
   // Clearance releases the bed to cleaning.
   async discharge(ctx: AuthedContext, id: string, input: DischargeIpdAdmissionInput) {
     return prisma.$transaction(async (tx) => {
-      if (!(await repo.claimOpenAdmission(ctx.user.branchId, id, input.version, { updatedBy: ctx.user.id }, tx))) await claimFailed(ctx, id, tx);
+      if (
+        !(await repo.claimOpenAdmission(
+          ctx.user.branchId,
+          id,
+          input.version,
+          { updatedBy: ctx.user.id },
+          tx,
+        ))
+      )
+        await claimFailed(ctx, id, tx);
       const admission = await admissionOrThrow(ctx, id, tx);
 
       if (!admission.dischargeSummary) {
-        throw businessRule('DISCHARGE_SUMMARY_REQUIRED', 'The doctor must sign the discharge summary before the patient is discharged.');
+        throw businessRule(
+          'DISCHARGE_SUMMARY_REQUIRED',
+          'The doctor must sign the discharge summary before the patient is discharged.',
+        );
       }
 
       const { bill } = await this.finaliseInTx(ctx, admission, tx);
@@ -220,7 +298,19 @@ export const dischargeService = {
       }
 
       const dischargedAt = new Date();
-      await bedsService.release(ctx, { bedId: admission.bedId, admissionId: admission.id, patientId: admission.patientId, releasedAt: dischargedAt }, tx);
+      const disposition = input.disposition ?? 'NORMAL';
+      const referralTo = disposition === 'REFERRED_OUT' ? (input.referralTo ?? null) : null;
+      const dispositionNote = input.dispositionNote ?? null;
+      await bedsService.release(
+        ctx,
+        {
+          bedId: admission.bedId,
+          admissionId: admission.id,
+          patientId: admission.patientId,
+          releasedAt: dischargedAt,
+        },
+        tx,
+      );
       await repo.updateAdmission(
         id,
         {
@@ -228,6 +318,9 @@ export const dischargeService = {
           dischargedAt,
           dischargedBy: ctx.user.id,
           dischargeReason: bill.dueMinor > 0 ? reason : null,
+          dischargeDisposition: disposition,
+          referralTo,
+          dispositionNote,
           updatedBy: ctx.user.id,
         },
         tx,
@@ -242,8 +335,8 @@ export const dischargeService = {
           patientId: admission.patientId,
           summary:
             bill.dueMinor > 0
-              ? `Discharged admission ${admission.admissionNumber} with ${rupees(bill.dueMinor)} unpaid on ${bill.billNumber}: ${reason}`
-              : `Discharged admission ${admission.admissionNumber}; ${bill.billNumber} paid in full`,
+              ? `Discharged admission ${admission.admissionNumber} (${disposition}) with ${rupees(bill.dueMinor)} unpaid on ${bill.billNumber}: ${reason}`
+              : `Discharged admission ${admission.admissionNumber} (${disposition}); ${bill.billNumber} paid in full`,
           changes: { status: { from: 'ADMITTED', to: 'DISCHARGED' } },
         },
         tx,
@@ -261,22 +354,49 @@ export const dischargeService = {
   async closeOnDeath(ctx: AuthedContext, patientId: string, diedAt: Date, tx: Db) {
     const open = await repo.findOpenAdmissionForPatient(ctx.user.branchId, patientId, tx);
     if (!open) return null;
-    if (!(await repo.claimOpenAdmission(ctx.user.branchId, open.id, open.version, { updatedBy: ctx.user.id }, tx))) await claimFailed(ctx, open.id, tx);
+    if (
+      !(await repo.claimOpenAdmission(
+        ctx.user.branchId,
+        open.id,
+        open.version,
+        { updatedBy: ctx.user.id },
+        tx,
+      ))
+    )
+      await claimFailed(ctx, open.id, tx);
     const admission = await admissionOrThrow(ctx, open.id, tx);
 
     let billNote: string;
     try {
       const { bill } = await this.finaliseInTx(ctx, admission, tx);
-      billNote = bill.dueMinor > 0 ? `${rupees(bill.dueMinor)} unpaid on ${bill.billNumber}` : `${bill.billNumber} paid in full`;
+      billNote =
+        bill.dueMinor > 0
+          ? `${rupees(bill.dueMinor)} unpaid on ${bill.billNumber}`
+          : `${bill.billNumber} paid in full`;
     } catch (error) {
       if (!(error instanceof AppError) || error.status >= 500) throw error;
       billNote = `bill not finalised: ${error.message}`;
     }
 
     const dischargedAt = new Date();
-    await bedsService.release(ctx, { bedId: admission.bedId, admissionId: admission.id, patientId, releasedAt: dischargedAt }, tx);
+    await bedsService.release(
+      ctx,
+      { bedId: admission.bedId, admissionId: admission.id, patientId, releasedAt: dischargedAt },
+      tx,
+    );
     const reason = `Died ${diedAt.toISOString()}; ${billNote}`.slice(0, 500);
-    await repo.updateAdmission(admission.id, { status: 'DISCHARGED', dischargedAt, dischargedBy: ctx.user.id, dischargeReason: reason, updatedBy: ctx.user.id }, tx);
+    await repo.updateAdmission(
+      admission.id,
+      {
+        status: 'DISCHARGED',
+        dischargedAt,
+        dischargedBy: ctx.user.id,
+        dischargeReason: reason,
+        dischargeDisposition: 'DECEASED',
+        updatedBy: ctx.user.id,
+      },
+      tx,
+    );
     await auditService.record(
       ctx,
       {

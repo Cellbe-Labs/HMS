@@ -1,6 +1,13 @@
 import { authed } from '../../common/request-context.ts';
 import { validate } from '../../common/validate.ts';
-import { idParams, listVisitsQuery, startVisitBody, updateVisitBody, versionBody } from './opd.schemas.ts';
+import {
+  createTemplateBody,
+  idParams,
+  listVisitsQuery,
+  startVisitBody,
+  updateVisitBody,
+  versionBody,
+} from './opd.schemas.ts';
 import { opdService } from './opd.service.ts';
 
 export const opdController = {
@@ -9,7 +16,9 @@ export const opdController = {
   }),
 
   start: validate({ body: startVisitBody }, async (req, res) => {
-    res.status(201).json({ data: await opdService.start(authed(req.ctx), req.valid.body.appointmentId) });
+    res
+      .status(201)
+      .json({ data: await opdService.start(authed(req.ctx), req.valid.body.appointmentId) });
   }),
 
   get: validate({ params: idParams }, async (req, res) => {
@@ -21,10 +30,30 @@ export const opdController = {
   }),
 
   complete: validate({ params: idParams, body: versionBody }, async (req, res) => {
-    res.json({ data: await opdService.complete(authed(req.ctx), req.valid.params.id, req.valid.body) });
+    res.json({
+      data: await opdService.complete(authed(req.ctx), req.valid.params.id, req.valid.body),
+    });
   }),
 
   makeBill: validate({ params: idParams, body: versionBody }, async (req, res) => {
-    res.status(201).json({ data: await opdService.makeBill(authed(req.ctx), req.valid.params.id, req.valid.body) });
+    res
+      .status(201)
+      .json({
+        data: await opdService.makeBill(authed(req.ctx), req.valid.params.id, req.valid.body),
+      });
+  }),
+
+  listTemplates: validate({}, async (req, res) => {
+    res.json({ data: await opdService.listTemplates(authed(req.ctx)) });
+  }),
+
+  createTemplate: validate({ body: createTemplateBody }, async (req, res) => {
+    res
+      .status(201)
+      .json({ data: await opdService.createTemplate(authed(req.ctx), req.valid.body) });
+  }),
+
+  deleteTemplate: validate({ params: idParams }, async (req, res) => {
+    res.json({ data: await opdService.deleteTemplate(authed(req.ctx), req.valid.params.id) });
   }),
 };

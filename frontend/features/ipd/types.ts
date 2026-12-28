@@ -14,7 +14,8 @@ export type StopIpdMedicationOrderInput = components['schemas']['StopIpdMedicati
 export type RecordIpdMedicationDoseInput = components['schemas']['RecordIpdMedicationDoseInput'];
 export type IpdRunningBillDetail = components['schemas']['IpdRunningBillDetail'];
 export type IpdDischargeSummaryDetail = components['schemas']['IpdDischargeSummaryDetail'];
-export type CreateIpdDischargeSummaryInput = components['schemas']['CreateIpdDischargeSummaryInput'];
+export type CreateIpdDischargeSummaryInput =
+  components['schemas']['CreateIpdDischargeSummaryInput'];
 export type DischargeIpdAdmissionInput = components['schemas']['DischargeIpdAdmissionInput'];
 export type IpdAdmissionEstimate = components['schemas']['IpdAdmissionEstimate'];
 export interface AdmissionEstimateQuery {
@@ -24,8 +25,18 @@ export interface AdmissionEstimateQuery {
 }
 
 export type IpdAdmissionStatus = 'ADMITTED' | 'DISCHARGED';
+export type IpdDischargeDisposition = components['schemas']['IpdDischargeDisposition'];
+export const DISCHARGE_DISPOSITION_LABELS: Record<IpdDischargeDisposition, string> = {
+  NORMAL: 'Normal discharge',
+  LAMA: 'LAMA (Left Against Medical Advice)',
+  REFERRED_OUT: 'Referred out',
+  DECEASED: 'Deceased',
+};
 export type IpdNoteKind = 'ROUND' | 'PROGRESS' | 'NURSING';
 export type IpdDoseStatus = 'GIVEN' | 'HELD' | 'MISSED';
 
 // The few package fields the estimate screen shows.
-export type EstimatePackageOption = Pick<components['schemas']['BillingPackage'], 'id' | 'code' | 'name' | 'priceMinor'>;
+export type EstimatePackageOption = Pick<
+  components['schemas']['BillingPackage'],
+  'id' | 'code' | 'name' | 'priceMinor'
+>;

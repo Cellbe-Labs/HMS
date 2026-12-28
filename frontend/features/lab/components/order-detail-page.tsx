@@ -13,6 +13,7 @@ import { formatDateTime } from "@/shared/lib/format";
 import { ApiError } from "@/shared/lib/api-client";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
+import { LabExplanationDraftPanel } from "@/features/ai";
 import { PatientHeader } from "@/features/patients";
 import {
   useCancelLabOrder,
@@ -84,7 +85,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [correctOpen, setCorrectOpen] = useState(false);
-  const [correctTarget, setCorrectTarget] = useState<{ id: string; name: string; currentValue: string } | null>(null);
+  const [correctTarget, setCorrectTarget] = useState<{
+    id: string;
+    name: string;
+    currentValue: string;
+  } | null>(null);
   const [correctedValue, setCorrectedValue] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
 
@@ -225,20 +230,29 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               </Button>
             )}
 
-            {canOutsource && order.status !== "CANCELLED" && outsideReportTargets(order).length > 0 && (
-              <Button variant="secondary" onClick={() => setReportUploadOpen(true)}>
-                Attach outside report
-              </Button>
-            )}
+            {canOutsource &&
+              order.status !== "CANCELLED" &&
+              outsideReportTargets(order).length > 0 && (
+                <Button variant="secondary" onClick={() => setReportUploadOpen(true)}>
+                  Attach outside report
+                </Button>
+              )}
 
             {order.status === "RESULT_ENTERED" && canVerify && (
-              <Button variant="primary" onClick={() => setVerifyOpen(true)} disabled={verifyMutation.isPending}>
+              <Button
+                variant="primary"
+                onClick={() => setVerifyOpen(true)}
+                disabled={verifyMutation.isPending}
+              >
                 Verify results
               </Button>
             )}
 
             {order.status === "VERIFIED" && (
-              <Link href={`/lab/orders/${order.id}/report`} className={buttonClass("primary", "md")}>
+              <Link
+                href={`/lab/orders/${order.id}/report`}
+                className={buttonClass("primary", "md")}
+              >
                 Print report
               </Link>
             )}
@@ -276,9 +290,13 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-5 md:grid-cols-2">
         <div>
           <div className="text-caption font-semibold uppercase text-ink-muted">Ordered by</div>
-          <div className="mt-1 text-body text-ink">{order.orderingDoctorName || "No doctor (walk-in)"}</div>
+          <div className="mt-1 text-body text-ink">
+            {order.orderingDoctorName || "No doctor (walk-in)"}
+          </div>
           {order.verifiedAt && (
-            <div className="text-label text-ink-muted">Verified {formatDateTime(order.verifiedAt, hospital.timezone)}</div>
+            <div className="text-label text-ink-muted">
+              Verified {formatDateTime(order.verifiedAt, hospital.timezone)}
+            </div>
           )}
         </div>
 
@@ -288,10 +306,13 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             <div className="mt-1 space-y-0.5">
               <div className="text-body text-ink">
                 {LAB_SAMPLE_TYPE_LABELS[sample.sampleType as LabSampleType] ?? sample.sampleType}
-                <span className="ml-2 font-mono text-label text-ink-muted">{sample.sampleNumber}</span>
+                <span className="ml-2 font-mono text-label text-ink-muted">
+                  {sample.sampleNumber}
+                </span>
               </div>
               <div className="text-caption text-ink-muted">
-                Collected {formatDateTime(sample.collectedAt, hospital.timezone)} by {sample.collectedBy?.name ?? "staff"}
+                Collected {formatDateTime(sample.collectedAt, hospital.timezone)} by{" "}
+                {sample.collectedBy?.name ?? "staff"}
               </div>
             </div>
           ) : (
@@ -312,22 +333,41 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                 <StatusPill tone={LAB_ORDER_STATUS_INFO[item.status].tone}>
                   {LAB_ORDER_STATUS_INFO[item.status].label}
                 </StatusPill>
-                {item.packageName && <span className="text-caption text-ink-muted">Part of {item.packageName}</span>}
+                {item.packageName && (
+                  <span className="text-caption text-ink-muted">Part of {item.packageName}</span>
+                )}
               </div>
             </div>
 
             {item.outsource && (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2 text-label text-ink-muted">
-                <StatusPill tone={item.outsource.receivedAt ? "success" : item.outsource.overdue ? "critical" : "warning"}>
-                  {item.outsource.receivedAt ? "Outside report received" : item.outsource.overdue ? "Outside lab overdue" : "At outside lab"}
+                <StatusPill
+                  tone={
+                    item.outsource.receivedAt
+                      ? "success"
+                      : item.outsource.overdue
+                        ? "critical"
+                        : "warning"
+                  }
+                >
+                  {item.outsource.receivedAt
+                    ? "Outside report received"
+                    : item.outsource.overdue
+                      ? "Outside lab overdue"
+                      : "At outside lab"}
                 </StatusPill>
                 <span>
                   Sent to <span className="text-ink">{item.outsource.labName}</span>{" "}
-                  <span className="font-mono">{formatDateTime(item.outsource.sentAt, hospital.timezone)}</span>
+                  <span className="font-mono">
+                    {formatDateTime(item.outsource.sentAt, hospital.timezone)}
+                  </span>
                 </span>
                 {item.outsource.expectedAt && (
                   <span>
-                    Expected by <span className="font-mono">{formatDateTime(item.outsource.expectedAt, hospital.timezone)}</span>
+                    Expected by{" "}
+                    <span className="font-mono">
+                      {formatDateTime(item.outsource.expectedAt, hospital.timezone)}
+                    </span>
                   </span>
                 )}
                 {item.outsource.reference && (
@@ -337,10 +377,19 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                 )}
                 {item.outsource.receivedAt && (
                   <span>
-                    Received <span className="font-mono">{formatDateTime(item.outsource.receivedAt, hospital.timezone)}</span>
+                    Received{" "}
+                    <span className="font-mono">
+                      {formatDateTime(item.outsource.receivedAt, hospital.timezone)}
+                    </span>
                   </span>
                 )}
-                {item.outsource.report && <OutsideReportLink orderId={order.id} itemId={item.id} report={item.outsource.report} />}
+                {item.outsource.report && (
+                  <OutsideReportLink
+                    orderId={order.id}
+                    itemId={item.id}
+                    report={item.outsource.report}
+                  />
+                )}
               </div>
             )}
 
@@ -361,7 +410,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                       <th className="px-4 py-2.5">Normal range</th>
                       <th className="px-4 py-2.5">Flag</th>
                       <th className="px-4 py-2.5">Notes</th>
-                      {order.status === "VERIFIED" && canVerify && <th className="px-4 py-2.5 text-right">Action</th>}
+                      {order.status === "VERIFIED" && canVerify && (
+                        <th className="px-4 py-2.5 text-right">Action</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -375,12 +426,15 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                             <span className="font-medium text-ink">{res.parameterName}</span>
                             {res.isCorrected && (
                               <div className="text-caption text-warning italic">
-                                Corrected{res.previousValue ? ` from ${res.previousValue}` : ""} (Reason: {res.correctionReason})
+                                Corrected{res.previousValue ? ` from ${res.previousValue}` : ""}{" "}
+                                (Reason: {res.correctionReason})
                               </div>
                             )}
                           </td>
                           <td className="px-4 py-3 font-mono font-semibold text-body">
-                            <span className={isCritical ? "text-critical underline" : undefined}>{res.value}</span>
+                            <span className={isCritical ? "text-critical underline" : undefined}>
+                              {res.value}
+                            </span>
                           </td>
                           <td className="px-4 py-3 text-label text-ink-muted">{res.unit || "—"}</td>
                           <td className="px-4 py-3 font-mono text-label text-ink-muted">
@@ -393,14 +447,20 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                               <span className="text-caption text-ink-muted">Normal</span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-label text-ink-muted">{res.notes || "—"}</td>
+                          <td className="px-4 py-3 text-label text-ink-muted">
+                            {res.notes || "—"}
+                          </td>
                           {order.status === "VERIFIED" && canVerify && (
                             <td className="px-4 py-3 text-right">
                               <Button
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => {
-                                  setCorrectTarget({ id: res.id, name: res.parameterName, currentValue: res.value });
+                                  setCorrectTarget({
+                                    id: res.id,
+                                    name: res.parameterName,
+                                    currentValue: res.value,
+                                  });
                                   setCorrectedValue(res.value);
                                   setCorrectionReason("");
                                   setCorrectOpen(true);
@@ -421,9 +481,33 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         ))}
       </div>
 
-      {outsourceOpen && <OutsourceDialog order={order} open={outsourceOpen} onClose={() => setOutsourceOpen(false)} />}
-      {reportUploadOpen && <UploadOutsideReportDialog order={order} open={reportUploadOpen} onClose={() => setReportUploadOpen(false)} />}
-      {receiveOpen && <ReceiveOutsourcedDialog order={order} open={receiveOpen} onClose={() => setReceiveOpen(false)} />}
+      <LabExplanationDraftPanel
+        labOrderId={order.id}
+        verified={order.status === "VERIFIED"}
+        hideWhenOff
+      />
+
+      {outsourceOpen && (
+        <OutsourceDialog
+          order={order}
+          open={outsourceOpen}
+          onClose={() => setOutsourceOpen(false)}
+        />
+      )}
+      {reportUploadOpen && (
+        <UploadOutsideReportDialog
+          order={order}
+          open={reportUploadOpen}
+          onClose={() => setReportUploadOpen(false)}
+        />
+      )}
+      {receiveOpen && (
+        <ReceiveOutsourcedDialog
+          order={order}
+          open={receiveOpen}
+          onClose={() => setReceiveOpen(false)}
+        />
+      )}
 
       {/* Sample Barcode Dialog */}
       <SampleBarcodeDialog
@@ -473,7 +557,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         title={`Verify ${order.orderNumber}?`}
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setVerifyOpen(false)} disabled={verifyMutation.isPending}>
+            <Button
+              variant="ghost"
+              onClick={() => setVerifyOpen(false)}
+              disabled={verifyMutation.isPending}
+            >
               Back
             </Button>
             <Button onClick={handleVerify} disabled={verifyMutation.isPending}>
@@ -485,8 +573,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <div className="space-y-3 py-2">
           <ActionError error={verifyMutation.error} fallbackTitle="Could not verify the results" />
           <p className="text-body">
-            The results become the official report for {order.patientName}, and the ordering doctor can see them. A released result can only be changed
-            by a correction with a reason.
+            The results become the official report for {order.patientName}, and the ordering doctor
+            can see them. A released result can only be changed by a correction with a reason.
           </p>
         </div>
       </Dialog>
@@ -498,7 +586,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         title="Cancel lab order"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setCancelOpen(false)} disabled={cancelMutation.isPending}>
+            <Button
+              variant="ghost"
+              onClick={() => setCancelOpen(false)}
+              disabled={cancelMutation.isPending}
+            >
               Back
             </Button>
             <Button
@@ -517,7 +609,10 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             Are you sure you want to cancel order <strong>{order.orderNumber}</strong>?
           </p>
           <div>
-            <label htmlFor="cancel-reason-input" className="block text-label font-medium text-ink mb-1">
+            <label
+              htmlFor="cancel-reason-input"
+              className="block text-label font-medium text-ink mb-1"
+            >
               Reason *
             </label>
             <textarea
@@ -541,13 +636,19 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         title="Correct a verified result"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setCorrectOpen(false)} disabled={correctMutation.isPending}>
+            <Button
+              variant="ghost"
+              onClick={() => setCorrectOpen(false)}
+              disabled={correctMutation.isPending}
+            >
               Cancel
             </Button>
             <Button
               variant="primary"
               onClick={handleCorrect}
-              disabled={!correctedValue.trim() || !correctionReason.trim() || correctMutation.isPending}
+              disabled={
+                !correctedValue.trim() || !correctionReason.trim() || correctMutation.isPending
+              }
             >
               {correctMutation.isPending ? "Saving…" : "Save correction"}
             </Button>
@@ -556,12 +657,18 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       >
         {correctTarget && (
           <div className="space-y-4 py-2">
-            <ActionError error={correctMutation.error} fallbackTitle="Could not save the correction" />
+            <ActionError
+              error={correctMutation.error}
+              fallbackTitle="Could not save the correction"
+            />
             <p className="text-label text-ink-muted">
               Correcting parameter: <strong>{correctTarget.name}</strong>
             </p>
             <div>
-              <label htmlFor="corrected-value-input" className="block text-label font-medium text-ink mb-1">
+              <label
+                htmlFor="corrected-value-input"
+                className="block text-label font-medium text-ink mb-1"
+              >
                 Corrected value *
               </label>
               <input
@@ -575,7 +682,10 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               />
             </div>
             <div>
-              <label htmlFor="correction-reason-input" className="block text-label font-medium text-ink mb-1">
+              <label
+                htmlFor="correction-reason-input"
+                className="block text-label font-medium text-ink mb-1"
+              >
                 Reason for the correction *
               </label>
               <textarea

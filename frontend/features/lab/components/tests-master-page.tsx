@@ -10,6 +10,7 @@ import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { StatusPill } from "@/shared/components/status-pill";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { formatMoney } from "@/shared/lib/format";
 import { useCreateLabTest, useLabTests } from "../hooks/use-lab";
 import {
@@ -18,6 +19,7 @@ import {
   type LabSampleType,
   type LabTestSummary,
 } from "../types";
+import { EditLabTestDialog } from "./edit-lab-test-dialog";
 
 // A typed limit, or null when blank or not a number (never NaN, which JSON sends as null anyway).
 const toLimit = (v: string) => {
@@ -26,10 +28,12 @@ const toLimit = (v: string) => {
 };
 
 export function TestsMasterPage() {
+  const canManage = usePermission("lab.tests.manage");
   const [page, setPage] = useState(1);
   const [pageSize] = useState(25);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   // Form states
   const [serviceId, setServiceId] = useState("");
@@ -37,7 +41,12 @@ export function TestsMasterPage() {
   // Kept as typed, so clearing the box means "not set" (the API takes null) instead of 1 hour.
   const [turnaroundHours, setTurnaroundHours] = useState("4");
   const tat = turnaroundHours.trim();
-  const tatError = tat !== "" && !/^\d{1,3}$/.test(tat) ? "Enter whole hours, e.g. 4" : tat !== "" && Number(tat) < 1 ? "At least 1 hour" : null;
+  const tatError =
+    tat !== "" && !/^\d{1,3}$/.test(tat)
+      ? "Enter whole hours, e.g. 4"
+      : tat !== "" && Number(tat) < 1
+        ? "At least 1 hour"
+        : null;
   const [parameterName, setParameterName] = useState("");
   const [parameterUnit, setParameterUnit] = useState("");
   const [normalLow, setNormalLow] = useState("");
@@ -118,7 +127,9 @@ export function TestsMasterPage() {
     {
       key: "sampleType",
       header: "Specimen",
-      cell: (t) => <span className="text-label text-ink-muted">{LAB_SAMPLE_TYPE_LABELS[t.sampleType]}</span>,
+      cell: (t) => (
+        <span className="text-label text-ink-muted">{LAB_SAMPLE_TYPE_LABELS[t.sampleType]}</span>
+      ),
     },
     {
       key: "tat",
@@ -147,6 +158,19 @@ export function TestsMasterPage() {
         </StatusPill>
       ),
     },
+    ...(canManage
+      ? [
+          {
+            key: "actions",
+            header: "",
+            cell: (t: LabTestSummary) => (
+              <Button variant="ghost" size="sm" onClick={() => setEditingId(t.id)}>
+                Edit
+              </Button>
+            ),
+          } satisfies Column<LabTestSummary>,
+        ]
+      : []),
   ];
 
   return (
@@ -159,9 +183,11 @@ export function TestsMasterPage() {
             <Link href="/lab" className={buttonClass("ghost", "md")}>
               Back to Worklist
             </Link>
-            <Button variant="primary" onClick={() => setDialogOpen(true)}>
-              Add New Lab Test
-            </Button>
+            {canManage && (
+              <Button variant="primary" onClick={() => setDialogOpen(true)}>
+                Add New Lab Test
+              </Button>
+            )}
           </div>
         }
       />
@@ -203,17 +229,32 @@ export function TestsMasterPage() {
         title="Configure Lab Test"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" type="button" onClick={() => setDialogOpen(false)} disabled={createTestMutation.isPending}>
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => setDialogOpen(false)}
+              disabled={createTestMutation.isPending}
+            >
               Cancel
             </Button>
-            <Button variant="primary" type="button" onClick={handleCreate} disabled={!serviceId || !!tatError || createTestMutation.isPending}>
+            <Button
+              variant="primary"
+              type="button"
+              onClick={handleCreate}
+              disabled={!serviceId || !!tatError || createTestMutation.isPending}
+            >
               {createTestMutation.isPending ? "Creating…" : "Create Lab Test"}
             </Button>
           </div>
         }
       >
         <div className="space-y-4 py-2">
-          <Field label="Service" htmlFor="service-select" required hint="The lab service in the service master; its price is billed">
+          <Field
+            label="Service"
+            htmlFor="service-select"
+            required
+            hint="The lab service in the service master; its price is billed"
+          >
             <Combobox
               id="service-select"
               value={serviceId}
@@ -221,14 +262,28 @@ export function TestsMasterPage() {
               onSearchChange={setServiceSearch}
               loading={servicesQuery.isPending}
               placeholder="Type a test name or code"
-              emptyMessage={servicesQuery.isError ? "The services could not load. Close and try again." : serviceSearch.trim() ? "No service matches." : "No lab services yet. Add them under Services first."}
-              options={(servicesQuery.data?.data ?? []).map((s) => ({ value: s.id, label: s.name, caption: `${s.code} · ${formatMoney(s.priceMinor)}` }))}
+              emptyMessage={
+                servicesQuery.isError
+                  ? "The services could not load. Close and try again."
+                  : serviceSearch.trim()
+                    ? "No service matches."
+                    : "No lab services yet. Add them under Services first."
+              }
+              options={(servicesQuery.data?.data ?? []).map((s) => ({
+                value: s.id,
+                label: s.name,
+                caption: `${s.code} · ${formatMoney(s.priceMinor)}`,
+              }))}
             />
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="Sample" htmlFor="specimen-select" required>
-              <Select id="specimen-select" value={sampleType} onChange={(e) => setSampleType(e.target.value as LabSampleType)}>
+              <Select
+                id="specimen-select"
+                value={sampleType}
+                onChange={(e) => setSampleType(e.target.value as LabSampleType)}
+              >
                 {LAB_SAMPLE_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {LAB_SAMPLE_TYPE_LABELS[t]}
@@ -237,7 +292,11 @@ export function TestsMasterPage() {
               </Select>
             </Field>
 
-            <Field label="Turnaround in hours (optional)" htmlFor="tat-input" error={tatError ?? undefined}>
+            <Field
+              label="Turnaround in hours (optional)"
+              htmlFor="tat-input"
+              error={tatError ?? undefined}
+            >
               <Input
                 id="tat-input"
                 inputMode="numeric"
@@ -254,7 +313,10 @@ export function TestsMasterPage() {
             <div className="text-label font-semibold text-ink">Primary Parameter</div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="param-name-input" className="block text-caption font-medium text-ink-muted mb-1">
+                <label
+                  htmlFor="param-name-input"
+                  className="block text-caption font-medium text-ink-muted mb-1"
+                >
                   Parameter Name
                 </label>
                 <input
@@ -269,7 +331,10 @@ export function TestsMasterPage() {
                 />
               </div>
               <div>
-                <label htmlFor="param-unit-input" className="block text-caption font-medium text-ink-muted mb-1">
+                <label
+                  htmlFor="param-unit-input"
+                  className="block text-caption font-medium text-ink-muted mb-1"
+                >
                   Unit
                 </label>
                 <input
@@ -287,7 +352,9 @@ export function TestsMasterPage() {
 
             <div className="grid grid-cols-4 gap-2">
               <div>
-                <label htmlFor="normal-low-input" className="block text-caption text-ink-muted">Normal Low</label>
+                <label htmlFor="normal-low-input" className="block text-caption text-ink-muted">
+                  Normal Low
+                </label>
                 <input
                   id="normal-low-input"
                   aria-label="Normal Low"
@@ -300,7 +367,9 @@ export function TestsMasterPage() {
                 />
               </div>
               <div>
-                <label htmlFor="normal-high-input" className="block text-caption text-ink-muted">Normal High</label>
+                <label htmlFor="normal-high-input" className="block text-caption text-ink-muted">
+                  Normal High
+                </label>
                 <input
                   id="normal-high-input"
                   aria-label="Normal High"
@@ -313,7 +382,9 @@ export function TestsMasterPage() {
                 />
               </div>
               <div>
-                <label htmlFor="panic-low-input" className="block text-caption text-ink-muted">Panic (LL)</label>
+                <label htmlFor="panic-low-input" className="block text-caption text-ink-muted">
+                  Panic (LL)
+                </label>
                 <input
                   id="panic-low-input"
                   aria-label="Panic (LL)"
@@ -326,7 +397,9 @@ export function TestsMasterPage() {
                 />
               </div>
               <div>
-                <label htmlFor="panic-high-input" className="block text-caption text-ink-muted">Panic (HH)</label>
+                <label htmlFor="panic-high-input" className="block text-caption text-ink-muted">
+                  Panic (HH)
+                </label>
                 <input
                   id="panic-high-input"
                   aria-label="Panic (HH)"
@@ -342,6 +415,10 @@ export function TestsMasterPage() {
           </div>
         </div>
       </Dialog>
+
+      {editingId && (
+        <EditLabTestDialog key={editingId} testId={editingId} onClose={() => setEditingId(null)} />
+      )}
     </div>
   );
 }

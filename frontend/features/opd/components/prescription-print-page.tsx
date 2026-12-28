@@ -63,7 +63,8 @@ export function PrescriptionPrintPage({ visitId }: { visitId: string }) {
             <div>
               <span className="font-semibold">Age / Sex: </span>
               <span>
-                {formatAge(patientDetails.dateOfBirth)} / {GENDER_SHORT[patientDetails.gender] ?? patientDetails.gender}
+                {formatAge(patientDetails.dateOfBirth)} /{" "}
+                {GENDER_SHORT[patientDetails.gender] ?? patientDetails.gender}
               </span>
             </div>
             <div>
@@ -116,7 +117,13 @@ export function PrescriptionPrintPage({ visitId }: { visitId: string }) {
           )}
           <div>
             <span className="font-bold text-[11pt]">Diagnosis: </span>
-            <span className="font-bold text-[11pt]">{visit.diagnosis || "Provisional / Under evaluation"}</span>
+            <span className="font-bold text-[11pt]">
+              {visit.icd10Code && <span className="font-mono mr-1.5">[{visit.icd10Code}]</span>}
+              {visit.diagnosis || "Provisional / Under evaluation"}
+            </span>
+            {visit.icd10Description && (
+              <span className="text-[9pt] text-ink-muted ml-2">({visit.icd10Description})</span>
+            )}
           </div>
         </div>
 
@@ -182,6 +189,19 @@ export function PrescriptionPrintPage({ visitId }: { visitId: string }) {
               <span className="font-semibold">{formatDay(visit.followUpDate)}</span>
             </div>
           )}
+          {(visit.referredToDepartment || visit.referredToDoctor || visit.referralNote) && (
+            <div className="rounded border border-ink p-2 mt-1">
+              <span className="font-bold">Referral: </span>
+              <span>
+                {[visit.referredToDepartment?.name, visit.referredToDoctor?.name]
+                  .filter(Boolean)
+                  .join(" · ") || "Specialist consultation"}
+              </span>
+              {visit.referralNote && (
+                <span className="text-ink-muted"> — {visit.referralNote}</span>
+              )}
+            </div>
+          )}
           {visit.admissionAdvised && (
             <div className="rounded border border-ink p-2 mt-1">
               <span className="font-bold text-ink uppercase">Admission Advised: </span>
@@ -195,7 +215,9 @@ export function PrescriptionPrintPage({ visitId }: { visitId: string }) {
           <div className="flex flex-col items-center text-center min-w-[200px]">
             <div className="w-48 border-b border-ink mb-1" />
             <div className="font-bold">{doctor.name ?? "Doctor"}</div>
-            {doctorDetails.qualifications && <div className="text-[8.5pt]">{doctorDetails.qualifications}</div>}
+            {doctorDetails.qualifications && (
+              <div className="text-[8.5pt]">{doctorDetails.qualifications}</div>
+            )}
             {doctorDetails.registrationNumber && (
               <div className="text-[8.5pt] font-mono">Reg: {doctorDetails.registrationNumber}</div>
             )}
@@ -206,4 +228,3 @@ export function PrescriptionPrintPage({ visitId }: { visitId: string }) {
     </PrintLayout>
   );
 }
-

@@ -3783,6 +3783,59 @@ paths:
                 properties:
                   data: { type: object, properties: { billId: { type: string, format: uuid } } }
 
+  /opd/templates:
+    get:
+      tags: [ OPD ]
+      summary: List reusable OPD prescription templates
+      description: 'Permission: opd.read'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/OpdPrescriptionTemplate' }
+    post:
+      tags: [ OPD ]
+      summary: Save a reusable OPD prescription template
+      description: 'Permission: opd.consult'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpdPrescriptionTemplateInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/OpdPrescriptionTemplate' }
+
+  /opd/templates/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    delete:
+      tags: [ OPD ]
+      summary: Delete an OPD prescription template
+      description: 'Permission: opd.consult'
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { id: { type: string, format: uuid } } }
+        '404': { $ref: '#/components/responses/Error' }
+
   /lab/tests:
     get:
       tags: [ Lab ]
@@ -17535,10 +17588,15 @@ components:
         complaints: { type: string, nullable: true, maxLength: 4000 }
         examination: { type: string, nullable: true, maxLength: 4000 }
         diagnosis: { type: string, nullable: true, maxLength: 1000 }
+        icd10Code: { type: string, nullable: true, maxLength: 16 }
+        icd10Description: { type: string, nullable: true, maxLength: 255 }
         advice: { type: string, nullable: true, maxLength: 2000 }
         followUpDate: { type: string, format: date, nullable: true }
         admissionAdvised: { type: boolean }
         admissionReason: { type: string, nullable: true, maxLength: 500 }
+        referredToDoctorId: { type: string, format: uuid, nullable: true }
+        referredToDepartmentId: { type: string, format: uuid, nullable: true }
+        referralNote: { type: string, nullable: true, maxLength: 1000 }
         medicines: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/OpdMedicineInput' } }
         orders: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/OpdOrderInput' } }
 
@@ -17553,10 +17611,15 @@ components:
             complaints: { type: string, nullable: true }
             examination: { type: string, nullable: true }
             diagnosis: { type: string, nullable: true }
+            icd10Code: { type: string, nullable: true }
+            icd10Description: { type: string, nullable: true }
             advice: { type: string, nullable: true }
             followUpDate: { type: string, format: date, nullable: true }
             admissionAdvised: { type: boolean }
             admissionReason: { type: string, nullable: true }
+            referredToDoctor: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string, nullable: true } } }
+            referredToDepartment: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string, nullable: true } } }
+            referralNote: { type: string, nullable: true }
             medicines:
               type: array
               items:
@@ -17580,6 +17643,31 @@ components:
                   category: { $ref: '#/components/schemas/ServiceCategory' }
                   note: { type: string, nullable: true }
             completedBy: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string, nullable: true } } }
+
+    OpdPrescriptionTemplateInput:
+      type: object
+      required: [ name, medicines ]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        diagnosis: { type: string, nullable: true, maxLength: 500 }
+        icd10Code: { type: string, nullable: true, maxLength: 16 }
+        advice: { type: string, nullable: true, maxLength: 2000 }
+        isShared: { type: boolean, default: true }
+        medicines: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/OpdMedicineInput' } }
+
+    OpdPrescriptionTemplate:
+      type: object
+      required: [ id, name, medicines, isShared, createdAt ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        diagnosis: { type: string, nullable: true }
+        icd10Code: { type: string, nullable: true }
+        advice: { type: string, nullable: true }
+        isShared: { type: boolean }
+        medicines: { type: array, items: { $ref: '#/components/schemas/OpdMedicineInput' } }
+        doctorId: { type: string, format: uuid, nullable: true }
+        createdAt: { type: string, format: date-time }
 
     LabSampleType:
       type: string
@@ -18712,6 +18800,10 @@ components:
 
     # ---- IPD Schemas ----
 
+    IpdDischargeDisposition:
+      type: string
+      enum: [ NORMAL, LAMA, REFERRED_OUT, DECEASED ]
+
     IpdAdmissionSummary:
       type: object
       required: [ id, admissionNumber, patientId, patientName, uhid, admittingDoctorId, admittingDoctorName, bedId, bedCode, wardName, roomName, status, reason, admittedAt ]
@@ -18746,6 +18838,12 @@ components:
             departmentName: { type: string, nullable: true }
             billId: { type: string, format: uuid, nullable: true }
             dischargeReason: { type: string, nullable: true }
+            dischargeDisposition:
+              nullable: true
+              allOf:
+                - $ref: '#/components/schemas/IpdDischargeDisposition'
+            referralTo: { type: string, nullable: true }
+            dispositionNote: { type: string, nullable: true }
             notesCount: { type: integer }
             medicationsCount: { type: integer }
             version: { type: integer, description: 'Send back on finalise and discharge (optimistic locking).' }
@@ -18961,6 +19059,9 @@ components:
       properties:
         version: { type: integer, minimum: 1 }
         unpaidReason: { type: string, nullable: true, minLength: 1, maxLength: 500, description: 'Why the patient is cleared with a balance unpaid. Needed only then.' }
+        disposition: { $ref: '#/components/schemas/IpdDischargeDisposition', default: 'NORMAL' }
+        referralTo: { type: string, nullable: true, maxLength: 255, description: 'Destination hospital/facility when disposition is REFERRED_OUT.' }
+        dispositionNote: { type: string, nullable: true, maxLength: 500 }
 
     # ---- Emergency Schemas ----
 

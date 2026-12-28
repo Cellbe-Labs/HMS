@@ -57,10 +57,15 @@ export const FIXTURE_OPD_VISIT: OpdVisit = {
   complaints: "Persistent cough and fever for 4 days",
   examination: "Bilateral rhonchi heard on auscultation, throat congested",
   diagnosis: "Acute Bronchitis",
+  icd10Code: null,
+  icd10Description: null,
   advice: "Adequate hydration, steam inhalation, rest",
   followUpDate: "2026-11-15",
   admissionAdvised: false,
   admissionReason: null,
+  referredToDoctor: null,
+  referredToDepartment: null,
+  referralNote: null,
   medicines: [
     {
       id: "med-1",
@@ -112,4 +117,3 @@ export const FIXTURE_COMPLETED_VISIT: OpdVisit = {
   },
   version: 2,
 };
-

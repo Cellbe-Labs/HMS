@@ -2,12 +2,12 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import Link from 'next/link';
 import { Alert } from '@/shared/components/alert';
 import { Button, buttonClass } from '@/shared/components/button';
 import { DetailList, DetailRow } from '@/shared/components/detail-list';
-import { Field, Input } from '@/shared/components/field';
+import { Field, Input, Select } from '@/shared/components/field';
 import { ContentSkeleton } from '@/shared/components/skeleton';
 import { StatusPill } from '@/shared/components/status-pill';
 import { usePermission } from '@/shared/hooks/use-permission';
@@ -15,10 +15,17 @@ import { ApiError } from '@/shared/lib/api-client';
 import { formatDateTime, formatMoney } from '@/shared/lib/format';
 import { applyApiErrors } from '@/shared/lib/forms';
 import { useSessionInfo } from '@/shared/lib/session-context';
+import { DischargeSummaryDraftPanel } from '@/features/ai';
 import { BillHeadSummary } from '@/features/billing';
 import { toast } from '@/shared/lib/toast';
-import { useAdmissionBill, useDischarge, useFinaliseStayBill, useSaveDischargeSummary } from '../hooks/use-ipd';
 import {
+  useAdmissionBill,
+  useDischarge,
+  useFinaliseStayBill,
+  useSaveDischargeSummary,
+} from '../hooks/use-ipd';
+import {
+  DISCHARGE_DISPOSITIONS,
   dischargeFormSchema,
   dischargeSummaryFormSchema,
   type DischargeFormInput,
@@ -26,10 +33,15 @@ import {
   type DischargeSummaryFormInput,
   type DischargeSummaryFormValues,
 } from '../schemas/ipd-schemas';
-import type { IpdAdmissionDetail, IpdRunningBillDetail } from '../types';
+import {
+  DISCHARGE_DISPOSITION_LABELS,
+  type IpdAdmissionDetail,
+  type IpdRunningBillDetail,
+} from '../types';
 import { StayBillTotals } from './stay-bill-panel';
 
-const textareaClass = 'w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-body text-ink';
+const textareaClass =
+  'w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-body text-ink';
 
 type Summary = NonNullable<IpdAdmissionDetail['dischargeSummary']>;
 
@@ -41,6 +53,7 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
     register,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors },
   } = useForm<DischargeSummaryFormInput, unknown, DischargeSummaryFormValues>({
     resolver: zodResolver(dischargeSummaryFormSchema),
@@ -57,30 +70,92 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
     setFormError(null);
     save.mutate(values, {
       onSuccess: () => toast('Discharge summary signed'),
-      onError: (error) => setFormError(applyApiErrors(error, setError, ['finalDiagnosis', 'treatmentGiven', 'conditionAtDischarge', 'medicinesAdvice', 'followUpAdvice'])),
+      onError: (error) =>
+        setFormError(
+          applyApiErrors(error, setError, [
+            'finalDiagnosis',
+            'treatmentGiven',
+            'conditionAtDischarge',
+            'medicinesAdvice',
+            'followUpAdvice',
+          ]),
+        ),
     });
   });
 
   return (
     <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <DischargeSummaryDraftPanel
+        admissionId={admission.id}
+        hideWhenOff
+        onAccept={(draft) => {
+          setValue('finalDiagnosis', draft.finalDiagnosis);
+          setValue('treatmentGiven', draft.treatmentGiven);
+          setValue('conditionAtDischarge', draft.conditionAtDischarge);
+          setValue('medicinesAdvice', draft.medicinesAdvice);
+          setValue('followUpAdvice', draft.followUpAdvice);
+        }}
+      />
       {formError && (
         <Alert tone="critical" title="The summary was not saved">
           {formError}
         </Alert>
       )}
-      <Field label="Final diagnosis" htmlFor="discharge-diagnosis" required error={errors.finalDiagnosis?.message}>
-        <Input id="discharge-diagnosis" invalid={Boolean(errors.finalDiagnosis)} {...register('finalDiagnosis')} />
+      <Field
+        label="Final diagnosis"
+        htmlFor="discharge-diagnosis"
+        required
+        error={errors.finalDiagnosis?.message}
+      >
+        <Input
+          id="discharge-diagnosis"
+          invalid={Boolean(errors.finalDiagnosis)}
+          {...register('finalDiagnosis')}
+        />
       </Field>
-      <Field label="Treatment given" htmlFor="discharge-treatment" required error={errors.treatmentGiven?.message}>
-        <textarea id="discharge-treatment" rows={3} className={textareaClass} aria-invalid={Boolean(errors.treatmentGiven) || undefined} {...register('treatmentGiven')} />
+      <Field
+        label="Treatment given"
+        htmlFor="discharge-treatment"
+        required
+        error={errors.treatmentGiven?.message}
+      >
+        <textarea
+          id="discharge-treatment"
+          rows={3}
+          className={textareaClass}
+          aria-invalid={Boolean(errors.treatmentGiven) || undefined}
+          {...register('treatmentGiven')}
+        />
       </Field>
-      <Field label="Condition at discharge" htmlFor="discharge-condition" required error={errors.conditionAtDischarge?.message}>
-        <Input id="discharge-condition" invalid={Boolean(errors.conditionAtDischarge)} {...register('conditionAtDischarge')} />
+      <Field
+        label="Condition at discharge"
+        htmlFor="discharge-condition"
+        required
+        error={errors.conditionAtDischarge?.message}
+      >
+        <Input
+          id="discharge-condition"
+          invalid={Boolean(errors.conditionAtDischarge)}
+          {...register('conditionAtDischarge')}
+        />
       </Field>
-      <Field label="Medicines to continue" htmlFor="discharge-medicines" error={errors.medicinesAdvice?.message}>
-        <textarea id="discharge-medicines" rows={2} className={textareaClass} {...register('medicinesAdvice')} />
+      <Field
+        label="Medicines to continue"
+        htmlFor="discharge-medicines"
+        error={errors.medicinesAdvice?.message}
+      >
+        <textarea
+          id="discharge-medicines"
+          rows={2}
+          className={textareaClass}
+          {...register('medicinesAdvice')}
+        />
       </Field>
-      <Field label="Follow-up advice" htmlFor="discharge-followup" error={errors.followUpAdvice?.message}>
+      <Field
+        label="Follow-up advice"
+        htmlFor="discharge-followup"
+        error={errors.followUpAdvice?.message}
+      >
         <Input id="discharge-followup" {...register('followUpAdvice')} />
       </Field>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -113,7 +188,9 @@ function SummaryView({ summary }: { summary: Summary }) {
         </DetailRow>
         <DetailRow label="Condition at discharge">{summary.conditionAtDischarge}</DetailRow>
         <DetailRow label="Medicines to continue">
-          {summary.medicinesAdvice && <span className="whitespace-pre-line">{summary.medicinesAdvice}</span>}
+          {summary.medicinesAdvice && (
+            <span className="whitespace-pre-line">{summary.medicinesAdvice}</span>
+          )}
         </DetailRow>
         <DetailRow label="Follow-up advice">{summary.followUpAdvice}</DetailRow>
       </DetailList>
@@ -129,7 +206,13 @@ function unpaidFrom(error: unknown): number | null {
   return typeof due === 'number' ? due : null;
 }
 
-function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: IpdRunningBillDetail }) {
+function Clearance({
+  admission,
+  bill,
+}: {
+  admission: IpdAdmissionDetail;
+  bill: IpdRunningBillDetail;
+}) {
   const { hospital } = useSessionInfo();
   const finalise = useFinaliseStayBill(admission.id);
   const discharge = useDischarge(admission.id);
@@ -141,14 +224,22 @@ function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: I
   const billFinal = bill.billStatus === 'FINAL';
   const {
     register,
+    control,
     handleSubmit,
     setError,
     setValue,
     formState: { errors },
   } = useForm<DischargeFormInput, unknown, DischargeFormValues>({
     resolver: zodResolver(dischargeFormSchema),
-    defaultValues: { balanceDueMinor: 0, unpaidReason: '' },
+    defaultValues: {
+      balanceDueMinor: 0,
+      unpaidReason: '',
+      disposition: 'NORMAL',
+      referralTo: '',
+      dispositionNote: '',
+    },
   });
+  const watchedDisposition = useWatch({ control, name: 'disposition' });
 
   const makeFinalBill = () => {
     setFormError(null);
@@ -161,13 +252,21 @@ function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: I
   const submit = handleSubmit((values) => {
     setFormError(null);
     discharge.mutate(
-      { version: admission.version, unpaidReason: values.unpaidReason },
+      {
+        version: admission.version,
+        unpaidReason: values.unpaidReason,
+        disposition: values.disposition,
+        referralTo: values.referralTo,
+        dispositionNote: values.dispositionNote,
+      },
       {
         onSuccess: () => toast('Patient discharged. The bed is now being cleaned.'),
         onError: (error) => {
           const due = unpaidFrom(error);
           if (due !== null) setServerDue(due);
-          setFormError(applyApiErrors(error, setError, ['unpaidReason']));
+          setFormError(
+            applyApiErrors(error, setError, ['unpaidReason', 'referralTo', 'dispositionNote']),
+          );
         },
       },
     );
@@ -182,23 +281,31 @@ function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: I
       <ol className="grid gap-2 text-body">
         <li className="flex items-center justify-between gap-3">
           <span>1. Discharge summary</span>
-          <StatusPill tone={signed ? 'success' : 'warning'}>{signed ? 'Signed' : 'Not signed'}</StatusPill>
+          <StatusPill tone={signed ? 'success' : 'warning'}>
+            {signed ? 'Signed' : 'Not signed'}
+          </StatusPill>
         </li>
         <li className="flex items-center justify-between gap-3">
           <span>2. Final bill, with room charges and the deposit used</span>
           {/* Discharging makes the final bill if no one has yet. */}
-          <StatusPill tone={billFinal ? 'success' : 'warning'}>{billFinal ? `Final: ${bill.billNumber}` : 'Not made yet'}</StatusPill>
+          <StatusPill tone={billFinal ? 'success' : 'warning'}>
+            {billFinal ? `Final: ${bill.billNumber}` : 'Not made yet'}
+          </StatusPill>
         </li>
         <li className="flex items-center justify-between gap-3">
           <span>3. Balance</span>
           {billFinal ? (
             <StatusPill tone={balanceDue > 0 ? 'critical' : 'success'}>
-              {balanceDue > 0 ? `${formatMoney(balanceDue, hospital.currency)} unpaid` : 'Paid in full'}
+              {balanceDue > 0
+                ? `${formatMoney(balanceDue, hospital.currency)} unpaid`
+                : 'Paid in full'}
             </StatusPill>
           ) : (
             // Before the final bill the total can still change: an estimate, not "paid".
             <StatusPill tone={balanceDue > 0 ? 'warning' : 'neutral'}>
-              {balanceDue > 0 ? `About ${formatMoney(balanceDue, hospital.currency)} to pay` : 'Covered by the deposit'}
+              {balanceDue > 0
+                ? `About ${formatMoney(balanceDue, hospital.currency)} to pay`
+                : 'Covered by the deposit'}
             </StatusPill>
           )}
         </li>
@@ -222,18 +329,30 @@ function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: I
 
       {balanceDue > 0 && (
         <>
-          <Alert tone="critical" title={`${formatMoney(balanceDue, hospital.currency)} is still unpaid`}>
-            Take the payment at billing, or record why the patient is cleared anyway. The reason is kept in the audit log.
+          <Alert
+            tone="critical"
+            title={`${formatMoney(balanceDue, hospital.currency)} is still unpaid`}
+          >
+            Take the payment at billing, or record why the patient is cleared anyway. The reason is
+            kept in the audit log.
             {canSeeBill && bill.billId && (
               <>
                 {' '}
-                <Link href={`/billing/${bill.billId}`} className="font-medium text-primary underline">
+                <Link
+                  href={`/billing/${bill.billId}`}
+                  className="font-medium text-primary underline"
+                >
                   Open the bill
                 </Link>
               </>
             )}
           </Alert>
-          <Field label="Reason to clear with a balance unpaid" htmlFor="discharge-unpaid-reason" required error={errors.unpaidReason?.message}>
+          <Field
+            label="Reason to clear with a balance unpaid"
+            htmlFor="discharge-unpaid-reason"
+            required
+            error={errors.unpaidReason?.message}
+          >
             <textarea
               id="discharge-unpaid-reason"
               rows={2}
@@ -245,9 +364,51 @@ function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: I
         </>
       )}
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Discharge disposition" htmlFor="discharge-disposition">
+          <Select id="discharge-disposition" {...register('disposition')}>
+            {DISCHARGE_DISPOSITIONS.map((d) => (
+              <option key={d} value={d}>
+                {DISCHARGE_DISPOSITION_LABELS[d]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {watchedDisposition === 'REFERRED_OUT' && (
+          <Field
+            label="Referred to facility / hospital"
+            htmlFor="discharge-referral-to"
+            required
+            error={errors.referralTo?.message}
+          >
+            <Input
+              id="discharge-referral-to"
+              placeholder="e.g. City Apex Medical Centre"
+              invalid={Boolean(errors.referralTo)}
+              {...register('referralTo')}
+            />
+          </Field>
+        )}
+      </div>
+      <Field
+        label="Disposition note (optional)"
+        htmlFor="discharge-disposition-note"
+        error={errors.dispositionNote?.message}
+      >
+        <Input
+          id="discharge-disposition-note"
+          placeholder="e.g. Discharged with ambulance support / family request…"
+          {...register('dispositionNote')}
+        />
+      </Field>
+
       <div className="flex flex-wrap justify-end gap-2">
         {!billFinal && (
-          <Button variant="secondary" onClick={makeFinalBill} disabled={!signed || finalise.isPending}>
+          <Button
+            variant="secondary"
+            onClick={makeFinalBill}
+            disabled={!signed || finalise.isPending}
+          >
             {finalise.isPending ? 'Making bill…' : 'Make final bill'}
           </Button>
         )}
@@ -259,18 +420,45 @@ function Clearance({ admission, bill }: { admission: IpdAdmissionDetail; bill: I
   );
 }
 
-function Discharged({ admission, depositHeldMinor }: { admission: IpdAdmissionDetail; depositHeldMinor: number }) {
+function Discharged({
+  admission,
+  depositHeldMinor,
+}: {
+  admission: IpdAdmissionDetail;
+  depositHeldMinor: number;
+}) {
   const { hospital } = useSessionInfo();
+  const dispositionLabel = admission.dischargeDisposition
+    ? DISCHARGE_DISPOSITION_LABELS[admission.dischargeDisposition]
+    : DISCHARGE_DISPOSITION_LABELS.NORMAL;
   return (
     <>
-      <Alert tone={admission.dischargeReason ? 'warning' : 'success'} title={`Discharged on ${formatDateTime(admission.dischargedAt, hospital.timezone)}`}>
-        {admission.dischargeReason ? `Cleared with a balance unpaid: ${admission.dischargeReason}` : 'The bill was paid in full.'}
+      <Alert
+        tone={admission.dischargeReason ? 'warning' : 'success'}
+        title={`Discharged on ${formatDateTime(admission.dischargedAt, hospital.timezone)}`}
+      >
+        <p>
+          {admission.dischargeReason
+            ? `Cleared with a balance unpaid: ${admission.dischargeReason}`
+            : 'The bill was paid in full.'}
+        </p>
+        <p className="mt-1 text-caption">
+          Disposition: <strong>{dispositionLabel}</strong>
+          {admission.referralTo ? ` · Referred to: ${admission.referralTo}` : ''}
+          {admission.dispositionNote ? ` — ${admission.dispositionNote}` : ''}
+        </p>
       </Alert>
       {/* Money the hospital still holds for someone who has left: easy to forget at the desk. */}
       {depositHeldMinor > 0 && (
-        <Alert tone="warning" title={`${formatMoney(depositHeldMinor, hospital.currency)} of the deposit is still held`}>
+        <Alert
+          tone="warning"
+          title={`${formatMoney(depositHeldMinor, hospital.currency)} of the deposit is still held`}
+        >
           Refund it to the patient from the Bills and payments tab of{' '}
-          <Link href={`/patients/${admission.patientId}`} className="font-medium text-primary underline">
+          <Link
+            href={`/patients/${admission.patientId}`}
+            className="font-medium text-primary underline"
+          >
             their record
           </Link>
           .
@@ -289,7 +477,11 @@ function StayHeadSummary({ bill }: { bill: IpdRunningBillDetail }) {
       <h3 id="stay-heads-title" className="text-label font-semibold">
         Summary by head
       </h3>
-      <BillHeadSummary heads={bill.heads} payable={bill.payable} final={bill.billStatus === 'FINAL'} />
+      <BillHeadSummary
+        heads={bill.heads}
+        payable={bill.payable}
+        final={bill.billStatus === 'FINAL'}
+      />
     </section>
   );
 }
@@ -302,13 +494,19 @@ export function DischargePanel({ admission }: { admission: IpdAdmissionDetail })
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <section className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4" aria-labelledby="discharge-summary-title">
+      <section
+        className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4"
+        aria-labelledby="discharge-summary-title"
+      >
         <div className="flex items-center justify-between gap-2">
           <h2 id="discharge-summary-title" className="text-section-title">
             Discharge summary
           </h2>
           {admission.dischargeSummary && (
-            <Link href={`/ipd/${admission.id}/summary/print`} className={buttonClass('secondary', 'sm')}>
+            <Link
+              href={`/ipd/${admission.id}/summary/print`}
+              className={buttonClass('secondary', 'sm')}
+            >
               Print summary
             </Link>
           )}
@@ -322,7 +520,10 @@ export function DischargePanel({ admission }: { admission: IpdAdmissionDetail })
         )}
       </section>
 
-      <section className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4" aria-labelledby="discharge-clearance-title">
+      <section
+        className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4"
+        aria-labelledby="discharge-clearance-title"
+      >
         <h2 id="discharge-clearance-title" className="text-section-title">
           Bill and clearance
         </h2>
@@ -336,7 +537,9 @@ export function DischargePanel({ admission }: { admission: IpdAdmissionDetail })
           <>
             <StayBillTotals bill={bill} />
             <StayHeadSummary bill={bill} />
-            <p className="text-caption text-ink-muted">Billing or the ward in-charge makes the final bill and clears the patient.</p>
+            <p className="text-caption text-ink-muted">
+              Billing or the ward in-charge makes the final bill and clears the patient.
+            </p>
           </>
         )}
       </section>

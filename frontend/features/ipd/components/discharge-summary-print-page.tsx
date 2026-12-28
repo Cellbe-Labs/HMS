@@ -8,11 +8,14 @@ import { PageSkeleton } from '@/shared/components/skeleton';
 import { formatDate, formatDateTime } from '@/shared/lib/format';
 import { useSessionInfo } from '@/shared/lib/session-context';
 import { useAdmission } from '../hooks/use-ipd';
+import { DISCHARGE_DISPOSITION_LABELS } from '../types';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-1">
-      <h2 className="border-b border-border pb-1 text-[9pt] font-bold uppercase tracking-wider text-ink-muted">{title}</h2>
+      <h2 className="border-b border-border pb-1 text-[9pt] font-bold uppercase tracking-wider text-ink-muted">
+        {title}
+      </h2>
       <div className="whitespace-pre-line">{children}</div>
     </section>
   );
@@ -73,7 +76,9 @@ export function DischargeSummaryPrintPage({ id }: { id: string }) {
           </div>
           <div>
             <dt className="inline font-semibold">Discharged: </dt>
-            <dd className="inline">{admission.dischargedAt ? formatDate(admission.dischargedAt, tz) : 'Still admitted'}</dd>
+            <dd className="inline">
+              {admission.dischargedAt ? formatDate(admission.dischargedAt, tz) : 'Still admitted'}
+            </dd>
           </div>
           <div>
             <dt className="inline font-semibold">Ward and bed: </dt>
@@ -85,14 +90,28 @@ export function DischargeSummaryPrintPage({ id }: { id: string }) {
             <dt className="inline font-semibold">Admitting doctor: </dt>
             <dd className="inline">{admission.admittingDoctorName}</dd>
           </div>
+          {admission.dischargeDisposition && (
+            <div className="col-span-2">
+              <dt className="inline font-semibold">Disposition: </dt>
+              <dd className="inline">
+                {DISCHARGE_DISPOSITION_LABELS[admission.dischargeDisposition]}
+                {admission.referralTo ? ` (${admission.referralTo})` : ''}
+                {admission.dispositionNote ? ` — ${admission.dispositionNote}` : ''}
+              </dd>
+            </div>
+          )}
         </dl>
 
         <Section title="Reason for admission">{admission.reason}</Section>
         <Section title="Final diagnosis">{summary.finalDiagnosis}</Section>
         <Section title="Treatment given">{summary.treatmentGiven}</Section>
         <Section title="Condition at discharge">{summary.conditionAtDischarge}</Section>
-        {summary.medicinesAdvice && <Section title="Medicines to continue">{summary.medicinesAdvice}</Section>}
-        {summary.followUpAdvice && <Section title="Follow-up advice">{summary.followUpAdvice}</Section>}
+        {summary.medicinesAdvice && (
+          <Section title="Medicines to continue">{summary.medicinesAdvice}</Section>
+        )}
+        {summary.followUpAdvice && (
+          <Section title="Follow-up advice">{summary.followUpAdvice}</Section>
+        )}
 
         <div className="mt-10 flex justify-end">
           <div className="border-t border-ink pt-2 text-right">

@@ -13,7 +13,11 @@ export type IpdDoseStatus = (typeof IPD_DOSE_STATUSES)[number];
 export const idParams = z.object({ id: z.string().uuid() });
 export const noteParams = z.object({ id: z.string().uuid(), noteId: z.string().uuid() });
 export const orderParams = z.object({ id: z.string().uuid(), orderId: z.string().uuid() });
-export const doseParams = z.object({ id: z.string().uuid(), orderId: z.string().uuid(), doseId: z.string().uuid() });
+export const doseParams = z.object({
+  id: z.string().uuid(),
+  orderId: z.string().uuid(),
+  doseId: z.string().uuid(),
+});
 
 export const listAdmissionsQuery = z.object({
   status: z.enum(IPD_ADMISSION_STATUSES).optional(),
@@ -38,7 +42,10 @@ export const createIpdAdmissionSchema = z.object({
   depositMinor: z.number().int().nonnegative().max(1_000_000_000).optional(),
   depositMode: z.enum(['CASH', 'CARD', 'UPI', 'BANK_TRANSFER']).optional(),
   // When the patient came into the bed. Left out: now. Never in the future (checked in the service).
-  admittedAt: z.iso.datetime({ offset: true }).transform((v) => new Date(v)).optional(),
+  admittedAt: z.iso
+    .datetime({ offset: true })
+    .transform((v) => new Date(v))
+    .optional(),
 });
 
 export type CreateIpdAdmissionInput = z.infer<typeof createIpdAdmissionSchema>;
@@ -63,16 +70,25 @@ export const markIpdNoteErrorSchema = z.object({
 
 export type MarkIpdNoteErrorInput = z.infer<typeof markIpdNoteErrorSchema>;
 
-export const createIpdMedicationOrderSchema = z.object({
-  medicineId: z.string().uuid().optional().nullable(),
-  medicine: z.string().trim().min(1, 'Enter the medicine').max(200),
-  dose: z.string().trim().min(1, 'Enter the dose').max(200),
-  route: z.string().trim().max(200).optional(),
-  frequency: z.string().trim().min(1, 'Enter how often it is given').max(200),
-  instructions: z.string().trim().max(4000).optional().nullable(),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the start date'),
-  stopDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the stop date').optional().nullable(),
-}).refine((d) => !d.stopDate || d.stopDate >= d.startDate, { path: ['stopDate'], message: 'The stop date is before the start date' });
+export const createIpdMedicationOrderSchema = z
+  .object({
+    medicineId: z.string().uuid().optional().nullable(),
+    medicine: z.string().trim().min(1, 'Enter the medicine').max(200),
+    dose: z.string().trim().min(1, 'Enter the dose').max(200),
+    route: z.string().trim().max(200).optional(),
+    frequency: z.string().trim().min(1, 'Enter how often it is given').max(200),
+    instructions: z.string().trim().max(4000).optional().nullable(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the start date'),
+    stopDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the stop date')
+      .optional()
+      .nullable(),
+  })
+  .refine((d) => !d.stopDate || d.stopDate >= d.startDate, {
+    path: ['stopDate'],
+    message: 'The stop date is before the start date',
+  });
 
 export type CreateIpdMedicationOrderInput = z.infer<typeof createIpdMedicationOrderSchema>;
 
@@ -115,17 +131,53 @@ export const finaliseIpdBillSchema = z.object({ version });
 
 export type FinaliseIpdBillInput = z.infer<typeof finaliseIpdBillSchema>;
 
-export const dischargeIpdAdmissionSchema = z.object({
-  version,
-  // Needed only when a balance is still unpaid: why the patient is cleared anyway.
-  unpaidReason: z.string().trim().min(1).max(500).optional().nullable(),
-});
+export const IPD_DISCHARGE_DISPOSITIONS = ['NORMAL', 'LAMA', 'REFERRED_OUT', 'DECEASED'] as const;
+export type IpdDischargeDisposition = (typeof IPD_DISCHARGE_DISPOSITIONS)[number];
 
-export type DischargeIpdAdmissionInput = z.infer<typeof dischargeIpdAdmissionSchema>;
+export const dischargeIpdAdmissionSchema = z
+  .object({
+    version,
+    // Needed only when a balance is still unpaid: why the patient is cleared anyway.
+    unpaidReason: z.string().trim().min(1).max(500).optional().nullable(),
+    disposition: z.enum(IPD_DISCHARGE_DISPOSITIONS).default('NORMAL'),
+    referralTo: z
+      .string()
+      .trim()
+      .max(255)
+      .nullish()
+      .transform((v) => v || null),
+    dispositionNote: z
+      .string()
+      .trim()
+      .max(500)
+      .nullish()
+      .transform((v) => v || null),
+  })
+  .superRefine((data, ctx) => {
+    if (data.disposition === 'REFERRED_OUT' && !data.referralTo) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['referralTo'],
+        message: 'Enter the hospital or facility the patient is referred to',
+      });
+    }
+  });
+
+export type DischargeIpdAdmissionInput = {
+  version: number;
+  unpaidReason?: string | null;
+  disposition?: IpdDischargeDisposition;
+  referralTo?: string | null;
+  dispositionNote?: string | null;
+};
 
 export const admissionEstimateQuery = z.object({
   bedType: z.enum(['GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU'], { error: 'Choose the bed type' }),
-  days: z.coerce.number({ error: 'Enter the expected days' }).int('Enter whole days').min(1, 'At least 1 day').max(365, 'At most 365 days'),
+  days: z.coerce
+    .number({ error: 'Enter the expected days' })
+    .int('Enter whole days')
+    .min(1, 'At least 1 day')
+    .max(365, 'At most 365 days'),
   packageId: z.string().uuid().optional(),
 });
 export type AdmissionEstimateQuery = z.infer<typeof admissionEstimateQuery>;

@@ -23,16 +23,34 @@ import {
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/features/settings", () => ({
-  useHospital: () => ({ isPending: false, isError: false, data: { name: "Test Hospital", state: "Karnataka" } }),
+  useHospital: () => ({
+    isPending: false,
+    isError: false,
+    data: { name: "Test Hospital", state: "Karnataka" },
+  }),
 }));
 
-const pharmacist = ["pharmacy.read", "pharmacy.medicines.manage", "pharmacy.purchases.create", "pharmacy.dispense", "pharmacy.returns.create"];
+const pharmacist = [
+  "pharmacy.read",
+  "pharmacy.medicines.manage",
+  "pharmacy.purchases.create",
+  "pharmacy.dispense",
+  "pharmacy.returns.create",
+];
 const page = <T,>(data: T[]) => ({ data, meta: { page: 1, pageSize: 25, total: data.length } });
-const details = { "med-1": mockMedicineDetail, "med-2": mockCetirizine, "med-3": mockAllergyMedicine } as const;
+const details = {
+  "med-1": mockMedicineDetail,
+  "med-2": mockCetirizine,
+  "med-3": mockAllergyMedicine,
+} as const;
 
 function stubMedicines() {
-  vi.spyOn(pharmacyApi, "listMedicines").mockResolvedValue(page([mockMedicineSummary, { ...mockAllergyMedicine, batchesCount: 1 }]));
-  vi.spyOn(pharmacyApi, "getMedicine").mockImplementation(async (id) => details[id as keyof typeof details]);
+  vi.spyOn(pharmacyApi, "listMedicines").mockResolvedValue(
+    page([mockMedicineSummary, { ...mockAllergyMedicine, batchesCount: 1 }]),
+  );
+  vi.spyOn(pharmacyApi, "getMedicine").mockImplementation(
+    async (id) => details[id as keyof typeof details],
+  );
 }
 
 describe("PharmacyOverviewPage", () => {
@@ -49,7 +67,11 @@ describe("PharmacyOverviewPage", () => {
 
 describe("PharmacyOverviewPage without reports.revenue", () => {
   it("shows the number of sales but no money totals", async () => {
-    vi.spyOn(pharmacyApi, "getOverview").mockResolvedValue({ ...mockPharmacyOverview, todaySalesMinor: null, totalStockValueMinor: null });
+    vi.spyOn(pharmacyApi, "getOverview").mockResolvedValue({
+      ...mockPharmacyOverview,
+      todaySalesMinor: null,
+      totalStockValueMinor: null,
+    });
     vi.spyOn(pharmacyApi, "listMedicines").mockResolvedValue(page([mockMedicineSummary]));
     vi.spyOn(pharmacyApi, "listBatches").mockResolvedValue(page([mockBatchSummary]));
     renderWithApp(<PharmacyOverviewPage />, { permissions: pharmacist });
@@ -78,7 +100,14 @@ describe("MedicinesPage", () => {
 
     await vi.waitFor(() =>
       expect(create).toHaveBeenCalledWith(
-        expect.objectContaining({ code: "CET10", name: "Cetirizine 10mg", priceMinor: 1050, taxPercent: 5, hsnCode: "3004", genericName: null }),
+        expect.objectContaining({
+          code: "CET10",
+          name: "Cetirizine 10mg",
+          priceMinor: 1050,
+          taxPercent: 5,
+          hsnCode: "3004",
+          genericName: null,
+        }),
         expect.any(String),
       ),
     );
@@ -89,7 +118,9 @@ describe("DispenseFormDialog", () => {
   function setup() {
     stubMedicines();
     vi.spyOn(pharmacyApi, "getPrescription").mockResolvedValue(mockPrescriptionDetail);
-    renderWithApp(<DispenseFormDialog visitId="visit-1" onClose={vi.fn()} />, { permissions: pharmacist });
+    renderWithApp(<DispenseFormDialog visitId="visit-1" onClose={vi.fn()} />, {
+      permissions: pharmacist,
+    });
     return userEvent.setup();
   }
 
@@ -111,12 +142,19 @@ describe("DispenseFormDialog", () => {
 
     expect(await within(dialog).findByText("Allergy warning")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Dispense medicines" }));
-    expect(await within(dialog).findByText("Give the reason for giving a different medicine")).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText("Give the reason for giving a different medicine"),
+    ).toBeInTheDocument();
     expect(dispense).not.toHaveBeenCalled();
 
-    await user.type(within(dialog).getByLabelText(/Reason for a different medicine/), "Paracetamol out of stock");
+    await user.type(
+      within(dialog).getByLabelText(/Reason for a different medicine/),
+      "Paracetamol out of stock",
+    );
     await user.click(within(dialog).getByRole("button", { name: "Dispense medicines" }));
-    expect(await within(dialog).findByText("Give the reason to dispense anyway")).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText("Give the reason to dispense anyway"),
+    ).toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText(/Reason to dispense anyway/), "Doctor confirmed");
     await user.click(within(dialog).getByRole("button", { name: "Dispense medicines" }));
@@ -129,7 +167,15 @@ describe("DispenseFormDialog", () => {
           allergyOverrideReason: "Doctor confirmed",
           prescriberName: null,
           prescriberRegistrationNumber: null,
-          items: [{ prescriptionItemId: "item-1", medicineId: "med-3", batchId: "batch-3", quantity: 1, substitutionReason: "Paracetamol out of stock" }],
+          items: [
+            {
+              prescriptionItemId: "item-1",
+              medicineId: "med-3",
+              batchId: "batch-3",
+              quantity: 1,
+              substitutionReason: "Paracetamol out of stock",
+            },
+          ],
         },
         expect.any(String),
       ),
@@ -144,7 +190,11 @@ describe("DispenseFormDialog", () => {
         new ApiError(422, {
           code: "ALLERGY_WARNING",
           message: "The patient has a recorded allergy",
-          details: { allergyWarnings: [{ medicineId: "med-1", medicine: "Paracetamol 500mg", allergens: ["Paracetamol"] }] },
+          details: {
+            allergyWarnings: [
+              { medicineId: "med-1", medicine: "Paracetamol 500mg", allergens: ["Paracetamol"] },
+            ],
+          },
         }),
       )
       .mockResolvedValueOnce(mockSaleDetail);
@@ -152,10 +202,17 @@ describe("DispenseFormDialog", () => {
     await user.click(await within(dialog).findByLabelText("Dispense Cetirizine 10mg"));
     await user.click(within(dialog).getByRole("button", { name: "Dispense medicines" }));
 
-    expect(await within(dialog).findByText("Not given: the patient is allergic")).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText("Not given: the patient is allergic"),
+    ).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText(/Reason to dispense anyway/), "Tolerated before");
     await user.click(within(dialog).getByRole("button", { name: "Dispense medicines" }));
-    await vi.waitFor(() => expect(dispense).toHaveBeenLastCalledWith(expect.objectContaining({ allergyOverrideReason: "Tolerated before" }), expect.any(String)));
+    await vi.waitFor(() =>
+      expect(dispense).toHaveBeenLastCalledWith(
+        expect.objectContaining({ allergyOverrideReason: "Tolerated before" }),
+        expect.any(String),
+      ),
+    );
   });
 });
 
@@ -175,7 +232,12 @@ describe("NewSalePage", () => {
     await user.click(screen.getByRole("button", { name: "Record sale" }));
     await vi.waitFor(() =>
       expect(create).toHaveBeenCalledWith(
-        { patientId: null, note: null, allergyOverrideReason: null, items: [{ medicineId: "med-1", batchId: "batch-2", quantity: 2 }] },
+        {
+          patientId: null,
+          note: null,
+          allergyOverrideReason: null,
+          items: [{ medicineId: "med-1", batchId: "batch-2", quantity: 2 }],
+        },
         expect.any(String),
       ),
     );
@@ -196,7 +258,9 @@ describe("SaleReturnPage", () => {
       createdAt: "2026-10-22T10:00:00.000Z",
       lines: [],
     });
-    renderWithApp(<SaleReturnPage saleId="sale-1" />, { permissions: ["pharmacy.read", "pharmacy.returns.create"] });
+    renderWithApp(<SaleReturnPage saleId="sale-1" />, {
+      permissions: ["pharmacy.read", "pharmacy.returns.create"],
+    });
     const user = userEvent.setup();
     const qty = await screen.findByLabelText("Paracetamol 500mg");
 
@@ -211,7 +275,14 @@ describe("SaleReturnPage", () => {
     expect(screen.getByLabelText("Refund for Paracetamol 500mg")).toHaveTextContent("₹52.50");
     await user.click(screen.getByRole("button", { name: "Record return" }));
     await vi.waitFor(() =>
-      expect(create).toHaveBeenCalledWith({ saleId: "sale-1", reason: "Not needed", items: [{ saleLineId: "sl-1", medicineId: "med-1", batchId: "batch-1", quantity: 2 }] }, expect.any(String)),
+      expect(create).toHaveBeenCalledWith(
+        {
+          saleId: "sale-1",
+          reason: "Not needed",
+          items: [{ saleLineId: "sl-1", medicineId: "med-1", batchId: "batch-1", quantity: 2 }],
+        },
+        expect.any(String),
+      ),
     );
   });
 });
@@ -222,11 +293,19 @@ describe("SaleReturnPage after an earlier return", () => {
       ...mockSaleDetail,
       lines: [
         { ...mockSaleDetail.lines[0], returnedQuantity: 3 },
-        { ...mockSaleDetail.lines[0], id: "sl-2", medicineName: "Cetirizine 10mg", medicineId: "med-2", returnedQuantity: 5 },
+        {
+          ...mockSaleDetail.lines[0],
+          id: "sl-2",
+          medicineName: "Cetirizine 10mg",
+          medicineId: "med-2",
+          returnedQuantity: 5,
+        },
       ],
     });
     const create = vi.spyOn(pharmacyApi, "createReturn");
-    renderWithApp(<SaleReturnPage saleId="sale-1" />, { permissions: ["pharmacy.read", "pharmacy.returns.create"] });
+    renderWithApp(<SaleReturnPage saleId="sale-1" />, {
+      permissions: ["pharmacy.read", "pharmacy.returns.create"],
+    });
     const user = userEvent.setup();
     const qty = await screen.findByLabelText("Paracetamol 500mg");
     expect(screen.getByText("Up to 2")).toBeInTheDocument();
@@ -255,5 +334,32 @@ describe("SaleDetailPage", () => {
     expect(within(summary).getByText("₹3.12")).toBeInTheDocument();
     expect(screen.getByText("BILL-26-27-00042")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Return medicines" })).not.toBeInTheDocument();
+  });
+
+  it("quick-scans a batch number on NewSalePage to fill the line and increment on repeat scan", async () => {
+    vi.spyOn(pharmacyApi, "listMedicines").mockResolvedValue(page([mockMedicineSummary]));
+    vi.spyOn(pharmacyApi, "getMedicine").mockResolvedValue(mockMedicineDetail);
+    const listBatches = vi
+      .spyOn(pharmacyApi, "listBatches")
+      .mockResolvedValue(page([mockBatchSummary]));
+
+    const user = userEvent.setup();
+    renderWithApp(<NewSalePage />, { permissions: ["pharmacy.read", "pharmacy.dispense"] });
+
+    const scanInput = await screen.findByLabelText(/Barcode \/ code quick scan/);
+    await user.type(scanInput, `${mockBatchSummary.batchNumber}{Enter}`);
+
+    await vi.waitFor(() =>
+      expect(listBatches).toHaveBeenCalledWith({
+        page: 1,
+        pageSize: 10,
+        search: mockBatchSummary.batchNumber,
+        inStock: true,
+      }),
+    );
+    await vi.waitFor(() => expect(screen.getByLabelText(/^Quantity/)).toHaveValue("1"));
+
+    await user.type(scanInput, `${mockBatchSummary.batchNumber}{Enter}`);
+    await vi.waitFor(() => expect(screen.getByLabelText(/^Quantity/)).toHaveValue("2"));
   });
 });

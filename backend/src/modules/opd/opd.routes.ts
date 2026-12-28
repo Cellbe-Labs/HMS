@@ -12,4 +12,8 @@ r.patch('/opd/visits/:id', consult, c.save);
 r.post('/opd/visits/:id/complete', consult, c.complete);
 r.post('/opd/visits/:id/bill', { permission: 'opd.visits.bill' }, c.makeBill);
 
+r.get('/opd/templates', { permission: 'opd.read' }, c.listTemplates);
+r.post('/opd/templates', consult, c.createTemplate);
+r.delete('/opd/templates/:id', consult, c.deleteTemplate);
+
 export const opdRoutes = r.router;

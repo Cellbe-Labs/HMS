@@ -75,7 +75,9 @@ describe("OpdVisitsPage", () => {
 
     expect(await screen.findByRole("heading", { name: "OPD visits" })).toBeInTheDocument();
     // Each visit opens from its date; visit numbers are not shown in the list.
-    await vi.waitFor(() => expect(document.querySelector('a[href="/opd/visits/visit-1"]')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(document.querySelector('a[href="/opd/visits/visit-1"]')).not.toBeNull(),
+    );
     expect(document.querySelector('a[href="/opd/visits/visit-2"]')).not.toBeNull();
     expect(screen.queryByText("OPD-2026-0001")).not.toBeInTheDocument();
 
@@ -146,7 +148,9 @@ describe("VisitDetailPage", () => {
     const confirmBtn = within(dialog).getByRole("button", { name: /Finish and lock/i });
     await user.click(confirmBtn);
 
-    expect(await screen.findByText("Diagnosis is required before finishing the visit.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Diagnosis is required before finishing the visit."),
+    ).toBeInTheDocument();
     expect(completeSpy).not.toHaveBeenCalled();
   });
 
@@ -166,19 +170,76 @@ describe("VisitDetailPage", () => {
     expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Finish visit/i })).not.toBeInTheDocument();
   });
+
+  it("alerts in real time when a prescribed medicine matches a patient drug allergy and applies prescription templates", async () => {
+    vi.spyOn(opdApi, "get").mockResolvedValue({ ...FIXTURE_OPD_VISIT, medicines: [] });
+    vi.spyOn(patientsApi, "get").mockResolvedValue({
+      ...mockPatient,
+      noKnownAllergies: false,
+      allergies: [
+        {
+          id: "all-1",
+          kind: "DRUG",
+          allergen: "Amoxicillin",
+          reaction: "Rash",
+          severity: "SEVERE",
+        },
+      ],
+    });
+    vi.spyOn(opdApi, "listTemplates").mockResolvedValue([
+      {
+        id: "tpl-1",
+        name: "Bacterial URI",
+        diagnosis: "Bacterial pharyngitis",
+        icd10Code: "J02.9",
+        advice: "Warm salt gargles",
+        isShared: true,
+        doctorId: "doc-1",
+        createdAt: "2026-11-01T10:00:00Z",
+        medicines: [
+          {
+            medicine: "Amoxicillin 500 mg",
+            dose: "500 mg",
+            frequency: "1-0-1",
+            duration: "5 days",
+            instructions: null,
+          },
+        ],
+      },
+    ]);
+
+    const user = userEvent.setup();
+    renderWithApp(<VisitDetailPage visitId="visit-1" />, {
+      permissions: ["opd.read", "opd.consult", "patients.read"],
+    });
+
+    const tplSelect = await screen.findByLabelText("Prescription template");
+    await user.selectOptions(tplSelect, "tpl-1");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText("Allergy warning on prescribed medicine")).toBeInTheDocument();
+    expect(screen.getByText(/Matches allergy: Amoxicillin/)).toBeInTheDocument();
+  });
 });
 
 describe("View bill link", () => {
   it("shows View bill only with billing.read", async () => {
     vi.spyOn(opdApi, "get").mockResolvedValue({ ...FIXTURE_COMPLETED_VISIT, billId: "bill-1" });
     vi.spyOn(patientsApi, "get").mockResolvedValue(mockPatient);
-    const { unmount } = renderWithApp(<VisitDetailPage visitId="visit-2" />, { permissions: ["opd.read", "patients.read"] });
+    const { unmount } = renderWithApp(<VisitDetailPage visitId="visit-2" />, {
+      permissions: ["opd.read", "patients.read"],
+    });
     expect(await screen.findByRole("link", { name: /Print prescription/i })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "View bill" })).not.toBeInTheDocument();
     unmount();
 
-    renderWithApp(<VisitDetailPage visitId="visit-2" />, { permissions: ["opd.read", "patients.read", "billing.read"] });
-    expect(await screen.findByRole("link", { name: "View bill" })).toHaveAttribute("href", "/billing/bill-1");
+    renderWithApp(<VisitDetailPage visitId="visit-2" />, {
+      permissions: ["opd.read", "patients.read", "billing.read"],
+    });
+    expect(await screen.findByRole("link", { name: "View bill" })).toHaveAttribute(
+      "href",
+      "/billing/bill-1",
+    );
   });
 });
 

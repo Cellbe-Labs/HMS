@@ -10,6 +10,7 @@ import { patientsApi } from "@/features/patients";
 import { labApi } from "./api/lab-api";
 import { LabOrdersTable } from "./components/lab-orders-table";
 import { LabReportPrintPage } from "./components/lab-report-print-page";
+import { LabWorklistPage } from "./components/lab-worklist-page";
 import { OrderDetailPage } from "./components/order-detail-page";
 import {
   FIXTURE_LAB_ORDER_COLLECTED,
@@ -17,8 +18,28 @@ import {
   FIXTURE_LAB_ORDER_VERIFIED,
 } from "./test-fixtures";
 
-const hospital = { id: "h1", name: "City Hospital", legalName: null, logoUrl: "/api/v1/public/hospital/logo/logo-1.png", addressLine1: null, addressLine2: null, city: null, state: null, postalCode: null, phone: null, email: null, website: null, taxNumber: null, registrationNumber: null };
-vi.mock("@/features/settings", () => ({ useHospital: () => ({ isPending: false, isError: false, data: hospital }) }));
+const pushMock = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock }) }));
+
+const hospital = {
+  id: "h1",
+  name: "City Hospital",
+  legalName: null,
+  logoUrl: "/api/v1/public/hospital/logo/logo-1.png",
+  addressLine1: null,
+  addressLine2: null,
+  city: null,
+  state: null,
+  postalCode: null,
+  phone: null,
+  email: null,
+  website: null,
+  taxNumber: null,
+  registrationNumber: null,
+};
+vi.mock("@/features/settings", () => ({
+  useHospital: () => ({ isPending: false, isError: false, data: hospital }),
+}));
 
 const mockSession: SessionInfo = {
   userId: "user-1",
@@ -78,7 +99,14 @@ describe("Lab Feature Components", () => {
   describe("OrderDetailPage", () => {
     it("renders order details, specimen information, and action buttons", async () => {
       vi.spyOn(labApi, "getOrder").mockResolvedValue(FIXTURE_LAB_ORDER_COLLECTED);
-      vi.spyOn(patientsApi, "get").mockResolvedValue({ id: "pat-1", mrn: "MRN-0001", fullName: "Aarav Sharma", gender: "MALE", allergies: [{ allergen: "Penicillin", severity: "SEVERE" }], noKnownAllergies: false } as never);
+      vi.spyOn(patientsApi, "get").mockResolvedValue({
+        id: "pat-1",
+        mrn: "MRN-0001",
+        fullName: "Aarav Sharma",
+        gender: "MALE",
+        allergies: [{ allergen: "Penicillin", severity: "SEVERE" }],
+        noKnownAllergies: false,
+      } as never);
 
       render(
         <Wrapper>
@@ -118,19 +146,29 @@ describe("Lab Feature Components", () => {
   });
 
   describe("Verifying", () => {
-    const resultEntered = { ...FIXTURE_LAB_ORDER_VERIFIED, status: "RESULT_ENTERED" as const, verifiedAt: null };
+    const resultEntered = {
+      ...FIXTURE_LAB_ORDER_VERIFIED,
+      status: "RESULT_ENTERED" as const,
+      verifiedAt: null,
+    };
 
     it("asks in the app, not a browser pop-up, before releasing results", async () => {
       vi.spyOn(labApi, "getOrder").mockResolvedValue(resultEntered);
       const verify = vi.spyOn(labApi, "verifyOrder").mockResolvedValue(FIXTURE_LAB_ORDER_VERIFIED);
       const confirmSpy = vi.spyOn(window, "confirm");
-      renderWithApp(<OrderDetailPage orderId="ord-1" />, { permissions: ["lab.read", "lab.results.verify"] });
+      renderWithApp(<OrderDetailPage orderId="ord-1" />, {
+        permissions: ["lab.read", "lab.results.verify"],
+      });
 
       await userEvent.click(await screen.findByRole("button", { name: "Verify results" }));
       expect(verify).not.toHaveBeenCalled();
-      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Verify and release" }));
+      await userEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Verify and release" }),
+      );
 
-      await vi.waitFor(() => expect(verify).toHaveBeenCalledWith("ord-1", resultEntered.version, expect.any(String)));
+      await vi.waitFor(() =>
+        expect(verify).toHaveBeenCalledWith("ord-1", resultEntered.version, expect.any(String)),
+      );
       expect(confirmSpy).not.toHaveBeenCalled();
     });
 
@@ -143,24 +181,68 @@ describe("Lab Feature Components", () => {
           details: null,
         }),
       );
-      renderWithApp(<OrderDetailPage orderId="ord-1" />, { permissions: ["lab.read", "lab.results.verify"] });
+      renderWithApp(<OrderDetailPage orderId="ord-1" />, {
+        permissions: ["lab.read", "lab.results.verify"],
+      });
 
       await userEvent.click(await screen.findByRole("button", { name: "Verify results" }));
-      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Verify and release" }));
+      await userEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Verify and release" }),
+      );
 
-      await vi.waitFor(() => expect(verify).toHaveBeenCalledWith("ord-1", resultEntered.version, expect.any(String)));
+      await vi.waitFor(() =>
+        expect(verify).toHaveBeenCalledWith("ord-1", resultEntered.version, expect.any(String)),
+      );
       const title = await screen.findByText("Someone else must verify these results");
-      expect(title.closest('[role="alert"]')).toHaveTextContent("someone else in the lab must verify it");
+      expect(title.closest('[role="alert"]')).toHaveTextContent(
+        "someone else in the lab must verify it",
+      );
     });
 
     it("shows the value a correction replaced", async () => {
       const corrected = structuredClone(FIXTURE_LAB_ORDER_VERIFIED);
       corrected.hasCritical = false;
-      corrected.items[0]!.results[0] = { ...corrected.items[0]!.results[0]!, value: "13.2", flag: "NORMAL", isCorrected: true, correctionReason: "Clerical error", previousValue: "6.8" };
+      corrected.items[0]!.results[0] = {
+        ...corrected.items[0]!.results[0]!,
+        value: "13.2",
+        flag: "NORMAL",
+        isCorrected: true,
+        correctionReason: "Clerical error",
+        previousValue: "6.8",
+      };
       vi.spyOn(labApi, "getOrder").mockResolvedValue(corrected);
       renderWithApp(<OrderDetailPage orderId="ord-1" />, { permissions: ["lab.read"] });
 
-      expect(await screen.findByText(/Corrected from 6.8 \(Reason: Clerical error\)/)).toBeInTheDocument();
+      expect(
+        await screen.findByText(/Corrected from 6.8 \(Reason: Clerical error\)/),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe("LabWorklistPage barcode scan", () => {
+    it("opens the matched order when scanning a sample or order barcode", async () => {
+      pushMock.mockReset();
+      const listOrders = vi.spyOn(labApi, "listOrders").mockResolvedValue({
+        data: [FIXTURE_LAB_ORDER_SUMMARY],
+        meta: { page: 1, pageSize: 25, total: 1 },
+      });
+
+      const user = userEvent.setup();
+      renderWithApp(<LabWorklistPage />, { permissions: ["lab.read"] });
+
+      const scanBox = await screen.findByLabelText("Search or scan lab barcode");
+      await user.type(scanBox, `${FIXTURE_LAB_ORDER_SUMMARY.orderNumber}{Enter}`);
+
+      await vi.waitFor(() =>
+        expect(listOrders).toHaveBeenCalledWith({
+          page: 1,
+          pageSize: 5,
+          search: FIXTURE_LAB_ORDER_SUMMARY.orderNumber,
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(pushMock).toHaveBeenCalledWith(`/lab/orders/${FIXTURE_LAB_ORDER_SUMMARY.id}`),
+      );
     });
   });
 });

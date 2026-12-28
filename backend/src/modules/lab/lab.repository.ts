@@ -84,7 +84,12 @@ export const labRepository = {
     });
   },
 
-  async updateTest(id: string, data: Prisma.LabTestUncheckedUpdateInput, expectedVersion: number | undefined, db: Db) {
+  async updateTest(
+    id: string,
+    data: Prisma.LabTestUncheckedUpdateInput,
+    expectedVersion: number | undefined,
+    db: Db,
+  ) {
     return db.labTest.update({
       where: { id, ...versionWhere(expectedVersion) },
       data: { ...data, ...bumpVersion },
@@ -121,7 +126,10 @@ export const labRepository = {
     }>,
     db: Db,
   ) {
-    const existing = await db.labTestParameter.findMany({ where: { testId, branchId }, select: { id: true, name: true } });
+    const existing = await db.labTestParameter.findMany({
+      where: { testId, branchId },
+      select: { id: true, name: true },
+    });
     const byName = new Map(existing.map((p) => [p.name.trim().toLowerCase(), p.id]));
     const kept = new Set<string>();
 
@@ -154,16 +162,27 @@ export const labRepository = {
       if (matchId && !kept.has(matchId)) {
         kept.add(matchId);
         await db.labTestRange.deleteMany({ where: { parameterId: matchId } });
-        await db.labTestParameter.update({ where: { id: matchId }, data: { ...fields, ranges: { create: ranges } } });
+        await db.labTestParameter.update({
+          where: { id: matchId },
+          data: { ...fields, ranges: { create: ranges } },
+        });
       } else {
         await db.labTestParameter.create({
-          data: { ...fields, hospitalId, branchId, testId, createdBy: userId, ranges: { create: ranges } },
+          data: {
+            ...fields,
+            hospitalId,
+            branchId,
+            testId,
+            createdBy: userId,
+            ranges: { create: ranges },
+          },
         });
       }
     }
 
     const dropped = existing.filter((p) => !kept.has(p.id)).map((p) => p.id);
-    if (dropped.length > 0) await db.labTestParameter.deleteMany({ where: { id: { in: dropped } } });
+    if (dropped.length > 0)
+      await db.labTestParameter.deleteMany({ where: { id: { in: dropped } } });
   },
 
   // Names of this test's parameters that already have results and so cannot be removed.
@@ -207,11 +226,20 @@ export const labRepository = {
     });
   },
 
-  async findOrderBySource(branchId: string, source: 'OPD' | 'IPD' | 'WALK_IN', sourceId: string, db: Db = prisma) {
+  async findOrderBySource(
+    branchId: string,
+    source: 'OPD' | 'IPD' | 'WALK_IN',
+    sourceId: string,
+    db: Db = prisma,
+  ) {
     return db.labOrder.findFirst({ where: { branchId, source, sourceId }, select: { id: true } });
   },
 
-  async createOrder(data: Prisma.LabOrderUncheckedCreateInput, items: Prisma.LabOrderItemUncheckedCreateWithoutOrderInput[], db: Db) {
+  async createOrder(
+    data: Prisma.LabOrderUncheckedCreateInput,
+    items: Prisma.LabOrderItemUncheckedCreateWithoutOrderInput[],
+    db: Db,
+  ) {
     return db.labOrder.create({
       data: {
         ...data,
@@ -223,7 +251,12 @@ export const labRepository = {
     });
   },
 
-  async updateOrder(id: string, data: Prisma.LabOrderUncheckedUpdateInput, expectedVersion: number | undefined, db: Db) {
+  async updateOrder(
+    id: string,
+    data: Prisma.LabOrderUncheckedUpdateInput,
+    expectedVersion: number | undefined,
+    db: Db,
+  ) {
     return db.labOrder.update({
       where: { id, ...versionWhere(expectedVersion) },
       data: { ...data, ...bumpVersion },
@@ -269,7 +302,12 @@ export const labRepository = {
     return db.labResult.create({ data });
   },
 
-  async listOrders(branchId: string, query: ListLabOrdersQuery, matchingPatientIds?: string[], now: Date = new Date()) {
+  async listOrders(
+    branchId: string,
+    query: ListLabOrdersQuery,
+    matchingPatientIds?: string[],
+    now: Date = new Date(),
+  ) {
     const dateFilter: Prisma.DateTimeFilter | undefined =
       query.from || query.to
         ? {
@@ -285,9 +323,24 @@ export const labRepository = {
       ...(matchingPatientIds ? { patientId: { in: matchingPatientIds } } : {}),
       ...(query.source ? { source: query.source } : {}),
       ...(dateFilter ? { createdAt: dateFilter } : {}),
-      ...(query.search ? { orderNumber: { contains: query.search, mode: 'insensitive' } } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { orderNumber: { contains: query.search, mode: 'insensitive' } },
+              {
+                items: {
+                  some: {
+                    sample: { sampleNumber: { contains: query.search, mode: 'insensitive' } },
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
       ...(query.outsource === 'OUTSOURCED' ? { items: { some: outsourcedPending } } : {}),
-      ...(query.outsource === 'OVERDUE' ? { items: { some: { ...outsourcedPending, outsourceExpectedAt: { lt: now } } } } : {}),
+      ...(query.outsource === 'OVERDUE'
+        ? { items: { some: { ...outsourcedPending, outsourceExpectedAt: { lt: now } } } }
+        : {}),
     };
 
     const [rows, total] = await prisma.$transaction([
@@ -295,7 +348,13 @@ export const labRepository = {
         where,
         include: {
           items: {
-            select: { id: true, status: true, outsourcedAt: true, outsourceReceivedAt: true, outsourceExpectedAt: true },
+            select: {
+              id: true,
+              status: true,
+              outsourcedAt: true,
+              outsourceReceivedAt: true,
+              outsourceExpectedAt: true,
+            },
           },
           results: {
             select: { id: true, flag: true, previousResultId: true },
@@ -316,7 +375,14 @@ export const labRepository = {
     itemIds: string[],
     data: Pick<
       Prisma.LabOrderItemUncheckedUpdateManyInput,
-      'outsourceLabName' | 'outsourcedAt' | 'outsourcedBy' | 'outsourceExpectedAt' | 'outsourceReference' | 'outsourceReceivedAt' | 'outsourceReceivedBy' | 'updatedBy'
+      | 'outsourceLabName'
+      | 'outsourcedAt'
+      | 'outsourcedBy'
+      | 'outsourceExpectedAt'
+      | 'outsourceReference'
+      | 'outsourceReceivedAt'
+      | 'outsourceReceivedBy'
+      | 'updatedBy'
     >,
     db: Db,
   ) {
@@ -327,7 +393,13 @@ export const labRepository = {
     itemId: string,
     data: Pick<
       Prisma.LabOrderItemUncheckedUpdateInput,
-      'outsideReportKey' | 'outsideReportFileName' | 'outsideReportMimeType' | 'outsideReportSizeBytes' | 'outsideReportUploadedAt' | 'outsideReportUploadedBy' | 'updatedBy'
+      | 'outsideReportKey'
+      | 'outsideReportFileName'
+      | 'outsideReportMimeType'
+      | 'outsideReportSizeBytes'
+      | 'outsideReportUploadedAt'
+      | 'outsideReportUploadedBy'
+      | 'updatedBy'
     >,
     db: Db,
   ) {
@@ -342,7 +414,10 @@ export const labRepository = {
 
   async findPackagesByIds(branchId: string, ids: string[], db: Db = prisma) {
     if (ids.length === 0) return [];
-    return db.labPackage.findMany({ where: { branchId, id: { in: ids } }, include: packageInclude });
+    return db.labPackage.findMany({
+      where: { branchId, id: { in: ids } },
+      include: packageInclude,
+    });
   },
 
   async findPackageByServiceId(branchId: string, serviceId: string, db: Db = prisma) {
@@ -351,14 +426,22 @@ export const labRepository = {
 
   async findPackagesByServiceIds(branchId: string, serviceIds: string[], db: Db = prisma) {
     if (serviceIds.length === 0) return [];
-    return db.labPackage.findMany({ where: { branchId, serviceId: { in: serviceIds } }, include: packageInclude });
+    return db.labPackage.findMany({
+      where: { branchId, serviceId: { in: serviceIds } },
+      include: packageInclude,
+    });
   },
 
   async createPackage(data: Prisma.LabPackageUncheckedCreateInput, db: Db) {
     return db.labPackage.create({ data, include: packageInclude });
   },
 
-  async updatePackage(id: string, data: Prisma.LabPackageUncheckedUpdateInput, expectedVersion: number | undefined, db: Db) {
+  async updatePackage(
+    id: string,
+    data: Prisma.LabPackageUncheckedUpdateInput,
+    expectedVersion: number | undefined,
+    db: Db,
+  ) {
     return db.labPackage.update({
       where: { id, ...versionWhere(expectedVersion) },
       data: { ...data, ...bumpVersion },
@@ -367,10 +450,25 @@ export const labRepository = {
   },
 
   // The package's tests in the given order. Order items copy the test, so nothing points at these rows.
-  async replacePackageTests(packageId: string, hospitalId: string, branchId: string, userId: string, testIds: string[], db: Db) {
+  async replacePackageTests(
+    packageId: string,
+    hospitalId: string,
+    branchId: string,
+    userId: string,
+    testIds: string[],
+    db: Db,
+  ) {
     await db.labPackageTest.deleteMany({ where: { packageId } });
     await db.labPackageTest.createMany({
-      data: testIds.map((testId, position) => ({ hospitalId, branchId, packageId, testId, position, createdBy: userId, updatedBy: userId })),
+      data: testIds.map((testId, position) => ({
+        hospitalId,
+        branchId,
+        packageId,
+        testId,
+        position,
+        createdBy: userId,
+        updatedBy: userId,
+      })),
     });
   },
 
@@ -381,7 +479,12 @@ export const labRepository = {
       ...(matchingServiceIds ? { serviceId: { in: matchingServiceIds } } : {}),
     };
     const [rows, total] = await prisma.$transaction([
-      prisma.labPackage.findMany({ where, include: packageInclude, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], ...skipTake(query) }),
+      prisma.labPackage.findMany({
+        where,
+        include: packageInclude,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...skipTake(query),
+      }),
       prisma.labPackage.count({ where }),
     ]);
     return { rows, total };

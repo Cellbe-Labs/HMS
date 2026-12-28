@@ -1,7 +1,25 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowDown, ArrowUp, Bell, BellRing, CalendarClock, Check, ChevronsUp, LogIn, PhoneIncoming, Printer, Stethoscope, UserPlus, UserSearch, UserX, Video, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Bell,
+  BellRing,
+  CalendarClock,
+  Check,
+  ChevronsUp,
+  Link2,
+  LogIn,
+  PhoneIncoming,
+  Printer,
+  Stethoscope,
+  UserPlus,
+  UserSearch,
+  UserX,
+  Video,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -15,10 +33,18 @@ import { DatePicker } from "@/shared/components/date-picker";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDateTime, formatDay } from "@/shared/lib/format";
 import { toast } from "@/shared/lib/toast";
-import { useAssignDoctor, useChangeStatus, useDoctorDays, useQueueMove, useReschedule, useSendReminder } from "../hooks/use-appointments";
+import {
+  useAssignDoctor,
+  useChangeStatus,
+  useDoctorDays,
+  useQueueMove,
+  useReschedule,
+  useSendReminder,
+} from "../hooks/use-appointments";
 import { cancelSchema } from "../schemas/appointment-schemas";
 import type { Appointment, StatusTarget } from "../types";
 import { SlotPicker } from "./slot-picker";
+import { VideoLinkDialog } from "./video-link-dialog";
 
 // A quiet square icon button for the extras next to a row's main step. Its name is the aria-label and the tooltip.
 const iconButton =
@@ -32,13 +58,24 @@ const DONE_WORDS: Record<StatusTarget, string> = {
   CANCELLED: "cancelled",
 };
 
-function CancelDialog({ appointment, open, onClose }: { appointment: Appointment; open: boolean; onClose: () => void }) {
+function CancelDialog({
+  appointment,
+  open,
+  onClose,
+}: {
+  appointment: Appointment;
+  open: boolean;
+  onClose: () => void;
+}) {
   const change = useChangeStatus();
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<z.input<typeof cancelSchema>, unknown, z.output<typeof cancelSchema>>({ resolver: zodResolver(cancelSchema), defaultValues: { reason: "" } });
+  } = useForm<z.input<typeof cancelSchema>, unknown, z.output<typeof cancelSchema>>({
+    resolver: zodResolver(cancelSchema),
+    defaultValues: { reason: "" },
+  });
   const submit = handleSubmit(({ reason }) =>
     change.mutate(
       { id: appointment.id, status: "CANCELLED", reason, version: appointment.version },
@@ -61,7 +98,12 @@ function CancelDialog({ appointment, open, onClose }: { appointment: Appointment
           <Button variant="secondary" onClick={onClose}>
             Keep it
           </Button>
-          <Button variant="danger" type="submit" form="appt-cancel-form" disabled={change.isPending}>
+          <Button
+            variant="danger"
+            type="submit"
+            form="appt-cancel-form"
+            disabled={change.isPending}
+          >
             Cancel appointment
           </Button>
         </>
@@ -81,7 +123,15 @@ function CancelDialog({ appointment, open, onClose }: { appointment: Appointment
   );
 }
 
-function RescheduleDialog({ appointment, open, onClose }: { appointment: Appointment; open: boolean; onClose: () => void }) {
+function RescheduleDialog({
+  appointment,
+  open,
+  onClose,
+}: {
+  appointment: Appointment;
+  open: boolean;
+  onClose: () => void;
+}) {
   const reschedule = useReschedule();
   const [date, setDate] = useState(appointment.date);
   const [time, setTime] = useState("");
@@ -137,14 +187,29 @@ function RescheduleDialog({ appointment, open, onClose }: { appointment: Appoint
             }}
           />
         </Field>
-        {date && <SlotPicker doctorId={appointment.doctor.id ?? ""} date={date} value={time} onChange={setTime} />}
+        {date && (
+          <SlotPicker
+            doctorId={appointment.doctor.id ?? ""}
+            date={date}
+            value={time}
+            onChange={setTime}
+          />
+        )}
       </div>
     </Dialog>
   );
 }
 
 // A phone booking with no doctor: the desk picks one (and a time, if the caller wants one).
-function AssignDoctorDialog({ appointment, open, onClose }: { appointment: Appointment; open: boolean; onClose: () => void }) {
+function AssignDoctorDialog({
+  appointment,
+  open,
+  onClose,
+}: {
+  appointment: Appointment;
+  open: boolean;
+  onClose: () => void;
+}) {
   const assign = useAssignDoctor();
   const doctors = useDoctorDays(appointment.date);
   const [doctorId, setDoctorId] = useState("");
@@ -200,10 +265,17 @@ function AssignDoctorDialog({ appointment, open, onClose }: { appointment: Appoi
             loading={doctors.isPending}
             placeholder="Doctor's name or department"
             emptyMessage="No doctor matches."
-            options={(doctors.data ?? []).map((d) => ({ value: d.id, label: d.fullName, caption: d.department?.name ?? d.specialty ?? undefined, disabled: d.onLeave || d.sessions.length === 0 }))}
+            options={(doctors.data ?? []).map((d) => ({
+              value: d.id,
+              label: d.fullName,
+              caption: d.department?.name ?? d.specialty ?? undefined,
+              disabled: d.onLeave || d.sessions.length === 0,
+            }))}
           />
         </Field>
-        {doctorId && <SlotPicker doctorId={doctorId} date={appointment.date} value={time} onChange={setTime} />}
+        {doctorId && (
+          <SlotPicker doctorId={doctorId} date={appointment.date} value={time} onChange={setTime} />
+        )}
       </div>
     </Dialog>
   );
@@ -211,7 +283,13 @@ function AssignDoctorDialog({ appointment, open, onClose }: { appointment: Appoi
 
 // The next steps for one appointment, as buttons, for the people allowed to take them: the desk
 // checks in, moves, cancels and marks no-shows; the doctor calls in and completes.
-export function AppointmentActions({ appointment, onHasRecord }: { appointment: Appointment; onHasRecord?: (a: Appointment) => void }) {
+export function AppointmentActions({
+  appointment,
+  onHasRecord,
+}: {
+  appointment: Appointment;
+  onHasRecord?: (a: Appointment) => void;
+}) {
   const canBook = usePermission("appointments.book");
   const canConsult = usePermission("appointments.consult");
   const canOpdConsult = usePermission("opd.consult");
@@ -221,20 +299,31 @@ export function AppointmentActions({ appointment, onHasRecord }: { appointment: 
   const [cancelling, setCancelling] = useState(false);
   const [moving, setMoving] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [editingLink, setEditingLink] = useState(false);
   const a = appointment;
   const step = (status: StatusTarget) =>
-    change.mutate({ id: a.id, status, reason: null, version: a.version }, { onSuccess: () => toast(`Token ${a.tokenNumber} ${DONE_WORDS[status]}`) });
+    change.mutate(
+      { id: a.id, status, reason: null, version: a.version },
+      { onSuccess: () => toast(`Token ${a.tokenNumber} ${DONE_WORDS[status]}`) },
+    );
   // When the row was shown: "Did not come" appears once the slot time has passed (the API checks too).
   const [shownAt] = useState(() => Date.now());
   const past = a.startAt !== null && new Date(a.startAt).getTime() < shownAt;
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
-      {a.mode === "TELECONSULT" && a.videoLink && (a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION") && (
-        <a href={a.videoLink} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary", "sm")}>
-          <Video size={16} aria-hidden /> Join video
-        </a>
-      )}
+      {a.mode === "TELECONSULT" &&
+        a.videoLink &&
+        (a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION") && (
+          <a
+            href={a.videoLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClass("secondary", "sm")}
+          >
+            <Video size={16} aria-hidden /> Join video
+          </a>
+        )}
       {a.status === "BOOKED" && canBook && (
         <>
           {!a.doctor.id && (
@@ -263,8 +352,18 @@ export function AppointmentActions({ appointment, onHasRecord }: { appointment: 
         </>
       )}
       {a.status === "CHECKED_IN" && canBook && (
-        <span className="flex gap-0.5" role="group" aria-label={`Move token ${a.tokenNumber} in the line`}>
-          {([["FRONT", "Move to front", ChevronsUp], ["UP", "Move up one", ArrowUp], ["DOWN", "Move down one", ArrowDown]] as const).map(([m, label, Icon]) => (
+        <span
+          className="flex gap-0.5"
+          role="group"
+          aria-label={`Move token ${a.tokenNumber} in the line`}
+        >
+          {(
+            [
+              ["FRONT", "Move to front", ChevronsUp],
+              ["UP", "Move up one", ArrowUp],
+              ["DOWN", "Move down one", ArrowDown],
+            ] as const
+          ).map(([m, label, Icon]) => (
             <button
               key={m}
               type="button"
@@ -272,7 +371,12 @@ export function AppointmentActions({ appointment, onHasRecord }: { appointment: 
               aria-label={label}
               title={label}
               disabled={move.isPending}
-              onClick={() => move.mutate({ id: a.id, move: m, version: a.version }, { onSuccess: () => toast(`Token ${a.tokenNumber}: ${label.toLowerCase()}`) })}
+              onClick={() =>
+                move.mutate(
+                  { id: a.id, move: m, version: a.version },
+                  { onSuccess: () => toast(`Token ${a.tokenNumber}: ${label.toLowerCase()}`) },
+                )
+              }
             >
               <Icon size={16} aria-hidden />
             </button>
@@ -296,9 +400,31 @@ export function AppointmentActions({ appointment, onHasRecord }: { appointment: 
         ) : null)}
 
       {/* Quiet extras: icons with a name on hover and for screen readers. */}
-      <span className="ml-1 flex items-center gap-0.5 border-l border-border pl-1.5" role="group" aria-label={`More for token ${a.tokenNumber}`}>
+      <span
+        className="ml-1 flex items-center gap-0.5 border-l border-border pl-1.5"
+        role="group"
+        aria-label={`More for token ${a.tokenNumber}`}
+      >
+        {a.mode === "TELECONSULT" &&
+          (a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION") &&
+          (canBook || canConsult) && (
+            <button
+              type="button"
+              className={iconButton}
+              aria-label={a.videoLink ? "Edit video link" : "Set video link"}
+              title={a.videoLink ? "Edit video link" : "Set video link"}
+              onClick={() => setEditingLink(true)}
+            >
+              <Link2 size={16} aria-hidden />
+            </button>
+          )}
         {a.status !== "CANCELLED" && (
-          <Link href={`/appointments/${a.id}/slip`} className={iconButton} aria-label="Print slip" title="Print slip">
+          <Link
+            href={`/appointments/${a.id}/slip`}
+            className={iconButton}
+            aria-label="Print slip"
+            title="Print slip"
+          >
             <Printer size={16} aria-hidden />
           </Link>
         )}
@@ -309,35 +435,71 @@ export function AppointmentActions({ appointment, onHasRecord }: { appointment: 
               className={iconButton}
               disabled={remind.isPending}
               aria-label={a.remindedAt ? "Remind again" : "Send reminder"}
-              title={a.remindedAt ? `Remind again (last reminded ${formatDateTime(a.remindedAt)})` : "Send reminder"}
-              onClick={() => remind.mutate(a.id, { onSuccess: () => toast(`Reminder queued for token ${a.tokenNumber}`) })}
+              title={
+                a.remindedAt
+                  ? `Remind again (last reminded ${formatDateTime(a.remindedAt)})`
+                  : "Send reminder"
+              }
+              onClick={() =>
+                remind.mutate(a.id, {
+                  onSuccess: () => toast(`Reminder queued for token ${a.tokenNumber}`),
+                })
+              }
             >
               {a.remindedAt ? <BellRing size={16} aria-hidden /> : <Bell size={16} aria-hidden />}
             </button>
             {a.doctor.id && (
-              <button type="button" className={iconButton} aria-label="Move to another time" title="Move to another time" onClick={() => setMoving(true)}>
+              <button
+                type="button"
+                className={iconButton}
+                aria-label="Move to another time"
+                title="Move to another time"
+                onClick={() => setMoving(true)}
+              >
                 <CalendarClock size={16} aria-hidden />
               </button>
             )}
             {past && (
-              <button type="button" className={iconButton} disabled={change.isPending} aria-label="Did not come" title="Did not come" onClick={() => step("NO_SHOW")}>
+              <button
+                type="button"
+                className={iconButton}
+                disabled={change.isPending}
+                aria-label="Did not come"
+                title="Did not come"
+                onClick={() => step("NO_SHOW")}
+              >
                 <UserX size={16} aria-hidden />
               </button>
             )}
           </>
         )}
         {(a.status === "BOOKED" || a.status === "CHECKED_IN") && canBook && (
-          <button type="button" className={`${iconButton} hover:!bg-critical-soft hover:!text-critical`} aria-label="Cancel appointment" title="Cancel appointment" onClick={() => setCancelling(true)}>
+          <button
+            type="button"
+            className={`${iconButton} hover:!bg-critical-soft hover:!text-critical`}
+            aria-label="Cancel appointment"
+            title="Cancel appointment"
+            onClick={() => setCancelling(true)}
+          >
             <X size={16} aria-hidden />
           </button>
         )}
       </span>
       {(change.error ?? remind.error ?? move.error) && (
-        <span className="basis-full text-right text-caption text-critical">{(change.error ?? remind.error ?? move.error)!.message}</span>
+        <span className="basis-full text-right text-caption text-critical">
+          {(change.error ?? remind.error ?? move.error)!.message}
+        </span>
       )}
       <CancelDialog appointment={a} open={cancelling} onClose={() => setCancelling(false)} />
-      {a.status === "BOOKED" && !a.doctor.id && <AssignDoctorDialog appointment={a} open={assigning} onClose={() => setAssigning(false)} />}
-      {a.status === "BOOKED" && a.doctor.id && <RescheduleDialog appointment={a} open={moving} onClose={() => setMoving(false)} />}
+      {a.mode === "TELECONSULT" && (
+        <VideoLinkDialog appointment={a} open={editingLink} onClose={() => setEditingLink(false)} />
+      )}
+      {a.status === "BOOKED" && !a.doctor.id && (
+        <AssignDoctorDialog appointment={a} open={assigning} onClose={() => setAssigning(false)} />
+      )}
+      {a.status === "BOOKED" && a.doctor.id && (
+        <RescheduleDialog appointment={a} open={moving} onClose={() => setMoving(false)} />
+      )}
     </div>
   );
 }

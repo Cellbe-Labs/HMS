@@ -4,6 +4,7 @@ import type {
   CreateIpdDischargeSummaryInput,
   CreateIpdMedicationOrderInput,
   CreateIpdNoteInput,
+  DischargeIpdAdmissionInput,
   IpdAdmissionDetail,
   IpdAdmissionSummary,
   IpdDischargeSummaryDetail,
@@ -68,4 +69,9 @@ export type _CheckDischargeSummaryDetail = AssertSubtype<
 export type _CheckEstimate = AssertSubtype<
   paths['/ipd/estimate']['get']['responses']['200']['content']['application/json']['data'],
   import('./types').IpdAdmissionEstimate
+>;
+
+export type _CheckDischargeAdmission = AssertSubtype<
+  paths['/ipd/admissions/{id}/discharge']['post']['requestBody']['content']['application/json'],
+  DischargeIpdAdmissionInput
 >;

@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { opdApi } from "../api/opd-api";
 import type { UpdateOpdVisitBody } from "../schemas/opd-schemas";
-import type { OpdVisitsQuery } from "../types";
+import type { CreateOpdTemplateBody, OpdVisitsQuery } from "../types";
 
 export const opdKeys = {
   all: ["opd"] as const,
@@ -12,6 +12,7 @@ export const opdKeys = {
   list: (query: OpdVisitsQuery) => ["opd", "list", query] as const,
   details: ["opd", "detail"] as const,
   detail: (id: string) => ["opd", "detail", id] as const,
+  templates: ["opd", "templates"] as const,
 };
 
 export function useOpdVisits(query: OpdVisitsQuery, { enabled = true } = {}) {
@@ -35,7 +36,8 @@ export function useStartVisit() {
   const queryClient = useQueryClient();
   const idem = useIdempotencyKey();
   return useMutation({
-    mutationFn: (appointmentId: string) => opdApi.start(appointmentId, idem.keyFor({ appointmentId })),
+    mutationFn: (appointmentId: string) =>
+      opdApi.start(appointmentId, idem.keyFor({ appointmentId })),
     onSuccess: (visit) => {
       idem.reset();
       queryClient.invalidateQueries({ queryKey: opdKeys.all });
@@ -85,3 +87,30 @@ export function useMakeVisitBill() {
   });
 }
 
+export function useOpdTemplates({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: opdKeys.templates,
+    queryFn: opdApi.listTemplates,
+    enabled,
+  });
+}
+
+export function useCreateOpdTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateOpdTemplateBody) => opdApi.createTemplate(body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: opdKeys.templates });
+    },
+  });
+}
+
+export function useDeleteOpdTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => opdApi.deleteTemplate(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: opdKeys.templates });
+    },
+  });
+}

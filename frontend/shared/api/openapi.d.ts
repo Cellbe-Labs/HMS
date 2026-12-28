@@ -7131,6 +7131,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/opd/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List reusable OPD prescription templates
+         * @description Permission: opd.read
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["OpdPrescriptionTemplate"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Save a reusable OPD prescription template
+         * @description Permission: opd.consult
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OpdPrescriptionTemplateInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["OpdPrescriptionTemplate"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/opd/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an OPD prescription template
+         * @description Permission: opd.consult
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: {
+                                /** Format: uuid */
+                                id?: string;
+                            };
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lab/tests": {
         parameters: {
             query?: never;
@@ -31753,11 +31872,18 @@ export interface components {
             complaints?: string | null;
             examination?: string | null;
             diagnosis?: string | null;
+            icd10Code?: string | null;
+            icd10Description?: string | null;
             advice?: string | null;
             /** Format: date */
             followUpDate?: string | null;
             admissionAdvised?: boolean;
             admissionReason?: string | null;
+            /** Format: uuid */
+            referredToDoctorId?: string | null;
+            /** Format: uuid */
+            referredToDepartmentId?: string | null;
+            referralNote?: string | null;
             medicines?: components["schemas"]["OpdMedicineInput"][];
             orders?: components["schemas"]["OpdOrderInput"][];
         };
@@ -31777,11 +31903,24 @@ export interface components {
             complaints?: string | null;
             examination?: string | null;
             diagnosis?: string | null;
+            icd10Code?: string | null;
+            icd10Description?: string | null;
             advice?: string | null;
             /** Format: date */
             followUpDate?: string | null;
             admissionAdvised?: boolean;
             admissionReason?: string | null;
+            referredToDoctor?: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            } | null;
+            referredToDepartment?: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            } | null;
+            referralNote?: string | null;
             medicines?: {
                 /** Format: uuid */
                 id?: string;
@@ -31806,6 +31945,29 @@ export interface components {
                 id?: string;
                 name?: string | null;
             } | null;
+        };
+        OpdPrescriptionTemplateInput: {
+            name: string;
+            diagnosis?: string | null;
+            icd10Code?: string | null;
+            advice?: string | null;
+            /** @default true */
+            isShared: boolean;
+            medicines: components["schemas"]["OpdMedicineInput"][];
+        };
+        OpdPrescriptionTemplate: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            diagnosis?: string | null;
+            icd10Code?: string | null;
+            advice?: string | null;
+            isShared: boolean;
+            medicines: components["schemas"]["OpdMedicineInput"][];
+            /** Format: uuid */
+            doctorId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
         };
         /** @enum {string} */
         LabSampleType: "BLOOD" | "SERUM" | "PLASMA" | "URINE" | "STOOL" | "CSF" | "SWAB" | "SPUTUM" | "OTHER";
@@ -32918,6 +33080,8 @@ export interface components {
             /** @description Half the total */
             depositSuggestedMinor: number;
         };
+        /** @enum {string} */
+        IpdDischargeDisposition: "NORMAL" | "LAMA" | "REFERRED_OUT" | "DECEASED";
         IpdAdmissionSummary: {
             /** Format: uuid */
             id: string;
@@ -32954,6 +33118,9 @@ export interface components {
             /** Format: uuid */
             billId?: string | null;
             dischargeReason?: string | null;
+            dischargeDisposition?: components["schemas"]["IpdDischargeDisposition"] | null;
+            referralTo?: string | null;
+            dispositionNote?: string | null;
             notesCount?: number;
             medicationsCount?: number;
             /** @description Send back on finalise and discharge (optimistic locking). */
@@ -33177,6 +33344,11 @@ export interface components {
             version: number;
             /** @description Why the patient is cleared with a balance unpaid. Needed only then. */
             unpaidReason?: string | null;
+            /** @default NORMAL */
+            disposition: components["schemas"]["IpdDischargeDisposition"];
+            /** @description Destination hospital/facility when disposition is REFERRED_OUT. */
+            referralTo?: string | null;
+            dispositionNote?: string | null;
         };
         /** @enum {string} */
         EmergencyCaseStatus: "WAITING" | "IN_TREATMENT" | "ADMITTED" | "DISCHARGED" | "TRANSFERRED";

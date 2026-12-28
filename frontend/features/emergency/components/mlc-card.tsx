@@ -19,7 +19,13 @@ import { applyApiErrors } from "@/shared/lib/forms";
 import { formatDateTime, formatPhone } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useAddIntimation, useCaseMlc, useMarkMlc, useMarkMlcError, useSetIntimationReference } from "../hooks/use-emergency";
+import {
+  useAddIntimation,
+  useCaseMlc,
+  useMarkMlc,
+  useMarkMlcError,
+  useSetIntimationReference,
+} from "../hooks/use-emergency";
 import {
   intimationSchema,
   localNow,
@@ -31,9 +37,25 @@ import {
   type MlcFormInput,
   type MlcFormValues,
 } from "../schemas/mlc-schemas";
-import { INTIMATION_MODE_LABELS, INTIMATION_MODES, MLC_TYPE_LABELS, MLC_TYPES, type Mlc, type PoliceIntimation } from "../types";
+import {
+  INTIMATION_MODE_LABELS,
+  INTIMATION_MODES,
+  MLC_TYPE_LABELS,
+  MLC_TYPES,
+  type Mlc,
+  type PoliceIntimation,
+} from "../types";
+import { EditMlcDialog } from "./edit-mlc-dialog";
 
-function MarkMlcDialog({ caseId, open, onClose }: { caseId: string; open: boolean; onClose: () => void }) {
+function MarkMlcDialog({
+  caseId,
+  open,
+  onClose,
+}: {
+  caseId: string;
+  open: boolean;
+  onClose: () => void;
+}) {
   const mark = useMarkMlc(caseId);
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -43,7 +65,14 @@ function MarkMlcDialog({ caseId, open, onClose }: { caseId: string; open: boolea
     formState: { errors },
   } = useForm<MlcFormInput, unknown, MlcFormValues>({
     resolver: zodResolver(mlcSchema),
-    defaultValues: { type: undefined, reason: "", injuryDescription: "", broughtByName: "", broughtByRelation: "", broughtByPhone: "" },
+    defaultValues: {
+      type: undefined,
+      reason: "",
+      injuryDescription: "",
+      broughtByName: "",
+      broughtByRelation: "",
+      broughtByPhone: "",
+    },
   });
   const submit = handleSubmit((values) => {
     setFormError(null);
@@ -52,7 +81,17 @@ function MarkMlcDialog({ caseId, open, onClose }: { caseId: string; open: boolea
         toast("Marked as a medico-legal case");
         onClose();
       },
-      onError: (e) => setFormError(applyApiErrors(e, setError, ["type", "reason", "injuryDescription", "broughtByName", "broughtByRelation", "broughtByPhone"])),
+      onError: (e) =>
+        setFormError(
+          applyApiErrors(e, setError, [
+            "type",
+            "reason",
+            "injuryDescription",
+            "broughtByName",
+            "broughtByRelation",
+            "broughtByPhone",
+          ]),
+        ),
     });
   });
   return (
@@ -91,11 +130,21 @@ function MarkMlcDialog({ caseId, open, onClose }: { caseId: string; open: boolea
               ))}
             </Select>
           </Field>
-          <Field label="Why it is medico-legal" htmlFor="mlc-reason" required error={errors.reason?.message}>
+          <Field
+            label="Why it is medico-legal"
+            htmlFor="mlc-reason"
+            required
+            error={errors.reason?.message}
+          >
             <Input id="mlc-reason" invalid={!!errors.reason} {...register("reason")} />
           </Field>
         </div>
-        <Field label="Injuries seen" htmlFor="mlc-injury" hint="Site, size and kind of each injury, as examined" error={errors.injuryDescription?.message}>
+        <Field
+          label="Injuries seen"
+          htmlFor="mlc-injury"
+          hint="Site, size and kind of each injury, as examined"
+          error={errors.injuryDescription?.message}
+        >
           <Textarea id="mlc-injury" rows={4} {...register("injuryDescription")} />
         </Field>
         <fieldset className="grid gap-4 sm:grid-cols-3">
@@ -107,7 +156,13 @@ function MarkMlcDialog({ caseId, open, onClose }: { caseId: string; open: boolea
             <Input id="mlc-by-rel" {...register("broughtByRelation")} />
           </Field>
           <Field label="Phone" htmlFor="mlc-by-phone" error={errors.broughtByPhone?.message}>
-            <Input id="mlc-by-phone" inputMode="tel" className="font-mono" invalid={!!errors.broughtByPhone} {...register("broughtByPhone")} />
+            <Input
+              id="mlc-by-phone"
+              inputMode="tel"
+              className="font-mono"
+              invalid={!!errors.broughtByPhone}
+              {...register("broughtByPhone")}
+            />
           </Field>
         </fieldset>
       </form>
@@ -115,7 +170,15 @@ function MarkMlcDialog({ caseId, open, onClose }: { caseId: string; open: boolea
   );
 }
 
-function IntimationDialog({ caseId, open, onClose }: { caseId: string; open: boolean; onClose: () => void }) {
+function IntimationDialog({
+  caseId,
+  open,
+  onClose,
+}: {
+  caseId: string;
+  open: boolean;
+  onClose: () => void;
+}) {
   const add = useAddIntimation(caseId);
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -125,7 +188,14 @@ function IntimationDialog({ caseId, open, onClose }: { caseId: string; open: boo
     formState: { errors },
   } = useForm<IntimationFormInput, unknown, IntimationFormValues>({
     resolver: zodResolver(intimationSchema),
-    defaultValues: { policeStation: "", officerName: "", officerBadge: "", intimatedAt: localNow(), mode: "PHONE", referenceNumber: "" },
+    defaultValues: {
+      policeStation: "",
+      officerName: "",
+      officerBadge: "",
+      intimatedAt: localNow(),
+      mode: "PHONE",
+      referenceNumber: "",
+    },
   });
   const submit = handleSubmit((values) => {
     setFormError(null);
@@ -134,7 +204,17 @@ function IntimationDialog({ caseId, open, onClose }: { caseId: string; open: boo
         toast("Police intimation recorded");
         onClose();
       },
-      onError: (e) => setFormError(applyApiErrors(e, setError, ["policeStation", "officerName", "officerBadge", "intimatedAt", "mode", "referenceNumber"])),
+      onError: (e) =>
+        setFormError(
+          applyApiErrors(e, setError, [
+            "policeStation",
+            "officerName",
+            "officerBadge",
+            "intimatedAt",
+            "mode",
+            "referenceNumber",
+          ]),
+        ),
     });
   });
   return (
@@ -159,12 +239,22 @@ function IntimationDialog({ caseId, open, onClose }: { caseId: string; open: boo
             {formError}
           </Alert>
         )}
-        <Field label="Police station" htmlFor="int-station" required error={errors.policeStation?.message}>
+        <Field
+          label="Police station"
+          htmlFor="int-station"
+          required
+          error={errors.policeStation?.message}
+        >
           <Input id="int-station" invalid={!!errors.policeStation} {...register("policeStation")} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Told at" htmlFor="int-at" required error={errors.intimatedAt?.message}>
-            <DateTimePicker id="int-at" className="font-mono" invalid={!!errors.intimatedAt} {...register("intimatedAt")} />
+            <DateTimePicker
+              id="int-at"
+              className="font-mono"
+              invalid={!!errors.intimatedAt}
+              {...register("intimatedAt")}
+            />
           </Field>
           <Field label="How" htmlFor="int-mode">
             <Select id="int-mode" {...register("mode")}>
@@ -190,13 +280,24 @@ function IntimationDialog({ caseId, open, onClose }: { caseId: string; open: boo
   );
 }
 
-function ReferenceDialog({ caseId, intimation, onClose }: { caseId: string; intimation: PoliceIntimation | null; onClose: () => void }) {
+function ReferenceDialog({
+  caseId,
+  intimation,
+  onClose,
+}: {
+  caseId: string;
+  intimation: PoliceIntimation | null;
+  onClose: () => void;
+}) {
   const save = useSetIntimationReference(caseId);
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<{ referenceNumber: string }>({ resolver: zodResolver(referenceSchema), values: { referenceNumber: intimation?.referenceNumber ?? "" } });
+  } = useForm<{ referenceNumber: string }>({
+    resolver: zodResolver(referenceSchema),
+    values: { referenceNumber: intimation?.referenceNumber ?? "" },
+  });
   const submit = handleSubmit(({ referenceNumber }) => {
     if (!intimation) return;
     save.mutate(
@@ -231,21 +332,44 @@ function ReferenceDialog({ caseId, intimation, onClose }: { caseId: string; inti
             {save.error.message}
           </Alert>
         )}
-        <Field label="FIR or diary number" htmlFor="ref-number" required error={errors.referenceNumber?.message}>
-          <Input id="ref-number" className="font-mono" invalid={!!errors.referenceNumber} {...register("referenceNumber")} />
+        <Field
+          label="FIR or diary number"
+          htmlFor="ref-number"
+          required
+          error={errors.referenceNumber?.message}
+        >
+          <Input
+            id="ref-number"
+            className="font-mono"
+            invalid={!!errors.referenceNumber}
+            {...register("referenceNumber")}
+          />
         </Field>
       </form>
     </Dialog>
   );
 }
 
-function MlcErrorDialog({ caseId, mlc, open, onClose }: { caseId: string; mlc: Mlc; open: boolean; onClose: () => void }) {
+function MlcErrorDialog({
+  caseId,
+  mlc,
+  open,
+  onClose,
+}: {
+  caseId: string;
+  mlc: Mlc;
+  open: boolean;
+  onClose: () => void;
+}) {
   const mark = useMarkMlcError(caseId);
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<{ reason: string }>({ resolver: zodResolver(mlcErrorSchema), defaultValues: { reason: "" } });
+  } = useForm<{ reason: string }>({
+    resolver: zodResolver(mlcErrorSchema),
+    defaultValues: { reason: "" },
+  });
   const submit = handleSubmit(({ reason }) =>
     mark.mutate(
       { version: mlc.version, reason },
@@ -294,7 +418,7 @@ export function MlcCard({ caseId }: { caseId: string }) {
   const canRead = usePermission("emergency.mlc.read");
   const canManage = usePermission("emergency.mlc.manage");
   const query = useCaseMlc(caseId, canRead);
-  const [dialog, setDialog] = useState<"mark" | "intimation" | "error" | null>(null);
+  const [dialog, setDialog] = useState<"mark" | "intimation" | "edit" | "error" | null>(null);
   const [reference, setReference] = useState<PoliceIntimation | null>(null);
 
   if (!canRead) return null;
@@ -332,14 +456,22 @@ export function MlcCard({ caseId }: { caseId: string }) {
       action={
         <div className="flex flex-wrap gap-2">
           {!mlc.enteredInError && (
-            <Link href={`/emergency/${caseId}/mlc/print`} className={buttonClass("secondary", "sm")}>
+            <Link
+              href={`/emergency/${caseId}/mlc/print`}
+              className={buttonClass("secondary", "sm")}
+            >
               <Printer size={16} aria-hidden /> Print intimation
             </Link>
           )}
           {canManage && !mlc.enteredInError && (
-            <Button size="sm" onClick={() => setDialog("intimation")}>
-              Record police intimation
-            </Button>
+            <>
+              <Button variant="secondary" size="sm" onClick={() => setDialog("edit")}>
+                Edit details
+              </Button>
+              <Button size="sm" onClick={() => setDialog("intimation")}>
+                Record police intimation
+              </Button>
+            </>
           )}
         </div>
       }
@@ -352,9 +484,15 @@ export function MlcCard({ caseId }: { caseId: string }) {
             <StatusPill tone="warning">Medico-legal</StatusPill>
           )}
           {!mlc.enteredInError &&
-            (mlc.policeIntimated ? <StatusPill tone="success">Police told</StatusPill> : <StatusPill tone="warning">Police not yet told</StatusPill>)}
+            (mlc.policeIntimated ? (
+              <StatusPill tone="success">Police told</StatusPill>
+            ) : (
+              <StatusPill tone="warning">Police not yet told</StatusPill>
+            ))}
         </div>
-        {mlc.enteredInError && mlc.errorReason && <p className="text-ink-muted">Reason: {mlc.errorReason}</p>}
+        {mlc.enteredInError && mlc.errorReason && (
+          <p className="text-ink-muted">Reason: {mlc.errorReason}</p>
+        )}
         <DetailList>
           <DetailRow label="Kind">{MLC_TYPE_LABELS[mlc.type]}</DetailRow>
           <DetailRow label="Why">{mlc.reason}</DetailRow>
@@ -371,19 +509,27 @@ export function MlcCard({ caseId }: { caseId: string }) {
             <DetailRow label="Brought by">
               {mlc.broughtByName}
               {mlc.broughtByRelation && ` (${mlc.broughtByRelation})`}
-              {mlc.broughtByPhone && <span className="font-mono"> {formatPhone(mlc.broughtByPhone)}</span>}
+              {mlc.broughtByPhone && (
+                <span className="font-mono"> {formatPhone(mlc.broughtByPhone)}</span>
+              )}
             </DetailRow>
           )}
         </DetailList>
         {mlc.intimations.length > 0 && (
           <ul className="flex flex-col divide-y divide-border rounded-sm border border-border">
             {mlc.intimations.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+              <li
+                key={i.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+              >
                 <span>
                   <span className="font-medium">{i.policeStation}</span>
                   <span className="text-ink-muted">
                     {" "}
-                    {INTIMATION_MODE_LABELS[i.mode].toLowerCase()}, <span className="font-mono">{formatDateTime(i.intimatedAt, hospital.timezone)}</span>
+                    {INTIMATION_MODE_LABELS[i.mode].toLowerCase()},{" "}
+                    <span className="font-mono">
+                      {formatDateTime(i.intimatedAt, hospital.timezone)}
+                    </span>
                     {i.officerName && `, ${i.officerName}`}
                     {i.officerBadge && <span className="font-mono"> ({i.officerBadge})</span>}
                   </span>
@@ -411,8 +557,18 @@ export function MlcCard({ caseId }: { caseId: string }) {
         )}
       </div>
       {/* Mounted only while open: each intimation starts empty, "Told at" set to the moment it is opened. */}
-      {dialog === "intimation" && <IntimationDialog caseId={caseId} open onClose={() => setDialog(null)} />}
-      <MlcErrorDialog caseId={caseId} mlc={mlc} open={dialog === "error"} onClose={() => setDialog(null)} />
+      {dialog === "intimation" && (
+        <IntimationDialog caseId={caseId} open onClose={() => setDialog(null)} />
+      )}
+      {dialog === "edit" && (
+        <EditMlcDialog caseId={caseId} mlc={mlc} open onClose={() => setDialog(null)} />
+      )}
+      <MlcErrorDialog
+        caseId={caseId}
+        mlc={mlc}
+        open={dialog === "error"}
+        onClose={() => setDialog(null)}
+      />
       <ReferenceDialog caseId={caseId} intimation={reference} onClose={() => setReference(null)} />
     </Card>
   );

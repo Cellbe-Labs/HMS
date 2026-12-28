@@ -1,20 +1,20 @@
 "use client";
 
+import { ScanBarcode } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { buttonClass } from "@/shared/components/button";
+import { Button, buttonClass } from "@/shared/components/button";
 import { PageHeader } from "@/shared/components/page-header";
 import { usePermission } from "@/shared/hooks/use-permission";
+import { labApi } from "../api/lab-api";
 import { useLabOrders } from "../hooks/use-lab";
 import { Select } from "@/shared/components/field";
-import {
-  LAB_ORDER_STATUSES,
-  type LabOrderStatus,
-  type LabOutsourceFilter,
-} from "../types";
+import { LAB_ORDER_STATUSES, type LabOrderStatus, type LabOutsourceFilter } from "../types";
 import { LabOrdersTable } from "./lab-orders-table";
 
 export function LabWorklistPage() {
+  const router = useRouter();
   const canCreate = usePermission("lab.orders.create");
   const canManageTests = usePermission("lab.tests.manage");
   const canManagePackages = usePermission("lab.packages.manage");
@@ -22,6 +22,8 @@ export function LabWorklistPage() {
   const [page, setPage] = useState(1);
   const [pageSize] = useState(25);
   const [search, setSearch] = useState("");
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [status, setStatus] = useState<LabOrderStatus | "ALL">("ALL");
   const [outsource, setOutsource] = useState<LabOutsourceFilter | "">("");
 
@@ -32,6 +34,32 @@ export function LabWorklistPage() {
     status: status === "ALL" ? undefined : status,
     outsource: outsource || undefined,
   });
+
+  const handleBarcodeOpen = async () => {
+    const q = search.trim();
+    if (!q || scanning) return;
+    setScanning(true);
+    setScanMessage(null);
+    try {
+      const res = await labApi.listOrders({ page: 1, pageSize: 5, search: q });
+      const exact =
+        res.data.find((o) => o.orderNumber.toLowerCase() === q.toLowerCase()) ??
+        (res.data.length === 1 ? res.data[0] : undefined);
+      if (exact) {
+        router.push(`/lab/orders/${exact.id}`);
+        return;
+      }
+      if (res.data.length === 0) {
+        setScanMessage(`No lab order or sample barcode matched "${q}".`);
+      } else {
+        setScanMessage(`Multiple orders matched "${q}" — select from the list below.`);
+      }
+    } catch (err) {
+      setScanMessage(err instanceof Error ? err.message : "Could not look up barcode.");
+    } finally {
+      setScanning(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -61,17 +89,37 @@ export function LabWorklistPage() {
 
       {/* Filters bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-lg border border-border bg-surface p-4">
-        <div className="w-full sm:w-80">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Order number, patient name or MRN"
-            className="w-full rounded-md border border-border bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus:border-primary focus:outline-none"
-          />
+        <div className="w-full sm:w-96 flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <input
+              type="search"
+              aria-label="Search or scan lab barcode"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                if (scanMessage) setScanMessage(null);
+                setPage(1);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleBarcodeOpen();
+                }
+              }}
+              placeholder="Scan barcode (SMP-/LAB-) or search order…"
+              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus:border-primary focus:outline-none"
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!search.trim() || scanning}
+              onClick={() => void handleBarcodeOpen()}
+            >
+              <ScanBarcode size={16} aria-hidden /> Open
+            </Button>
+          </div>
+          {scanMessage && <p className="text-caption text-warning">{scanMessage}</p>}
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto">
@@ -103,7 +151,11 @@ export function LabWorklistPage() {
                   : "bg-surface-sunken text-ink-muted hover:bg-surface-sunken/80"
               }`}
             >
-              {st === "RESULT_ENTERED" ? "Results entered" : st === "COLLECTED" ? "Collected" : st.charAt(0) + st.slice(1).toLowerCase()}
+              {st === "RESULT_ENTERED"
+                ? "Results entered"
+                : st === "COLLECTED"
+                  ? "Collected"
+                  : st.charAt(0) + st.slice(1).toLowerCase()}
             </button>
           ))}
           <label htmlFor="outsource-filter" className="sr-only">

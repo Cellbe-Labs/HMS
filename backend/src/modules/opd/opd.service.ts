@@ -14,22 +14,44 @@ import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { staffService } from '../staff/index.ts';
 import { opdRepository as repo } from './opd.repository.ts';
-import type { ListVisitsQuery, UpdateVisitInput } from './opd.schemas.ts';
+import type { CreateTemplateInput, ListVisitsQuery, UpdateVisitInput } from './opd.schemas.ts';
 
 const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 // Every row carries its tenant (hospital) and site (branch): see decision 0014.
-const scope = (ctx: AuthedContext) => ({ hospitalId: ctx.user.hospitalId, branchId: ctx.user.branchId });
+const scope = (ctx: AuthedContext) => ({
+  hospitalId: ctx.user.hospitalId,
+  branchId: ctx.user.branchId,
+});
 const isoDate = (date: Date | null) => (date ? date.toISOString().slice(0, 10) : null);
 const toDate = (value: string) => new Date(`${value}T00:00:00Z`);
 
 const ORDERABLE = ['LAB_TEST', 'IMAGING'];
-const NOTE_FIELDS = ['complaints', 'examination', 'diagnosis', 'advice', 'followUpDate', 'admissionAdvised', 'admissionReason', 'medicines', 'orders'] as const;
+const NOTE_FIELDS = [
+  'complaints',
+  'examination',
+  'diagnosis',
+  'icd10Code',
+  'icd10Description',
+  'advice',
+  'followUpDate',
+  'admissionAdvised',
+  'admissionReason',
+  'referredToDoctorId',
+  'referredToDepartmentId',
+  'referralNote',
+  'medicines',
+  'orders',
+] as const;
 
 type VisitRow = NonNullable<Awaited<ReturnType<typeof repo.find>>>;
 type Patients = Map<string, { id: string; mrn: string; fullName: string }>;
 
 // No clinical fields: front desk and billing staff read this shape.
-function toSummary(v: OpdVisit & { _count: { orders: number } }, patients: Patients, doctors: Map<string, string>) {
+function toSummary(
+  v: OpdVisit & { _count: { orders: number } },
+  patients: Patients,
+  doctors: Map<string, string>,
+) {
   return {
     id: v.id,
     visitNumber: v.visitNumber,
@@ -52,43 +74,102 @@ async function visitOrThrow(ctx: AuthedContext, id: string, db: Db = prisma) {
 }
 
 function assertInProgress(visit: Pick<OpdVisit, 'status'>) {
-  if (visit.status !== 'IN_PROGRESS') throw businessRule('VISIT_COMPLETED', 'This visit is finished and can no longer be changed.');
+  if (visit.status !== 'IN_PROGRESS')
+    throw businessRule('VISIT_COMPLETED', 'This visit is finished and can no longer be changed.');
 }
 
 async function present(ctx: AuthedContext, v: VisitRow, db: Db = prisma) {
-  const [patient, doctors, prescriber, users] = await Promise.all([
+  const doctorIds = v.referredToDoctorId ? [v.doctorId, v.referredToDoctorId] : [v.doctorId];
+  const deptIds = v.referredToDepartmentId ? [v.referredToDepartmentId] : [];
+  const [patient, doctors, departments, prescriber, users] = await Promise.all([
     patientsService.brief(ctx, v.patientId, db),
-    staffService.names(ctx, [v.doctorId]),
+    staffService.names(ctx, doctorIds),
+    deptIds.length > 0
+      ? settingsService.departmentNames(ctx, deptIds)
+      : Promise.resolve(new Map<string, string>()),
     staffService.prescriber(ctx, v.doctorId, db),
     usersService.names(ctx, [v.completedBy]),
   ]);
   return {
-    ...toSummary(v, new Map([[patient.id, { id: patient.id, mrn: patient.mrn, fullName: patient.fullName }]]), doctors),
+    ...toSummary(
+      v,
+      new Map([[patient.id, { id: patient.id, mrn: patient.mrn, fullName: patient.fullName }]]),
+      doctors,
+    ),
     appointmentId: v.appointmentId,
     patientDetails: { gender: patient.gender, dateOfBirth: patient.dateOfBirth },
-    doctorDetails: { qualifications: prescriber.qualifications, specialty: prescriber.specialty, registrationNumber: prescriber.registrationNumber },
+    doctorDetails: {
+      qualifications: prescriber.qualifications,
+      specialty: prescriber.specialty,
+      registrationNumber: prescriber.registrationNumber,
+    },
     complaints: v.complaints,
     examination: v.examination,
     diagnosis: v.diagnosis,
+    icd10Code: v.icd10Code ?? null,
+    icd10Description: v.icd10Description ?? null,
     advice: v.advice,
     followUpDate: isoDate(v.followUpDate),
     admissionAdvised: v.admissionAdvised,
     admissionReason: v.admissionReason,
-    medicines: v.medicines.map(({ id, medicine, dose, frequency, duration, instructions }) => ({ id, medicine, dose, frequency, duration, instructions })),
-    orders: v.orders.map(({ id, serviceId, code, name, category, note }) => ({ id, serviceId, code, name, category, note })),
-    completedBy: v.completedBy ? { id: v.completedBy, name: users.get(v.completedBy) ?? null } : null,
+    referredToDoctor: v.referredToDoctorId
+      ? { id: v.referredToDoctorId, name: doctors.get(v.referredToDoctorId) ?? null }
+      : null,
+    referredToDepartment: v.referredToDepartmentId
+      ? { id: v.referredToDepartmentId, name: departments.get(v.referredToDepartmentId) ?? null }
+      : null,
+    referralNote: v.referralNote ?? null,
+    medicines: v.medicines.map(({ id, medicine, dose, frequency, duration, instructions }) => ({
+      id,
+      medicine,
+      dose,
+      frequency,
+      duration,
+      instructions,
+    })),
+    orders: v.orders.map(({ id, serviceId, code, name, category, note }) => ({
+      id,
+      serviceId,
+      code,
+      name,
+      category,
+      note,
+    })),
+    completedBy: v.completedBy
+      ? { id: v.completedBy, name: users.get(v.completedBy) ?? null }
+      : null,
   };
 }
 
 // Orders must be active lab or imaging services from the master; code and name are copied.
-async function orderRows(ctx: AuthedContext, visitId: string, orders: NonNullable<UpdateVisitInput['orders']>, db: Db) {
+async function orderRows(
+  ctx: AuthedContext,
+  visitId: string,
+  orders: NonNullable<UpdateVisitInput['orders']>,
+  db: Db,
+) {
   const ids = orders.map((o) => o.serviceId);
-  if (new Set(ids).size !== ids.length) throw businessRule('INVALID_ORDER', 'The same test is ordered twice.');
+  if (new Set(ids).size !== ids.length)
+    throw businessRule('INVALID_ORDER', 'The same test is ordered twice.');
   const services = await settingsService.pricedServices(ctx, ids, db);
   return orders.map((order, position) => {
     const service = services.get(order.serviceId);
-    if (!service || !service.isActive || !ORDERABLE.includes(service.category)) throw businessRule('INVALID_ORDER', 'Order only active lab tests and imaging from the service master.');
-    return { ...scope(ctx), ...stamp(ctx), visitId, serviceId: service.id, code: service.code, name: service.name, category: service.category, note: order.note, position };
+    if (!service || !service.isActive || !ORDERABLE.includes(service.category))
+      throw businessRule(
+        'INVALID_ORDER',
+        'Order only active lab tests and imaging from the service master.',
+      );
+    return {
+      ...scope(ctx),
+      ...stamp(ctx),
+      visitId,
+      serviceId: service.id,
+      code: service.code,
+      name: service.name,
+      category: service.category,
+      note: order.note,
+      position,
+    };
   });
 }
 
@@ -102,53 +183,138 @@ export const opdService = {
       const appointment = await appointmentsService.beginConsultation(ctx, appointmentId, tx);
       // A death recorded after check-in (emergency, ward) ends the queue for that patient.
       const patient = await patientsService.brief(ctx, appointment.patientId, tx);
-      if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', `${patient.fullName} (${patient.mrn}) is recorded as deceased. A visit cannot be started.`);
+      if (patient.deceasedAt)
+        throw businessRule(
+          'PATIENT_DECEASED',
+          `${patient.fullName} (${patient.mrn}) is recorded as deceased. A visit cannot be started.`,
+        );
       const visitNumber = await settingsService.nextId(ctx, 'opd_visit', tx);
       const visit = await repo.create(
-        { ...scope(ctx), ...stamp(ctx), visitNumber, appointmentId, patientId: appointment.patientId, doctorId: appointment.doctorId ?? (() => { throw businessRule('DOCTOR_FIRST', 'Choose the doctor first.'); })(), visitType: appointment.visitType },
+        {
+          ...scope(ctx),
+          ...stamp(ctx),
+          visitNumber,
+          appointmentId,
+          patientId: appointment.patientId,
+          doctorId:
+            appointment.doctorId ??
+            (() => {
+              throw businessRule('DOCTOR_FIRST', 'Choose the doctor first.');
+            })(),
+          visitType: appointment.visitType,
+        },
         tx,
       );
-      await auditService.record(ctx, { action: 'create', entity: 'opd_visit', entityId: visit.id, patientId: visit.patientId, summary: `Started OPD visit ${visitNumber}` }, tx);
+      await auditService.record(
+        ctx,
+        {
+          action: 'create',
+          entity: 'opd_visit',
+          entityId: visit.id,
+          patientId: visit.patientId,
+          summary: `Started OPD visit ${visitNumber}`,
+        },
+        tx,
+      );
       return present(ctx, visit, tx);
     });
   },
 
   async list(ctx: AuthedContext, query: ListVisitsQuery) {
-    const range = query.date ? dayRangeIn((await settingsService.getHospitalSummary(ctx.user.hospitalId)).timezone, query.date) : {};
+    const range = query.date
+      ? dayRangeIn(
+          (await settingsService.getHospitalSummary(ctx.user.hospitalId)).timezone,
+          query.date,
+        )
+      : {};
     const { rows, total } = await repo.list(ctx.user.branchId, query, range);
-    const [patients, doctors] = await Promise.all([patientsService.briefs(ctx, rows.map((r) => r.patientId)), staffService.names(ctx, rows.map((r) => r.doctorId))]);
+    const [patients, doctors] = await Promise.all([
+      patientsService.briefs(
+        ctx,
+        rows.map((r) => r.patientId),
+      ),
+      staffService.names(
+        ctx,
+        rows.map((r) => r.doctorId),
+      ),
+    ]);
     if (query.patientId) {
-      await auditService.record(ctx, { action: 'read', entity: 'opd_visit', entityId: query.patientId, patientId: query.patientId, summary: 'Viewed the list of OPD visits' });
+      await auditService.record(ctx, {
+        action: 'read',
+        entity: 'opd_visit',
+        entityId: query.patientId,
+        patientId: query.patientId,
+        summary: 'Viewed the list of OPD visits',
+      });
     }
-    return toPage(rows.map((r) => toSummary(r, patients, doctors)), total, query);
+    return toPage(
+      rows.map((r) => toSummary(r, patients, doctors)),
+      total,
+      query,
+    );
   },
 
   async get(ctx: AuthedContext, id: string) {
     const visit = await visitOrThrow(ctx, id);
     const result = await present(ctx, visit);
-    await auditService.record(ctx, { action: 'read', entity: 'opd_visit', entityId: id, patientId: visit.patientId, summary: `Viewed OPD visit ${visit.visitNumber}` });
+    await auditService.record(ctx, {
+      action: 'read',
+      entity: 'opd_visit',
+      entityId: id,
+      patientId: visit.patientId,
+      summary: `Viewed OPD visit ${visit.visitNumber}`,
+    });
     return result;
   },
 
   async save(ctx: AuthedContext, id: string, input: UpdateVisitInput) {
+    if (input.referredToDoctorId) {
+      const doctors = await staffService.names(ctx, [input.referredToDoctorId]);
+      if (!doctors.has(input.referredToDoctorId))
+        throw businessRule('INVALID_DOCTOR', 'Choose a doctor from this hospital.');
+    }
+    if (input.referredToDepartmentId) {
+      const department = await settingsService.getDepartment(ctx, input.referredToDepartmentId);
+      if (!department)
+        throw businessRule('INVALID_DEPARTMENT', 'Choose a department from this branch.');
+    }
     return prisma.$transaction(async (tx) => {
       const before = await visitOrThrow(ctx, id, tx);
       assertVersion('visit', before, input.version);
       assertInProgress(before);
       if (input.medicines) {
-        await repo.replaceMedicines(id, input.medicines.map((m, position) => ({ ...scope(ctx), ...stamp(ctx), ...m, visitId: id, position })), tx);
+        await repo.replaceMedicines(
+          id,
+          input.medicines.map((m, position) => ({
+            ...scope(ctx),
+            ...stamp(ctx),
+            ...m,
+            visitId: id,
+            position,
+          })),
+          tx,
+        );
       }
-      if (input.orders) await repo.replaceOrders(id, await orderRows(ctx, id, input.orders, tx), tx);
+      if (input.orders)
+        await repo.replaceOrders(id, await orderRows(ctx, id, input.orders, tx), tx);
       const after = await repo.update(
         id,
         {
           complaints: input.complaints,
           examination: input.examination,
           diagnosis: input.diagnosis,
+          icd10Code: input.icd10Code,
+          icd10Description: input.icd10Description,
           advice: input.advice,
-          followUpDate: input.followUpDate === undefined ? undefined : input.followUpDate && toDate(input.followUpDate),
+          followUpDate:
+            input.followUpDate === undefined
+              ? undefined
+              : input.followUpDate && toDate(input.followUpDate),
           admissionAdvised: input.admissionAdvised,
           admissionReason: input.admissionAdvised === false ? null : input.admissionReason,
+          referredToDoctorId: input.referredToDoctorId,
+          referredToDepartmentId: input.referredToDepartmentId,
+          referralNote: input.referralNote,
           updatedBy: ctx.user.id,
         },
         tx,
@@ -156,7 +322,17 @@ export const opdService = {
       );
       // Names the fields only: clinical notes stay out of the audit log.
       const fields = NOTE_FIELDS.filter((f) => input[f] !== undefined);
-      await auditService.record(ctx, { action: 'update', entity: 'opd_visit', entityId: id, patientId: before.patientId, summary: `Saved OPD visit ${before.visitNumber}: ${fields.join(', ') || 'no fields'}` }, tx);
+      await auditService.record(
+        ctx,
+        {
+          action: 'update',
+          entity: 'opd_visit',
+          entityId: id,
+          patientId: before.patientId,
+          summary: `Saved OPD visit ${before.visitNumber}: ${fields.join(', ') || 'no fields'}`,
+        },
+        tx,
+      );
       return present(ctx, after, tx);
     });
   },
@@ -167,11 +343,34 @@ export const opdService = {
       const before = await visitOrThrow(ctx, id, tx);
       assertVersion('visit', before, input.version);
       assertInProgress(before);
-      if (!before.diagnosis) throw businessRule('DIAGNOSIS_REQUIRED', 'Enter the diagnosis before finishing the visit.');
-      if (before.admissionAdvised && !before.admissionReason) throw businessRule('ADMISSION_REASON_REQUIRED', 'Give the reason for advising admission.');
-      const after = await repo.update(id, { status: 'COMPLETED', completedAt: new Date(), completedBy: ctx.user.id, updatedBy: ctx.user.id }, tx, input.version);
+      if (!before.diagnosis)
+        throw businessRule('DIAGNOSIS_REQUIRED', 'Enter the diagnosis before finishing the visit.');
+      if (before.admissionAdvised && !before.admissionReason)
+        throw businessRule('ADMISSION_REASON_REQUIRED', 'Give the reason for advising admission.');
+      const after = await repo.update(
+        id,
+        {
+          status: 'COMPLETED',
+          completedAt: new Date(),
+          completedBy: ctx.user.id,
+          updatedBy: ctx.user.id,
+        },
+        tx,
+        input.version,
+      );
       await appointmentsService.finishConsultation(ctx, before.appointmentId, tx);
-      await auditService.record(ctx, { action: 'update', entity: 'opd_visit', entityId: id, patientId: before.patientId, summary: `Finished OPD visit ${before.visitNumber}`, changes: { status: { from: 'IN_PROGRESS', to: 'COMPLETED' } } }, tx);
+      await auditService.record(
+        ctx,
+        {
+          action: 'update',
+          entity: 'opd_visit',
+          entityId: id,
+          patientId: before.patientId,
+          summary: `Finished OPD visit ${before.visitNumber}`,
+          changes: { status: { from: 'IN_PROGRESS', to: 'COMPLETED' } },
+        },
+        tx,
+      );
       await publish(
         ctx,
         {
@@ -195,18 +394,41 @@ export const opdService = {
     return prisma.$transaction(async (tx) => {
       const visit = await visitOrThrow(ctx, id, tx);
       assertVersion('visit', visit, input.version);
-      if (visit.status !== 'COMPLETED') throw businessRule('VISIT_NOT_COMPLETED', 'Finish the visit before making its bill.');
+      if (visit.status !== 'COMPLETED')
+        throw businessRule('VISIT_NOT_COMPLETED', 'Finish the visit before making its bill.');
       if (visit.billId) throw businessRule('ALREADY_BILLED', 'This visit already has a bill.');
-      const [feeMinor, doctor] = await Promise.all([staffService.consultationFee(ctx, visit.doctorId, visit.visitType, tx), staffService.prescriber(ctx, visit.doctorId, tx)]);
+      const [feeMinor, doctor] = await Promise.all([
+        staffService.consultationFee(ctx, visit.doctorId, visit.visitType, tx),
+        staffService.prescriber(ctx, visit.doctorId, tx),
+      ]);
       const serviceIds = visit.orders.map((o) => o.serviceId);
-      if (!feeMinor && serviceIds.length === 0) throw businessRule('NOTHING_TO_BILL', "This doctor has no fee set for this visit type and no tests were ordered. Set the fee on the doctor's staff profile, or make the bill by hand.");
+      if (!feeMinor && serviceIds.length === 0)
+        throw businessRule(
+          'NOTHING_TO_BILL',
+          "This doctor has no fee set for this visit type and no tests were ordered. Set the fee on the doctor's staff profile, or make the bill by hand.",
+        );
       const billId = await billingService.createVisitBill(
         ctx,
-        { patientId: visit.patientId, note: `OPD visit ${visit.visitNumber}`, fee: feeMinor ? { name: `Consultation: ${doctor.fullName}`, priceMinor: feeMinor } : null, serviceIds },
+        {
+          patientId: visit.patientId,
+          note: `OPD visit ${visit.visitNumber}`,
+          fee: feeMinor ? { name: `Consultation: ${doctor.fullName}`, priceMinor: feeMinor } : null,
+          serviceIds,
+        },
         tx,
       );
       await repo.update(id, { billId, updatedBy: ctx.user.id }, tx, input.version);
-      await auditService.record(ctx, { action: 'update', entity: 'opd_visit', entityId: id, patientId: visit.patientId, summary: `Made a draft bill for OPD visit ${visit.visitNumber}` }, tx);
+      await auditService.record(
+        ctx,
+        {
+          action: 'update',
+          entity: 'opd_visit',
+          entityId: id,
+          patientId: visit.patientId,
+          summary: `Made a draft bill for OPD visit ${visit.visitNumber}`,
+        },
+        tx,
+      );
       return { billId };
     });
   },
@@ -223,7 +445,17 @@ export const opdService = {
     const visit = await repo.findByBill(ctx.user.branchId, billId, tx);
     if (!visit) return;
     await repo.update(visit.id, { billId: null, updatedBy: ctx.user.id }, tx);
-    await auditService.record(ctx, { action: 'update', entity: 'opd_visit', entityId: visit.id, patientId: visit.patientId, summary: `Bill of OPD visit ${visit.visitNumber} cancelled; the visit can be billed again` }, tx);
+    await auditService.record(
+      ctx,
+      {
+        action: 'update',
+        entity: 'opd_visit',
+        entityId: visit.id,
+        patientId: visit.patientId,
+        summary: `Bill of OPD visit ${visit.visitNumber} cancelled; the visit can be billed again`,
+      },
+      tx,
+    );
   },
 
   // billId -> the visit's doctor, for bills made from OPD visits.
@@ -243,5 +475,75 @@ export const opdService = {
 
   async findCompletedVisit(ctx: AuthedContext, visitId: string) {
     return repo.findCompletedVisit(ctx.user.branchId, visitId);
+  },
+
+  // ---- Prescription templates ----
+
+  async listTemplates(ctx: AuthedContext) {
+    const rows = await repo.listTemplates(ctx.user.branchId, ctx.user.id);
+    return rows.map((t) => ({
+      id: t.id,
+      name: t.name,
+      diagnosis: t.diagnosis,
+      icd10Code: t.icd10Code,
+      advice: t.advice,
+      isShared: t.isShared,
+      medicines: t.medicines,
+      doctorId: t.doctorId,
+      createdAt: t.createdAt,
+    }));
+  },
+
+  async createTemplate(ctx: AuthedContext, input: CreateTemplateInput) {
+    const existing = (await repo.listTemplates(ctx.user.branchId, ctx.user.id)).find(
+      (t) => t.name.toLowerCase() === input.name.toLowerCase(),
+    );
+    if (existing)
+      throw businessRule(
+        'TEMPLATE_EXISTS',
+        `A prescription template named "${input.name}" already exists.`,
+      );
+    const doctorId = await staffService.staffIdForUser(ctx, ctx.user.id).catch(() => null);
+    const created = await repo.createTemplate({
+      ...scope(ctx),
+      ...stamp(ctx),
+      doctorId,
+      name: input.name,
+      diagnosis: input.diagnosis ?? null,
+      icd10Code: input.icd10Code ?? null,
+      advice: input.advice ?? null,
+      isShared: input.isShared,
+      medicines: input.medicines,
+    });
+    await auditService.record(ctx, {
+      action: 'create',
+      entity: 'opd_prescription_template',
+      entityId: created.id,
+      summary: `Saved OPD prescription template "${created.name}"`,
+    });
+    return {
+      id: created.id,
+      name: created.name,
+      diagnosis: created.diagnosis,
+      icd10Code: created.icd10Code,
+      advice: created.advice,
+      isShared: created.isShared,
+      medicines: created.medicines,
+      doctorId: created.doctorId,
+      createdAt: created.createdAt,
+    };
+  },
+
+  async deleteTemplate(ctx: AuthedContext, id: string) {
+    const existing = await repo.findTemplate(ctx.user.branchId, id);
+    if (!existing) throw notFound('Template');
+    await repo.deleteTemplate(id);
+    await auditService.record(ctx, {
+      action: 'delete',
+      entity: 'opd_prescription_template',
+      entityId: id,
+      summary: `Deleted OPD prescription template "${existing.name}"`,
+    });
+    return { id };
   },
 };

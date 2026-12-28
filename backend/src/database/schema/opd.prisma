@@ -23,14 +23,19 @@ model OpdVisit {
   doctorId         String         @map("doctor_id") @db.Uuid
   visitType        String         @map("visit_type")
   status           OpdVisitStatus @default(IN_PROGRESS)
-  complaints       String?
-  examination      String?
-  diagnosis        String?
-  advice           String?
-  followUpDate     DateTime?      @map("follow_up_date") @db.Date
+  complaints             String?
+  examination            String?
+  diagnosis              String?
+  icd10Code              String?        @map("icd10_code") @db.VarChar(16)
+  icd10Description       String?        @map("icd10_description") @db.VarChar(255)
+  advice                 String?
+  followUpDate           DateTime?      @map("follow_up_date") @db.Date
   // Advice only, until the IPD module takes admissions.
-  admissionAdvised Boolean        @default(false) @map("admission_advised")
-  admissionReason  String?        @map("admission_reason")
+  admissionAdvised       Boolean        @default(false) @map("admission_advised")
+  admissionReason        String?        @map("admission_reason")
+  referredToDoctorId     String?        @map("referred_to_doctor_id") @db.Uuid
+  referredToDepartmentId String?        @map("referred_to_department_id") @db.Uuid
+  referralNote           String?        @map("referral_note")
   // billing_bill (owned by billing)
   billId           String?        @map("bill_id") @db.Uuid
   startedAt        DateTime       @default(now()) @map("started_at") @db.Timestamptz(3)
@@ -101,5 +106,28 @@ model OpdOrder {
 
   @@index([visitId])
   @@map("opd_order")
+  @@schema("opd")
+}
+
+model OpdPrescriptionTemplate {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  hospitalId String   @map("hospital_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  doctorId   String?  @map("doctor_id") @db.Uuid
+  name       String   @db.VarChar(120)
+  diagnosis  String?  @db.VarChar(500)
+  icd10Code  String?  @map("icd10_code") @db.VarChar(16)
+  advice     String?
+  medicines  Json     @default("[]")
+  isShared   Boolean  @default(true) @map("is_shared")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version    Int      @default(1)
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  @@unique([branchId, name])
+  @@index([branchId, isShared])
+  @@map("opd_prescription_template")
   @@schema("opd")
 }

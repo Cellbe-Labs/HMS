@@ -27,7 +27,12 @@ export const pharmacyRepository = {
         FROM pharmacy.pharmacy_return
         WHERE branch_id = ${branchId}::uuid AND created_at >= ${range.start} AND created_at < ${range.end}`,
     ]);
-    return { count: sales[0]?.count ?? 0n, total: sales[0]?.total ?? 0n, tax: sales[0]?.tax ?? 0n, returns: returns[0]?.total ?? 0n };
+    return {
+      count: sales[0]?.count ?? 0n,
+      total: sales[0]?.total ?? 0n,
+      tax: sales[0]?.tax ?? 0n,
+      returns: returns[0]?.total ?? 0n,
+    };
   },
 
   // Walk-in counter sales (no bill: paid at the counter) and their returns, with the GST share.
@@ -44,7 +49,10 @@ export const pharmacyRepository = {
         JOIN pharmacy.pharmacy_sale s ON s.id = r.sale_id
         WHERE r.branch_id = ${branchId}::uuid AND s.bill_id IS NULL AND r.created_at >= ${range.start} AND r.created_at < ${range.end}`,
     ]);
-    return { sales: sales[0] ?? { total: null, tax: null }, returns: returns[0] ?? { total: null, tax: null } };
+    return {
+      sales: sales[0] ?? { total: null, tax: null },
+      returns: returns[0] ?? { total: null, tax: null },
+    };
   },
 
   // Medicines received from suppliers, and supplier credits for returned stock, in a range.
@@ -61,7 +69,9 @@ export const pharmacyRepository = {
   },
 
   async salesByMedicine(branchId: string, range: { start: Date; end: Date }, limit: number) {
-    return prisma.$queryRaw<{ medicineId: string; code: string; name: string; quantity: bigint; total: bigint }[]>`
+    return prisma.$queryRaw<
+      { medicineId: string; code: string; name: string; quantity: bigint; total: bigint }[]
+    >`
       SELECT m.id AS "medicineId", m.code, m.name, SUM(l.quantity)::bigint AS quantity, SUM(l.total_minor)::bigint AS total
       FROM pharmacy.pharmacy_sale_line l
       JOIN pharmacy.pharmacy_sale s ON s.id = l.sale_id
@@ -74,7 +84,9 @@ export const pharmacyRepository = {
 
   // Stock on hand valued at cost and MRP; `today` is the hospital's date (YYYY-MM-DD).
   async stockValue(branchId: string, today: string) {
-    const rows = await prisma.$queryRaw<{ batches: bigint; cost: bigint | null; mrp: bigint | null; expired: bigint | null }[]>`
+    const rows = await prisma.$queryRaw<
+      { batches: bigint; cost: bigint | null; mrp: bigint | null; expired: bigint | null }[]
+    >`
       SELECT COUNT(*)::bigint AS batches,
              SUM(quantity::bigint * unit_cost_minor)::bigint AS cost,
              SUM(quantity::bigint * mrp_minor)::bigint AS mrp,
@@ -186,6 +198,7 @@ export const pharmacyRepository = {
             OR: [
               { batchNumber: { contains: query.search, mode: 'insensitive' } },
               { medicine: { name: { contains: query.search, mode: 'insensitive' } } },
+              { medicine: { code: { contains: query.search, mode: 'insensitive' } } },
             ],
           }
         : {}),
@@ -225,7 +238,12 @@ export const pharmacyRepository = {
   },
 
   // Unexpired batches in stock, first to expire first. `today` as for listBatches.
-  async findAvailableBatchesForMedicine(branchId: string, medicineId: string, today: Date, db: Db = prisma) {
+  async findAvailableBatchesForMedicine(
+    branchId: string,
+    medicineId: string,
+    today: Date,
+    db: Db = prisma,
+  ) {
     return db.pharmacyBatch.findMany({
       where: {
         branchId,
@@ -247,23 +265,38 @@ export const pharmacyRepository = {
   async changeStock(medicineId: string, batchId: string | null, delta: number, db: Db = prisma) {
     const enough = delta < 0 ? { gte: -delta } : undefined;
     if (batchId) {
-      const batch = await db.pharmacyBatch.updateMany({ where: { id: batchId, ...(enough && { quantity: enough }) }, data: { quantity: { increment: delta } } });
+      const batch = await db.pharmacyBatch.updateMany({
+        where: { id: batchId, ...(enough && { quantity: enough }) },
+        data: { quantity: { increment: delta } },
+      });
       if (batch.count === 0) return null;
     }
-    const medicine = await db.pharmacyMedicine.updateMany({ where: { id: medicineId, ...(enough && { quantityOnHand: enough }) }, data: { quantityOnHand: { increment: delta } } });
+    const medicine = await db.pharmacyMedicine.updateMany({
+      where: { id: medicineId, ...(enough && { quantityOnHand: enough }) },
+      data: { quantityOnHand: { increment: delta } },
+    });
     if (medicine.count === 0) return null;
-    const row = await db.pharmacyMedicine.findUniqueOrThrow({ where: { id: medicineId }, select: { quantityOnHand: true } });
+    const row = await db.pharmacyMedicine.findUniqueOrThrow({
+      where: { id: medicineId },
+      select: { quantityOnHand: true },
+    });
     return row.quantityOnHand;
   },
 
   // Every line already returned on a sale, for the return limit.
   async returnLinesOfSale(saleId: string, db: Db = prisma) {
-    return db.pharmacyReturnLine.findMany({ where: { return: { saleId } }, select: { saleLineId: true, batchId: true, medicineId: true, quantity: true }, orderBy: { createdAt: 'asc' } });
+    return db.pharmacyReturnLine.findMany({
+      where: { return: { saleId } },
+      select: { saleLineId: true, batchId: true, medicineId: true, quantity: true },
+      orderBy: { createdAt: 'asc' },
+    });
   },
 
   // Holds the sale row until the transaction ends, so returns on one sale run one after the other.
   async lockSale(branchId: string, saleId: string, db: Db) {
-    const rows = await db.$queryRaw<{ id: string }[]>`SELECT id FROM pharmacy.pharmacy_sale WHERE id = ${saleId}::uuid AND branch_id = ${branchId}::uuid FOR UPDATE`;
+    const rows = await db.$queryRaw<
+      { id: string }[]
+    >`SELECT id FROM pharmacy.pharmacy_sale WHERE id = ${saleId}::uuid AND branch_id = ${branchId}::uuid FOR UPDATE`;
     return rows.length === 1;
   },
 
@@ -348,7 +381,11 @@ export const pharmacyRepository = {
 
   // ---- Prescriptions & OPD visits --------------------------------------------
 
-  async findCompletedSalesForPrescriptions(branchId: string, prescriptionIds: string[], db: Db = prisma) {
+  async findCompletedSalesForPrescriptions(
+    branchId: string,
+    prescriptionIds: string[],
+    db: Db = prisma,
+  ) {
     if (prescriptionIds.length === 0) return [];
     return db.pharmacySale.findMany({
       where: { branchId, prescriptionId: { in: prescriptionIds }, status: 'COMPLETED' },
@@ -374,9 +411,7 @@ export const pharmacyRepository = {
           : {}),
       ...(query.search
         ? {
-            OR: [
-              { saleNumber: { contains: query.search, mode: 'insensitive' } },
-            ],
+            OR: [{ saleNumber: { contains: query.search, mode: 'insensitive' } }],
           }
         : {}),
     };
@@ -481,7 +516,11 @@ export const pharmacyRepository = {
         where,
         orderBy: orderByFor<string, Prisma.PharmacyIndentOrderByWithRelationInput>(
           query.sort,
-          { createdAt: (d) => ({ createdAt: d }), indentNumber: (d) => ({ indentNumber: d }), wardName: (d) => ({ wardName: d }) },
+          {
+            createdAt: (d) => ({ createdAt: d }),
+            indentNumber: (d) => ({ indentNumber: d }),
+            wardName: (d) => ({ wardName: d }),
+          },
           [{ createdAt: 'desc' }, { id: 'desc' }],
         ),
         ...skipTake(query),
@@ -500,7 +539,10 @@ export const pharmacyRepository = {
   },
 
   async findIndentBySaleId(saleId: string, db: Db = prisma) {
-    return db.pharmacyIndent.findUnique({ where: { saleId }, select: { id: true, indentNumber: true, admissionId: true } });
+    return db.pharmacyIndent.findUnique({
+      where: { saleId },
+      select: { id: true, indentNumber: true, admissionId: true },
+    });
   },
 
   async createIndent(
@@ -513,8 +555,16 @@ export const pharmacyRepository = {
 
   // Moves a REQUESTED indent on, only if it is still at the version the user saw: two pharmacists
   // cannot both dispense it, and a withdrawn indent is never dispensed. False when it was not.
-  async claimIndent(id: string, version: number, data: Prisma.PharmacyIndentUncheckedUpdateManyInput, db: Db) {
-    const { count } = await db.pharmacyIndent.updateMany({ where: { id, version, status: 'REQUESTED' }, data: { ...data, ...bumpVersion } });
+  async claimIndent(
+    id: string,
+    version: number,
+    data: Prisma.PharmacyIndentUncheckedUpdateManyInput,
+    db: Db,
+  ) {
+    const { count } = await db.pharmacyIndent.updateMany({
+      where: { id, version, status: 'REQUESTED' },
+      data: { ...data, ...bumpVersion },
+    });
     return count === 1;
   },
 
@@ -532,20 +582,38 @@ export const pharmacyRepository = {
 
   // A batch's quantity now, inside the caller's transaction: the register's running balance.
   async batchBalance(batchId: string, db: Db = prisma) {
-    const row = await db.pharmacyBatch.findUniqueOrThrow({ where: { id: batchId }, select: { quantity: true } });
+    const row = await db.pharmacyBatch.findUniqueOrThrow({
+      where: { id: batchId },
+      select: { quantity: true },
+    });
     return row.quantity;
   },
 
-  async createRegisterEntry(data: Prisma.PharmacyControlledRegisterUncheckedCreateInput, db: Db = prisma) {
+  async createRegisterEntry(
+    data: Prisma.PharmacyControlledRegisterUncheckedCreateInput,
+    db: Db = prisma,
+  ) {
     return db.pharmacyControlledRegister.create({ data });
   },
 
   // Oldest first, as a register is read. `range` is the hospital's days as UTC instants.
-  async listRegister(branchId: string, query: ListRegisterQuery, range: { start?: Date; end?: Date }, db: Db = prisma) {
+  async listRegister(
+    branchId: string,
+    query: ListRegisterQuery,
+    range: { start?: Date; end?: Date },
+    db: Db = prisma,
+  ) {
     const where: Prisma.PharmacyControlledRegisterWhereInput = {
       branchId,
       medicineId: query.medicineId,
-      ...(range.start || range.end ? { createdAt: { ...(range.start && { gte: range.start }), ...(range.end && { lt: range.end }) } } : {}),
+      ...(range.start || range.end
+        ? {
+            createdAt: {
+              ...(range.start && { gte: range.start }),
+              ...(range.end && { lt: range.end }),
+            },
+          }
+        : {}),
     };
     const [rows, total] = await Promise.all([
       db.pharmacyControlledRegister.findMany({
@@ -595,7 +663,9 @@ export const pharmacyRepository = {
         lines: {
           orderBy: { createdAt: 'asc' },
           include: {
-            medicine: { select: { id: true, code: true, name: true, schedule: true, reorderLevel: true } },
+            medicine: {
+              select: { id: true, code: true, name: true, schedule: true, reorderLevel: true },
+            },
             batch: { select: { id: true, batchNumber: true, expiryDate: true } },
           },
         },
@@ -612,8 +682,17 @@ export const pharmacyRepository = {
   },
 
   // Moves a return on from `from`, only at the version the user saw. False when it was not.
-  async claimSupplierReturn(id: string, version: number, from: 'DRAFT' | 'SENT', data: Prisma.PharmacySupplierReturnUncheckedUpdateManyInput, db: Db) {
-    const { count } = await db.pharmacySupplierReturn.updateMany({ where: { id, version, status: from, deletedAt: null }, data: { ...data, ...bumpVersion } });
+  async claimSupplierReturn(
+    id: string,
+    version: number,
+    from: 'DRAFT' | 'SENT',
+    data: Prisma.PharmacySupplierReturnUncheckedUpdateManyInput,
+    db: Db,
+  ) {
+    const { count } = await db.pharmacySupplierReturn.updateMany({
+      where: { id, version, status: from, deletedAt: null },
+      data: { ...data, ...bumpVersion },
+    });
     return count === 1;
   },
 
@@ -626,7 +705,12 @@ export const pharmacyRepository = {
       quantity: { gt: 0 },
       expiryDate: { lte: until },
       ...(query.search
-        ? { OR: [{ batchNumber: { contains: query.search, mode: 'insensitive' } }, { medicine: { name: { contains: query.search, mode: 'insensitive' } } }] }
+        ? {
+            OR: [
+              { batchNumber: { contains: query.search, mode: 'insensitive' } },
+              { medicine: { name: { contains: query.search, mode: 'insensitive' } } },
+            ],
+          }
         : {}),
     };
     const [rows, total] = await Promise.all([
@@ -655,34 +739,46 @@ export const pharmacyRepository = {
 
   // Other active medicines with the same generic name and strength (any case), with their
   // unexpired batches in stock.
-  async findSubstitutes(branchId: string, medicine: { id: string; genericName: string; strength: string | null }, today: Date, db: Db = prisma) {
+  async findSubstitutes(
+    branchId: string,
+    medicine: { id: string; genericName: string; strength: string | null },
+    today: Date,
+    db: Db = prisma,
+  ) {
     return db.pharmacyMedicine.findMany({
       where: {
         branchId,
         isActive: true,
         id: { not: medicine.id },
         genericName: { equals: medicine.genericName, mode: 'insensitive' },
-        strength: medicine.strength === null ? null : { equals: medicine.strength, mode: 'insensitive' },
+        strength:
+          medicine.strength === null ? null : { equals: medicine.strength, mode: 'insensitive' },
         quantityOnHand: { gt: 0 },
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       take: 20,
-      include: { batches: { where: { quantity: { gt: 0 }, expiryDate: { gte: today } }, orderBy: { expiryDate: 'asc' } } },
+      include: {
+        batches: {
+          where: { quantity: { gt: 0 }, expiryDate: { gte: today } },
+          orderBy: { expiryDate: 'asc' },
+        },
+      },
     });
   },
 
   // ---- Overview stats -------------------------------------------------------
 
   // `today` as for listBatches; `day` is the hospital's today as UTC instants, for today's sales.
-  async overviewStats(branchId: string, today: Date, day: { start: Date; end: Date }, db: Db = prisma) {
+  async overviewStats(
+    branchId: string,
+    today: Date,
+    day: { start: Date; end: Date },
+    db: Db = prisma,
+  ) {
     const in30Days = new Date(today);
     in30Days.setUTCDate(in30Days.getUTCDate() + 30);
 
-    const [
-      totalMedicines,
-      batches,
-      todaySales,
-    ] = await Promise.all([
+    const [totalMedicines, batches, todaySales] = await Promise.all([
       db.pharmacyMedicine.count({ where: { branchId, isActive: true } }),
       db.pharmacyBatch.findMany({
         where: { branchId, quantity: { gt: 0 } },

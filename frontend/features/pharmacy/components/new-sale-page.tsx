@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -13,7 +13,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDate, formatMoney } from "@/shared/lib/format";
 import { toast } from "@/shared/lib/toast";
-import { allergyWarningsOf, formErrorOf } from "../api/pharmacy-api";
+import { allergyWarningsOf, formErrorOf, pharmacyApi } from "../api/pharmacy-api";
 import { useCreateSale, useMedicineDetails } from "../hooks/use-pharmacy";
 import {
   allergyMatches,
@@ -28,7 +28,12 @@ import type { AllergyWarning } from "../types";
 import { AllergyOverride, mergeWarnings } from "./allergy-override";
 import { MedicinePicker } from "./pickers";
 
-const SALE_FIELDS = ["note", "allergyOverrideReason", "prescriberName", "prescriberRegistrationNumber"] as const;
+const SALE_FIELDS = [
+  "note",
+  "allergyOverrideReason",
+  "prescriberName",
+  "prescriberRegistrationNumber",
+] as const;
 
 const EMPTY_LINE = { medicineId: "", batchId: "", quantity: "1" };
 
@@ -40,7 +45,10 @@ export function NewSalePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="New counter sale" description="Sell medicines to a walk-in customer or a registered patient." />
+      <PageHeader
+        title="New counter sale"
+        description="Sell medicines to a walk-in customer or a registered patient."
+      />
 
       {patient ? (
         <div className="flex flex-col gap-2">
@@ -52,23 +60,38 @@ export function NewSalePage() {
           </div>
         </div>
       ) : canPickPatient ? (
-        <PatientPicker title="For a registered patient? (leave empty for walk-in)" onPick={setPatient} />
+        <PatientPicker
+          title="For a registered patient? (leave empty for walk-in)"
+          onPick={setPatient}
+        />
       ) : null}
 
-      {patient ? <PatientSaleForm patientId={patient.id} /> : <SaleForm patientId="" allergies={[]} />}
+      {patient ? (
+        <PatientSaleForm patientId={patient.id} />
+      ) : (
+        <SaleForm patientId="" allergies={[]} />
+      )}
     </div>
   );
 }
 
 function PatientSaleForm({ patientId }: { patientId: string }) {
   const record = usePatient(patientId);
-  return <SaleForm patientId={patientId} allergies={record.data?.allergies.map((a) => a.allergen) ?? []} />;
+  return (
+    <SaleForm
+      patientId={patientId}
+      allergies={record.data?.allergies.map((a) => a.allergen) ?? []}
+    />
+  );
 }
 
 function SaleForm({ patientId, allergies }: { patientId: string; allergies: string[] }) {
   const router = useRouter();
   const createSale = useCreateSale();
   const [apiWarnings, setApiWarnings] = useState<AllergyWarning[] | null>(null);
+  const [scanCode, setScanCode] = useState("");
+  const [scanStatus, setScanStatus] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [formError, setFormError] = useState<{
     title: string;
     message: string;
@@ -99,7 +122,9 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
   const localWarnings: AllergyWarning[] = items.flatMap((line) => {
     const detail = details[line.medicineId];
     const allergens = detail ? allergyMatches(allergies, detail) : [];
-    return detail && allergens.length > 0 ? [{ medicineId: detail.id, medicine: detail.name, allergens }] : [];
+    return detail && allergens.length > 0
+      ? [{ medicineId: detail.id, medicine: detail.name, allergens }]
+      : [];
   });
   const warnings = patientId ? mergeWarnings(localWarnings, apiWarnings) : [];
   const hasScheduled = items.some((line) => details[line.medicineId]?.schedule);
@@ -107,9 +132,88 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
     items.flatMap((line) => {
       const detail = details[line.medicineId];
       const qty = Number(line.quantity);
-      return detail && Number.isInteger(qty) && qty > 0 ? [linePrice(qty, detail.priceMinor, detail.taxPercent)] : [];
+      return detail && Number.isInteger(qty) && qty > 0
+        ? [linePrice(qty, detail.priceMinor, detail.taxPercent)]
+        : [];
     }),
   );
+
+  const addScannedLine = (medicineId: string, batchId: string, label: string) => {
+    const existingIdx = items.findIndex(
+      (i) => i.medicineId === medicineId && (i.batchId === batchId || !i.batchId),
+    );
+    if (existingIdx >= 0) {
+      const currentQty = Number(items[existingIdx]?.quantity) || 0;
+      setValue(`items.${existingIdx}.batchId`, batchId, { shouldDirty: true });
+      setValue(`items.${existingIdx}.quantity`, String(currentQty + 1), { shouldDirty: true });
+    } else {
+      const blankIdx = items.findIndex((i) => !i.medicineId);
+      if (blankIdx >= 0) {
+        setValue(`items.${blankIdx}.medicineId`, medicineId, { shouldDirty: true });
+        setValue(`items.${blankIdx}.batchId`, batchId, { shouldDirty: true });
+        setValue(`items.${blankIdx}.quantity`, "1", { shouldDirty: true });
+      } else {
+        append({ medicineId, batchId, quantity: "1" });
+      }
+    }
+    toast(`Added ${label}`);
+  };
+
+  const handleScanLookup = async () => {
+    const term = scanCode.trim();
+    if (!term || scanning) return;
+    setScanning(true);
+    setScanStatus(null);
+    try {
+      const lower = term.toLowerCase();
+      const batchPage = await pharmacyApi.listBatches({
+        page: 1,
+        pageSize: 10,
+        search: term,
+        inStock: true,
+      });
+      const exactBatch =
+        batchPage.data.find((b) => b.batchNumber.toLowerCase() === lower) ??
+        batchPage.data.find((b) => b.medicineCode.toLowerCase() === lower) ??
+        (batchPage.data.length === 1 ? batchPage.data[0] : undefined);
+      if (exactBatch) {
+        addScannedLine(
+          exactBatch.medicineId,
+          exactBatch.id,
+          `${exactBatch.medicineName} (${exactBatch.batchNumber})`,
+        );
+        setScanCode("");
+        return;
+      }
+
+      const medPage = await pharmacyApi.listMedicines({
+        page: 1,
+        pageSize: 5,
+        search: term,
+        isActive: true,
+      });
+      const exactMed =
+        medPage.data.find((m) => m.code.toLowerCase() === lower) ??
+        (medPage.data.length === 1 ? medPage.data[0] : undefined);
+      if (exactMed) {
+        const detail = await pharmacyApi.getMedicine(exactMed.id);
+        const firstBatch = issuableBatches(detail.batches)[0];
+        if (!firstBatch) {
+          setScanStatus(`${detail.name} has no non-expired stock in batches.`);
+          return;
+        }
+        addScannedLine(detail.id, firstBatch.id, `${detail.name} (${firstBatch.batchNumber})`);
+        setScanCode("");
+        return;
+      }
+
+      setScanStatus(`No in-stock medicine or batch matched "${term}".`);
+    } catch (err) {
+      setScanStatus(err instanceof Error ? err.message : "Could not look up scanned code.");
+    } finally {
+      setScanning(false);
+    }
+  };
 
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
@@ -120,8 +224,10 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
       return;
     }
     if (hasScheduled && (!values.prescriberName || !values.prescriberRegistrationNumber)) {
-      if (!values.prescriberName) setError("prescriberName", { message: "Enter the prescriber for a scheduled medicine" });
-      if (!values.prescriberRegistrationNumber) setError("prescriberRegistrationNumber", { message: "Enter the registration number" });
+      if (!values.prescriberName)
+        setError("prescriberName", { message: "Enter the prescriber for a scheduled medicine" });
+      if (!values.prescriberRegistrationNumber)
+        setError("prescriberRegistrationNumber", { message: "Enter the registration number" });
       return;
     }
     createSale.mutate(saleFormToBody({ ...values, patientId }), {
@@ -136,19 +242,65 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
           return;
         }
         // Lines are sent as typed, so the API's items.N.field paths match the form's.
-        const lineFields = values.items.flatMap((_l, i) => [`items.${i}.medicineId`, `items.${i}.batchId`, `items.${i}.quantity`]);
+        const lineFields = values.items.flatMap((_l, i) => [
+          `items.${i}.medicineId`,
+          `items.${i}.batchId`,
+          `items.${i}.quantity`,
+        ]);
         setFormError(formErrorOf(error, setError, [...SALE_FIELDS, ...lineFields]));
       },
     });
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 sm:p-6">
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 sm:p-6"
+    >
       {formError && (
         <Alert tone="critical" title={formError.title}>
           {formError.message}
         </Alert>
       )}
+
+      <div className="flex flex-col gap-2 rounded-md border border-border bg-surface-sunken/50 p-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex-1 min-w-[220px]">
+            <Field
+              label="Barcode / code quick scan"
+              htmlFor="sale-barcode-scan"
+              hint="Scan batch number or medicine code and press Enter to add"
+            >
+              <Input
+                id="sale-barcode-scan"
+                className="font-mono"
+                placeholder="Scan batch # or medicine code…"
+                value={scanCode}
+                onChange={(e) => {
+                  setScanCode(e.target.value);
+                  if (scanStatus) setScanStatus(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleScanLookup();
+                  }
+                }}
+              />
+            </Field>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void handleScanLookup()}
+            disabled={!scanCode.trim() || scanning}
+          >
+            <ScanBarcode size={16} aria-hidden /> {scanning ? "Adding…" : "Add scanned"}
+          </Button>
+        </div>
+        {scanStatus && <p className="text-caption text-warning">{scanStatus}</p>}
+      </div>
 
       <ul aria-label="Sale lines" className="flex flex-col gap-3">
         {fields.map((field, idx) => {
@@ -157,13 +309,24 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
           const batches = detail ? issuableBatches(detail.batches) : [];
           const batch = batches.find((b) => b.id === line?.batchId);
           const qty = Number(line?.quantity);
-          const price = detail && Number.isInteger(qty) && qty > 0 ? linePrice(qty, detail.priceMinor, detail.taxPercent) : null;
+          const price =
+            detail && Number.isInteger(qty) && qty > 0
+              ? linePrice(qty, detail.priceMinor, detail.taxPercent)
+              : null;
           const matches = detail ? allergyMatches(allergies, detail) : [];
           const e = errors.items?.[idx];
           const prefix = `sale-${idx}`;
           return (
-            <li key={field.id} className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-[2fr_2fr_1fr_auto]">
-              <Field label="Medicine" htmlFor={`${prefix}-medicine`} required error={e?.medicineId?.message}>
+            <li
+              key={field.id}
+              className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-[2fr_2fr_1fr_auto]"
+            >
+              <Field
+                label="Medicine"
+                htmlFor={`${prefix}-medicine`}
+                required
+                error={e?.medicineId?.message}
+              >
                 <Controller
                   control={control}
                   name={`items.${idx}.medicineId`}
@@ -182,8 +345,21 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
                 />
               </Field>
               <Field label="Batch" htmlFor={`${prefix}-batch`} required error={e?.batchId?.message}>
-                <Select id={`${prefix}-batch`} invalid={!!e?.batchId} className="font-mono" {...register(`items.${idx}.batchId`)}>
-                  <option value="">{!line?.medicineId ? "Choose a medicine first" : !detail ? "Finding batches…" : batches.length === 0 ? "No batch in stock" : "Choose a batch"}</option>
+                <Select
+                  id={`${prefix}-batch`}
+                  invalid={!!e?.batchId}
+                  className="font-mono"
+                  {...register(`items.${idx}.batchId`)}
+                >
+                  <option value="">
+                    {!line?.medicineId
+                      ? "Choose a medicine first"
+                      : !detail
+                        ? "Finding batches…"
+                        : batches.length === 0
+                          ? "No batch in stock"
+                          : "Choose a batch"}
+                  </option>
                   {batches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.batchNumber} · exp {formatDate(b.expiryDate, "UTC")} · {b.quantity} left
@@ -191,7 +367,12 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
                   ))}
                 </Select>
               </Field>
-              <Field label="Quantity" htmlFor={`${prefix}-qty`} required error={e?.quantity?.message}>
+              <Field
+                label="Quantity"
+                htmlFor={`${prefix}-qty`}
+                required
+                error={e?.quantity?.message}
+              >
                 <Input
                   id={`${prefix}-qty`}
                   inputMode="numeric"
@@ -201,7 +382,13 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
                 />
               </Field>
               <div className="flex items-end">
-                <Button variant="ghost" size="sm" type="button" onClick={() => remove(idx)} disabled={fields.length === 1}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  onClick={() => remove(idx)}
+                  disabled={fields.length === 1}
+                >
                   <Trash2 size={16} aria-hidden /> Remove line
                 </Button>
               </div>
@@ -209,7 +396,12 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
                 {detail ? (
                   <>
                     {formatMoney(detail.priceMinor)} + {detail.taxPercent}% GST
-                    {price && <span className="font-semibold text-ink"> · Line total {formatMoney(price.totalMinor)}</span>}
+                    {price && (
+                      <span className="font-semibold text-ink">
+                        {" "}
+                        · Line total {formatMoney(price.totalMinor)}
+                      </span>
+                    )}
                   </>
                 ) : (
                   "Price shows once a medicine is chosen"
@@ -239,12 +431,33 @@ function SaleForm({ patientId, allergies }: { patientId: string; allergies: stri
       {hasScheduled && (
         <fieldset className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2">
           <legend className="px-1 text-label font-medium text-ink">Controlled drug register</legend>
-          <p className="text-label text-ink-muted sm:col-span-2">A scheduled medicine is in this sale. Enter the prescriber from the prescription.</p>
-          <Field label="Prescriber's name" htmlFor="sale-prescriber" required error={errors.prescriberName?.message}>
-            <Input id="sale-prescriber" invalid={!!errors.prescriberName} {...register("prescriberName")} />
+          <p className="text-label text-ink-muted sm:col-span-2">
+            A scheduled medicine is in this sale. Enter the prescriber from the prescription.
+          </p>
+          <Field
+            label="Prescriber's name"
+            htmlFor="sale-prescriber"
+            required
+            error={errors.prescriberName?.message}
+          >
+            <Input
+              id="sale-prescriber"
+              invalid={!!errors.prescriberName}
+              {...register("prescriberName")}
+            />
           </Field>
-          <Field label="Registration number" htmlFor="sale-prescriber-reg" required error={errors.prescriberRegistrationNumber?.message}>
-            <Input id="sale-prescriber-reg" className="font-mono" invalid={!!errors.prescriberRegistrationNumber} {...register("prescriberRegistrationNumber")} />
+          <Field
+            label="Registration number"
+            htmlFor="sale-prescriber-reg"
+            required
+            error={errors.prescriberRegistrationNumber?.message}
+          >
+            <Input
+              id="sale-prescriber-reg"
+              className="font-mono"
+              invalid={!!errors.prescriberRegistrationNumber}
+              {...register("prescriberRegistrationNumber")}
+            />
           </Field>
         </fieldset>
       )}

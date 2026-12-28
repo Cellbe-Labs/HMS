@@ -10,6 +10,17 @@ const optional = (max: number) =>
     .max(max)
     .transform((value) => value || null);
 
+export const videoLinkField = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => v === "" || /^https:\/\/\S+$/.test(v), "Enter the full https:// link")
+  .transform((v) => v || null);
+
+export const videoLinkSchema = z.object({
+  videoLink: videoLinkField,
+});
+
 export const bookingSchema = z
   .object({
     kind: z.enum(["SCHEDULED", "WALK_IN"]),
@@ -21,17 +32,14 @@ export const bookingSchema = z
     note: optional(500),
     channel: z.enum(["FRONT_DESK", "WALK_IN", "PHONE", "ONLINE", "WHATSAPP"]),
     mode: z.enum(["IN_PERSON", "TELECONSULT"]),
-    videoLink: z
-      .string()
-      .trim()
-      .max(500)
-      .refine((v) => v === "" || /^https:\/\/\S+$/.test(v), "Enter the full https:// link")
-      .transform((v) => v || null),
+    videoLink: videoLinkField,
     notifyPatient: z.boolean(),
   })
   .superRefine((form, ctx) => {
-    if (form.kind === "WALK_IN" && form.mode === "TELECONSULT") ctx.addIssue({ code: "custom", path: ["mode"], message: "A walk-in is here in person" });
-    if (form.kind === "SCHEDULED" && !form.time) ctx.addIssue({ code: "custom", path: ["time"], message: "Choose a time" });
+    if (form.kind === "WALK_IN" && form.mode === "TELECONSULT")
+      ctx.addIssue({ code: "custom", path: ["mode"], message: "A walk-in is here in person" });
+    if (form.kind === "SCHEDULED" && !form.time)
+      ctx.addIssue({ code: "custom", path: ["time"], message: "Choose a time" });
   });
 
 export type BookingFormInput = z.input<typeof bookingSchema>;
@@ -61,7 +69,10 @@ export const guestSchema = z.object({
   guestPhone: z.string().trim().min(1, "Enter the caller's phone number"),
 });
 
-export function bookingToBody(values: BookingFormValues, who: string | { guestName: string; guestPhone: string }): BookingBody {
+export function bookingToBody(
+  values: BookingFormValues,
+  who: string | { guestName: string; guestPhone: string },
+): BookingBody {
   const walkIn = values.kind === "WALK_IN";
   return {
     ...values,
@@ -74,7 +85,9 @@ export function bookingToBody(values: BookingFormValues, who: string | { guestNa
   };
 }
 
-export const cancelSchema = z.object({ reason: z.string().trim().min(1, "Give the reason").max(300) });
+export const cancelSchema = z.object({
+  reason: z.string().trim().min(1, "Give the reason").max(300),
+});
 
 // "Running late" notice for the desk and the waiting room (decision 0025).
 export const delaySchema = z.object({

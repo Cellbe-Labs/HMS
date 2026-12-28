@@ -31,12 +31,28 @@ export const opdRepository = {
     return db.opdVisit.create({ data, include: details });
   },
 
-  async update(id: string, data: Prisma.OpdVisitUncheckedUpdateInput, db: Db, expectedVersion?: number) {
-    return db.opdVisit.update({ where: { id, ...versionWhere(expectedVersion) }, data: { ...data, ...bumpVersion }, include: details });
+  async update(
+    id: string,
+    data: Prisma.OpdVisitUncheckedUpdateInput,
+    db: Db,
+    expectedVersion?: number,
+  ) {
+    return db.opdVisit.update({
+      where: { id, ...versionWhere(expectedVersion) },
+      data: { ...data, ...bumpVersion },
+      include: details,
+    });
   },
 
-  async replaceMedicines(visitId: string, rows: Prisma.OpdPrescriptionItemCreateManyInput[], db: Db) {
-    await db.opdPrescriptionItem.updateMany({ where: { visitId, ...live }, data: { deletedAt: new Date() } });
+  async replaceMedicines(
+    visitId: string,
+    rows: Prisma.OpdPrescriptionItemCreateManyInput[],
+    db: Db,
+  ) {
+    await db.opdPrescriptionItem.updateMany({
+      where: { visitId, ...live },
+      data: { deletedAt: new Date() },
+    });
     if (rows.length > 0) await db.opdPrescriptionItem.createMany({ data: rows });
   },
 
@@ -83,11 +99,17 @@ export const opdRepository = {
   },
 
   async findByBill(branchId: string, billId: string, db: Db) {
-    return db.opdVisit.findFirst({ where: { branchId, billId }, select: { id: true, visitNumber: true, patientId: true } });
+    return db.opdVisit.findFirst({
+      where: { branchId, billId },
+      select: { id: true, visitNumber: true, patientId: true },
+    });
   },
 
   async doctorsForBills(branchId: string, billIds: string[]) {
-    return prisma.opdVisit.findMany({ where: { branchId, billId: { in: billIds } }, select: { billId: true, doctorId: true } });
+    return prisma.opdVisit.findMany({
+      where: { branchId, billId: { in: billIds } },
+      select: { billId: true, doctorId: true },
+    });
   },
 
   async listCompletedVisitsWithPrescriptions(
@@ -133,5 +155,24 @@ export const opdRepository = {
         medicines: { where: { deletedAt: null }, orderBy: { position: 'asc' } },
       },
     });
+  },
+
+  async listTemplates(branchId: string, userId: string, db: Db = prisma) {
+    return db.opdPrescriptionTemplate.findMany({
+      where: { branchId, OR: [{ isShared: true }, { createdBy: userId }] },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  },
+
+  async findTemplate(branchId: string, id: string, db: Db = prisma) {
+    return db.opdPrescriptionTemplate.findFirst({ where: { branchId, id } });
+  },
+
+  async createTemplate(data: Prisma.OpdPrescriptionTemplateUncheckedCreateInput, db: Db = prisma) {
+    return db.opdPrescriptionTemplate.create({ data });
+  },
+
+  async deleteTemplate(id: string, db: Db = prisma) {
+    return db.opdPrescriptionTemplate.delete({ where: { id } });
   },
 };

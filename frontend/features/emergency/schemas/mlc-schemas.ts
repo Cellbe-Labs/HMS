@@ -43,7 +43,10 @@ export const mlcSchema = z.object({
   broughtByPhone: z
     .string()
     .trim()
-    .refine((v) => v === "" || isPhone(v), "Enter a 10-digit mobile number, or a landline with its STD code")
+    .refine(
+      (v) => v === "" || isPhone(v),
+      "Enter a 10-digit mobile number, or a landline with its STD code",
+    )
     .transform((v) => (v ? v.replace(/[\s-]/g, "") : null)),
 });
 export type MlcFormInput = z.input<typeof mlcSchema>;
@@ -66,8 +69,16 @@ export const intimationSchema = z.object({
 export type IntimationFormInput = z.input<typeof intimationSchema>;
 export type IntimationFormValues = z.output<typeof intimationSchema>;
 
-export const referenceSchema = z.object({ referenceNumber: z.string().trim().min(1, "Enter the number").max(60) });
-export const mlcErrorSchema = z.object({ reason: z.string().trim().min(3, "Give the reason").max(300) });
+export const referenceSchema = z.object({
+  referenceNumber: z.string().trim().min(1, "Enter the number").max(60),
+});
+export const mlcDetailsSchema = mlcSchema.omit({ type: true, reason: true });
+export type MlcDetailsInput = z.input<typeof mlcDetailsSchema>;
+export type MlcDetailsValues = z.output<typeof mlcDetailsSchema>;
+
+export const mlcErrorSchema = z.object({
+  reason: z.string().trim().min(3, "Give the reason").max(300),
+});
 
 // datetime-local value for "now" in the browser's zone (staff are in the hospital).
 export function localNow(now = new Date()) {
