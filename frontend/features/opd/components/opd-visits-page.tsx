@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DoctorPicker, useOwnDoctor } from "@/features/staff";
 import { Alert } from "@/shared/components/alert";
 import { Checkbox, Field, Select } from "@/shared/components/field";
 import { DatePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
 import { useListState } from "@/shared/hooks/use-list-state";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { todayIn } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
@@ -29,14 +31,23 @@ export function OpdVisitsPage() {
     sort: { key: "startedAt", direction: "desc" },
   });
 
+  // A doctor's login opens on their own visits; "All doctors" or a colleague is one pick away.
+  // People who bill or run the desk (not consulting doctors) keep seeing everyone.
+  const canConsult = usePermission("opd.consult");
+  const canBill = usePermission("opd.visits.bill");
+  const own = useOwnDoctor(canConsult && !canBill);
+  const [pickedDoctor, setPickedDoctor] = useState<string | null>(null);
+  const doctorId = pickedDoctor === null ? (own.doctorId ?? "") : pickedDoctor;
+
   const query = {
     ...list.query,
     date: date || undefined,
+    doctorId: doctorId || undefined,
     status: status || undefined,
     toBill: toBill || undefined,
   };
 
-  const visits = useOpdVisits(query);
+  const visits = useOpdVisits(query, { enabled: !own.isPending });
   const makeBill = useMakeVisitBill();
 
   const handleMakeBill = (v: OpdVisitSummary) => {
@@ -61,10 +72,7 @@ export function OpdVisitsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        title="OPD visits"
-        description="Outpatient consultations, prescriptions, test orders and bills"
-      />
+      <PageHeader title="OPD visits" description="Outpatient consultations, prescriptions, test orders and bills" />
 
       {billError && (
         <Alert tone="critical" title="Could not make bill">
@@ -94,6 +102,31 @@ export function OpdVisitsPage() {
             className="mb-1 text-label text-primary hover:underline"
           >
             All dates
+          </button>
+        )}
+
+        <Field label="Doctor" htmlFor="opd-filter-doctor" className="w-56">
+          <DoctorPicker
+            id="opd-filter-doctor"
+            value={doctorId}
+            onChange={(v) => {
+              setPickedDoctor(v);
+              list.setPage(1);
+            }}
+            selectedLabel={doctorId && doctorId === own.doctorId ? "My visits" : undefined}
+            placeholder="All doctors"
+          />
+        </Field>
+        {doctorId && (
+          <button
+            type="button"
+            onClick={() => {
+              setPickedDoctor("");
+              list.setPage(1);
+            }}
+            className="mb-1 text-label text-primary hover:underline"
+          >
+            All doctors
           </button>
         )}
 

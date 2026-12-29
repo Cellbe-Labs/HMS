@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { patientsApi, type Patient } from "@/features/patients";
+import { staffApi } from "@/features/staff";
 import { renderWithApp } from "@/shared/test/render";
 import { opdApi } from "../api/opd-api";
 import {
@@ -85,6 +86,26 @@ describe("OpdVisitsPage", () => {
     await user.click(makeBillBtn);
 
     expect(makeBillSpy).toHaveBeenCalledWith("visit-2", 2, expect.any(String));
+  });
+});
+
+describe("OpdVisitsPage doctor default", () => {
+  const empty = { data: [], meta: { page: 1, pageSize: 25, total: 0 } };
+
+  it("opens a consulting doctor's list on their own visits", async () => {
+    vi.spyOn(staffApi, "byUser").mockResolvedValue({ id: "staff-rajesh" } as never);
+    const list = vi.spyOn(opdApi, "list").mockResolvedValue(empty);
+    renderWithApp(<OpdVisitsPage />, { permissions: ["opd.visits.list", "opd.read", "opd.consult"] });
+    await vi.waitFor(() => expect(list).toHaveBeenCalledWith(expect.objectContaining({ doctorId: "staff-rajesh" })));
+  });
+
+  it("shows everyone's visits to billing staff", async () => {
+    const byUser = vi.spyOn(staffApi, "byUser").mockResolvedValue({ id: "staff-x" } as never);
+    const list = vi.spyOn(opdApi, "list").mockResolvedValue(empty);
+    renderWithApp(<OpdVisitsPage />, { permissions: ["opd.visits.list", "opd.read", "opd.consult", "opd.visits.bill"] });
+    await vi.waitFor(() => expect(list).toHaveBeenCalled());
+    expect(list).not.toHaveBeenCalledWith(expect.objectContaining({ doctorId: expect.anything() }));
+    expect(byUser).not.toHaveBeenCalled();
   });
 });
 
