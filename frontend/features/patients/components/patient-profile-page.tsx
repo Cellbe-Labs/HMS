@@ -58,6 +58,8 @@ export function PatientProfilePage({
   const [tab, setTab] = useState<TabKey>("overview");
   const registered = useSyncExternalStore(noSubscribe, justRegistered, () => false);
   const canEdit = usePermission("patients.update");
+  // Cards and wristbands are printed by the front desk, who register patients.
+  const canPrint = usePermission("patients.create");
   const [takingPhoto, setTakingPhoto] = useState(false);
   const router = useRouter();
 
@@ -102,12 +104,16 @@ export function PatientProfilePage({
                 <Camera size={16} aria-hidden /> {p.hasPhoto ? "Change photo" : "Take photo"}
               </button>
             )}
-            <Link href={`/patients/${p.id}/card`} className={buttonClass("secondary", "sm")}>
-              <IdCard size={16} aria-hidden /> Print card
-            </Link>
-            <Link href={`/patients/${p.id}/wristband`} className={buttonClass("secondary", "sm")}>
-              <Tag size={16} aria-hidden /> Print wristband
-            </Link>
+            {canPrint && (
+              <>
+                <Link href={`/patients/${p.id}/card`} className={buttonClass("secondary", "sm")}>
+                  <IdCard size={16} aria-hidden /> Print card
+                </Link>
+                <Link href={`/patients/${p.id}/wristband`} className={buttonClass("secondary", "sm")}>
+                  <Tag size={16} aria-hidden /> Print wristband
+                </Link>
+              </>
+            )}
           </>
         }
       />

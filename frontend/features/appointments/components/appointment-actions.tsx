@@ -418,7 +418,7 @@ export function AppointmentActions({
               <Link2 size={16} aria-hidden />
             </button>
           )}
-        {a.status !== "CANCELLED" && (
+        {a.status !== "CANCELLED" && canBook && (
           <Link
             href={`/appointments/${a.id}/slip`}
             className={iconButton}

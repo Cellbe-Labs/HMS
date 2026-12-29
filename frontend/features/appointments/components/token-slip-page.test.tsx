@@ -22,7 +22,7 @@ describe("TokenSlipPage", () => {
 
 describe("Print slip action", () => {
   it("is offered unless the appointment is cancelled", () => {
-    renderWithApp(<AppointmentsTable caption="Q" emptyMessage="None" appointments={[appointment(), appointment({ id: "appt-2", status: "CANCELLED" })]} />, { permissions: ["appointments.read"] });
+    renderWithApp(<AppointmentsTable caption="Q" emptyMessage="None" appointments={[appointment(), appointment({ id: "appt-2", status: "CANCELLED" })]} />, { permissions: ["appointments.read", "appointments.book"] });
     const links = screen.getAllByRole("link", { name: /Print slip/ });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "/appointments/appt-1/slip");
