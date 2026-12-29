@@ -21,10 +21,15 @@ describe("TokenSlipPage", () => {
 });
 
 describe("Print slip action", () => {
-  it("is offered unless the appointment is cancelled", () => {
-    renderWithApp(<AppointmentsTable caption="Q" emptyMessage="None" appointments={[appointment(), appointment({ id: "appt-2", status: "CANCELLED" })]} />, { permissions: ["appointments.read"] });
+  it("is offered to the front desk unless the appointment is cancelled", () => {
+    renderWithApp(<AppointmentsTable caption="Q" emptyMessage="None" appointments={[appointment(), appointment({ id: "appt-2", status: "CANCELLED" })]} />, { permissions: ["appointments.read", "appointments.book"] });
     const links = screen.getAllByRole("link", { name: /Print slip/ });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "/appointments/appt-1/slip");
+  });
+
+  it("is not offered to a doctor, who cannot book", () => {
+    renderWithApp(<AppointmentsTable caption="Q" emptyMessage="None" appointments={[appointment()]} />, { permissions: ["appointments.read", "appointments.consult"] });
+    expect(screen.queryByRole("link", { name: /Print slip/ })).not.toBeInTheDocument();
   });
 });
