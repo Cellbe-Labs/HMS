@@ -3,6 +3,7 @@ import { pharmacyController as c } from './pharmacy.controller.ts';
 import { registerStockControlRoutes } from './pharmacy.stockcontrol.routes.ts';
 import { registerProcurementRoutes } from './pharmacy.procurement.routes.ts';
 import { registerSafetyRoutes } from './pharmacy.safety.routes.ts';
+import { registerPricingRoutes } from './pharmacy.pricing.routes.ts';
 import { pharmacyReportsController } from './pharmacy.reports.controller.ts';
 
 const r = createRouter();
@@ -32,6 +33,8 @@ r.get('/pharmacy/sales', read, c.listSales);
 r.post('/pharmacy/sales', { permission: 'pharmacy.dispense' }, c.createSale);
 r.get('/pharmacy/sales/:id', read, c.getSale);
 r.post('/pharmacy/sales/:id/cancel', { permission: 'pharmacy.sales.cancel' }, c.cancelSale);
+
+r.post('/pharmacy/sales/:id/settle-credit', { permission: 'pharmacy.dispense' }, c.settleCredit);
 
 r.post('/pharmacy/returns', { permission: 'pharmacy.returns.create' }, c.createReturn);
 r.get('/pharmacy/returns/:id', read, c.getSaleReturn);
@@ -70,6 +73,7 @@ r.get('/pharmacy/reports/:report/export', { permission: 'pharmacy.reports.read' 
 registerStockControlRoutes(r);
 registerProcurementRoutes(r);
 registerSafetyRoutes(r);
+registerPricingRoutes(r);
 
 export const pharmacyRoutes = r.router;
 

@@ -3,7 +3,7 @@ import { makeCtx } from '../../test/context.ts';
 import { mockDbModule, tx } from '../../test/mock-db.ts';
 
 vi.mock('../../database/client.ts', () => mockDbModule());
-vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() } }));
+vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() }, diffChanges: vi.fn(() => null) }));
 vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map([['user-1', 'A User']])) } }));
 // A visit's doctorId is a staff id (as OPD stores it), so doctor names come from staff.
@@ -57,6 +57,7 @@ vi.mock('./pharmacy.counter.repository.ts', () => ({
   counterRepository: {
     paymentsOfSale: vi.fn(async () => []),
     createPayments: vi.fn(async () => undefined),
+    findSettings: vi.fn(async () => null),
   },
 }));
 vi.mock('./pharmacy.counter.service.ts', async (orig) => ({
@@ -64,6 +65,18 @@ vi.mock('./pharmacy.counter.service.ts', async (orig) => ({
   counterService: { getCounterSettings: vi.fn(async () => ({ maxDiscountPercent: 10, invoiceTerms: null })) },
 }));
 
+vi.mock('./pharmacy.pricing.repository.ts', () => ({
+  pricingRepository: {
+    activeSchemesFor: vi.fn(async () => []),
+    findPriceList: vi.fn(async () => null),
+    priceListItemsFor: vi.fn(async () => []),
+    findMedicineByBarcode: vi.fn(async () => null),
+    createPriceChanges: vi.fn(async () => undefined),
+    findMedicinesByCodes: vi.fn(async () => []),
+    findMedicinesByBarcodes: vi.fn(async () => []),
+    createMedicines: vi.fn(async (rows: unknown[]) => rows.length),
+  },
+}));
 vi.mock('./pharmacy.repository.ts', () => ({
   pharmacyRepository: {
     counterSalesTotals: vi.fn(),
@@ -93,6 +106,7 @@ vi.mock('./pharmacy.repository.ts', () => ({
     createPurchase: vi.fn(),
     createAdjustment: vi.fn(),
     findCompletedSalesForPrescriptions: vi.fn(async () => []),
+    findLastSaleOfPrescription: vi.fn(async () => null),
     listSales: vi.fn(),
     findSaleById: vi.fn(),
     createSale: vi.fn(),
@@ -106,6 +120,9 @@ vi.mock('./pharmacy.repository.ts', () => ({
 
 const { pharmacyService, allocateFirstExpiry, allergyMatches, returnedPerLine, wardBillCategory } = await import('./pharmacy.service.ts');
 const { pharmacyRepository: repo } = await import('./pharmacy.repository.ts');
+const { pricingRepository: pricing } = await import('./pharmacy.pricing.repository.ts');
+const { counterRepository: counterRepo } = await import('./pharmacy.counter.repository.ts');
+const { parseCsv } = await import('./pharmacy.pricing.service.ts');
 const { createMedicineBody, updateMedicineBody } = await import('./pharmacy.schemas.ts');
 const { auditService } = await import('../../audit/index.ts');
 const { billingService } = await import('../billing/index.ts');
@@ -268,6 +285,7 @@ describe('pharmacyService', () => {
           invoiceDate: null,
           note: null,
           purchaseOrderId: null,
+          storeId: null,
           freightMinor: 0,
           invoiceTotalMinor: null,
           acceptMismatch: false,
@@ -290,6 +308,7 @@ describe('pharmacyService', () => {
         invoiceDate: null,
         note: null,
         purchaseOrderId: null,
+        storeId: null,
         freightMinor: 0,
         invoiceTotalMinor: null,
         acceptMismatch: false,
@@ -381,27 +400,255 @@ describe('pharmacyService', () => {
       const { patientsService } = await import('../patients/index.ts');
       vi.mocked(patientsService.allergies).mockResolvedValue(['Amoxicillin']);
       await expect(
-        pharmacyService.createSale(pharmacist, { patientId: 'patient-1', priceListId: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] }),
+        pharmacyService.createSale(pharmacist, { patientId: 'patient-1', priceListId: null, marginOverrideReason: null, storeId: undefined, credit: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] }),
       ).rejects.toMatchObject({ code: 'ALLERGY_WARNING' });
     });
 
     it('copies the medicine HSN code onto the sale line and the bill line', async () => {
       vi.mocked(repo.findMedicineById).mockResolvedValue({ ...medicine, hsnCode: '3004' } as never);
-      await pharmacyService.createSale(pharmacist, { patientId: 'patient-1', priceListId: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] });
+      await pharmacyService.createSale(pharmacist, { patientId: 'patient-1', priceListId: null, marginOverrideReason: null, storeId: undefined, credit: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] });
       expect(vi.mocked(repo.createSale).mock.calls[0]![1][0]).toMatchObject({ hsnCode: '3004', taxPercent: 5 });
       const bill = vi.mocked(billingService.createSaleBill).mock.calls[0]![1];
       expect(bill.items[0]).toMatchObject({ hsnSac: '3004' });
     });
 
     it('keeps a sale line without HSN as null', async () => {
-      await pharmacyService.createSale(pharmacist, { patientId: null, priceListId: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] });
+      await pharmacyService.createSale(pharmacist, { patientId: null, priceListId: null, marginOverrideReason: null, storeId: undefined, credit: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] });
       expect(vi.mocked(repo.createSale).mock.calls[0]![1][0]).toMatchObject({ hsnCode: null });
     });
 
     it('sells to a walk-in customer without a bill', async () => {
-      await pharmacyService.createSale(pharmacist, { patientId: null, priceListId: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] });
+      await pharmacyService.createSale(pharmacist, { patientId: null, priceListId: null, marginOverrideReason: null, storeId: undefined, credit: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] });
       expect(billingService.createSaleBill).not.toHaveBeenCalled();
       expect(vi.mocked(repo.createSale).mock.calls[0]![0]).toMatchObject({ billId: null, totalMinor: 2100 });
+    });
+
+    const walkIn = (extra: object = {}) => ({ ...{ patientId: null, priceListId: null, marginOverrideReason: null, storeId: undefined, credit: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] }, ...extra }) as never;
+
+    it('takes a walk-in sale on account: no payment row, the client and due date kept', async () => {
+      await pharmacyService.createSale(pharmacist, walkIn({ credit: { clientName: 'Acme Ltd', dueDate: '2027-02-01', reference: 'PO-9' } }));
+      expect(vi.mocked(repo.createSale).mock.calls[0]![0]).toMatchObject({ creditClientName: 'Acme Ltd', creditReference: 'PO-9', billId: null });
+      expect(vi.mocked(repo.createSale).mock.calls[0]![0].creditDueDate).toEqual(new Date('2027-02-01T00:00:00.000Z'));
+      const { counterRepository } = await import('./pharmacy.counter.repository.ts');
+      expect(counterRepository.createPayments).not.toHaveBeenCalled();
+    });
+
+    it('refuses a sale on account with a payment or a patient', async () => {
+      const credit = { clientName: 'Acme Ltd', dueDate: null, reference: null };
+      await expect(pharmacyService.createSale(pharmacist, walkIn({ credit, payments: [{ mode: 'CASH', amountMinor: 2100, reference: null }] }))).rejects.toMatchObject({ code: 'CREDIT_SALE_NOT_PAID_NOW' });
+      await expect(pharmacyService.createSale(pharmacist, walkIn({ credit, patientId: 'patient-1' }))).rejects.toMatchObject({ code: 'CREDIT_SALE_NOT_PAID_NOW' });
+    });
+
+    it('takes stock only from the chosen counter store', async () => {
+      vi.mocked(repo.findAvailableBatchesForMedicine).mockResolvedValueOnce([{ ...batch, storeId: null, mrpMinor: 0, unitCostMinor: 0, markdownPercent: 0 }] as never);
+      await pharmacyService.createSale(pharmacist, walkIn({ storeId: 'main', items: [{ medicineId: 'med-1', batchId: null, batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] }));
+      expect(repo.findAvailableBatchesForMedicine).toHaveBeenCalledWith(expect.anything(), 'med-1', expect.anything(), expect.anything(), null);
+    });
+
+    it('does not filter by store when none is chosen', async () => {
+      await pharmacyService.createSale(pharmacist, walkIn());
+      expect(repo.findAvailableBatchesForMedicine).toHaveBeenCalledWith(expect.anything(), 'med-1', expect.anything(), expect.anything(), undefined);
+    });
+
+    it('refuses a batch that is in another store', async () => {
+      vi.mocked(repo.findBatchById).mockResolvedValue({ ...batch, storeId: 'store-2' } as never);
+      await expect(pharmacyService.createSale(pharmacist, walkIn({ storeId: 'main' }))).rejects.toMatchObject({ code: 'BATCH_NOT_IN_STORE' });
+      expect(repo.changeStock).not.toHaveBeenCalled();
+    });
+
+    it('repeats an earlier dispense of the same prescription as a refill, with the same checks', async () => {
+      vi.mocked(repo.findSaleById).mockResolvedValueOnce({ id: 'sale-0', status: 'COMPLETED', prescriptionId: 'visit-1', patientId: 'patient-1', lines: [] } as never);
+      vi.mocked(repo.findMedicinesByIds).mockResolvedValue([{ ...medicine, schedule: null }] as never);
+      await pharmacyService.dispense(pharmacist, dispenseBody([line], { refillOfSaleId: 'sale-0' }));
+      expect(repo.changeStock).toHaveBeenCalledWith('med-1', 'batch-1', -5, expect.anything());
+      expect(vi.mocked(auditService.record).mock.calls.at(-1)![1].summary).toMatch(/^Refilled prescription/);
+    });
+
+    it('refuses a refill of another prescription or patient', async () => {
+      vi.mocked(repo.findSaleById).mockResolvedValueOnce({ id: 'sale-0', status: 'COMPLETED', prescriptionId: 'visit-2', patientId: 'patient-1', lines: [] } as never);
+      await expect(pharmacyService.dispense(pharmacist, dispenseBody([line], { refillOfSaleId: 'sale-0' }))).rejects.toMatchObject({ code: 'INVALID_REFILL' });
+    });
+
+    it('never refills a Schedule X or NDPS medicine', async () => {
+      vi.mocked(repo.findSaleById).mockResolvedValueOnce({ id: 'sale-0', status: 'COMPLETED', prescriptionId: 'visit-1', patientId: 'patient-1', lines: [] } as never);
+      vi.mocked(repo.findMedicinesByIds).mockResolvedValue([{ ...medicine, schedule: 'NDPS' }] as never);
+      await expect(pharmacyService.dispense(pharmacist, dispenseBody([line], { refillOfSaleId: 'sale-0' }))).rejects.toMatchObject({ code: 'REFILL_NOT_ALLOWED' });
+      expect(repo.changeStock).not.toHaveBeenCalled();
+    });
+
+    describe('receiving money on a sale on account', () => {
+      const credited = { id: 'sale-1', saleNumber: 'S-1', status: 'COMPLETED', creditClientName: 'Acme Ltd', creditDueDate: null, creditReference: null, totalMinor: 10_000, roundOffMinor: 0, version: 1, createdAt: new Date(), createdBy: 'user-1', lines: [] };
+      const pay = (amountMinor: number) => ({ version: 1, payments: [{ mode: 'UPI' as const, amountMinor, reference: null }] });
+
+      it('records a part payment and audits it', async () => {
+        vi.mocked(repo.findSaleById).mockResolvedValue(credited as never);
+        await pharmacyService.settleCredit(pharmacist, 'sale-1', pay(4_000));
+        const { counterRepository } = await import('./pharmacy.counter.repository.ts');
+        expect(counterRepository.createPayments).toHaveBeenCalledWith([expect.objectContaining({ saleId: 'sale-1', amountMinor: 4_000 })], expect.anything());
+        expect(vi.mocked(auditService.record).mock.calls.at(-1)![1].summary).toMatch(/Received ₹40.00 from Acme Ltd/);
+      });
+
+      it('refuses more than is outstanding', async () => {
+        vi.mocked(repo.findSaleById).mockResolvedValue(credited as never);
+        await expect(pharmacyService.settleCredit(pharmacist, 'sale-1', pay(10_001))).rejects.toMatchObject({ code: 'OVER_PAYMENT' });
+      });
+
+      it('refuses a sale that was paid at the counter, and a stale version', async () => {
+        vi.mocked(repo.findSaleById).mockResolvedValue({ ...credited, creditClientName: null } as never);
+        await expect(pharmacyService.settleCredit(pharmacist, 'sale-1', pay(100))).rejects.toMatchObject({ code: 'NOT_A_CREDIT_SALE' });
+        vi.mocked(repo.findSaleById).mockResolvedValue({ ...credited, version: 2 } as never);
+        await expect(pharmacyService.settleCredit(pharmacist, 'sale-1', pay(100))).rejects.toMatchObject({ status: 409 });
+      });
+    });
+  });
+
+  describe('step 3: pricing on a sale', () => {
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000);
+    const med = { id: 'med-1', code: 'MED-1', name: 'Amoxicillin', genericName: null, isActive: true, priceMinor: 1000, taxPercent: 5, quantityOnHand: 50, reorderLevel: 0 };
+    const bat = { id: 'batch-1', medicineId: 'med-1', batchNumber: 'B-1', expiryDate: day(100), quantity: 40, mrpMinor: 1260, unitCostMinor: 700, markdownPercent: 0 };
+    const sale = (qty: number, extra: object = {}) =>
+      pharmacyService.createSale(pharmacist, { patientId: null, priceListId: null, marginOverrideReason: undefined, storeId: undefined, credit: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: null, batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: qty }], ...extra } as never);
+    beforeEach(() => {
+      vi.mocked(repo.findMedicineById).mockResolvedValue(med as never);
+      vi.mocked(repo.findAvailableBatchesForMedicine).mockResolvedValue([bat] as never);
+      vi.mocked(repo.changeStock).mockResolvedValue(10);
+      vi.mocked(repo.createSale).mockResolvedValue({ id: 'sale-1', saleNumber: 'S-1' } as never);
+      vi.mocked(repo.findSaleById).mockResolvedValue({ id: 'sale-1', saleNumber: 'S-1', patientId: null, createdAt: new Date(), lines: [] } as never);
+      vi.mocked(counterRepo.findSettings).mockResolvedValue(null as never);
+      vi.mocked(pricing.activeSchemesFor).mockResolvedValue([]);
+      vi.mocked(pricing.findPriceList).mockResolvedValue(null as never);
+    });
+
+    it('keeps the medicine price with the default settings', async () => {
+      await sale(2);
+      const [header, lines] = vi.mocked(repo.createSale).mock.calls[0]!;
+      expect(lines[0]).toMatchObject({ unitPriceMinor: 1000, priceSource: 'MEDICINE_PRICE', markdownPercent: 0, isScheme: false, schemeLabel: null });
+      expect(header).toMatchObject({ subtotalMinor: 2000, taxMinor: 100, priceListId: null, priceListName: null });
+    });
+
+    it('prices from the batch MRP with the GST backed out, so the customer pays the MRP', async () => {
+      vi.mocked(counterRepo.findSettings).mockResolvedValue({ priceSource: 'BATCH_MRP', mrpIncludesGst: true, marginFloorPercent: 0 } as never);
+      await sale(2);
+      const [header, lines] = vi.mocked(repo.createSale).mock.calls[0]!;
+      expect(lines[0]).toMatchObject({ unitPriceMinor: 1200, priceSource: 'BATCH_MRP_INCL_GST' });
+      expect(header).toMatchObject({ totalMinor: 2520 });
+    });
+
+    it('applies a price list percentage and records the list on the sale', async () => {
+      vi.mocked(pricing.findPriceList).mockResolvedValue({ id: 'pl-1', name: 'Staff', isActive: true, discountPercent: 10 } as never);
+      vi.mocked(pricing.priceListItemsFor).mockResolvedValue([]);
+      await sale(2, { priceListId: 'pl-1' });
+      const [header, lines] = vi.mocked(repo.createSale).mock.calls[0]!;
+      expect(lines[0]).toMatchObject({ unitPriceMinor: 900 });
+      expect(header).toMatchObject({ priceListId: 'pl-1', priceListName: 'Staff' });
+    });
+
+    it("a price list's own price for the medicine beats its percentage", async () => {
+      vi.mocked(pricing.findPriceList).mockResolvedValue({ id: 'pl-1', name: 'Corp', isActive: true, discountPercent: 10 } as never);
+      vi.mocked(pricing.priceListItemsFor).mockResolvedValue([{ medicineId: 'med-1', priceMinor: 800, discountPercent: null }] as never);
+      await sale(1, { priceListId: 'pl-1' });
+      expect(vi.mocked(repo.createSale).mock.calls[0]![1][0]).toMatchObject({ unitPriceMinor: 800 });
+    });
+
+    it('refuses an inactive price list', async () => {
+      vi.mocked(pricing.findPriceList).mockResolvedValue({ id: 'pl-1', name: 'Old', isActive: false, discountPercent: 10 } as never);
+      await expect(sale(1, { priceListId: 'pl-1' })).rejects.toMatchObject({ code: 'INVALID_PRICE_LIST' });
+    });
+
+    it('takes the near-expiry markdown off the unit price', async () => {
+      vi.mocked(repo.findAvailableBatchesForMedicine).mockResolvedValue([{ ...bat, markdownPercent: 20 }] as never);
+      await sale(1);
+      expect(vi.mocked(repo.createSale).mock.calls[0]![1][0]).toMatchObject({ unitPriceMinor: 800, markdownPercent: 20 });
+    });
+
+    it('gives free units under a running scheme as a zero-priced flagged line', async () => {
+      vi.mocked(pricing.activeSchemesFor).mockResolvedValue([{ medicineId: 'med-1', buyQty: 10, freeQty: 1 }] as never);
+      await sale(10);
+      const [header, lines] = vi.mocked(repo.createSale).mock.calls[0]!;
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toMatchObject({ quantity: 10, unitPriceMinor: 1000, isScheme: false });
+      expect(lines[1]).toMatchObject({ quantity: 1, unitPriceMinor: 0, totalMinor: 0, isScheme: true, schemeLabel: 'Buy 10 get 1 free' });
+      expect(header).toMatchObject({ subtotalMinor: 10000 });
+    });
+
+    it('stops a sale below the margin floor unless a reason is given', async () => {
+      vi.mocked(counterRepo.findSettings).mockResolvedValue({ priceSource: 'MEDICINE_PRICE', mrpIncludesGst: true, marginFloorPercent: 40 } as never);
+      await expect(sale(1, { marginOverrideReason: null })).rejects.toMatchObject({ code: 'MARGIN_BELOW_FLOOR' });
+      await expect(sale(1, { marginOverrideReason: 'Clearing stock' })).resolves.toBeDefined();
+    });
+  });
+
+  describe('step 3: medicine master', () => {
+    const existing = { id: 'med-1', code: 'M1', name: 'Med', priceMinor: 1000, taxPercent: 5, hsnCode: '3004', version: 3, batches: [] };
+    beforeEach(() => {
+      vi.mocked(repo.findMedicineById).mockResolvedValue(existing as never);
+    });
+
+    it('refuses a barcode another medicine already has', async () => {
+      vi.mocked(repo.findMedicineByCode).mockResolvedValue(null);
+      vi.mocked(pricing.findMedicineByBarcode).mockResolvedValueOnce({ id: 'med-2', name: 'Other', code: 'O1' } as never);
+      await expect(pharmacyService.createMedicine(pharmacist, { code: 'M9', name: 'New', form: 'Tablet', priceMinor: 100, barcode: 'ABC1234' } as never)).rejects.toMatchObject({ status: 409 });
+      expect(repo.createMedicine).not.toHaveBeenCalled();
+    });
+
+    it('lets a medicine keep its own barcode on update', async () => {
+      vi.mocked(pricing.findMedicineByBarcode).mockResolvedValueOnce({ id: 'med-1', name: 'Med', code: 'M1' } as never);
+      vi.mocked(repo.updateMedicine).mockResolvedValue({ ...existing, version: 4 } as never);
+      await expect(pharmacyService.updateMedicine(pharmacist, 'med-1', { version: 3, barcode: 'ABC1234', changeReason: null } as never)).resolves.toBeDefined();
+    });
+
+    it('writes a price history row for each of price and GST that changed, with the reason', async () => {
+      vi.mocked(repo.updateMedicine).mockResolvedValue({ ...existing, priceMinor: 1200, taxPercent: 12, version: 4 } as never);
+      await pharmacyService.updateMedicine(pharmacist, 'med-1', { version: 3, priceMinor: 1200, taxPercent: 12, changeReason: 'New MRP' } as never);
+      const rows = vi.mocked(pricing.createPriceChanges).mock.calls[0]![0];
+      expect(rows).toHaveLength(2);
+      expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'priceMinor', oldValue: '1000', newValue: '1200', reason: 'New MRP', changedBy: pharmacist.user.id })]));
+      expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'taxPercent', oldValue: '5', newValue: '12' })]));
+    });
+
+    it('writes no history when price, GST and HSN are unchanged', async () => {
+      vi.mocked(repo.updateMedicine).mockResolvedValue({ ...existing, version: 4 } as never);
+      await pharmacyService.updateMedicine(pharmacist, 'med-1', { version: 3, changeReason: null } as never);
+      expect(vi.mocked(pricing.createPriceChanges).mock.calls[0]![0]).toEqual([]);
+    });
+  });
+
+  describe('step 3: CSV import of medicines', () => {
+    const header = 'code,name,form,price,taxPercent,barcode\r\n';
+    beforeEach(() => {
+      vi.mocked(pricing.findMedicinesByCodes).mockResolvedValue([]);
+      vi.mocked(pricing.findMedicinesByBarcodes).mockResolvedValue([]);
+    });
+
+    it('reads quoted cells with commas and quotes', () => {
+      expect(parseCsv('a,b\r\n"x, y","say ""hi"""\r\n')).toEqual([['a', 'b'], ['x, y', 'say "hi"']]);
+    });
+
+    it('adds the good rows and reports each bad row, in rupees to paise', async () => {
+      const result = await pharmacyService.importMedicines(pharmacist, { csv: header + 'P1,Para,Tablet,25.50,12,BAR1234\r\n,NoCode,Tablet,5,0,\r\nP2,Dup,Tablet,5,0,BAR1234\r\n', dryRun: false });
+      expect(result).toMatchObject({ total: 3, valid: 1, created: 1, failed: 2 });
+      expect(result.rows.map((r) => r.status)).toEqual(['OK', 'ERROR', 'ERROR']);
+      expect(result.rows[2]!.errors[0]).toMatch(/barcode/);
+      const saved = vi.mocked(pricing.createMedicines).mock.calls[0]![0];
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({ code: 'P1', priceMinor: 2550, taxPercent: 12, barcode: 'BAR1234', quantityOnHand: 0 });
+    });
+
+    it('refuses a code or barcode that already exists', async () => {
+      vi.mocked(pricing.findMedicinesByCodes).mockResolvedValue([{ code: 'P1' }] as never);
+      const result = await pharmacyService.importMedicines(pharmacist, { csv: header + 'P1,Para,Tablet,5,0,\r\n', dryRun: false });
+      expect(result.rows[0]!.errors[0]).toMatch(/already exists/);
+      expect(pricing.createMedicines).not.toHaveBeenCalled();
+    });
+
+    it('saves nothing on a dry run', async () => {
+      const result = await pharmacyService.importMedicines(pharmacist, { csv: header + 'P1,Para,Tablet,5,0,\r\n', dryRun: true });
+      expect(result).toMatchObject({ valid: 1, created: 0, dryRun: true });
+      expect(pricing.createMedicines).not.toHaveBeenCalled();
+    });
+
+    it('needs the code and name columns', async () => {
+      await expect(pharmacyService.importMedicines(pharmacist, { csv: 'foo,bar\r\n1,2\r\n', dryRun: false })).rejects.toMatchObject({ code: 'IMPORT_COLUMNS' });
     });
   });
 
@@ -555,7 +802,7 @@ describe('pharmacyService', () => {
   describe("expiry uses the hospital's date, not the server's", () => {
     afterEach(() => vi.useRealTimers());
     const medicine = { id: 'med-1', code: 'MED-1', name: 'Amoxicillin', genericName: null, isActive: true, priceMinor: 100, taxPercent: 0, quantityOnHand: 50, reorderLevel: 0 };
-    const sell = () => pharmacyService.createSale(pharmacist, { patientId: null, priceListId: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] });
+    const sell = () => pharmacyService.createSale(pharmacist, { patientId: null, priceListId: null, marginOverrideReason: null, storeId: undefined, credit: null, note: null, allergyOverrideReason: null, prescriberName: null, prescriberRegistrationNumber: null, safetyOverrideReason: null, externalPrescriptionId: null, payer: null, billDiscountPercent: null, billDiscountMinor: null, discountReason: null, payments: [], tenderedMinor: null, items: [{ medicineId: 'med-1', batchId: 'batch-1', batchOverrideReason: null, counselling: null, discountPercent: null, discountMinor: null, quantity: 1 }] });
 
     beforeEach(() => {
       vi.mocked(repo.findMedicineById).mockResolvedValue(medicine as never);

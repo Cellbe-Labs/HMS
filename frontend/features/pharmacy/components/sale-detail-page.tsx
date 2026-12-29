@@ -8,19 +8,19 @@ import { useHospital } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
-import { Field, Input } from "@/shared/components/field";
+import { Field, Input, Select } from "@/shared/components/field";
 import { PrintLayout, type PrintPaper } from "@/shared/components/print-layout";
 import { QrCode } from "@/shared/components/qr-code";
 import { amountInWords } from "@/shared/lib/amount-in-words";
 import { PageSkeleton } from "@/shared/components/skeleton";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { ApiError } from "@/shared/lib/api-client";
-import { formatDate, formatDateTime, formatMoney } from "@/shared/lib/format";
+import { formatDate, formatDateTime, formatMoney, minorToInput } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { saleErrorOf } from "../api/pharmacy-api";
-import { useCancelSale, useSale } from "../hooks/use-pharmacy";
-import { cancelIndentSchema, hsnSummary, type CancelIndentValues } from "../schemas/pharmacy-schemas";
+import { useCancelSale, useSale, useSettleCredit } from "../hooks/use-pharmacy";
+import { cancelIndentSchema, hsnSummary, settleCreditSchema, settleCreditToBody, type CancelIndentValues, type SettleCreditInput, type SettleCreditValues } from "../schemas/pharmacy-schemas";
 import { PAYMENT_MODES, type PharmacySaleDetail } from "../types";
 import { DispenseSlip, MedicineLabels, saleQrValue, ThermalReceipt } from "./sale-prints";
 
@@ -43,7 +43,9 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
   const hospital = useHospital();
   const canReturn = usePermission("pharmacy.returns.create");
   const canCancel = usePermission("pharmacy.sales.cancel");
+  const canReceive = usePermission("pharmacy.dispense");
   const [cancelling, setCancelling] = useState(false);
+  const [receiving, setReceiving] = useState(false);
   const [view, setView] = useState<PrintView>("invoice");
   // Straight after a sale is recorded the cashier lands here with ?print=1: offer the print at once.
   const [prompt, setPrompt] = useState(false);
@@ -97,6 +99,11 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
           </div>
           {s.status === "COMPLETED" && (
           <>
+            {sale.data.credit && sale.data.credit.outstandingMinor > 0 && canReceive && (
+              <Button size="sm" onClick={() => setReceiving(true)}>
+                Receive payment
+              </Button>
+            )}
             {canReturn && (
               <Link href={`/pharmacy/sales/${s.id}/return`} className={buttonClass("secondary", "sm")}>
                 Return medicines
@@ -113,6 +120,12 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
       }
     >
       <CancelSaleDialog sale={s} open={cancelling} onClose={() => setCancelling(false)} />
+      {s.credit && <ReceivePaymentDialog sale={s} open={receiving} onClose={() => setReceiving(false)} />}
+      {s.credit && s.credit.outstandingMinor > 0 && (
+        <p className="mb-3 rounded-md border border-warning p-3 text-label font-medium print:hidden" role="status">
+          On account to {s.credit.clientName}: {money(s.credit.outstandingMinor)} still to receive{s.credit.dueDate ? `, due ${formatDate(s.credit.dueDate, "UTC")}` : ""}.
+        </p>
+      )}
       {prompt && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-primary bg-primary-soft p-3 print:hidden">
           <p className="text-label font-medium">Sale recorded. Print the {s.patientId ? "invoice" : "receipt"} now?</p>
@@ -186,6 +199,12 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
                 <dd className="font-mono">{s.billNumber}</dd>
               </>
             )}
+            {s.priceListName && (
+              <>
+                <dt className="font-bold">Price list</dt>
+                <dd>{s.priceListName}</dd>
+              </>
+            )}
             {s.cashierName && (
               <>
                 <dt className="font-bold">Cashier</dt>
@@ -219,6 +238,8 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
                 <td className={`${cell} font-mono`}>{index + 1}</td>
                 <td className={cell}>
                   {l.medicineName}
+                  {l.isScheme && <span className="block text-[8pt]">Free: {l.schemeLabel ?? "scheme"}</span>}
+                  {!l.isScheme && l.markdownPercent ? <span className="block text-[8pt]">Near-expiry markdown {l.markdownPercent}%</span> : null}
                   {l.substitutionReason && <span className="block text-[8pt]">Given in place of the prescribed medicine: {l.substitutionReason}</span>}
                 </td>
                 <td className={`${cell} font-mono`}>{l.hsnCode ?? "—"}</td>
@@ -315,6 +336,20 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
               </div>
             </>
           )}
+          {s.credit && (
+            <>
+              <div className="flex justify-between gap-6 font-bold">
+                <dt>On credit: {s.credit.clientName}</dt>
+                <dd className="font-mono">{money(s.credit.outstandingMinor)}</dd>
+              </div>
+              {(s.credit.dueDate || s.credit.reference) && (
+                <div className="flex justify-between gap-6">
+                  <dt>{s.credit.reference ? `Their reference ${s.credit.reference}` : ""}</dt>
+                  <dd className="font-mono">{s.credit.dueDate ? `Due ${formatDate(s.credit.dueDate, "UTC")}` : ""}</dd>
+                </div>
+              )}
+            </>
+          )}
           {s.billId && !s.payer && (
             <div className="flex justify-between gap-6">
               <dt>Due</dt>
@@ -364,6 +399,71 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
       </div>
       )}
     </PrintLayout>
+  );
+}
+
+// Money received later on a sale on account, up to what is outstanding.
+function ReceivePaymentDialog({ sale, open, onClose }: { sale: PharmacySaleDetail; open: boolean; onClose: () => void }) {
+  const settle = useSettleCredit(sale.id);
+  const outstanding = sale.credit?.outstandingMinor ?? 0;
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<SettleCreditInput, unknown, SettleCreditValues>({ resolver: zodResolver(settleCreditSchema(outstanding)), defaultValues: { amount: minorToInput(outstanding), mode: "CASH", reference: "" } });
+  const close = () => {
+    reset();
+    onClose();
+  };
+  const onSubmit = handleSubmit((values) =>
+    settle.mutate(settleCreditToBody(values, sale.version), {
+      onSuccess: () => {
+        toast("Payment recorded");
+        close();
+      },
+    }),
+  );
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      title={`Receive payment from ${sale.credit?.clientName ?? "the client"}`}
+      description={`Outstanding ${formatMoney(outstanding)}. Part payments are fine.`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" form="receive-credit" disabled={settle.isPending}>
+            {settle.isPending ? "Saving…" : "Record payment"}
+          </Button>
+        </>
+      }
+    >
+      <form id="receive-credit" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+        {settle.isError && (
+          <Alert tone="critical" title="Payment not recorded">
+            {settle.error.message}
+          </Alert>
+        )}
+        <Field label="Amount" htmlFor="credit-amount" required error={errors.amount?.message}>
+          <Input id="credit-amount" inputMode="decimal" className="font-mono" invalid={!!errors.amount} {...register("amount")} />
+        </Field>
+        <Field label="Paid by" htmlFor="credit-mode">
+          <Select id="credit-mode" {...register("mode")}>
+            {PAYMENT_MODES.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Reference" htmlFor="credit-ref" error={errors.reference?.message} hint="UPI, card slip or cheque number">
+          <Input id="credit-ref" className="font-mono" {...register("reference")} />
+        </Field>
+      </form>
+    </Dialog>
   );
 }
 

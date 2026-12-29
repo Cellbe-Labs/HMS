@@ -322,3 +322,43 @@ export const mockIndentMedicines: PharmacyIndentMedicine[] = [
   { id: "med-1", code: "PCM500", name: "Paracetamol 500mg", genericName: "Paracetamol", form: "Tablet", strength: "500 mg", unit: "tab", quantityOnHand: 120 },
   { id: "med-3", code: "AMOX250", name: "Amoxicillin 250mg", genericName: "Amoxicillin (Penicillin)", form: "Capsule", strength: "250 mg", unit: "cap", quantityOnHand: 40 },
 ];
+
+// ---- Step 3: medicine master and pricing ----
+import type { PharmacyBarcodeLookup, PharmacyMedicineImportResult, PharmacyPriceList, PharmacyScheme } from "./types";
+
+export const mockPriceList: PharmacyPriceList = { id: "pl-1", name: "Staff rate", kind: "STAFF", discountPercent: 10, isActive: true, itemCount: 2, version: 1 };
+
+export const mockScheme: PharmacyScheme = {
+  id: "sch-1",
+  medicineId: "med-1",
+  medicineCode: "PARACET500",
+  medicineName: "Paracetamol 500mg",
+  buyQty: 10,
+  freeQty: 1,
+  fromDate: "2026-12-01",
+  toDate: null,
+  isActive: true,
+  version: 1,
+};
+
+export const mockBarcodeLookup: PharmacyBarcodeLookup = {
+  matches: [
+    {
+      matchedBy: "BARCODE",
+      medicine: { ...mockMedicineSummary, barcode: "8901234567890", inFormulary: true },
+      batches: [{ id: "batch-1", batchNumber: "B-2026-01", expiryDate: "2027-08-31", quantity: 100, mrpMinor: 2500, status: "ACTIVE", markdownPercent: 0, isExpired: false, isNearExpiry: false }],
+    },
+  ],
+};
+
+export const mockImportResult: PharmacyMedicineImportResult = {
+  dryRun: true,
+  total: 2,
+  valid: 1,
+  created: 0,
+  failed: 1,
+  rows: [
+    { row: 2, code: "AMOX250", name: "Amoxicillin 250mg", status: "OK", errors: [] },
+    { row: 3, code: "PARACET500", name: "Paracetamol 500mg", status: "ERROR", errors: ["Code PARACET500 is already used"] },
+  ],
+};

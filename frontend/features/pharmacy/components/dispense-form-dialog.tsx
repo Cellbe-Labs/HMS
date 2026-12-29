@@ -15,7 +15,7 @@ import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDate, formatMoney } from "@/shared/lib/format";
 import { toast } from "@/shared/lib/toast";
 import { allergyWarningsOf, formErrorOf } from "../api/pharmacy-api";
-import { useCachedBatches, useDispense, useMedicineDetails, usePrescription, useSubstitutes } from "../hooks/use-pharmacy";
+import { useCachedBatches, useDeleteHeldSale, useDispense, useHoldSale, useMedicineDetails, usePrescription, useSubstitutes } from "../hooks/use-pharmacy";
 import {
   allergyMatches,
   dispenseFormSchema,
@@ -28,22 +28,27 @@ import {
   sumPrices,
   type DispenseFormValues,
 } from "../schemas/pharmacy-schemas";
-import type { AllergyWarning, PharmacyMedicineDetail, PharmacyPrescriptionDetail, PharmacyPrescriptionItemDetail } from "../types";
+import type { AllergyWarning, PharmacyHeldSale, PharmacyMedicineDetail, PharmacyPrescriptionDetail, PharmacyPrescriptionItemDetail } from "../types";
 import { AllergyOverride, mergeWarnings } from "./allergy-override";
 import { safetyWarningsOf } from "../api/safety-api";
 import { counsellingToBody } from "../schemas/safety-schemas";
 import type { PharmacySafetyWarning } from "../safety-types";
 import { CounsellingFields, SafetyPanel, type LineCounselling } from "./safety-panel";
 import { MedicinePicker } from "./pickers";
+import { HeldSalesPanel } from "./new-sale-page";
+import { PayerToggle } from "./payer-toggle";
+import { StoreSelect } from "./store-select";
 
 const DISPENSE_FIELDS = ["note", "allergyOverrideReason", "prescriberName", "prescriberRegistrationNumber"] as const;
 
 interface DispenseFormDialogProps {
   visitId: string | null;
   onClose: () => void;
+  // Open as a refill: the last dispense of this prescription is filled in.
+  refill?: boolean;
 }
 
-export function DispenseFormDialog({ visitId, onClose }: DispenseFormDialogProps) {
+export function DispenseFormDialog({ visitId, onClose, refill = false }: DispenseFormDialogProps) {
   const prescription = usePrescription(visitId);
   const data = prescription.data;
 
@@ -73,34 +78,61 @@ export function DispenseFormDialog({ visitId, onClose }: DispenseFormDialogProps
       ) : !data ? (
         <SkeletonList rows={3} label="Loading the prescription" />
       ) : (
-        <DispenseForm key={data.visitId} prescription={data} onDone={onClose} />
+        <DispenseForm key={data.visitId} prescription={data} onDone={onClose} startAsRefill={refill} />
       )}
     </Dialog>
   );
 }
 
-function defaultsFor(prescription: PharmacyPrescriptionDetail): DispenseFormValues {
+// The form as it opens. As a refill, the lines of the last dispense are filled in (what was given, in
+// the quantity given) and the rest are left out; the same checks and stock rules apply on save.
+function defaultsFor(prescription: PharmacyPrescriptionDetail, repeat: PharmacyPrescriptionDetail["lastSale"] = null): DispenseFormValues {
+  const before = new Map((repeat?.lines ?? []).map((l) => [l.prescriptionItemId, l]));
   return {
     note: "",
     allergyOverrideReason: "",
     prescriberName: "",
     prescriberRegistrationNumber: "",
-    items: prescription.items.map((item) => ({
-      include: Boolean(item.medicineId) && item.availableStock > 0,
-      prescriptionItemId: item.id,
-      prescribedMedicineId: item.medicineId ?? null,
-      medicineId: item.medicineId ?? "",
-      batchId: issuableBatches(item.availableBatches)[0]?.id ?? "",
-      quantity: "1",
-      prescribedQuantity: "",
-      substitutionReason: "",
-    })),
+    items: prescription.items.map((item) => {
+      const was = before.get(item.id);
+      return {
+        include: repeat ? Boolean(was) : Boolean(item.medicineId) && item.availableStock > 0,
+        prescriptionItemId: item.id,
+        prescribedMedicineId: item.medicineId ?? null,
+        medicineId: was?.medicineId ?? item.medicineId ?? "",
+        batchId: was && was.medicineId !== item.medicineId ? "" : (issuableBatches(item.availableBatches)[0]?.id ?? ""),
+        quantity: String(was?.quantity ?? 1),
+        prescribedQuantity: "",
+        substitutionReason: was && was.medicineId !== item.medicineId ? "Same as the last dispense" : "",
+      };
+    }),
   };
 }
 
-function DispenseForm({ prescription, onDone }: { prescription: PharmacyPrescriptionDetail; onDone: () => void }) {
+// Puts a held dispense back: its lines, and the note.
+function heldValues(prescription: PharmacyPrescriptionDetail, held: PharmacyHeldSale, current: DispenseFormValues): DispenseFormValues {
+  const byItem = new Map(held.draft.items.map((i) => [i.prescriptionItemId, i]));
+  return {
+    ...current,
+    note: held.draft.note ?? "",
+    items: prescription.items.map((item, idx) => {
+      const h = byItem.get(item.id);
+      const base = current.items[idx]!;
+      return h ? { ...base, include: true, medicineId: h.medicineId, batchId: h.batchId ?? "", quantity: String(h.quantity) } : { ...base, include: false };
+    }),
+  };
+}
+
+function DispenseForm({ prescription, onDone, startAsRefill }: { prescription: PharmacyPrescriptionDetail; onDone: () => void; startAsRefill: boolean }) {
   const router = useRouter();
   const dispense = useDispense();
+  const holdSale = useHoldSale();
+  const deleteHeld = useDeleteHeldSale();
+  const [billPayer, setBillPayer] = useState(false);
+  const [storeId, setStoreId] = useState("");
+  const [showHeld, setShowHeld] = useState(false);
+  // The earlier sale this dispense repeats, while the lines are still as that sale gave them.
+  const [refillOf, setRefillOf] = useState<string | null>(startAsRefill ? (prescription.lastSale?.id ?? null) : null);
   const canReadPatients = usePermission("patients.read");
   const [apiWarnings, setApiWarnings] = useState<AllergyWarning[] | null>(null);
   const [safetyFromApi, setSafetyFromApi] = useState<PharmacySafetyWarning[] | null>(null);
@@ -115,11 +147,13 @@ function DispenseForm({ prescription, onDone }: { prescription: PharmacyPrescrip
     handleSubmit,
     setValue,
     setError,
+    reset,
+    getValues,
     formState: { errors },
   } = useForm<DispenseFormValues>({
     // Checked with each empty batch filled in from its medicine's loaded batches, as shown.
     resolver: (values, context, options) => zodResolver(dispenseFormSchema)(withFirstBatches(values, cachedBatches), context, options),
-    defaultValues: defaultsFor(prescription),
+    defaultValues: defaultsFor(prescription, startAsRefill ? prescription.lastSale : null),
   });
 
   const watched = useWatch({ control, name: "items" });
@@ -156,7 +190,14 @@ function DispenseForm({ prescription, onDone }: { prescription: PharmacyPrescrip
     }
     setSafetyError(undefined);
     const body = dispenseFormToBody({ ...values, safetyOverrideReason: safetyReason.trim() }, prescription);
-    dispense.mutate({ ...body, items: body.items.map((i) => ({ ...i, counselling: counsellingToBody(counselling[i.medicineId]) })) }, {
+    dispense.mutate({
+      ...body,
+      payer: billPayer ? {} : null,
+      refillOfSaleId: refillOf,
+      storeId: storeId || null,
+      // From a chosen store the API picks the batch itself (first to expire there).
+      items: body.items.map((i) => ({ ...i, ...(storeId ? { batchId: null } : {}), counselling: counsellingToBody(counselling[i.medicineId]) })),
+    }, {
       onSuccess: (res) => {
         toast(`${res.saleNumber}: medicines dispensed`);
         onDone();
@@ -181,6 +222,40 @@ function DispenseForm({ prescription, onDone }: { prescription: PharmacyPrescrip
 
   const listError = errors.items?.message ?? errors.items?.root?.message;
 
+  // Set the dispense aside for 24 hours (nothing is given, no stock moves); resume it from this screen.
+  const holdThis = () => {
+    const values = getValues();
+    const kept = values.items.filter((i) => i.include && i.medicineId && Number(i.quantity) > 0);
+    if (kept.length === 0) {
+      toast("Choose a medicine before holding");
+      return;
+    }
+    holdSale.mutate(
+      {
+        label: `${prescription.visitNumber}: ${kept.length} item${kept.length === 1 ? "" : "s"}`,
+        patientId: prescription.patientId,
+        draft: {
+          visitId: prescription.visitId,
+          note: values.note || null,
+          items: kept.map((i) => ({ medicineId: i.medicineId, medicineName: details[i.medicineId]?.name ?? "Medicine", prescriptionItemId: i.prescriptionItemId, batchId: i.batchId || null, quantity: Number(i.quantity) })),
+        },
+      },
+      {
+        onSuccess: () => {
+          toast("Dispense held for 24 hours");
+          setShowHeld(true);
+        },
+        onError: (error) => setFormError({ title: "Could not hold the dispense", message: error.message }),
+      },
+    );
+  };
+  const resume = (held: PharmacyHeldSale) => {
+    reset(heldValues(prescription, held, getValues()));
+    setRefillOf(null);
+    deleteHeld.mutate(held.id);
+    setShowHeld(false);
+  };
+
   return (
     <form id="dispense-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       {canReadPatients ? (
@@ -198,6 +273,22 @@ function DispenseForm({ prescription, onDone }: { prescription: PharmacyPrescrip
           {formError.message}
         </Alert>
       )}
+
+      {refillOf && prescription.lastSale && (
+        <Alert tone="info" title="Refill">
+          Filled in from {prescription.lastSale.saleNumber}. Stock, allergy, interaction and scheduled-drug checks are made again when you dispense.
+        </Alert>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="secondary" size="sm" onClick={holdThis} disabled={holdSale.isPending}>
+          Hold dispense
+        </Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => setShowHeld((v) => !v)}>
+          Held dispenses
+        </Button>
+        <StoreSelect id="dispense-store" label="Dispense from store" value={storeId} onChange={setStoreId} emptyLabel="Any store" />
+      </div>
+      {showHeld && <HeldSalesPanel visitId={prescription.visitId} onResume={resume} />}
 
       <ul aria-label="Prescribed medicines" className="flex flex-col gap-3">
         {prescription.items.map((item, idx) => (
@@ -255,6 +346,8 @@ function DispenseForm({ prescription, onDone }: { prescription: PharmacyPrescrip
         value={counselling}
         onChange={setCounselling}
       />
+
+      <PayerToggle id="dispense-payer" checked={billPayer} onChange={setBillPayer} />
 
       <Field label="Note" htmlFor="dispense-note" error={errors.note?.message}>
         <Input id="dispense-note" invalid={!!errors.note} {...register("note")} />

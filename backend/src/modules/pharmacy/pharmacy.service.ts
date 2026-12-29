@@ -11,6 +11,7 @@ import { procurementService } from './pharmacy.procurement.service.ts';
 import { accountingService } from './pharmacy.accounting.service.ts';
 import { stockControlService } from './pharmacy.stockcontrol.service.ts';
 import { counterService } from './pharmacy.counter.service.ts';
+import { pricingService } from './pharmacy.pricing.service.ts';
 
 export {
   allocateFirstExpiry,
@@ -35,4 +36,5 @@ export const pharmacyService = {
   ...accountingService,
   ...stockControlService,
   ...counterService,
+  ...pricingService,
 };

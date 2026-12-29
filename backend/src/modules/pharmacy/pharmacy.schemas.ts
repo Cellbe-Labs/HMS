@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { version } from '../../common/optimistic-lock.ts';
 import { booleanQuery, paginationQuery, sortQuery } from '../../common/pagination.ts';
 import { lineCounselling } from './pharmacy.safety.schemas.ts';
+import { storeChoice } from './pharmacy.stores.ts';
 
 const id = z.uuid();
 const day = z.iso.date('Enter a date as YYYY-MM-DD');
@@ -114,6 +115,8 @@ export const listBatchesQuery = paginationQuery.extend({
   expiringDays: z.coerce.number().int().min(1).optional(),
   expired: booleanQuery,
   inStock: booleanQuery,
+  // One store's batches: a store id, or 'main' for the main store. Left out: all stores.
+  storeId: storeChoice,
 });
 
 // ---- Purchases (Goods Received) ----------------------------------------------
@@ -141,6 +144,8 @@ export const createPurchaseBody = z.object({
   invoiceDate: day.nullish().transform((v) => v || null),
   note: z.string().trim().max(300).nullish().transform((v) => v || null),
   purchaseOrderId: id.nullish().transform((v) => v || null),
+  // The store the stock is received into; left out: the main store.
+  storeId: id.nullish().transform((v) => v || null),
   freightMinor: money.default(0),
   invoiceTotalMinor: money.nullish().transform((v) => v ?? null),
   acceptMismatch: z.boolean().default(false),
@@ -201,6 +206,13 @@ export const dispensePrescriptionBody = z.object({
   payer: salePayerSchema.nullish().transform((v) => v ?? null),
   visitId: id,
   patientId: id,
+  // A repeat of this earlier sale of the same prescription (a refill). The same safety, scheduled-drug and stock rules apply.
+  refillOfSaleId: id.nullish().transform((v) => v || null),
+  // The counter store stock is taken from: a store id or 'main'. Left out: any of the branch's stock.
+  storeId: storeChoice,
+  priceListId: id.nullish().transform((v) => v || null),
+  // Required when a line sells below the margin floor in the pharmacy settings (the API answers MARGIN_BELOW_FLOOR).
+  marginOverrideReason: z.string().trim().max(200).nullish().transform((v) => v || null),
   // Required when the safety check finds a MAJOR or CONTRAINDICATED warning (the API answers SAFETY_WARNING).
   safetyOverrideReason: z.string().trim().max(300).nullish().transform((v) => v || null),
   note: z.string().trim().max(300).nullish().transform((v) => v || null),
@@ -243,10 +255,22 @@ export const salePaymentSchema = z.object({
   reference: z.string().trim().max(60).nullish().transform((v) => v || null),
 });
 
+// A walk-in sale on account: who is billed, when it falls due and their purchase order or reference.
+export const saleCreditSchema = z.object({
+  clientName: z.string().trim().min(1).max(120),
+  dueDate: day.nullish().transform((v) => v || null),
+  reference: z.string().trim().max(60).nullish().transform((v) => v || null),
+});
+
 export const createSaleBody = z.object({
   patientId: id.nullish().transform((v) => v || null),
+  // The counter store stock is taken from: a store id or 'main'. Left out: any of the branch's stock.
+  storeId: storeChoice,
+  // Sale on account to a corporate client, bill later: nothing is paid at the counter. Walk-in sales only.
+  credit: saleCreditSchema.nullish().transform((v) => v ?? null),
   // A price list to price the sale from (staff, corporate ...); left out: the general price.
   priceListId: id.nullish().transform((v) => v || null),
+  marginOverrideReason: z.string().trim().max(200).nullish().transform((v) => v || null),
   safetyOverrideReason: z.string().trim().max(300).nullish().transform((v) => v || null),
   // The outside prescription this sale fills.
   externalPrescriptionId: id.nullish().transform((v) => v || null),
@@ -269,16 +293,24 @@ export const createSaleBody = z.object({
   items: z.array(createSaleItemSchema).min(1).max(100),
 }).refine((v) => !(v.billDiscountPercent && v.billDiscountMinor), { path: ['billDiscountPercent'], message: 'Give the discount as a percentage or an amount, not both' });
 
+// Money received on a sale on account: what is outstanding can be paid in parts.
+export const settleCreditBody = z.object({
+  version,
+  payments: z.array(salePaymentSchema).min(1).max(6),
+});
+
 // ---- Held sales and counter settings --------------------------------------------
 
 // A sale as keyed in at the counter, kept to resume. Prices are not kept: the server prices it again.
 export const heldDraftSchema = z.object({
+  // Set when the draft is a prescription being dispensed (the dispense screen), not a walk-in sale.
+  visitId: id.nullish().transform((v) => v || null),
   note: z.string().trim().max(300).nullish().transform((v) => v || null),
   billDiscountPercent: discountPercent,
   billDiscountMinor: discountMinor,
   discountReason: z.string().trim().max(200).nullish().transform((v) => v || null),
   items: z
-    .array(z.object({ medicineId: id, medicineName: z.string().trim().max(120), batchId: id.nullish().transform((v) => v || null), quantity, discountPercent, discountMinor }))
+    .array(z.object({ medicineId: id, medicineName: z.string().trim().max(120), prescriptionItemId: id.nullish().transform((v) => v || null), batchId: id.nullish().transform((v) => v || null), quantity, discountPercent, discountMinor }))
     .min(1)
     .max(100),
 });
@@ -423,6 +455,7 @@ export type DispensePrescriptionBody = z.infer<typeof dispensePrescriptionBody>;
 export type ListSalesQuery = z.infer<typeof listSalesQuery>;
 export type CancelSaleBody = z.infer<typeof cancelSaleBody>;
 export type CreateSaleBody = z.infer<typeof createSaleBody>;
+export type SettleCreditBody = z.infer<typeof settleCreditBody>;
 export type HoldSaleBody = z.infer<typeof holdSaleBody>;
 export type PharmacySettingsBody = z.infer<typeof pharmacySettingsBody>;
 export type CreateReturnBody = z.infer<typeof createReturnBody>;

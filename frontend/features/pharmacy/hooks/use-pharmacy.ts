@@ -10,6 +10,7 @@ import type {
   DispenseIndentBody,
   IndentsQuery,
   BatchesQuery,
+  SettleCreditBody,
   DispenseBody,
   MedicineBody,
   MedicinesQuery,
@@ -190,6 +191,17 @@ export function useCreateSale() {
     onSuccess: () => {
       idem.reset();
       invalidateStock(queryClient, true);
+    },
+  });
+}
+
+export function useSettleCredit(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SettleCreditBody) => pharmacyApi.settleCredit(id, body),
+    onSuccess: (data) => {
+      queryClient.setQueryData(pharmacyKeys.sale(id), data);
+      return queryClient.invalidateQueries({ queryKey: ["pharmacy", "sales"] });
     },
   });
 }

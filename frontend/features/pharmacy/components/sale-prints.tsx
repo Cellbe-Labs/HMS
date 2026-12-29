@@ -91,6 +91,12 @@ export function ThermalReceipt({ sale: s, currency, timeZone }: { sale: Pharmacy
             <span>{money(p.amountMinor)}</span>
           </div>
         ))}
+        {s.credit && (
+          <div className={`${row} font-bold`}>
+            <span>ON CREDIT: {s.credit.clientName}</span>
+            <span>{money(s.credit.outstandingMinor)}</span>
+          </div>
+        )}
         {s.tenderedMinor != null && (
           <>
             <div className={row}>

@@ -488,7 +488,7 @@ export const stockControlService = {
       await prisma.$transaction(async (tx) => {
         const fresh = new Set(await sc.claimNoticeDay(ctx.user.branchId, ctx.user.hospitalId, day, rows.map((b) => b.id), tx));
         for (const b of rows.filter((r) => fresh.has(r.id))) {
-          await publish(ctx, { name: 'PharmacyNearExpiry', batchId: b.id, medicineId: b.medicineId, medicineName: b.medicine.name, batchNumber: b.batchNumber, expiryDate: dayOf(b.expiryDate), quantity: b.quantity, branchId: ctx.user.branchId, hospitalId: ctx.user.hospitalId }, tx);
+          await publish(ctx, { name: 'PharmacyNearExpiry', batchId: b.id, medicineId: b.medicineId, medicineName: b.medicine.name, batchNumber: b.batchNumber, expiryDate: dayOf(b.expiryDate), quantity: b.quantity, runBatchCount: fresh.size, branchId: ctx.user.branchId, hospitalId: ctx.user.hospitalId }, tx);
         }
       });
     }

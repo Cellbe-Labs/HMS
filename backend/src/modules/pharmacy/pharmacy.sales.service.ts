@@ -17,9 +17,10 @@ import { safetyService } from './pharmacy.safety.service.ts';
 import { assertDiscountAllowed, counterService, savePayments, settlePayments } from './pharmacy.counter.service.ts';
 import { counterRepository as counter } from './pharmacy.counter.repository.ts';
 import { roundToRupee } from './pharmacy.pricing.ts';
+import { assertStoreChoice } from './pharmacy.stores.ts';
 import { gstSplit, pharmacistOf, recordControlled, stamp, scope, hospitalToday, expiryState, returnedPerLine, sellLines, prescriberFor, allergyNote } from './pharmacy.shared.ts';
 
-import type { CancelSaleBody, CreateSaleBody, DispensePrescriptionBody, ListSalesQuery } from './pharmacy.schemas.ts';
+import type { CancelSaleBody, SettleCreditBody, CreateSaleBody, DispensePrescriptionBody, ListSalesQuery } from './pharmacy.schemas.ts';
 
 // The bill's note and payer for a sale: self-pay unless a payer is chosen. A pre-authorisation must
 // be the patient's and approved; its number goes on the bill's note so the claim can find it.
@@ -31,6 +32,19 @@ async function payerPart(ctx: AuthedContext, payer: CreateSaleBody['payer'], pat
     note: preauth ? `${base}; pre-authorisation ${preauth.preauthNumber}` : base,
     payer: { tariffId: payer.tariffId, reason: payer.reason ?? '' },
   };
+}
+
+// A refill repeats an earlier sale of the same prescription for the same patient. Schedule X and
+// NDPS medicines are never refilled: they need a new prescription.
+const NO_REFILL_SCHEDULES = ['X', 'NDPS'];
+async function assertRefillAllowed(ctx: AuthedContext, input: DispensePrescriptionBody) {
+  const earlier = await repo.findSaleById(ctx.user.branchId, input.refillOfSaleId!);
+  if (!earlier || earlier.status !== 'COMPLETED' || earlier.prescriptionId !== input.visitId || earlier.patientId !== input.patientId) {
+    throw businessRule('INVALID_REFILL', 'A refill repeats an earlier sale of the same prescription for the same patient.');
+  }
+  const medicines = await repo.findMedicinesByIds(ctx.user.branchId, [...new Set(input.items.map((i) => i.medicineId))]);
+  const banned = medicines.find((m) => m.schedule && NO_REFILL_SCHEDULES.includes(m.schedule));
+  if (banned) throw businessRule('REFILL_NOT_ALLOWED', `${banned.name} is a Schedule ${banned.schedule} drug and cannot be refilled. It needs a new prescription.`, { medicineId: banned.id });
 }
 
 const discountNote = (discountMinor: number, reason: string | null, overridden: boolean) =>
@@ -140,7 +154,13 @@ export const salesService = {
       age = `${years} y`;
     }
 
+    // What the last dispense of this prescription gave (free scheme units left out), so it can be repeated as a refill.
+    const last = await repo.findLastSaleOfPrescription(ctx.user.branchId, visit.id);
+
     return {
+      lastSale: last
+        ? { id: last.id, saleNumber: last.saleNumber, lines: last.lines.filter((l) => !l.isScheme && l.prescriptionItemId).map((l) => ({ prescriptionItemId: l.prescriptionItemId!, medicineId: l.medicineId, quantity: l.quantity })) }
+        : null,
       visitId: visit.id,
       visitNumber: visit.visitNumber,
       patientId: visit.patientId,
@@ -185,6 +205,8 @@ export const salesService = {
     const safety = await safetyService.assertSafe(ctx, { patientId: input.patientId, visitId: input.visitId, items: input.items, overrideReason: input.safetyOverrideReason });
 
     const pharmacist = await pharmacistOf(ctx);
+    const storeId = await assertStoreChoice(ctx, input.storeId);
+    if (input.refillOfSaleId) await assertRefillAllowed(ctx, input);
     return prisma.$transaction(async (tx) => {
       const saleNumber = await settingsService.nextId(ctx, 'pharmacy_sale', tx);
       const saleId = randomUUID();
@@ -201,6 +223,10 @@ export const salesService = {
           patientId: input.patientId,
           prescriber,
           billDiscount: { percent: input.billDiscountPercent, minor: input.billDiscountMinor },
+          priceListId: input.priceListId,
+          schemes: true,
+          marginOverrideReason: input.marginOverrideReason,
+          storeId,
         },
         tx,
       );
@@ -224,6 +250,8 @@ export const salesService = {
           discountReason: lines.discountMinor > 0 ? input.discountReason : null,
           prescriberName: prescriber.name,
           prescriberRegistrationNumber: prescriber.registrationNumber,
+          priceListId: input.priceListId,
+          priceListName: lines.priceListName,
           note: input.note,
           ...pharmacist,
         },
@@ -238,7 +266,7 @@ export const salesService = {
           entity: 'pharmacy_sale',
           entityId: sale.id,
           patientId: input.patientId,
-          summary: `Dispensed prescription ${visit.visitNumber} to ${patient.mrn} (${saleNumber}, ₹${(lines.totalMinor / 100).toFixed(2)})${discountNote(lines.discountMinor, input.discountReason, discountOverridden)}${allergyNote(lines.allergyWarnings, input.allergyOverrideReason)}`,
+          summary: `${input.refillOfSaleId ? 'Refilled' : 'Dispensed'} prescription ${visit.visitNumber} to ${patient.mrn} (${saleNumber}, ₹${(lines.totalMinor / 100).toFixed(2)})${discountNote(lines.discountMinor, input.discountReason, discountOverridden)}${allergyNote(lines.allergyWarnings, input.allergyOverrideReason)}`,
         },
         tx,
       );
@@ -326,11 +354,23 @@ export const salesService = {
       discountMinor: sale.discountMinor,
       billDiscountMinor: sale.billDiscountMinor,
       discountReason: sale.discountReason,
+      priceListId: sale.priceListId,
+      priceListName: sale.priceListName,
       roundOffMinor: sale.roundOffMinor,
       payableMinor: sale.totalMinor + sale.roundOffMinor,
       tenderedMinor: sale.tenderedMinor,
       changeMinor: sale.changeMinor,
       payments: payments.map((p) => ({ mode: p.mode, amountMinor: p.amountMinor, reference: p.reference })),
+      // A sale on account: who owes it, when it falls due and what is still unpaid; null for any other sale.
+      credit: sale.creditClientName
+        ? {
+            clientName: sale.creditClientName,
+            dueDate: sale.creditDueDate ? sale.creditDueDate.toISOString().slice(0, 10) : null,
+            reference: sale.creditReference,
+            paidMinor: payments.reduce((sum, p) => sum + p.amountMinor, 0),
+            outstandingMinor: Math.max(sale.totalMinor + sale.roundOffMinor - payments.reduce((sum, p) => sum + p.amountMinor, 0), 0),
+          }
+        : null,
       prescriberName: sale.prescriberName,
       prescriberRegistrationNumber: sale.prescriberRegistrationNumber,
       cashierName: sale.createdBy ? (names.get(sale.createdBy) ?? null) : null,
@@ -360,6 +400,10 @@ export const salesService = {
         taxMinor: l.taxMinor,
         discountMinor: l.discountMinor + l.billDiscountShareMinor,
         mrpMinor: l.mrpMinor,
+        priceSource: l.priceSource,
+        markdownPercent: l.markdownPercent,
+        isScheme: l.isScheme,
+        schemeLabel: l.schemeLabel,
         dosage: (() => {
           const m = l.prescriptionItemId ? written.get(l.prescriptionItemId) : undefined;
           return m ? [m.dose, m.frequency, m.duration].filter(Boolean).join(', ') : null;
@@ -422,12 +466,39 @@ export const salesService = {
     });
   },
 
+  // Money received later on a sale on account: one or more payments, at most what is outstanding. The
+  // sale row is locked first, so two receipts at once cannot both pass the limit.
+  async settleCredit(ctx: AuthedContext, id: string, input: SettleCreditBody) {
+    return prisma.$transaction(async (tx) => {
+      if (!(await repo.lockSale(ctx.user.branchId, id, tx))) throw notFound('Pharmacy sale');
+      const sale = await repo.findSaleById(ctx.user.branchId, id, tx);
+      if (!sale) throw notFound('Pharmacy sale');
+      if (sale.status !== 'COMPLETED') throw businessRule('SALE_CANCELLED', 'This sale is cancelled.');
+      if (!sale.creditClientName) throw businessRule('NOT_A_CREDIT_SALE', 'This sale was paid at the counter.');
+      assertVersion('pharmacy sale', sale, input.version);
+      const paid = (await counter.paymentsOfSale(sale.id, tx)).reduce((sum, p) => sum + p.amountMinor, 0);
+      const outstanding = sale.totalMinor + sale.roundOffMinor - paid;
+      const receiving = input.payments.reduce((sum, p) => sum + p.amountMinor, 0);
+      if (receiving > outstanding) {
+        throw businessRule('OVER_PAYMENT', `${sale.creditClientName} owes ₹${(outstanding / 100).toFixed(2)}; the payments come to ₹${(receiving / 100).toFixed(2)}.`, { outstandingMinor: outstanding });
+      }
+      await savePayments(ctx, sale.id, input.payments, tx);
+      await auditService.record(
+        ctx,
+        { action: 'update', entity: 'pharmacy_sale', entityId: sale.id, summary: `Received ₹${(receiving / 100).toFixed(2)} from ${sale.creditClientName} on sale ${sale.saleNumber}` },
+        tx,
+      );
+      return this.getSale(ctx, sale.id, tx);
+    });
+  },
+
   async createSale(ctx: AuthedContext, input: CreateSaleBody) {
     const allergies = input.patientId ? await patientsService.allergies(ctx, input.patientId) : [];
     const safety = await safetyService.assertSafe(ctx, { patientId: input.patientId, items: input.items, overrideReason: input.safetyOverrideReason });
     if (input.externalPrescriptionId) await safetyService.assertExternalUsable(ctx, input.externalPrescriptionId);
 
     const pharmacist = await pharmacistOf(ctx);
+    const storeId = await assertStoreChoice(ctx, input.storeId);
     return prisma.$transaction(async (tx) => {
       const saleNumber = await settingsService.nextId(ctx, 'pharmacy_sale', tx);
       const saleId = randomUUID();
@@ -444,6 +515,10 @@ export const salesService = {
           patientId: input.patientId,
           prescriber: { name: input.prescriberName, registrationNumber: input.prescriberRegistrationNumber },
           billDiscount: { percent: input.billDiscountPercent, minor: input.billDiscountMinor },
+          priceListId: input.priceListId,
+          schemes: true,
+          marginOverrideReason: input.marginOverrideReason,
+          storeId,
         },
         tx,
       );
@@ -455,7 +530,11 @@ export const salesService = {
       }
       // A walk-in sale is paid here and rounded to the whole rupee; a patient's goes on their bill as it is.
       const roundOffMinor = input.patientId ? 0 : roundToRupee(lines.totalMinor) - lines.totalMinor;
-      const settled = input.patientId ? null : settlePayments(lines.totalMinor + roundOffMinor, payments, tenderedMinor);
+      // On account: a walk-in sale billed to a corporate client later; nothing is paid at the counter.
+      if (input.credit && (input.patientId || payments.length > 0 || tenderedMinor !== null)) {
+        throw businessRule('CREDIT_SALE_NOT_PAID_NOW', 'A sale on account is for a walk-in customer and nothing is paid at the counter. Leave the patient and the payment out.');
+      }
+      const settled = input.patientId || input.credit ? null : settlePayments(lines.totalMinor + roundOffMinor, payments, tenderedMinor);
       if (input.payer && !input.patientId) throw businessRule('PAYER_NEEDS_PATIENT', 'Choose the patient: a sale to an insurer or company is billed to a patient.');
       const billId = input.patientId
         ? await billingService.createSaleBill(ctx, { patientId: input.patientId, ...(await payerPart(ctx, input.payer, input.patientId, saleNumber, tx)), items: lines.billItems }, tx)
@@ -480,6 +559,11 @@ export const salesService = {
           changeMinor: settled?.changeMinor ?? 0,
           prescriberName: input.prescriberName,
           prescriberRegistrationNumber: input.prescriberRegistrationNumber,
+          priceListId: input.priceListId,
+          priceListName: lines.priceListName,
+          creditClientName: input.credit?.clientName ?? null,
+          creditDueDate: input.credit?.dueDate ? new Date(`${input.credit.dueDate}T00:00:00.000Z`) : null,
+          creditReference: input.credit?.reference ?? null,
           note: input.note,
           ...pharmacist,
         },
@@ -495,7 +579,7 @@ export const salesService = {
           entity: 'pharmacy_sale',
           entityId: sale.id,
           patientId: input.patientId ?? undefined,
-          summary: `Counter sale ${saleNumber} (₹${(lines.totalMinor / 100).toFixed(2)}${settled ? `, paid by ${[...new Set(settled.rows.map((p) => p.mode))].join('+')}` : ''})${discountNote(lines.discountMinor, input.discountReason, discountOverridden)}${allergyNote(lines.allergyWarnings, input.allergyOverrideReason)}`,
+          summary: `Counter sale ${saleNumber} (₹${(lines.totalMinor / 100).toFixed(2)}${settled ? `, paid by ${[...new Set(settled.rows.map((p) => p.mode))].join('+')}` : input.credit ? `, on account to ${input.credit.clientName}` : ''})${discountNote(lines.discountMinor, input.discountReason, discountOverridden)}${allergyNote(lines.allergyWarnings, input.allergyOverrideReason)}`,
         },
         tx,
       );

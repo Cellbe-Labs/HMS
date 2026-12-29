@@ -79,6 +79,8 @@ export interface PharmacyNearExpiryEvent {
   batchNumber: string;
   expiryDate: string;
   quantity: number;
+  // How many batches this scan reported in all, so one notification can say so.
+  runBatchCount?: number;
   branchId: string;
   hospitalId: string;
 }

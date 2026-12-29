@@ -15,7 +15,7 @@ Approved by Karan; built one step after another. Tick items as they are done.
 - [ ] Not started
 
 ## Step 3: medicine master and pricing
-- [ ] Not started
+- [x] Built, see the Step 3 tick list at the end
 
 ## Step 4: procurement
 - [ ] Not started
@@ -50,7 +50,9 @@ Approved by Karan; built one step after another. Tick items as they are done.
 - [x] Multiple stores (PharmacyStore, nullable batch.storeId = main store) and store screen
 - [x] Stock transfers: request, issue (in transit), receive, cancel; TRANSFER movements; transfer note print
 - [x] Near expiry: window per category, markdown percent on batch, bulk write-off of expired stock with witness for scheduled drugs, PharmacyNearExpiry event once per batch per day
-- [ ] Not done: the sale flow does not apply markdownPercent yet; storeId is not set by purchases (new batches are main store); sales do not pick by store
+- [x] Store awareness: GRN takes `storeId` (default main store); sale and dispense take `storeId` (`main` or a store id) and only pick batches of that store (BATCH_NOT_IN_STORE otherwise); `GET /pharmacy/batches?storeId=`; frontend store pickers show only when the branch has more than the main store. No store chosen: behaviour unchanged.
+- [x] Near-expiry notification: `PHARMACY_NEAR_EXPIRY` to everyone with pharmacy.dispense, one per scan run (event carries runBatchCount; skipIfUnread folds the rest)
+- [ ] Not done: the sale flow does not apply markdownPercent yet (step 3 owner)
 - [ ] Lead: run db:migrate (new models and enums, batch columns), db:seed, gen:api, lint, typecheck, tests
 
 ## Step 8: accounts and insurance posting
@@ -93,18 +95,25 @@ Approved by Karan; built one step after another. Tick items as they are done.
 - [x] Discounts per line and on the whole sale (percent or amount) with a reason; taken off before GST, integer paise, shared over lines by value (`pharmacy.pricing.ts`); stored on sale and lines; audited
 - [x] Discount cap in `PharmacySetting` (`pharmacy.settings.manage`, page `/pharmacy/settings`); `pharmacy.discount.apply` to give one, `pharmacy.discount.override` above the cap
 - [x] Payment modes (cash, UPI, card, cheque), split payment, cash tendered and change on walk-in sales (`PharmacySalePayment`); rounded to the rupee with a round-off line; patient sales stay on their bill (`PAYMENT_ON_BILL`)
-- [x] Credit: a patient sale already goes to a draft bill (and to a payer through the existing `payer` option); no corporate hook beyond that was added
+- [x] Credit: a patient sale already goes to a draft bill (and to a payer through the existing `payer` option)
+- [x] Corporate credit sale: walk-in sale with `credit` { clientName, dueDate, reference }, no payment at the counter; invoice and receipt show it as credit; sale detail carries `credit` with paid and outstanding; `POST /pharmacy/sales/{id}/settle-credit` (version, payments up to outstanding); not posted by accounts until paid in full is a later step (credit sales are left out of the counter-sale posting)
+- [x] OPD refill: `refillOfSaleId` on dispense (same prescription and patient, Schedule X and NDPS refused, all safety and stock checks run again); `lastSale` on the prescription; Refill button on a dispensed worklist row pre-fills the form
+- [x] Hold and resume on the dispense screen (held sale draft carries `visitId`; listed apart from walk-in holds)
+- [x] Insurance toggle on the dispense screen (shared `PayerToggle`)
 - [x] Hold and resume: `PharmacyHeldSale`, per user, 24 hours, listed on the sale screen
 - [x] Keyboard-first counter: autofocus scan box, focus back after add, repeat scan adds one, F2/F4/F8/F9/Esc, compact rows, sticky totals bar, beep toggle in localStorage
 - [x] Substitutes when no stock in date (one click), total stock and batch list with expiry per line
 - [x] Invoice: prescriber, patient phone and address, MRP, discount, payments, change, cashier, amount in words, QR, terms, round-off
 - [x] Prints: 80 mm receipt, dispense slip, medicine labels (50 x 25 mm), credit note, indent issue and return slips; `PrintLayout` has a `paper` prop (`a4`, `thermal`, `label`)
 - [x] Dispense and counter sale go on to the invoice with a print prompt; return goes on to its credit note
-- [ ] Not done: patient lookup by phone in the sale screen uses the existing patient picker; a corporate credit client is not offered; unit tests for the new pricing and payment rules
+- [x] Tests for discount cap, payment settling, held sales, credit and refill rules
+- [ ] Not done: patient lookup by phone in the sale screen uses the existing patient picker; credit clients are typed in, not a client master; credit receipts are not posted to accounts yet
 
 ## Step 3 tick list (medicine master and pricing), stopped part-way
 - [x] Prisma: drug master columns on `PharmacyMedicine` (manufacturer, brand, composition, units per pack, pack label, barcode unique per hospital, rack, storage condition, drug class, formulary flag), enums, `PharmacyPriceChange`, `PharmacyPriceList`, `PharmacyPriceListItem`, `PharmacyScheme`, settings columns (`priceSource`, `mrpIncludesGst`, `marginFloorPercent`), sale line columns (`priceSource`, `markdownPercent`, `isScheme`, `schemeLabel`), sale `priceListId`/`priceListName`
 - [x] Permission `pharmacy.pricing.manage` (pharmacist bundle, ADDED to existing roles list not needed: new to catalog)
 - [x] `pharmacy.pricing.ts`: `backOutGst`, `unitPriceFor` (source, price list, markdown), `freeUnits`, `marginPercent`, GST-inclusive exact line total in `priceSale`; tests in `pharmacy.pricing.test.ts`
 - [x] Zod: drug master fields on create and update, medicine list filters, `priceSource`/`mrpIncludesGst`/`marginFloorPercent` on settings body, `priceListId` on sale body, `batchId` batch filter
-- [ ] Not done: openapi.yaml entries, repository and service wiring (master fields in list/detail responses, filters, barcode lookup, price history writes, margin), counter settings read/write of the new columns, `sellLines` using `unitPriceFor` and schemes, price list and scheme API and screens, CSV import, Code 128 labels page and GRN link, frontend types/forms/sidebar, `npm run gen:api`
+- [x] Backend done (typecheck and all tests pass): master fields in list/detail/create/update and the new list filters; duplicate-barcode 409; `GET /pharmacy/barcode/:code` (medicine barcode, else batch number); price history rows (price, GST, HSN with `changeReason`) and `GET /pharmacy/medicines/:id/price-history`; counter settings `priceSource`/`mrpIncludesGst`/`marginFloorPercent` (changing them also needs `pharmacy.pricing.manage`); price lists + items and schemes CRUD; `sellLines` uses `unitPriceFor` (source, list, markdown), free scheme lines (`isScheme`/`schemeLabel`, counter sales and dispense only, not ward indents), `priceListId`/`priceListName` on the sale, margin floor (`MARGIN_BELOW_FLOOR`, needs `marginOverrideReason` on the sale or dispense body); CSV import (`POST /pharmacy/medicine-import`, `dryRun`, per-row result) and template; `GET /pharmacy/batches/:id/label`; all documented in openapi.yaml; unit tests
+- [x] Frontend: `gen:api`; medicine form (master fields, barcode error on the field, formulary, change reason when price/GST/HSN changes, lazy price history); sale scan via `GET /pharmacy/barcode/:code` with the old batch search as fallback; price lists (`/pharmacy/price-lists`, `/[id]` items) and schemes (`/pharmacy/schemes`) screens, sidebar entries; counter settings (price source, MRP incl. GST, margin floor, locked without `pharmacy.pricing.manage`); CSV import (`/pharmacy/medicines/import`, dry run first); Code 128 label (`/pharmacy/batches/[id]/label`, linked from the batches list); sale screen price list picker and margin-floor reason; invoice shows price list, scheme and markdown tags
+- [ ] Left: the dispense screen does not yet send `priceListId`/`marginOverrideReason` (types are ready; another change owns that screen); label link from the GRN detail (lines carry no batch id); lead: lint, typecheck, tests

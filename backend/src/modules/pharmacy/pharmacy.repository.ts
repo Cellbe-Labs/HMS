@@ -103,12 +103,18 @@ export const pharmacyRepository = {
       branchId,
       ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
       ...(query.category ? { category: query.category } : {}),
+      ...(query.formulary !== undefined ? { inFormulary: query.formulary } : {}),
+      ...(query.storage ? { storageCondition: query.storage } : {}),
+      ...(query.drugClass ? { drugClass: { equals: query.drugClass, mode: 'insensitive' } } : {}),
+      ...(query.vedClass ? { vedClass: query.vedClass } : {}),
       ...(query.search
         ? {
             OR: [
               { name: { contains: query.search, mode: 'insensitive' } },
               { code: { contains: query.search, mode: 'insensitive' } },
               { genericName: { contains: query.search, mode: 'insensitive' } },
+              { brandName: { contains: query.search, mode: 'insensitive' } },
+              { barcode: { equals: query.search } },
             ],
           }
         : {}),
@@ -194,6 +200,7 @@ export const pharmacyRepository = {
       ...(query.medicineId ? { medicineId: query.medicineId } : {}),
       ...(query.purchaseId ? { purchaseId: query.purchaseId } : {}),
       ...(query.inStock ? { quantity: { gt: 0 } } : {}),
+      ...(query.storeId !== undefined ? { storeId: query.storeId === 'main' ? null : query.storeId } : {}),
       ...(query.search
         ? {
             OR: [
@@ -244,11 +251,14 @@ export const pharmacyRepository = {
     medicineId: string,
     today: Date,
     db: Db = prisma,
+    // undefined: any store; null: the main store; an id: that store.
+    storeId?: string | null,
   ) {
     return db.pharmacyBatch.findMany({
       where: {
         branchId,
         medicineId,
+        ...(storeId !== undefined ? { storeId } : {}),
         quantity: { gt: 0 },
         status: 'ACTIVE', // Never issue a held or recalled batch
         expiryDate: { gte: today }, // Never issue expired
@@ -392,6 +402,15 @@ export const pharmacyRepository = {
     return db.pharmacySale.findMany({
       where: { branchId, prescriptionId: { in: prescriptionIds }, status: 'COMPLETED' },
       select: { prescriptionId: true },
+    });
+  },
+
+  // The latest completed sale of a prescription with what it gave, for a refill.
+  async findLastSaleOfPrescription(branchId: string, prescriptionId: string, db: Db = prisma) {
+    return db.pharmacySale.findFirst({
+      where: { branchId, prescriptionId, status: 'COMPLETED' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, saleNumber: true, lines: { select: { prescriptionItemId: true, medicineId: true, quantity: true, isScheme: true } } },
     });
   },
 

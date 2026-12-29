@@ -13,6 +13,7 @@ import {
   createReturnBody,
   cancelSaleBody,
   holdSaleBody,
+  settleCreditBody,
   pharmacySettingsBody,
   createSaleBody,
   createSupplierReturnBody,
@@ -96,6 +97,10 @@ export const pharmacyController = {
 
   createSale: validate({ body: createSaleBody }, async (req, res) => {
     res.status(201).json({ data: await pharmacyService.createSale(authed(req.ctx), req.valid.body) });
+  }),
+
+  settleCredit: validate({ params: idParams, body: settleCreditBody }, async (req, res) => {
+    res.json({ data: await pharmacyService.settleCredit(authed(req.ctx), req.valid.params.id, req.valid.body) });
   }),
 
   getSaleReturn: validate({ params: idParams }, async (req, res) => {

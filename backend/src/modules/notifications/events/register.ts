@@ -7,6 +7,7 @@ export function registerNotificationHandlers() {
   subscribe('LabCriticalResult', (ctx, event, tx) => s.onLabCriticalResult(ctx, event, tx));
   subscribe('RadiologyCriticalFinding', (ctx, event, tx) => s.onRadiologyCriticalFinding(ctx, event, tx));
   subscribe('PharmacyStockLow', (ctx, event, tx) => s.onPharmacyStockLow(ctx, event, tx));
+  subscribe('PharmacyNearExpiry', (ctx, event, tx) => s.onPharmacyNearExpiry(ctx, event, tx));
   subscribe('InventoryStockLow', (ctx, event, tx) => s.onInventoryStockLow(ctx, event, tx));
   subscribe('IpdPatientAdmitted', (ctx, event, tx) => s.onIpdPatientAdmitted(ctx, event, tx));
   subscribe('CssdLoadRecalled', (ctx, event, tx) => s.onCssdLoadRecalled(ctx, event, tx));

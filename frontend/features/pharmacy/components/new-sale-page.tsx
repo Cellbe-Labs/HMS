@@ -15,6 +15,7 @@ import { formatDate, formatDateTime, formatMoney, minorToInput, parseMoneyToMino
 import { prefersReducedMotion } from "@/shared/lib/motion";
 import { toast } from "@/shared/lib/toast";
 import { allergyWarningsOf, formErrorOf, pharmacyApi } from "../api/pharmacy-api";
+import { marginWarningsOf, pricingApi } from "../api/pricing-api";
 import { safetyWarningsOf } from "../api/safety-api";
 import { useCreateSale, useDeleteHeldSale, useHeldSales, useHoldSale, useMedicineDetails, usePharmacySettings, useSubstitutes } from "../hooks/use-pharmacy";
 import {
@@ -31,6 +32,9 @@ import type { PharmacySafetyWarning } from "../safety-types";
 import { PAYMENT_MODES, type AllergyWarning, type PaymentMode, type PharmacyHeldSale } from "../types";
 import { AllergyOverride, mergeWarnings } from "./allergy-override";
 import { MedicinePicker } from "./pickers";
+import { PriceListPicker } from "./price-list-picker";
+import { PayerToggle } from "./payer-toggle";
+import { StoreSelect } from "./store-select";
 import { CounsellingFields, SafetyPanel, type LineCounselling } from "./safety-panel";
 
 const SALE_FIELDS = ["note", "allergyOverrideReason", "prescriberName", "prescriberRegistrationNumber", "discountReason", "billDiscountValue"] as const;
@@ -118,9 +122,18 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
   const settings = usePharmacySettings();
   const canDiscount = usePermission("pharmacy.discount.apply");
   const [billPayer, setBillPayer] = useState(false);
+  const [storeId, setStoreId] = useState("");
+  // A walk-in sale on account to a corporate client: nothing is paid at the counter.
+  const [onAccount, setOnAccount] = useState(false);
+  const [client, setClient] = useState({ name: "", due: "", reference: "" });
   const [apiWarnings, setApiWarnings] = useState<AllergyWarning[] | null>(null);
   const [safetyApi, setSafetyApi] = useState<PharmacySafetyWarning[] | null>(null);
   const [safetyReason, setSafetyReason] = useState("");
+  // Price list for the sale, and the reason asked for when a line sells below the margin floor.
+  const [priceListId, setPriceListId] = useState("");
+  const [marginWarn, setMarginWarn] = useState<string[] | null>(null);
+  const [marginReason, setMarginReason] = useState("");
+  const [marginError, setMarginError] = useState<string | undefined>();
   const [safetyError, setSafetyError] = useState<string | undefined>();
   const [counselling, setCounselling] = useState<Record<string, LineCounselling>>({});
   const [scanCode, setScanCode] = useState("");
@@ -266,6 +279,29 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
     setScanning(true);
     setScanStatus(null);
     try {
+      // A medicine barcode, or a batch number, answers in one call. Anything else (a code typed
+      // by hand, a name, or a lookup that fails) falls through to the search below.
+      const found = await pricingApi.barcode(term).catch(() => null);
+      const match = found?.matches[0];
+      if (match) {
+        if (found.matches.length > 1) {
+          setScanStatus(`${found.matches.length} medicines have batch "${term}". Scan the medicine's own barcode or search by name.`);
+          return;
+        }
+        const sellable = match.batches.find((b) => b.status === "ACTIVE" && !b.isExpired && b.quantity > 0);
+        const wanted = match.matchedBy === "BATCH_NUMBER" ? (match.batches.find((b) => b.batchNumber.toLowerCase() === term.toLowerCase() && b.status === "ACTIVE" && !b.isExpired && b.quantity > 0) ?? sellable) : sellable;
+        if (wanted) {
+          addScannedLine(match.medicine.id, wanted.id, `${match.medicine.name} (${wanted.batchNumber})`);
+          setScanCode("");
+          return;
+        }
+        const blankIdx = items.findIndex((i) => !i.medicineId);
+        if (blankIdx >= 0) setValue(`items.${blankIdx}.medicineId`, match.medicine.id, { shouldDirty: true });
+        else append({ ...EMPTY_LINE, medicineId: match.medicine.id });
+        setScanStatus(`${match.medicine.name} has no stock in date. See the substitutes below.`);
+        setScanCode("");
+        return;
+      }
       const lower = term.toLowerCase();
       const batchPage = await pharmacyApi.listBatches({ page: 1, pageSize: 10, search: term, inStock: true });
       const exactBatch =
@@ -387,9 +423,18 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
       return;
     }
     setSafetyError(undefined);
+    if (marginWarn && !marginReason.trim()) {
+      setMarginError("Give the reason to sell below the margin floor");
+      return;
+    }
+    setMarginError(undefined);
     // A walk-in sale is paid here: one mode for the whole amount, or a split that must add up.
     let payments: { mode: PaymentMode; amountMinor: number; reference: string | null }[] | undefined;
-    if (walkIn) {
+    if (walkIn && onAccount && !client.name.trim()) {
+      setFormError({ title: "Name the client", message: "A sale on account needs the client who will be billed." });
+      return;
+    }
+    if (walkIn && !onAccount) {
       if (split) {
         const rows = payRows.map((r) => ({ mode: r.mode, amountMinor: parseMoneyToMinor(r.amount) ?? 0, reference: r.reference || null })).filter((r) => r.amountMinor > 0);
         if (rows.reduce((a, r) => a + r.amountMinor, 0) !== payableMinor) {
@@ -410,9 +455,13 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
       {
         ...body,
         safetyOverrideReason: safetyReason.trim() || null,
+        priceListId: priceListId || null,
+        marginOverrideReason: marginReason.trim() || null,
         items: body.items.map((i) => ({ ...i, counselling: counsellingToBody(counselling[i.medicineId]) })),
         payer: patientId && billPayer ? {} : null,
-        ...(walkIn ? { payments, tenderedMinor: cashDueMinor > 0 ? tenderedMinor : null } : {}),
+        ...(walkIn && !onAccount ? { payments, tenderedMinor: cashDueMinor > 0 ? tenderedMinor : null } : {}),
+        ...(walkIn && onAccount ? { credit: { clientName: client.name.trim(), dueDate: client.due || null, reference: client.reference.trim() || null } } : {}),
+        storeId: storeId || null,
       },
       {
         onSuccess: (res) => {
@@ -430,6 +479,11 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
             setSafetyApi(unsafe);
             return;
           }
+          const lowMargin = marginWarningsOf(error);
+          if (lowMargin) {
+            setMarginWarn(lowMargin.map((w) => (w.medicine ? `${w.medicine}${w.marginPercent === undefined ? "" : ` (${w.marginPercent}% margin)`}` : "A line")));
+            return;
+          }
           // Lines are sent as typed, so the API's items.N.field paths match the form's.
           const lineFields = values.items.flatMap((_l, i) => [`items.${i}.medicineId`, `items.${i}.batchId`, `items.${i}.batchOverrideReason`, `items.${i}.quantity`, `items.${i}.discountPercent`, `items.${i}.discountMinor`]);
           setFormError(formErrorOf(error, setError, [...SALE_FIELDS, ...lineFields]));
@@ -438,7 +492,7 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
     );
   });
 
-  const heldCount = useHeldSales().data?.length ?? 0;
+  const heldCount = (useHeldSales().data ?? []).filter((h) => !h.draft.visitId).length;
 
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-3 rounded-md border border-border bg-surface p-3 sm:p-4">
@@ -630,6 +684,20 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
         onReasonChange={setSafetyReason}
         error={safetyError}
       />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Price list" htmlFor="sale-price-list" hint="Leave as the general price unless this customer has a rate.">
+          <PriceListPicker id="sale-price-list" value={priceListId} onChange={setPriceListId} />
+        </Field>
+      </div>
+      {marginWarn && (
+        <Alert tone="warning" title="Sold below the margin floor">
+          <p>{marginWarn.join("; ")}.</p>
+          <Field label="Why sell below the margin floor?" htmlFor="sale-margin-reason" required error={marginError} className="mt-2">
+            <Input id="sale-margin-reason" maxLength={200} value={marginReason} invalid={!!marginError} onChange={(e) => setMarginReason(e.target.value)} />
+          </Field>
+          <p className="mt-1 text-caption">Give the reason and take payment again to sell anyway.</p>
+        </Alert>
+      )}
       <CounsellingFields
         medicines={items.flatMap((i) => (details[i.medicineId] ? [{ id: i.medicineId, name: details[i.medicineId]!.name }] : []))}
         value={counselling}
@@ -659,15 +727,9 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
           {patientId ? (
             <>
               <p className="rounded-md border border-border p-2 text-label text-ink-muted">This sale goes on the patient&apos;s bill and is paid at billing.</p>
-              <Checkbox
-                id="sale-payer"
-                label="Bill the patient's insurer, TPA or company"
-                description="The bill carries the payer's share from the patient's tariff; the invoice shows what is covered and what the patient pays."
-                checked={billPayer}
-                onChange={(e) => setBillPayer(e.target.checked)}
-              />
+              <PayerToggle id="sale-payer" checked={billPayer} onChange={setBillPayer} />
             </>
-          ) : (
+          ) : onAccount ? null : (
             <fieldset className="flex flex-col gap-2 rounded-md border border-border p-2">
               <legend className="px-1 text-label font-medium text-ink">Payment</legend>
               <Checkbox id="sale-split" label="Split the payment" checked={split} onChange={(e) => setSplit(e.target.checked)} />
@@ -739,6 +801,28 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
         </div>
       </div>
 
+      {walkIn && (
+        <fieldset className="flex flex-col gap-2 rounded-md border border-border p-2">
+          <legend className="px-1 text-label font-medium text-ink">Sale on account</legend>
+          <Checkbox id="sale-on-account" label="Bill a corporate client later" description="Nothing is paid at the counter. The invoice shows the amount as credit and the sale keeps what is outstanding." checked={onAccount} onChange={(e) => setOnAccount(e.target.checked)} />
+          {onAccount && (
+            <div className="grid gap-2 sm:grid-cols-3">
+              <Field label="Client" htmlFor="sale-credit-client" required>
+                <Input id="sale-credit-client" value={client.name} onChange={(e) => setClient((c) => ({ ...c, name: e.target.value }))} />
+              </Field>
+              <Field label="Due on" htmlFor="sale-credit-due">
+                <Input id="sale-credit-due" type="date" value={client.due} onChange={(e) => setClient((c) => ({ ...c, due: e.target.value }))} />
+              </Field>
+              <Field label="Their order or reference" htmlFor="sale-credit-ref">
+                <Input id="sale-credit-ref" className="font-mono" value={client.reference} onChange={(e) => setClient((c) => ({ ...c, reference: e.target.value }))} />
+              </Field>
+            </div>
+          )}
+        </fieldset>
+      )}
+
+      <StoreSelect id="sale-store" label="Sell from store" hint="Any store when not chosen" value={storeId} onChange={setStoreId} emptyLabel="Any store" />
+
       <Field label="Note" htmlFor="sale-note" error={errors.note?.message}>
         <Input id="sale-note" invalid={!!errors.note} {...register("note")} />
       </Field>
@@ -775,7 +859,7 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
           </div>
         </dl>
         <Button type="submit" disabled={createSale.isPending}>
-          {createSale.isPending ? "Recording sale…" : walkIn ? "Take payment (F4)" : "Record sale (F4)"}
+          {createSale.isPending ? "Recording sale…" : walkIn && !onAccount ? "Take payment (F4)" : "Record sale (F4)"}
         </Button>
       </div>
     </form>
@@ -783,10 +867,11 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
 }
 
 // Sales this user set aside: put one back, or drop it.
-function HeldSalesPanel({ onResume }: { onResume: (held: PharmacyHeldSale) => void }) {
+// With a visitId it lists the ones held on that prescription (the dispense screen); without, the walk-in and counter ones.
+export function HeldSalesPanel({ onResume, visitId = null }: { onResume: (held: PharmacyHeldSale) => void; visitId?: string | null }) {
   const held = useHeldSales();
   const remove = useDeleteHeldSale();
-  const rows = held.data ?? [];
+  const rows = (held.data ?? []).filter((h) => (h.draft.visitId ?? null) === visitId);
   return (
     <section aria-label="Held sales" className="flex flex-col gap-1 rounded-md border border-border p-2">
       <h3 className="text-label font-medium text-ink">Held sales</h3>

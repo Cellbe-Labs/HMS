@@ -238,6 +238,11 @@ model PharmacySale {
   // Cash handed over and change given back, for cash taken at the till.
   tenderedMinor     Int?    @map("tendered_minor")
   changeMinor       Int     @default(0) @map("change_minor")
+  // A walk-in sale on account to a corporate client (bill later): who, when it falls due and their
+  // purchase order or reference. Null client: paid at the counter. Outstanding = payable minus payments.
+  creditClientName  String?   @map("credit_client_name")
+  creditDueDate     DateTime? @map("credit_due_date") @db.Date
+  creditReference   String?   @map("credit_reference")
   // Who prescribed it, as typed or as the visit's doctor had it at the time.
   prescriberName               String? @map("prescriber_name")
   prescriberRegistrationNumber String? @map("prescriber_registration_number")

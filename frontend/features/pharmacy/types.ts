@@ -34,7 +34,20 @@ export interface PharmacyMedicineSummary {
   // Controlled-drug schedule; null when not controlled.
   schedule?: DrugSchedule | null;
   batchesCount: number;
+  manufacturer?: string | null;
+  brandName?: string | null;
+  unitsPerPack?: number | null;
+  packLabel?: string | null;
+  barcode?: string | null;
+  rackLocation?: string | null;
+  storageCondition?: StorageCondition | null;
+  drugClass?: string | null;
+  inFormulary?: boolean;
+  vedClass?: VedClass | null;
 }
+
+export type StorageCondition = "ROOM" | "COLD_CHAIN_2_8C" | "FREEZER" | "PROTECT_FROM_LIGHT";
+export type VedClass = "V" | "E" | "D";
 
 export interface PharmacyBatchSummary {
   id: string;
@@ -67,6 +80,7 @@ export interface PharmacyBatchDetail {
 
 export interface PharmacyMedicineDetail extends PharmacyMedicineSummary {
   version: number;
+  composition?: string | null;
   batches: PharmacyBatchDetail[];
 }
 
@@ -175,6 +189,8 @@ export interface PharmacyPrescriptionDetail {
   doctorName: string;
   completedAt: string;
   diagnosis?: string | null;
+  // The latest completed dispense of this prescription, for a refill; null when none.
+  lastSale?: { id: string; saleNumber: string; lines: { prescriptionItemId: string; medicineId: string; quantity: number }[] } | null;
   items: PharmacyPrescriptionItemDetail[];
 }
 
@@ -205,6 +221,11 @@ export interface PharmacySaleLineDetail {
   // Half the line tax each (intra-state GST).
   cgstMinor: number;
   sgstMinor: number;
+  priceSource?: "MEDICINE_PRICE" | "BATCH_MRP" | "BATCH_MRP_INCL_GST";
+  markdownPercent?: number;
+  // A free unit given under a scheme, priced at zero.
+  isScheme?: boolean;
+  schemeLabel?: string | null;
 }
 
 export interface PharmacySaleSummary {
@@ -251,11 +272,15 @@ export interface PharmacySaleDetail extends PharmacySaleSummary {
   discountMinor: number;
   billDiscountMinor: number;
   discountReason?: string | null;
+  priceListId?: string | null;
+  priceListName?: string | null;
   // Rounding to the whole rupee on a walk-in sale (can be negative); 0 on a sale put on a bill.
   roundOffMinor: number;
   payableMinor: number;
   tenderedMinor?: number | null;
   changeMinor: number;
+  // A sale on account: the client, due date and what is still unpaid; null otherwise.
+  credit?: PharmacySaleCredit | null;
   // How a walk-in sale was paid; empty for a sale put on a patient's bill.
   payments: PharmacySalePaymentLine[];
   prescriberName?: string | null;
@@ -273,6 +298,25 @@ export const PAYMENT_MODES: { value: PaymentMode; label: string }[] = [
   { value: "CHEQUE", label: "Cheque" },
 ];
 
+export interface PharmacySaleCredit {
+  clientName: string;
+  dueDate: string | null;
+  reference: string | null;
+  paidMinor: number;
+  outstandingMinor: number;
+}
+
+export interface SaleCreditBody {
+  clientName: string;
+  dueDate?: string | null;
+  reference?: string | null;
+}
+
+export interface SettleCreditBody {
+  version: number;
+  payments: PharmacySalePaymentInput[];
+}
+
 export interface PharmacySalePaymentLine {
   mode: PaymentMode;
   amountMinor: number;
@@ -288,6 +332,9 @@ export interface PharmacySalePaymentInput {
 export interface PharmacySettings {
   maxDiscountPercent: number;
   invoiceTerms: string | null;
+  priceSource: "MEDICINE_PRICE" | "BATCH_MRP";
+  mrpIncludesGst: boolean;
+  marginFloorPercent: number;
   // 0 when never saved.
   version: number;
 }
@@ -295,12 +342,17 @@ export interface PharmacySettings {
 export interface PharmacySettingsInput {
   maxDiscountPercent: number;
   invoiceTerms?: string | null;
+  // Changing the next three needs pharmacy.pricing.manage.
+  priceSource?: "MEDICINE_PRICE" | "BATCH_MRP";
+  mrpIncludesGst?: boolean;
+  marginFloorPercent?: number;
   version: number;
 }
 
 export interface PharmacyHeldSaleDraftItem {
   medicineId: string;
   medicineName: string;
+  prescriptionItemId?: string | null;
   batchId?: string | null;
   quantity: number;
   discountPercent?: number | null;
@@ -308,6 +360,8 @@ export interface PharmacyHeldSaleDraftItem {
 }
 
 export interface PharmacyHeldSaleDraft {
+  // Set when the draft is a prescription being dispensed, not a walk-in sale.
+  visitId?: string | null;
   note?: string | null;
   billDiscountPercent?: number | null;
   billDiscountMinor?: number | null;
@@ -396,6 +450,14 @@ export interface DispenseBody {
   payer?: { tariffId?: string | null; reason?: string | null; preauthId?: string | null } | null;
   visitId: string;
   patientId: string;
+  // Price the dispense from this price list; left out, the general price.
+  priceListId?: string | null;
+  // Needed when a line sells below the margin floor (API: MARGIN_BELOW_FLOOR).
+  marginOverrideReason?: string | null;
+  // The counter store stock is taken from: a store id or "main". Left out: any store.
+  storeId?: string | null;
+  // A refill: repeats this earlier sale of the same prescription (same safety and stock rules).
+  refillOfSaleId?: string | null;
   note?: string | null;
   // Required when a medicine matches the patient's recorded allergy (API: ALLERGY_WARNING).
   allergyOverrideReason?: string | null;
@@ -430,9 +492,17 @@ export interface CancelSaleBody {
 
 export interface SaleBody {
   patientId?: string | null;
+  // The counter store stock is taken from: a store id or "main". Left out: any store.
+  storeId?: string | null;
+  // A walk-in sale on account to a corporate client, billed later; no payment at the counter.
+  credit?: SaleCreditBody | null;
   // Bill an insurer, TPA, company or scheme: the patient's tariff, or the one chosen (with a reason).
   payer?: { tariffId?: string | null; reason?: string | null; preauthId?: string | null } | null;
   note?: string | null;
+  // Price the sale from this price list; left out, the general price.
+  priceListId?: string | null;
+  // Needed when a line sells below the margin floor (API: MARGIN_BELOW_FLOOR).
+  marginOverrideReason?: string | null;
   allergyOverrideReason?: string | null;
   // Required when the safety check finds a MAJOR or CONTRAINDICATED warning (API: SAFETY_WARNING).
   safetyOverrideReason?: string | null;
@@ -488,9 +558,20 @@ export interface MedicineBody {
   maxLevel: number | null;
   leadTimeDays: number | null;
   schedule?: DrugSchedule | null;
+  manufacturer?: string | null;
+  brandName?: string | null;
+  composition?: string | null;
+  unitsPerPack?: number | null;
+  packLabel?: string | null;
+  barcode?: string | null;
+  rackLocation?: string | null;
+  storageCondition?: StorageCondition | null;
+  drugClass?: string | null;
+  inFormulary?: boolean;
+  vedClass?: VedClass | null;
 }
 
-export type MedicineUpdateBody = Partial<Omit<MedicineBody, "code">> & { version: number; isActive?: boolean };
+export type MedicineUpdateBody = Partial<Omit<MedicineBody, "code">> & { version: number; isActive?: boolean; changeReason?: string | null };
 
 export interface PurchaseLineBody {
   medicineId: string;
@@ -510,6 +591,8 @@ export interface PurchaseBody {
   invoiceDate: string | null;
   note: string | null;
   purchaseOrderId?: string | null;
+  // The store the stock goes into; left out: the main store.
+  storeId?: string | null;
   freightMinor: number;
   invoiceTotalMinor: number | null;
   acceptMismatch: boolean;
@@ -545,11 +628,14 @@ export interface MedicinesQuery extends ListQuery {
   category?: string;
   isActive?: boolean;
   lowStock?: boolean;
+  formulary?: boolean;
 }
 
 export interface BatchesQuery extends ListQuery {
   medicineId?: string;
   purchaseId?: string;
+  // One store: a store id, or "main". Left out: all stores.
+  storeId?: string;
   expiringDays?: number;
   expired?: boolean;
   inStock?: boolean;
@@ -1085,4 +1171,176 @@ export interface PharmacyReorderSuggestion {
   suggestedQuantity: number;
   lastCostMinor: number | null;
   leadTimeDays: number | null;
+}
+
+// ---- Step 3: medicine master and pricing ----
+
+export interface PharmacyPriceChange {
+  id: string;
+  field: "priceMinor" | "taxPercent" | "hsnCode";
+  oldValue: string | null;
+  newValue: string | null;
+  reason: string | null;
+  changedByName: string | null;
+  changedAt: string;
+}
+
+export interface PharmacyBarcodeBatch {
+  id: string;
+  batchNumber: string;
+  expiryDate: string;
+  quantity: number;
+  mrpMinor: number;
+  status: "ACTIVE" | "QUARANTINED" | "RECALLED";
+  markdownPercent: number;
+  isExpired: boolean;
+  isNearExpiry: boolean;
+}
+
+export interface PharmacyBarcodeMedicine {
+  id: string;
+  code: string;
+  name: string;
+  genericName?: string | null;
+  form: string;
+  strength?: string | null;
+  unit: string;
+  priceMinor: number;
+  taxPercent: number;
+  isActive: boolean;
+  quantityOnHand: number;
+  manufacturer?: string | null;
+  brandName?: string | null;
+  unitsPerPack?: number | null;
+  packLabel?: string | null;
+  barcode: string | null;
+  rackLocation?: string | null;
+  storageCondition?: StorageCondition | null;
+  drugClass?: string | null;
+  inFormulary: boolean;
+  vedClass?: VedClass | null;
+}
+
+export interface PharmacyBarcodeMatch {
+  matchedBy: "BARCODE" | "BATCH_NUMBER";
+  medicine: PharmacyBarcodeMedicine;
+  batches: PharmacyBarcodeBatch[];
+}
+
+export interface PharmacyBarcodeLookup {
+  matches: PharmacyBarcodeMatch[];
+}
+
+export interface PharmacyBatchLabel {
+  batchId: string;
+  medicineName: string;
+  strength?: string | null;
+  form: string;
+  batchNumber: string;
+  expiryDate: string;
+  mrpMinor: number;
+  barcodeValue: string;
+  barcodeFromMedicine: boolean;
+}
+
+export interface PharmacyMedicineImportInput {
+  csv?: string;
+  rows?: Record<string, unknown>[];
+  dryRun?: boolean;
+}
+
+export interface PharmacyMedicineImportRow {
+  row: number;
+  code: string;
+  name: string;
+  status: "OK" | "ERROR";
+  errors: string[];
+}
+
+export interface PharmacyMedicineImportResult {
+  dryRun: boolean;
+  total: number;
+  valid: number;
+  created: number;
+  failed: number;
+  rows: PharmacyMedicineImportRow[];
+}
+
+export type PriceListKind = "GENERAL" | "STAFF" | "INSURANCE" | "CORPORATE";
+
+export interface PharmacyPriceList {
+  id: string;
+  name: string;
+  kind: PriceListKind;
+  discountPercent: number;
+  isActive: boolean;
+  itemCount: number;
+  version: number;
+}
+
+export interface CreatePharmacyPriceListInput {
+  name: string;
+  kind?: PriceListKind;
+  discountPercent?: number;
+  isActive?: boolean;
+}
+
+export interface UpdatePharmacyPriceListInput {
+  version: number;
+  name?: string;
+  kind?: PriceListKind;
+  discountPercent?: number;
+  isActive?: boolean;
+}
+
+export interface PharmacyPriceListItem {
+  medicineId: string;
+  medicineCode: string;
+  medicineName: string;
+  generalPriceMinor: number;
+  priceMinor: number | null;
+  discountPercent: number | null;
+}
+
+export interface PharmacyPriceListItemInput {
+  priceMinor?: number | null;
+  discountPercent?: number | null;
+}
+
+export interface PharmacyScheme {
+  id: string;
+  medicineId: string;
+  medicineCode?: string | null;
+  medicineName?: string | null;
+  buyQty: number;
+  freeQty: number;
+  fromDate: string;
+  toDate: string | null;
+  isActive: boolean;
+  version: number;
+}
+
+export interface CreatePharmacySchemeInput {
+  medicineId: string;
+  buyQty: number;
+  freeQty: number;
+  fromDate: string;
+  toDate?: string | null;
+  isActive?: boolean;
+}
+
+export interface UpdatePharmacySchemeInput {
+  version: number;
+  buyQty?: number;
+  freeQty?: number;
+  fromDate?: string;
+  toDate?: string | null;
+  isActive?: boolean;
+}
+
+// details.marginWarnings of a 422 MARGIN_BELOW_FLOOR.
+export interface MarginWarning {
+  medicineId?: string;
+  medicine?: string;
+  marginPercent?: number;
 }

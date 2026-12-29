@@ -12,6 +12,7 @@ import type { AuthedContext } from '../../common/request-context.ts';
 import { pharmacyRepository as repo } from './pharmacy.repository.ts';
 import { procurementRepository as proc } from './pharmacy.procurement.repository.ts';
 import { stamp, scope, recordControlled, dayOf } from './pharmacy.shared.ts';
+import { assertStoreChoice } from './pharmacy.stores.ts';
 import type { CreatePurchaseBody, ListPurchasesQuery } from './pharmacy.schemas.ts';
 import type { ReversePurchaseBody, UpdatePurchaseBody } from './pharmacy.procurement.schemas.ts';
 
@@ -113,6 +114,8 @@ export const grnService = {
     const medicineIds = [...new Set(input.lines.map((l) => l.medicineId))];
     const medicines = await repo.findMedicinesByIds(ctx.user.branchId, medicineIds);
     if (medicines.length !== medicineIds.length) throw businessRule('INVALID_MEDICINE', 'One or more selected medicines could not be found.');
+    // Received into the chosen store; left out, the main store (a batch with no store).
+    const storeId = (await assertStoreChoice(ctx, input.storeId ?? undefined)) ?? null;
 
     const priced = input.lines.map((l) => ({ line: l, ...priceLine(l) }));
     const freightMinor = input.freightMinor ?? 0;
@@ -178,7 +181,7 @@ export const grnService = {
         used.add(line.id);
         const { stockQuantity, batchCostMinor } = priced[i]!;
         const batch = await repo.createBatch(
-          { ...scope(ctx), ...stamp(ctx), medicineId: line.medicineId, batchNumber: line.batchNumber, expiryDate: line.expiryDate, quantity: stockQuantity, unitCostMinor: batchCostMinor, mrpMinor: line.mrpMinor, purchaseId: purchase.id },
+          { ...scope(ctx), ...stamp(ctx), medicineId: line.medicineId, batchNumber: line.batchNumber, expiryDate: line.expiryDate, quantity: stockQuantity, unitCostMinor: batchCostMinor, mrpMinor: line.mrpMinor, purchaseId: purchase.id, storeId },
           tx,
         );
         const newStock = (await repo.changeStock(line.medicineId, null, stockQuantity, tx))!;

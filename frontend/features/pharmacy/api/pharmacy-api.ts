@@ -31,6 +31,7 @@ import type {
   PharmacySettings,
   PharmacySettingsInput,
   PharmacyHeldSale,
+  SettleCreditBody,
   HoldPharmacySaleInput,
   PharmacySaleDetail,
   PharmacySaleSummary,
@@ -102,6 +103,8 @@ export const pharmacyApi = {
   getSale: (id: string) => apiRequest<{ data: PharmacySaleDetail }>(`/pharmacy/sales/${id}`).then(unwrap),
   cancelSale: (id: string, body: CancelSaleBody) =>
     apiRequest<{ data: PharmacySaleDetail }>(`/pharmacy/sales/${id}/cancel`, { method: "POST", body }).then(unwrap),
+  settleCredit: (id: string, body: SettleCreditBody) =>
+    apiRequest<{ data: PharmacySaleDetail }>(`/pharmacy/sales/${id}/settle-credit`, { method: "POST", body }).then(unwrap),
   createSale: (body: SaleBody, idempotencyKey?: string) =>
     apiRequest<{ data: PharmacySaleDetail }>("/pharmacy/sales", { method: "POST", body, idempotencyKey }).then(unwrap),
 

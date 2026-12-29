@@ -7,7 +7,8 @@ import { useForm } from "react-hook-form";
 import { useHospital } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
-import { Field, Input, Textarea } from "@/shared/components/field";
+import { Checkbox, Field, Input, Select, Textarea } from "@/shared/components/field";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { PageHeader } from "@/shared/components/page-header";
 import { PrintLayout } from "@/shared/components/print-layout";
 import { QrCode } from "@/shared/components/qr-code";
@@ -20,7 +21,7 @@ import { toast } from "@/shared/lib/toast";
 import { saleErrorOf } from "../api/pharmacy-api";
 import { useIndent, usePharmacySettings, useReturnNote, useSavePharmacySettings } from "../hooks/use-pharmacy";
 import { pharmacySettingsSchema, type PharmacySettingsValues } from "../schemas/pharmacy-schemas";
-import { PAYMENT_MODES } from "../types";
+import { PAYMENT_MODES, type PharmacySettings } from "../types";
 
 const cell = "border border-black/40 px-1.5 py-1";
 const num = `${cell} text-right font-mono whitespace-nowrap`;
@@ -264,8 +265,10 @@ export function PharmacySettingsPage() {
   );
 }
 
-function SettingsForm({ initial }: { initial: { maxDiscountPercent: number; invoiceTerms: string | null; version: number } }) {
+function SettingsForm({ initial }: { initial: PharmacySettings }) {
   const save = useSavePharmacySettings();
+  // The price source, GST and margin floor need the pricing permission; others see them read-only.
+  const canPrice = usePermission("pharmacy.pricing.manage");
   const [formError, setFormError] = useState<{ title: string; message: string } | null>(null);
   const {
     register,
@@ -273,13 +276,24 @@ function SettingsForm({ initial }: { initial: { maxDiscountPercent: number; invo
     formState: { errors },
   } = useForm<PharmacySettingsValues>({
     resolver: zodResolver(pharmacySettingsSchema),
-    defaultValues: { maxDiscountPercent: String(initial.maxDiscountPercent), invoiceTerms: initial.invoiceTerms ?? "" },
+    defaultValues: {
+      maxDiscountPercent: String(initial.maxDiscountPercent),
+      invoiceTerms: initial.invoiceTerms ?? "",
+      priceSource: initial.priceSource,
+      mrpIncludesGst: initial.mrpIncludesGst,
+      marginFloorPercent: String(initial.marginFloorPercent),
+    },
   });
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
     save.mutate(
       // A never-saved row is version 0; the API creates it then.
-      { maxDiscountPercent: Number(values.maxDiscountPercent), invoiceTerms: values.invoiceTerms || null, version: initial.version || 1 },
+      {
+        maxDiscountPercent: Number(values.maxDiscountPercent),
+        invoiceTerms: values.invoiceTerms || null,
+        ...(canPrice ? { priceSource: values.priceSource, mrpIncludesGst: values.mrpIncludesGst, marginFloorPercent: Number(values.marginFloorPercent) } : {}),
+        version: initial.version || 1,
+      },
       { onSuccess: () => toast("Counter settings saved"), onError: (error) => setFormError(saleErrorOf(error)) },
     );
   });
@@ -299,6 +313,19 @@ function SettingsForm({ initial }: { initial: { maxDiscountPercent: number; invo
       >
         <Input id="settings-max-discount" inputMode="numeric" className="w-28 font-mono" invalid={!!errors.maxDiscountPercent} {...register("maxDiscountPercent")} />
       </Field>
+      <fieldset className="flex flex-col gap-4 border-t border-border pt-4" disabled={!canPrice}>
+        <legend className="pr-2 text-caption font-semibold text-ink-muted">Pricing{canPrice ? "" : " (needs the pricing permission to change)"}</legend>
+        <Field label="Sell at" htmlFor="settings-price-source" hint="Where a sale takes the unit price from." error={errors.priceSource?.message}>
+          <Select id="settings-price-source" {...register("priceSource")}>
+            <option value="MEDICINE_PRICE">The medicine&apos;s price</option>
+            <option value="BATCH_MRP">The batch&apos;s MRP</option>
+          </Select>
+        </Field>
+        <Checkbox id="settings-mrp-gst" label="The MRP already includes GST" description="Tax is backed out of the MRP, and the customer pays the MRP." {...register("mrpIncludesGst")} />
+        <Field label="Margin floor (%)" htmlFor="settings-margin" hint="A sale below this margin needs a reason. 0 switches the check off." error={errors.marginFloorPercent?.message}>
+          <Input id="settings-margin" inputMode="numeric" className="w-28 font-mono" invalid={!!errors.marginFloorPercent} {...register("marginFloorPercent")} />
+        </Field>
+      </fieldset>
       <Field label="Terms printed on invoices" htmlFor="settings-terms" error={errors.invoiceTerms?.message}>
         <Textarea id="settings-terms" rows={3} invalid={!!errors.invoiceTerms} {...register("invoiceTerms")} />
       </Field>

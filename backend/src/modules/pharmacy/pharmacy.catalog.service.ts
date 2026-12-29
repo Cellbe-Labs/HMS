@@ -6,9 +6,37 @@ import { dayRangeIn } from '../../common/time-zone.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { pharmacyRepository as repo } from './pharmacy.repository.ts';
+import { pricingRepository as pricing } from './pharmacy.pricing.repository.ts';
+import { masterDetail, masterSummary } from './pharmacy.master.ts';
 import { stamp, scope, hospitalToday, expiryState } from './pharmacy.shared.ts';
 import type { Schedule } from './pharmacy.shared.ts';
 import type { CreateMedicineBody, ListBatchesQuery, ListMedicinesQuery, UpdateMedicineBody } from './pharmacy.schemas.ts';
+
+type PriceRow = { id: string; priceMinor: number; taxPercent: number; hsnCode: string | null };
+
+// A medicine's barcode is unique in the hospital; a clear error beats a database constraint failure.
+export async function assertBarcodeFree(ctx: AuthedContext, barcode: string | null | undefined, exceptId?: string, db: Db = prisma) {
+  if (!barcode) return;
+  const other = await pricing.findMedicineByBarcode(ctx.user.hospitalId, barcode, db);
+  if (other && other.id !== exceptId) throw conflict(`Barcode '${barcode}' already belongs to ${other.name} (${other.code}). A barcode can be on one medicine only.`, { code: 'BARCODE_IN_USE', medicineId: other.id });
+}
+
+// One history row for each of price, GST rate and HSN code that changed.
+export function priceChangeRows(ctx: AuthedContext, before: PriceRow, after: PriceRow, reason: string | null) {
+  const fields = ['priceMinor', 'taxPercent', 'hsnCode'] as const;
+  return fields
+    .filter((f) => before[f] !== after[f])
+    .map((f) => ({
+      hospitalId: ctx.user.hospitalId,
+      branchId: ctx.user.branchId,
+      medicineId: after.id,
+      field: f,
+      oldValue: before[f] === null ? null : String(before[f]),
+      newValue: after[f] === null ? null : String(after[f]),
+      reason,
+      changedBy: ctx.user.id,
+    }));
+}
 
 export const catalogService = {
   // ---- For reports (read-only aggregates, no patient data) ----
@@ -79,6 +107,7 @@ export const catalogService = {
       quantityOnHand: r.quantityOnHand,
       isActive: r.isActive,
       schedule: r.schedule,
+      ...masterSummary(r),
       batchesCount: r._count.batches,
     }));
     return toPage(data, total, query);
@@ -107,6 +136,7 @@ export const catalogService = {
       quantityOnHand: medicine.quantityOnHand,
       isActive: medicine.isActive,
       schedule: medicine.schedule,
+      ...masterDetail(medicine),
       batchesCount: medicine.batches.length,
       version: medicine.version,
       batches: medicine.batches.map((b) => ({
@@ -127,6 +157,7 @@ export const catalogService = {
     if (existing) {
       throw conflict(`A medicine with code '${input.code}' already exists in this pharmacy.`);
     }
+    await assertBarcodeFree(ctx, input.barcode);
 
     return prisma.$transaction(async (tx) => {
       const medicine = await repo.createMedicine(
@@ -168,6 +199,7 @@ export const catalogService = {
         quantityOnHand: medicine.quantityOnHand,
         isActive: medicine.isActive,
         schedule: medicine.schedule,
+        ...masterDetail(medicine),
         batchesCount: 0,
         version: medicine.version,
         batches: [],
@@ -179,11 +211,13 @@ export const catalogService = {
     const existing = await repo.findMedicineById(ctx.user.branchId, id);
     if (!existing) throw notFound('Medicine');
     assertVersion('pharmacy_medicine', existing, input.version);
+    if (input.barcode) await assertBarcodeFree(ctx, input.barcode, id);
 
     return prisma.$transaction(async (tx) => {
-      // changeReason is for the price history (not built yet), not a column.
-      const { version, changeReason: _changeReason, ...data } = input;
+      // changeReason goes to the price history, not onto the medicine.
+      const { version, changeReason, ...data } = input;
       const updated = await repo.updateMedicine(id, { ...data, updatedBy: ctx.user.id }, version, tx);
+      await pricing.createPriceChanges(priceChangeRows(ctx, existing, updated, changeReason), tx);
 
       await auditService.record(
         ctx,
@@ -192,7 +226,7 @@ export const catalogService = {
           entity: 'pharmacy_medicine',
           entityId: updated.id,
           summary: `Updated medicine ${updated.name} (${updated.code})`,
-          changes: diffChanges(existing, updated, ['name', 'genericName', 'strength', 'priceMinor', 'taxPercent', 'hsnCode', 'reorderLevel', 'maxLevel', 'leadTimeDays', 'isActive', 'schedule']),
+          changes: diffChanges(existing, updated, ['name', 'genericName', 'strength', 'priceMinor', 'taxPercent', 'hsnCode', 'reorderLevel', 'maxLevel', 'leadTimeDays', 'isActive', 'schedule', 'manufacturer', 'brandName', 'composition', 'unitsPerPack', 'packLabel', 'barcode', 'rackLocation', 'storageCondition', 'drugClass', 'inFormulary', 'vedClass']),
         },
         tx,
       );

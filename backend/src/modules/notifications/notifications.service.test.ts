@@ -186,6 +186,26 @@ describe('BloodbankUnitIssued', () => {
   });
 });
 
+describe('near expiry', () => {
+  const batch = { name: 'PharmacyNearExpiry' as const, batchId: 'b-1', medicineId: 'med-1', medicineName: 'Amoxicillin', batchNumber: 'A1', expiryDate: '2027-01-20', quantity: 10, runBatchCount: 3, ...ids };
+
+  it('sends pharmacists one alert per run, however many batches the run found', async () => {
+    holdersByPermission['pharmacy.dispense'] = ['pharmacist-1', 'pharmacist-2'];
+    await service.onPharmacyNearExpiry(ctx, batch, tx as never);
+    await service.onPharmacyNearExpiry(ctx, { ...batch, batchId: 'b-2', medicineName: 'Cetirizine' }, tx as never);
+    await service.onPharmacyNearExpiry(ctx, { ...batch, batchId: 'b-3' }, tx as never);
+    expect(table).toHaveLength(2);
+    expect(table[0]).toMatchObject({ kind: 'PHARMACY_NEAR_EXPIRY', title: 'Medicines nearing expiry', link: '/pharmacy/near-expiry' });
+    expect(String(table[0]!.body)).toContain('3 batches');
+  });
+
+  it('names the batch when there is only one', async () => {
+    holdersByPermission['pharmacy.dispense'] = ['pharmacist-1'];
+    await service.onPharmacyNearExpiry(ctx, { ...batch, runBatchCount: 1 }, tx as never);
+    expect(table[0]!.body).toBe('Amoxicillin, batch A1, expires 2027-01-20.');
+  });
+});
+
 describe('low stock', () => {
   const pharmacy = { name: 'PharmacyStockLow' as const, medicineId: 'med-1', medicineName: 'Paracetamol 500', currentStock: 4, reorderLevel: 20, ...ids };
 

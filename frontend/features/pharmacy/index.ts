@@ -38,3 +38,7 @@ export { TransfersPage, NewTransferPage, TransferDetailPage, TransferNotePrintPa
 export { NearExpiryPage } from "./components/near-expiry-page";
 export { InteractionsPage } from "./components/interactions-page";
 export { ExternalPrescriptionsPage } from "./components/external-prescriptions-page";
+export { PriceListsPage, PriceListDetailPage } from "./components/price-list-pages";
+export { SchemesPage } from "./components/schemes-page";
+export { MedicineImportPage } from "./components/medicine-import-page";
+export { BatchLabelPage } from "./components/batch-label-page";

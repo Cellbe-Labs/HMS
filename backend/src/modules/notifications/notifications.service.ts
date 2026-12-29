@@ -6,6 +6,7 @@ import type {
   IpdPatientAdmittedEvent,
   LabCriticalResultEvent,
   LabResultVerifiedEvent,
+  PharmacyNearExpiryEvent,
   PharmacyStockLowEvent,
   RadiologyCriticalFindingEvent,
 } from '../../common/events.ts';
@@ -18,7 +19,7 @@ import { staffService } from '../staff/index.ts';
 import { notificationsRepository as repo, type NewNotification } from './notifications.repository.ts';
 import { CRITICAL_KINDS, type ListNotificationsQuery } from './notifications.schemas.ts';
 
-export const NOTIFICATION_KINDS = ['LAB_RESULT', 'LAB_CRITICAL', 'RADIOLOGY_CRITICAL', 'PHARMACY_STOCK_LOW', 'PHARMACY_RX_READY', 'INVENTORY_STOCK_LOW', 'IPD_ADMISSION', 'CSSD_RECALL', 'BED_TO_CLEAN', 'BLOOD_ISSUED'] as const;
+export const NOTIFICATION_KINDS = ['LAB_RESULT', 'LAB_CRITICAL', 'RADIOLOGY_CRITICAL', 'PHARMACY_STOCK_LOW', 'PHARMACY_RX_READY', 'PHARMACY_NEAR_EXPIRY', 'INVENTORY_STOCK_LOW', 'IPD_ADMISSION', 'CSSD_RECALL', 'BED_TO_CLEAN', 'BLOOD_ISSUED'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 interface Message {
@@ -199,6 +200,30 @@ export const notificationsService = {
           title: `Low stock: ${e.medicineName}`,
           body: `${e.currentStock} left, reorder level ${e.reorderLevel}.`,
           link: '/pharmacy/medicines',
+        }),
+      },
+      tx,
+    );
+  },
+
+  // One alert per near-expiry scan, not one per batch: the first event of a run delivers it, the rest
+  // find it unread (same branch, same entity) and add nothing. Counts only; no patient data.
+  async onPharmacyNearExpiry(ctx: AuthedContext, e: PharmacyNearExpiryEvent, tx: Db) {
+    const managers = await usersService.idsWithPermission(ctx, e.branchId, 'pharmacy.dispense', tx);
+    const count = e.runBatchCount ?? 1;
+    await deliver(
+      ctx,
+      {
+        kind: 'PHARMACY_NEAR_EXPIRY',
+        recipients: managers,
+        entityId: e.branchId,
+        branchId: e.branchId,
+        hospitalId: e.hospitalId,
+        skipIfUnread: true,
+        message: () => ({
+          title: 'Medicines nearing expiry',
+          body: count === 1 ? `${e.medicineName}, batch ${e.batchNumber}, expires ${e.expiryDate}.` : `${count} batches are inside their near-expiry window, the soonest being ${e.medicineName} (${e.expiryDate}).`,
+          link: '/pharmacy/near-expiry',
         }),
       },
       tx,

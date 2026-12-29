@@ -23,6 +23,7 @@ const icons: Record<NotificationKind, LucideIcon> = {
   RADIOLOGY_CRITICAL: ScanLine,
   PHARMACY_STOCK_LOW: Pill,
   PHARMACY_RX_READY: Pill,
+  PHARMACY_NEAR_EXPIRY: Pill,
   INVENTORY_STOCK_LOW: Package,
   IPD_ADMISSION: BedDouble,
   CSSD_RECALL: SprayCan,

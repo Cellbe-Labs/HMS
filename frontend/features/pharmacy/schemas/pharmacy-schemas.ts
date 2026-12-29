@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseMoneyToMinor } from "@/shared/lib/format";
-import type { CreatePaymentBody, CreatePurchaseOrderBody, CreateSupplierReturnBody, CreditSupplierReturnBody, DrugSchedule, CreateIndentBody, DispenseBody, DispenseIndentBody, MedicineBody, PurchaseBody, ReturnBody, SaleBody } from "../types";
+import type { CreatePaymentBody, CreatePurchaseOrderBody, CreateSupplierReturnBody, CreditSupplierReturnBody, DrugSchedule, StorageCondition, VedClass, CreateIndentBody, DispenseBody, DispenseIndentBody, MedicineBody, PurchaseBody, ReturnBody, SaleBody } from "../types";
 
 // Form schemas for pharmacy. Inputs arrive as strings from the form; each schema turns them into
 // the body the API expects (numbers, paise, nulls for empty fields).
@@ -82,12 +82,45 @@ export const medicineSchema = z.object({
     .refine((v) => v === null || v <= 365, "Enter 0 to 365"),
   // "" for a medicine that is not a controlled drug.
   schedule: z.enum(["", "H", "H1", "X", "NDPS"]).default("").transform((v): DrugSchedule | null => (v === "" ? null : v)),
+  // Drug master (step 3). Blank means none.
+  manufacturer: orNull(120).default(null),
+  brandName: orNull(120).default(null),
+  composition: orNull(300).default(null),
+  unitsPerPack: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,6})?$/, "Enter a whole number")
+    .default("")
+    .transform((v) => (v === "" ? null : Number(v)))
+    .refine((v) => v === null || (v >= 1 && v <= 100000), "Enter 1 to 100000"),
+  packLabel: orNull(40).default(null),
+  barcode: z
+    .string()
+    .trim()
+    .regex(/^([A-Za-z0-9._-]{4,40})?$/, "Use 4 to 40 letters, digits, dots, dashes or underscores")
+    .default("")
+    .transform((v) => v || null),
+  rackLocation: orNull(40).default(null),
+  storageCondition: z.enum(["", "ROOM", "COLD_CHAIN_2_8C", "FREEZER", "PROTECT_FROM_LIGHT"]).default("").transform((v): StorageCondition | null => (v === "" ? null : v)),
+  drugClass: orNull(60).default(null),
+  inFormulary: z.boolean().default(true),
+  vedClass: z.enum(["", "V", "E", "D"]).default("").transform((v): VedClass | null => (v === "" ? null : v)),
+  // Why the price, GST or HSN code changed; asked for only when one of them does (see priceChangeNeedsReason).
+  changeReason: orNull(200).default(null),
 });
+
+// True when saving a medicine would change its price, GST rate or HSN code: the form then asks why.
+export function priceChangeNeedsReason(
+  before: { priceMinor: number; taxPercent: number; hsnCode: string | null },
+  after: { priceMinor: number; taxPercent: number; hsnCode: string | null },
+) {
+  return before.priceMinor !== after.priceMinor || before.taxPercent !== after.taxPercent || (before.hsnCode ?? null) !== (after.hsnCode ?? null);
+}
 
 export type MedicineFormInput = z.input<typeof medicineSchema>;
 export type MedicineValues = z.output<typeof medicineSchema>;
 
-export function medicineFormToBody({ price, ...rest }: MedicineValues): MedicineBody {
+export function medicineFormToBody({ price, ...rest }: MedicineValues): MedicineBody & { changeReason: string | null } {
   return { ...rest, priceMinor: price };
 }
 
@@ -127,6 +160,8 @@ export const purchaseSchema = z.object({
     .transform((v) => v || null),
   note: orNull(300),
   purchaseOrderId: z.string().default("").transform((v) => v || null),
+  // The store the stock goes into: "" or "main" is the main store.
+  storeId: z.string().default("").transform((v) => (v === "main" ? "" : v) || null),
   freight: rupees(true).prefault(""),
   invoiceTotal: z
     .string()
@@ -638,6 +673,21 @@ export function supplierCreditToBody(values: SupplierCreditValues, version: numb
   return { version, creditAmountMinor: values.credit, creditNoteNumber: values.creditNoteNumber };
 }
 
+// Money received on a sale on account: how much, in which mode, with a reference for UPI, card or cheque.
+export const settleCreditSchema = (outstandingMinor: number) =>
+  z.object({
+    amount: rupees(false, outstandingMinor),
+    mode: z.enum(["CASH", "UPI", "CARD", "CHEQUE"]),
+    reference: text(60),
+  });
+type SettleCreditSchema = ReturnType<typeof settleCreditSchema>;
+export type SettleCreditInput = z.input<SettleCreditSchema>;
+export type SettleCreditValues = z.output<SettleCreditSchema>;
+
+export function settleCreditToBody(values: SettleCreditValues, version: number) {
+  return { version, payments: [{ mode: values.mode, amountMinor: values.amount, reference: values.reference || null }] };
+}
+
 // HSN-wise GST summary for the pharmacy invoice, from the lines as sold (HSN, rate and tax are
 // stored on each line). Intra-state: each row's tax is split into CGST and SGST, the odd paisa
 // to CGST, so the halves always add up to the tax charged.
@@ -663,6 +713,9 @@ export function hsnSummary(lines: readonly { hsnCode: string | null; taxPercent:
 export const pharmacySettingsSchema = z.object({
   maxDiscountPercent: z.string().trim().refine((v) => /^\d{1,3}$/.test(v) && Number(v) <= 100, "Enter a whole percentage, 0 to 100"),
   invoiceTerms: text(500),
+  priceSource: z.enum(["MEDICINE_PRICE", "BATCH_MRP"]),
+  mrpIncludesGst: z.boolean(),
+  marginFloorPercent: z.string().trim().refine((v) => /^\d{1,3}$/.test(v) && Number(v) <= 100, "Enter a whole percentage, 0 to 100"),
 });
 
 export type PharmacySettingsValues = z.infer<typeof pharmacySettingsSchema>;

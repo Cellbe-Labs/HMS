@@ -10,7 +10,7 @@ export const pharmacyAccountingRepository = {
     return db.$queryRaw<Row[]>`
       SELECT s.id, s.sale_number AS number, s.created_at AS "at", s.total_minor::bigint AS total, s.tax_minor::bigint AS tax
       FROM pharmacy.pharmacy_sale s
-      WHERE s.branch_id = ${branchId}::uuid AND s.bill_id IS NULL AND s.status = 'COMPLETED' AND s.created_at >= ${range.start} AND s.created_at < ${range.end}`;
+      WHERE s.branch_id = ${branchId}::uuid AND s.bill_id IS NULL AND s.credit_client_name IS NULL AND s.status = 'COMPLETED' AND s.created_at >= ${range.start} AND s.created_at < ${range.end}`;
   },
 
   // The GST share of a return is the sale's tax share of the returned amount.

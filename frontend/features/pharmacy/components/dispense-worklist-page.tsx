@@ -27,6 +27,7 @@ export function DispenseWorklistPage() {
   const waiting = summary.data?.waitingPrescriptions ?? 0;
   const balances = summary.data?.openBalances ?? 0;
   const [visitId, setVisitId] = useState<string | null>(null);
+  const [refill, setRefill] = useState(false);
 
   const columns: Column<PharmacyPrescriptionSummary>[] = [
     { key: "patient", header: "Patient", cell: (p) => p.patientName },
@@ -54,12 +55,19 @@ export function DispenseWorklistPage() {
         emptyMessage={list.debouncedSearch ? "No prescription matches." : "No prescriptions waiting."}
         toolbar={<SearchInput label="Search prescriptions" placeholder="Patient, MRN or visit number" value={list.search} onChange={list.setSearch} />}
         actions={(p) => (
-          <Button size="sm" variant={p.status === "DISPENSED" ? "ghost" : "secondary"} onClick={() => setVisitId(p.visitId)}>
-            {p.status === "DISPENSED" ? "View medicines" : "Dispense medicines"}
-          </Button>
+          <span className="flex gap-1">
+            <Button size="sm" variant={p.status === "DISPENSED" ? "ghost" : "secondary"} onClick={() => { setRefill(false); setVisitId(p.visitId); }}>
+              {p.status === "DISPENSED" ? "View medicines" : "Dispense medicines"}
+            </Button>
+            {p.status === "DISPENSED" && (
+              <Button size="sm" variant="secondary" onClick={() => { setRefill(true); setVisitId(p.visitId); }}>
+                Refill
+              </Button>
+            )}
+          </span>
         )}
       />
-      <DispenseFormDialog visitId={visitId} onClose={() => setVisitId(null)} />
+      <DispenseFormDialog visitId={visitId} refill={refill} onClose={() => setVisitId(null)} />
     </>
   );
 

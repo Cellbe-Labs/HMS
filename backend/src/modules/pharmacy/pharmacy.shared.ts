@@ -9,7 +9,8 @@ import { settingsService } from '../settings/index.ts';
 import { staffService } from '../staff/index.ts';
 import { pharmacyRepository as repo } from './pharmacy.repository.ts';
 import { assertBatchSellable } from './pharmacy.stockguard.ts';
-import { priceSale, splitByWeight, type DiscountInput } from './pharmacy.pricing.ts';
+import { freeUnits, marginPercent, priceSale, splitByWeight, unitPriceFor, type DiscountInput } from './pharmacy.pricing.ts';
+import { listTermsFor, loadPricingContext } from './pharmacy.pricing.context.ts';
 
 export const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 export const scope = (ctx: AuthedContext) => ({ hospitalId: ctx.user.hospitalId, branchId: ctx.user.branchId });
@@ -181,16 +182,34 @@ export async function sellLines(
     prescriber: Prescriber;
     // A discount on the whole sale, shared over its lines before GST.
     billDiscount?: DiscountInput;
+    // Step 3: price the sale from this list (null: general price) and give free goods under running schemes.
+    priceListId?: string | null;
+    schemes?: boolean;
+    // Pass the sale's margin reason (null when none) to enforce the margin floor; left out, it is not checked.
+    marginOverrideReason?: string | null;
+    // Stock comes only from this counter store: null is the main store, an id that store, undefined any store.
+    storeId?: string | null;
   },
   tx: Db,
 ) {
   const { date: today } = await hospitalToday(ctx);
+  const pc = await loadPricingContext(ctx, { medicineIds: [...new Set(items.map((i) => i.medicineId))], priceListId: opts.priceListId ?? null, today, useSchemes: opts.schemes ?? false }, tx);
+  const schemeLabelOf = (medicineId: string) => {
+    const s = pc.schemes.get(medicineId);
+    return s ? `Buy ${s.buyQty} get ${s.freeQty} free` : null;
+  };
 
-  const picked = [];
+  const picked: {
+    item: SaleItem;
+    medicine: NonNullable<Awaited<ReturnType<typeof repo.findMedicineById>>>;
+    batch: { id: string; batchNumber: string; quantity: number; mrpMinor: number; unitCostMinor: number; markdownPercent: number };
+    overrideReason: string | null;
+    scheme?: string;
+  }[] = [];
   for (const item of items) {
     const medicine = await repo.findMedicineById(ctx.user.branchId, item.medicineId, tx);
     if (!medicine || !medicine.isActive) throw businessRule('INVALID_MEDICINE', 'One of the medicines is inactive or not found.');
-    const inDate = await repo.findAvailableBatchesForMedicine(ctx.user.branchId, medicine.id, today, tx);
+    const inDate = await repo.findAvailableBatchesForMedicine(ctx.user.branchId, medicine.id, today, tx, opts.storeId);
     if (!item.batchId) {
       // First expiry, first out: the earliest-expiring in-date batches go first.
       const takes = allocateFirstExpiry(inDate, item.quantity);
@@ -198,22 +217,32 @@ export async function sellLines(
         const left = inDate.reduce((sum, b) => sum + b.quantity, 0);
         throw businessRule('INSUFFICIENT_STOCK', `Not enough ${medicine.name} in date: ${left} left, ${item.quantity} asked for.`);
       }
-      for (const take of takes) {
-        // A fixed line discount is shared over the batches by quantity; a percentage applies to each.
-        const shares = item.discountMinor ? splitByWeight(item.discountMinor, takes.map((t) => t.quantity)) : null;
-        takes.forEach((take, i) => {
-          picked.push({
-            item: { ...item, quantity: take.quantity, discountMinor: shares ? shares[i]! : item.discountMinor },
-            medicine,
-            batch: inDate.find((b) => b.id === take.batchId)!,
-            overrideReason: null as string | null,
-          });
+      // A fixed line discount is shared over the batches by quantity; a percentage applies to each.
+      const shares = item.discountMinor ? splitByWeight(item.discountMinor, takes.map((t) => t.quantity)) : null;
+      takes.forEach((take, i) => {
+        picked.push({
+          item: { ...item, quantity: take.quantity, discountMinor: shares ? shares[i]! : item.discountMinor },
+          medicine,
+          batch: inDate.find((b) => b.id === take.batchId)!,
+          overrideReason: null as string | null,
         });
+      });
+      // Free goods under a running scheme come from the stock left after what is sold, first expiry first.
+      const scheme = pc.schemes.get(medicine.id);
+      const free = scheme ? freeUnits(item.quantity, scheme.buyQty, scheme.freeQty) : 0;
+      if (free > 0) {
+        const remaining = inDate.map((b) => ({ id: b.id, quantity: b.quantity - (takes.find((t) => t.batchId === b.id)?.quantity ?? 0) }));
+        for (const t of allocateFirstExpiry(remaining, free) ?? []) {
+          picked.push({ item: { medicineId: medicine.id, quantity: t.quantity }, medicine, batch: inDate.find((b) => b.id === t.batchId)!, overrideReason: null, scheme: schemeLabelOf(medicine.id)! });
+        }
       }
       continue;
     }
     const batch = await repo.findBatchById(ctx.user.branchId, item.batchId, tx);
     if (!batch || batch.medicineId !== medicine.id) throw businessRule('INVALID_BATCH', `Choose a batch of ${medicine.name}.`);
+    if (opts.storeId !== undefined && (batch.storeId ?? null) !== opts.storeId) {
+      throw businessRule('BATCH_NOT_IN_STORE', `Batch ${batch.batchNumber} of ${medicine.name} is not in the counter store.`);
+    }
     if (batch.expiryDate < today) {
       throw businessRule('EXPIRED_BATCH', `Batch ${batch.batchNumber} of ${medicine.name} expired on ${batch.expiryDate.toISOString().slice(0, 10)}. Expired stock is never sold.`);
     }
@@ -228,6 +257,11 @@ export async function sellLines(
       );
     }
     picked.push({ item, medicine, batch, overrideReason: skipsEarlier ? item.batchOverrideReason! : null });
+    const scheme = pc.schemes.get(medicine.id);
+    const free = scheme ? freeUnits(item.quantity, scheme.buyQty, scheme.freeQty) : 0;
+    if (free > 0 && batch.quantity >= item.quantity + free) {
+      picked.push({ item: { medicineId: medicine.id, quantity: free }, medicine, batch, overrideReason: null, scheme: schemeLabelOf(medicine.id)! });
+    }
   }
 
   const controlled = picked.find(({ medicine }) => needsPrescriber(medicine.schedule, opts.prescriber));
@@ -248,31 +282,62 @@ export async function sellLines(
   }
 
   // Price every pick first: line discounts, then the whole-bill discount, then GST on what is left.
-  const grossOf = (p: { item: SaleItem; medicine: { priceMinor: number } }) => p.item.quantity * p.medicine.priceMinor;
+  // The unit price comes from the price source, the price list and the batch's markdown (a free scheme unit is nil).
+  const unitOf = picked.map((p) => {
+    if (p.scheme) return { unitMinor: 0, source: 'MEDICINE_PRICE' as const, inclusive: false };
+    return unitPriceFor({
+      medicinePriceMinor: p.medicine.priceMinor,
+      taxPercent: p.medicine.taxPercent,
+      mrpMinor: p.batch.mrpMinor ?? 0,
+      markdownPercent: p.batch.markdownPercent ?? 0,
+      source: pc.source,
+      mrpIncludesGst: pc.mrpIncludesGst,
+      ...listTermsFor(pc, p.medicine.id),
+    });
+  });
+  const grossOf = picked.map((p, i) => p.item.quantity * unitOf[i]!.unitMinor);
   const priced = priceSale(
-    picked.map((p) => {
-      const gross = grossOf(p);
+    picked.map((p, i) => {
+      const gross = grossOf[i]!;
       const wanted = p.item.discountPercent ? Math.round((gross * p.item.discountPercent) / 100) : (p.item.discountMinor ?? 0);
-      return { grossMinor: gross, lineDiscountMinor: Math.min(Math.max(wanted, 0), gross), taxPercent: p.medicine.taxPercent };
+      return {
+        grossMinor: gross,
+        lineDiscountMinor: Math.min(Math.max(wanted, 0), gross),
+        taxPercent: p.medicine.taxPercent,
+        ...(unitOf[i]!.inclusive ? { inclusiveGrossMinor: p.item.quantity * p.batch.mrpMinor } : {}),
+      };
     }),
     opts.billDiscount ?? {},
   );
+
+  // Margin floor: after discounts, a line sold below it needs a reason (only where the caller asks for the check).
+  const marginWarnings: { medicineId: string; medicine: string; marginPercent: number }[] = [];
+  if (pc.marginFloorPercent > 0) {
+    picked.forEach((p, i) => {
+      if (p.scheme) return;
+      const net = priced.lines[i]!.taxableMinor;
+      const margin = marginPercent(Math.round(net / p.item.quantity), p.batch.unitCostMinor ?? 0);
+      if (margin !== null && margin < pc.marginFloorPercent) marginWarnings.push({ medicineId: p.medicine.id, medicine: p.medicine.name, marginPercent: margin });
+    });
+    if (marginWarnings.length > 0 && opts.marginOverrideReason !== undefined && !opts.marginOverrideReason) {
+      const list = marginWarnings.map((w) => `${w.medicine} (${w.marginPercent}%)`).join('; ');
+      throw businessRule('MARGIN_BELOW_FLOOR', `Below the ${pc.marginFloorPercent}% margin floor: ${list}. Give the reason to sell anyway.`, { marginWarnings, marginFloorPercent: pc.marginFloorPercent });
+    }
+  }
 
   let subtotalMinor = 0;
   let taxMinor = 0;
   const saleLines = [];
   const billItems = [];
-  for (const [index, { item, medicine, batch, overrideReason }] of picked.entries()) {
+  for (const [index, { item, medicine, batch, overrideReason, scheme }] of picked.entries()) {
     const price = priced.lines[index]!;
-    const lineDiscountMinor = Math.min(
-      Math.max(item.discountPercent ? Math.round((item.quantity * medicine.priceMinor * item.discountPercent) / 100) : (item.discountMinor ?? 0), 0),
-      item.quantity * medicine.priceMinor,
-    );
+    const unit = unitOf[index]!;
+    const gross = grossOf[index]!;
+    const lineDiscountMinor = Math.min(Math.max(item.discountPercent ? Math.round((gross * item.discountPercent) / 100) : (item.discountMinor ?? 0), 0), gross);
     const balance = await repo.changeStock(medicine.id, batch.id, -item.quantity, tx);
     if (balance === null) {
       throw businessRule('INSUFFICIENT_STOCK', `Not enough ${medicine.name} in batch ${batch.batchNumber}: ${batch.quantity} left, ${item.quantity} asked for.`);
     }
-    const gross = item.quantity * medicine.priceMinor;
     const lineTax = price.taxMinor;
     subtotalMinor += gross;
     taxMinor += lineTax;
@@ -282,13 +347,17 @@ export async function sellLines(
       batchId: batch.id,
       prescriptionItemId: item.prescriptionItemId ?? null,
       quantity: item.quantity,
-      unitPriceMinor: medicine.priceMinor,
+      unitPriceMinor: unit.unitMinor,
       taxPercent: medicine.taxPercent,
       hsnCode: medicine.hsnCode ?? null,
       taxMinor: lineTax,
       discountMinor: lineDiscountMinor,
       billDiscountShareMinor: price.billDiscountShareMinor,
       mrpMinor: batch.mrpMinor ?? 0,
+      priceSource: unit.source,
+      markdownPercent: scheme ? 0 : (batch.markdownPercent ?? 0),
+      isScheme: Boolean(scheme),
+      schemeLabel: scheme ?? null,
       totalMinor: price.totalMinor,
       substitutionReason: item.substitutionReason ?? null,
       batchOverrideReason: overrideReason,
@@ -300,7 +369,7 @@ export async function sellLines(
       wardCategory: wardBillCategory(medicine),
       hsnSac: medicine.hsnCode ?? null,
       quantity: item.quantity,
-      unitPriceMinor: medicine.priceMinor,
+      unitPriceMinor: unit.unitMinor,
       taxName: medicine.taxPercent > 0 ? `GST ${medicine.taxPercent}%` : null,
       taxRateBasisPoints: medicine.taxPercent * 100,
       discountMinor: lineDiscountMinor + price.billDiscountShareMinor,
@@ -356,6 +425,8 @@ export async function sellLines(
     taxMinor,
     totalMinor: priced.totalMinor,
     allergyWarnings,
+    marginWarnings,
+    priceListName: pc.list?.name ?? null,
   };
 }
 

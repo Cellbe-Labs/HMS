@@ -50,6 +50,18 @@ describe("medicineSchema", () => {
       maxLevel: null,
       leadTimeDays: null,
       schedule: null,
+      manufacturer: null,
+      brandName: null,
+      composition: null,
+      unitsPerPack: null,
+      packLabel: null,
+      barcode: null,
+      rackLocation: null,
+      storageCondition: null,
+      drugClass: null,
+      inFormulary: true,
+      vedClass: null,
+      changeReason: null,
     });
   });
 
@@ -94,6 +106,7 @@ describe("purchaseSchema", () => {
       invoiceDate: null,
       note: null,
       purchaseOrderId: null,
+      storeId: null,
       freightMinor: 0,
       invoiceTotalMinor: null,
       acceptMismatch: false,

@@ -107,3 +107,39 @@ export const counterContract: [
   SameFields<HoldPharmacySaleInput, ApiSchema<"HoldPharmacySaleInput">>,
   SameFields<PharmacyReturnNote, ApiSchema<"PharmacyReturnNote">>,
 ] = [true, true, true, true, true, true, true, true, true];
+
+
+// Step 3 (medicine master and pricing).
+import type {
+  CreatePharmacyPriceListInput,
+  CreatePharmacySchemeInput,
+  PharmacyBarcodeBatch,
+  PharmacyBarcodeLookup,
+  PharmacyBatchLabel,
+  PharmacyMedicineImportInput,
+  PharmacyMedicineImportResult,
+  PharmacyPriceChange,
+  PharmacyPriceList,
+  PharmacyPriceListItem,
+  PharmacyPriceListItemInput,
+  PharmacyScheme,
+  UpdatePharmacyPriceListInput,
+  UpdatePharmacySchemeInput,
+} from "./types";
+
+export const pricingContract: [
+  SameFields<PharmacyPriceChange, ApiSchema<"PharmacyPriceChange">>,
+  SameFields<PharmacyBarcodeBatch, ApiSchema<"PharmacyBarcodeBatch">>,
+  SameFields<PharmacyBarcodeLookup, ApiSchema<"PharmacyBarcodeLookup">>,
+  SameFields<PharmacyBatchLabel, ApiSchema<"PharmacyBatchLabel">>,
+  SameFields<PharmacyMedicineImportInput, ApiSchema<"PharmacyMedicineImportInput">>,
+  SameFields<PharmacyMedicineImportResult, ApiSchema<"PharmacyMedicineImportResult">>,
+  SameFields<PharmacyPriceList, ApiSchema<"PharmacyPriceList">>,
+  SameFields<CreatePharmacyPriceListInput, ApiSchema<"CreatePharmacyPriceListInput">>,
+  SameFields<UpdatePharmacyPriceListInput, ApiSchema<"UpdatePharmacyPriceListInput">>,
+  SameFields<PharmacyPriceListItem, ApiSchema<"PharmacyPriceListItem">>,
+  SameFields<PharmacyPriceListItemInput, ApiSchema<"PharmacyPriceListItemInput">>,
+  SameFields<PharmacyScheme, ApiSchema<"PharmacyScheme">>,
+  SameFields<CreatePharmacySchemeInput, ApiSchema<"CreatePharmacySchemeInput">>,
+  SameFields<UpdatePharmacySchemeInput, ApiSchema<"UpdatePharmacySchemeInput">>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true];

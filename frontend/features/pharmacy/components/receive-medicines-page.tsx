@@ -19,6 +19,7 @@ import { toast } from "@/shared/lib/toast";
 import { useCreatePurchase } from "../hooks/use-pharmacy";
 import { usePurchaseOrder } from "../hooks/use-procurement";
 import { MedicinePicker, SupplierPicker } from "./pickers";
+import { StoreSelect } from "./store-select";
 import { purchaseFormToBody, purchaseLinePrice, purchaseSchema, purchaseTotalMinor, type PurchaseFormInput, type PurchaseValues } from "../schemas/pharmacy-schemas";
 
 const EMPTY_LINE = { medicineId: "", batchNumber: "", expiryDate: "", quantity: "", freeQuantity: "", unitCost: "", mrp: "", discount: "", taxPercent: "" };
@@ -49,6 +50,7 @@ export function ReceiveMedicinesPage({ orderId }: { orderId?: string }) {
       invoiceDate: "",
       note: "",
       purchaseOrderId: fromOrder?.id ?? "",
+      storeId: "",
       freight: "",
       invoiceTotal: "",
       lines: fromOrder
@@ -108,6 +110,13 @@ export function ReceiveMedicinesPage({ orderId }: { orderId?: string }) {
           <Field label="Invoice date" htmlFor="grn-date" error={errors.invoiceDate?.message}>
             <DatePicker id="grn-date" invalid={!!errors.invoiceDate} {...register("invoiceDate")} />
           </Field>
+          <Controller
+            control={control}
+            name="storeId"
+            render={({ field }) => (
+              <StoreSelect id="grn-store" label="Receive into" hint="Main store when not chosen" value={field.value ?? ""} onChange={field.onChange} emptyLabel="Main store" />
+            )}
+          />
         </div>
 
         <fieldset className="flex flex-col gap-3">

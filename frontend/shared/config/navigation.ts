@@ -247,6 +247,8 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/pharmacy/transfers", label: "Stock transfers", icon: PackageOpen, description: "Move stock between the main store, counters and ward stores", permission: "pharmacy.transfers.manage" },
       { href: "/pharmacy/stores", label: "Pharmacy stores", icon: Warehouse, description: "Main store, OPD counters and ward stores", permission: "pharmacy.read" },
       { href: "/pharmacy/reorder", label: "Reorder", icon: ShoppingCart, description: "Medicines running low, to turn into a purchase order", permission: "pharmacy.read" },
+      { href: "/pharmacy/price-lists", label: "Price lists", icon: Tags, description: "Staff, insurance and company rates, chosen on the sale screen", permission: "pharmacy.read" },
+      { href: "/pharmacy/schemes", label: "Schemes", icon: Percent, description: "Buy some, get some free, between two dates", permission: "pharmacy.read" },
       { href: "/pharmacy/settings", label: "Counter settings", icon: SlidersHorizontal, description: "The discount limit and the terms printed on invoices", permission: "pharmacy.settings.manage" },
     ],
   },

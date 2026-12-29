@@ -4415,6 +4415,19 @@ paths:
         - name: lowStock
           in: query
           schema: { type: boolean }
+        - name: formulary
+          in: query
+          schema: { type: boolean }
+          description: Only medicines in (true) or out of (false) the formulary
+        - name: storage
+          in: query
+          schema: { type: string, enum: [ ROOM, COLD_CHAIN_2_8C, FREEZER, PROTECT_FROM_LIGHT ] }
+        - name: drugClass
+          in: query
+          schema: { type: string, maxLength: 60 }
+        - name: vedClass
+          in: query
+          schema: { type: string, enum: [ V, E, D ] }
       responses:
         '200':
           description: Paginated medicines
@@ -4509,6 +4522,10 @@ paths:
         - name: inStock
           in: query
           schema: { type: boolean }
+        - name: storeId
+          in: query
+          description: One store's batches, by store id, or 'main' for the main store. Left out, all stores.
+          schema: { type: string }
       responses:
         '200':
           description: Paginated batches
@@ -4774,6 +4791,30 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
+  /pharmacy/sales/{id}/settle-credit:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Pharmacy ]
+      summary: Receive money on a sale on account
+      description: 'Permission: pharmacy.dispense. Payments up to what is outstanding. Optimistic locking: 409 STALE_RECORD. 422 NOT_A_CREDIT_SALE, OVER_PAYMENT, SALE_CANCELLED.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettlePharmacyCreditInput' }
+      responses:
+        '200':
+          description: Payment recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacySaleDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
   /pharmacy/returns:
     post:
       tags: [ Pharmacy ]
@@ -4834,7 +4875,7 @@ paths:
     put:
       tags: [ Pharmacy ]
       summary: Save the counter settings
-      description: 'Permission: pharmacy.settings.manage. Send the version you loaded (0 when never saved); 409 STALE_RECORD when someone saved since.'
+      description: 'Permission: pharmacy.settings.manage (changing priceSource, mrpIncludesGst or marginFloorPercent also needs pharmacy.pricing.manage). Send the version you loaded (0 when never saved); 409 STALE_RECORD when someone saved since.'
       requestBody:
         required: true
         content:
@@ -4851,6 +4892,337 @@ paths:
                   data: { $ref: '#/components/schemas/PharmacySettings' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '409': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/medicines/{id}/price-history:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: Price, GST and HSN changes of one medicine, newest first
+      description: 'Permission: pharmacy.read.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Paginated history
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/PharmacyPriceChange' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/barcode/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { type: string, maxLength: 40 }
+    get:
+      tags: [ Pharmacy ]
+      summary: Find a medicine by its barcode, else batches by batch number
+      description: 'Permission: pharmacy.read. A medicine barcode answers with that medicine and its batches in stock; otherwise batches of that number (one match per medicine). 404 when nothing matches.'
+      responses:
+        '200':
+          description: The matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyBarcodeLookup' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/batches/{id}/label:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: What to print on a batch label (Code 128)
+      description: 'Permission: pharmacy.read.'
+      responses:
+        '200':
+          description: Label data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyBatchLabel' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/medicine-import/template:
+    get:
+      tags: [ Pharmacy ]
+      summary: Download the medicine import CSV template
+      description: 'Permission: pharmacy.medicines.manage. One header line and one sample row; prices are in rupees.'
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string }
+
+  /pharmacy/medicine-import:
+    post:
+      tags: [ Pharmacy ]
+      summary: Import medicines from CSV text or rows
+      description: 'Permission: pharmacy.medicines.manage. Send csv (first line names the columns; price in rupees) or rows, up to 1000. Each row is checked on its own (shape, duplicate code or barcode in the file or the pharmacy); good rows are added, bad ones come back with their errors. dryRun checks without saving.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PharmacyMedicineImportInput' }
+      responses:
+        '200':
+          description: Result per row
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyMedicineImportResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/price-lists:
+    get:
+      tags: [ Pharmacy ]
+      summary: List price lists
+      description: 'Permission: pharmacy.read.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Paginated price lists
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/PharmacyPriceList' }
+    post:
+      tags: [ Pharmacy ]
+      summary: Add a price list
+      description: 'Permission: pharmacy.pricing.manage. 409 when the name is taken.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePharmacyPriceListInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPriceList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/price-lists/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: Get a price list
+      description: 'Permission: pharmacy.read.'
+      responses:
+        '200':
+          description: The list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPriceList' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [ Pharmacy ]
+      summary: Change a price list
+      description: 'Permission: pharmacy.pricing.manage. Send the version you loaded; 409 STALE_RECORD when someone saved since.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePharmacyPriceListInput' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPriceList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [ Pharmacy ]
+      summary: Remove a price list (old sales keep its name)
+      description: 'Permission: pharmacy.pricing.manage.'
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/price-lists/{id}/items:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: A price list's own prices and percentages per medicine
+      description: 'Permission: pharmacy.read.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: Paginated items
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/PharmacyPriceListItem' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/price-lists/{id}/items/{medicineId}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+      - name: medicineId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [ Pharmacy ]
+      summary: Set a medicine's own price or percentage off on a price list
+      description: 'Permission: pharmacy.pricing.manage. Give priceMinor (before GST), discountPercent, or both; the price beats the percentage.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PharmacyPriceListItemInput' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPriceListItem' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [ Pharmacy ]
+      summary: Take a medicine off a price list's own prices
+      description: 'Permission: pharmacy.pricing.manage.'
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/schemes:
+    get:
+      tags: [ Pharmacy ]
+      summary: List free-goods schemes (buy X get Y free)
+      description: 'Permission: pharmacy.read.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - name: medicineId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: isActive
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Paginated schemes
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/PharmacyScheme' }
+    post:
+      tags: [ Pharmacy ]
+      summary: Add a scheme
+      description: 'Permission: pharmacy.pricing.manage.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePharmacySchemeInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyScheme' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/schemes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    patch:
+      tags: [ Pharmacy ]
+      summary: Change a scheme
+      description: 'Permission: pharmacy.pricing.manage. Send the version you loaded; 409 STALE_RECORD when someone saved since.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePharmacySchemeInput' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyScheme' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [ Pharmacy ]
+      summary: Remove a scheme
+      description: 'Permission: pharmacy.pricing.manage.'
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/Error' }
 
   /pharmacy/held-sales:
     get:
@@ -16742,7 +17114,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [ LAB_RESULT, LAB_CRITICAL, RADIOLOGY_CRITICAL, PHARMACY_STOCK_LOW, PHARMACY_RX_READY, INVENTORY_STOCK_LOW, IPD_ADMISSION, CSSD_RECALL, BED_TO_CLEAN, BLOOD_ISSUED ]
+      enum: [ LAB_RESULT, LAB_CRITICAL, RADIOLOGY_CRITICAL, PHARMACY_STOCK_LOW, PHARMACY_RX_READY, PHARMACY_NEAR_EXPIRY, INVENTORY_STOCK_LOW, IPD_ADMISSION, CSSD_RECALL, BED_TO_CLEAN, BLOOD_ISSUED ]
 
     Notification:
       type: object
@@ -19377,6 +19749,16 @@ components:
         quantityOnHand: { type: integer }
         isActive: { type: boolean }
         batchesCount: { type: integer }
+        manufacturer: { type: string, nullable: true }
+        brandName: { type: string, nullable: true }
+        unitsPerPack: { type: integer, nullable: true, description: Units in one pack (a strip of 10 is 10) }
+        packLabel: { type: string, nullable: true }
+        barcode: { type: string, nullable: true, description: EAN or any code on the pack; unique in the hospital (409 when taken) }
+        rackLocation: { type: string, nullable: true }
+        storageCondition: { type: string, enum: [ ROOM, COLD_CHAIN_2_8C, FREEZER, PROTECT_FROM_LIGHT ], nullable: true }
+        drugClass: { type: string, nullable: true }
+        inFormulary: { type: boolean }
+        vedClass: { type: string, enum: [ V, E, D ], nullable: true, description: Vital, essential or desirable }
 
     PharmacyBatchSummary:
       type: object
@@ -19418,6 +19800,7 @@ components:
           required: [ version, batches ]
           properties:
             version: { type: integer }
+            composition: { type: string, nullable: true, description: Salts and strengths as on the pack }
             batches:
               type: array
               items: { $ref: '#/components/schemas/PharmacyBatchDetail' }
@@ -19440,6 +19823,17 @@ components:
         reorderLevel: { type: integer, minimum: 0, default: 0 }
         maxLevel: { type: integer, minimum: 0, nullable: true }
         leadTimeDays: { type: integer, minimum: 0, maximum: 365, nullable: true }
+        manufacturer: { type: string, nullable: true, maxLength: 120 }
+        brandName: { type: string, nullable: true, maxLength: 120 }
+        composition: { type: string, nullable: true, maxLength: 300 }
+        unitsPerPack: { type: integer, minimum: 1, maximum: 100000, nullable: true }
+        packLabel: { type: string, nullable: true, maxLength: 40 }
+        barcode: { type: string, nullable: true, pattern: '^[A-Za-z0-9._-]{4,40}$', description: Unique in the hospital; 409 when another medicine has it }
+        rackLocation: { type: string, nullable: true, maxLength: 40 }
+        storageCondition: { type: string, enum: [ ROOM, COLD_CHAIN_2_8C, FREEZER, PROTECT_FROM_LIGHT ], nullable: true }
+        drugClass: { type: string, nullable: true, maxLength: 60 }
+        inFormulary: { type: boolean }
+        vedClass: { type: string, enum: [ V, E, D ], nullable: true }
 
     UpdatePharmacyMedicineInput:
       type: object
@@ -19460,6 +19854,18 @@ components:
         maxLevel: { type: integer, minimum: 0, nullable: true }
         leadTimeDays: { type: integer, minimum: 0, maximum: 365, nullable: true }
         isActive: { type: boolean }
+        manufacturer: { type: string, nullable: true, maxLength: 120 }
+        brandName: { type: string, nullable: true, maxLength: 120 }
+        composition: { type: string, nullable: true, maxLength: 300 }
+        unitsPerPack: { type: integer, minimum: 1, maximum: 100000, nullable: true }
+        packLabel: { type: string, nullable: true, maxLength: 40 }
+        barcode: { type: string, nullable: true, pattern: '^[A-Za-z0-9._-]{4,40}$', description: Unique in the hospital; 409 when another medicine has it }
+        rackLocation: { type: string, nullable: true, maxLength: 40 }
+        storageCondition: { type: string, enum: [ ROOM, COLD_CHAIN_2_8C, FREEZER, PROTECT_FROM_LIGHT ], nullable: true }
+        drugClass: { type: string, nullable: true, maxLength: 60 }
+        inFormulary: { type: boolean }
+        vedClass: { type: string, enum: [ V, E, D ], nullable: true }
+        changeReason: { type: string, nullable: true, maxLength: 200, description: Why the price, GST rate or HSN code changed; kept in the price history }
 
     PharmacyPurchaseSummary:
       type: object
@@ -19539,6 +19945,7 @@ components:
         invoiceDate: { type: string, format: date, nullable: true }
         note: { type: string, nullable: true, maxLength: 300 }
         purchaseOrderId: { type: string, format: uuid, nullable: true, description: An APPROVED, SENT or PARTLY_RECEIVED order of the same supplier; its lines get the received quantities }
+        storeId: { type: string, format: uuid, nullable: true, description: The store the stock is received into (422 INVALID_STORE); left out, the main store }
         freightMinor: { type: integer, minimum: 0, default: 0 }
         invoiceTotalMinor: { type: integer, minimum: 0, nullable: true, description: The total on the supplier's invoice; a difference above ₹1 from the computed total gives 422 INVOICE_MISMATCH unless acceptMismatch }
         acceptMismatch: { type: boolean, default: false }
@@ -19624,6 +20031,23 @@ components:
         doctorName: { type: string }
         completedAt: { type: string, format: date-time }
         diagnosis: { type: string, nullable: true }
+        lastSale:
+          nullable: true
+          description: The latest completed dispense of this prescription, for a refill; null when none
+          type: object
+          required: [ id, saleNumber, lines ]
+          properties:
+            id: { type: string, format: uuid }
+            saleNumber: { type: string }
+            lines:
+              type: array
+              items:
+                type: object
+                required: [ prescriptionItemId, medicineId, quantity ]
+                properties:
+                  prescriptionItemId: { type: string, format: uuid }
+                  medicineId: { type: string, format: uuid }
+                  quantity: { type: integer }
         items:
           type: array
           items: { $ref: '#/components/schemas/PharmacyPrescriptionItemDetail' }
@@ -19667,11 +20091,15 @@ components:
       properties:
         prescriberName: { type: string, nullable: true, maxLength: 120, description: Required for a scheduled medicine; written to the controlled-drug register }
         prescriberRegistrationNumber: { type: string, nullable: true, maxLength: 60 }
+        priceListId: { type: string, format: uuid, nullable: true, description: Price the dispense from this price list; left out, the general price }
+        marginOverrideReason: { type: string, nullable: true, maxLength: 200, description: Needed when a line sells below the margin floor; without it the API answers 422 MARGIN_BELOW_FLOOR }
         billDiscountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100 }
         billDiscountMinor: { type: integer, nullable: true, minimum: 0 }
         discountReason: { type: string, nullable: true, maxLength: 200 }
         visitId: { type: string, format: uuid }
         patientId: { type: string, format: uuid }
+        storeId: { type: string, nullable: true, description: "The counter store stock is taken from: a store id or 'main'. Left out, any of the branch's stock (422 INVALID_STORE, BATCH_NOT_IN_STORE)." }
+        refillOfSaleId: { type: string, format: uuid, nullable: true, description: 'A refill: repeats this earlier sale of the same prescription for the same patient. The usual safety, scheduled-drug and stock checks apply; Schedule X and NDPS medicines are refused (422 REFILL_NOT_ALLOWED, INVALID_REFILL).' }
         payer: { allOf: [ { $ref: '#/components/schemas/PharmacySalePayerInput' } ], nullable: true, description: 'Dispense to an insurer, TPA, company or scheme (see CreatePharmacySaleInput).' }
         note: { type: string, nullable: true, maxLength: 300 }
         allergyOverrideReason: { type: string, nullable: true, maxLength: 300, description: "Required when a medicine matches the patient's recorded drug allergy; without it the API answers 422 ALLERGY_WARNING with details.allergyWarnings" }
@@ -19701,6 +20129,10 @@ components:
         prescriberName: { type: string, nullable: true, maxLength: 120, description: Required for a scheduled medicine; written to the controlled-drug register }
         prescriberRegistrationNumber: { type: string, nullable: true, maxLength: 60 }
         patientId: { type: string, format: uuid, nullable: true }
+        priceListId: { type: string, format: uuid, nullable: true, description: 'Price the sale from this price list; left out, the general price. 422 INVALID_PRICE_LIST when it is missing or inactive.' }
+        marginOverrideReason: { type: string, nullable: true, maxLength: 200, description: 'Needed when a line sells below the margin floor in the pharmacy settings; without it the API answers 422 MARGIN_BELOW_FLOOR with details.marginWarnings' }
+        storeId: { type: string, nullable: true, description: "The counter store stock is taken from: a store id or 'main'. Left out, any of the branch's stock (422 INVALID_STORE, BATCH_NOT_IN_STORE)." }
+        credit: { allOf: [ { $ref: '#/components/schemas/PharmacySaleCreditInput' } ], nullable: true, description: 'A walk-in sale on account to a corporate client, billed later: nothing is paid at the counter. Not with a patient or payments (422 CREDIT_SALE_NOT_PAID_NOW).' }
         payer: { allOf: [ { $ref: '#/components/schemas/PharmacySalePayerInput' } ], nullable: true, description: 'Sell to an insurer, TPA, company or scheme. Needs a patientId. 422 NO_PAYER_TARIFF, PAYER_NEEDS_PATIENT, PREAUTH_NOT_APPROVED.' }
         billDiscountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100, description: 'Discount on the whole sale, as a percentage. Not with billDiscountMinor. Needs pharmacy.discount.apply, and a reason; above the limit in the pharmacy settings it needs pharmacy.discount.override (422 DISCOUNT_OVER_LIMIT, DISCOUNT_REASON_REQUIRED).' }
         billDiscountMinor: { type: integer, nullable: true, minimum: 0 }
@@ -19743,6 +20175,10 @@ components:
         sgstMinor: { type: integer, description: The other half; cgst plus sgst is taxMinor }
         discountMinor: { type: integer, description: Taken off this line before GST, its own discount plus its share of the whole-bill one }
         mrpMinor: { type: integer, description: The batch's maximum retail price when sold; 0 when not recorded }
+        priceSource: { type: string, enum: [ MEDICINE_PRICE, BATCH_MRP, BATCH_MRP_INCL_GST ], description: Where the unit price came from when sold }
+        markdownPercent: { type: integer, description: Near-expiry markdown taken off the unit price }
+        isScheme: { type: boolean, description: A free unit given under a scheme (priced at zero) }
+        schemeLabel: { type: string, nullable: true, description: 'e.g. Buy 10 get 1 free' }
         dosage: { type: string, nullable: true, description: 'What the doctor wrote for a prescribed line: dose, how often, how long. Null on a counter sale.' }
         instructions: { type: string, nullable: true, description: The doctor's advice for this medicine, for the label }
 
@@ -19785,10 +20221,13 @@ components:
             discountMinor: { type: integer, description: Everything taken off before GST, line discounts and the whole-bill one }
             billDiscountMinor: { type: integer, description: The whole-bill part of discountMinor }
             discountReason: { type: string, nullable: true }
+            priceListId: { type: string, format: uuid, nullable: true }
+            priceListName: { type: string, nullable: true, description: The price list's name when sold }
             roundOffMinor: { type: integer, description: Rounding to the whole rupee on a walk-in sale (can be negative); 0 on a sale put on a bill }
             payableMinor: { type: integer, description: totalMinor plus roundOffMinor }
             tenderedMinor: { type: integer, nullable: true, description: Cash handed over }
             changeMinor: { type: integer, description: Cash given back }
+            credit: { allOf: [ { $ref: '#/components/schemas/PharmacySaleCredit' } ], nullable: true, description: 'A sale on account: the client, due date and what is still unpaid; null otherwise' }
             payments:
               type: array
               description: How a walk-in sale was paid; empty for a sale put on a patient's bill
@@ -19800,6 +20239,35 @@ components:
             lines:
               type: array
               items: { $ref: '#/components/schemas/PharmacySaleLineDetail' }
+
+    PharmacySaleCreditInput:
+      type: object
+      required: [ clientName ]
+      properties:
+        clientName: { type: string, minLength: 1, maxLength: 120 }
+        dueDate: { type: string, format: date, nullable: true }
+        reference: { type: string, nullable: true, maxLength: 60, description: The client's purchase order or reference }
+
+    PharmacySaleCredit:
+      type: object
+      required: [ clientName, dueDate, reference, paidMinor, outstandingMinor ]
+      properties:
+        clientName: { type: string }
+        dueDate: { type: string, format: date, nullable: true }
+        reference: { type: string, nullable: true }
+        paidMinor: { type: integer }
+        outstandingMinor: { type: integer }
+
+    SettlePharmacyCreditInput:
+      type: object
+      required: [ version, payments ]
+      properties:
+        version: { type: integer, minimum: 1 }
+        payments:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: { $ref: '#/components/schemas/PharmacySalePaymentInput' }
 
     PharmacySalePaymentLine:
       type: object
@@ -19817,12 +20285,212 @@ components:
         amountMinor: { type: integer, minimum: 1 }
         reference: { type: string, nullable: true, maxLength: 60, description: Transaction, card slip or cheque number }
 
+    PharmacyPriceChange:
+      type: object
+      required: [ id, field, oldValue, newValue, reason, changedByName, changedAt ]
+      properties:
+        id: { type: string, format: uuid }
+        field: { type: string, enum: [ priceMinor, taxPercent, hsnCode ] }
+        oldValue: { type: string, nullable: true }
+        newValue: { type: string, nullable: true }
+        reason: { type: string, nullable: true }
+        changedByName: { type: string, nullable: true }
+        changedAt: { type: string, format: date-time }
+
+    PharmacyBarcodeBatch:
+      type: object
+      required: [ id, batchNumber, expiryDate, quantity, mrpMinor, status, markdownPercent, isExpired, isNearExpiry ]
+      properties:
+        id: { type: string, format: uuid }
+        batchNumber: { type: string }
+        expiryDate: { type: string, format: date }
+        quantity: { type: integer }
+        mrpMinor: { type: integer }
+        status: { type: string, enum: [ ACTIVE, QUARANTINED, RECALLED ] }
+        markdownPercent: { type: integer }
+        isExpired: { type: boolean }
+        isNearExpiry: { type: boolean }
+
+    PharmacyBarcodeLookup:
+      type: object
+      required: [ matches ]
+      properties:
+        matches:
+          type: array
+          items:
+            type: object
+            required: [ matchedBy, medicine, batches ]
+            properties:
+              matchedBy: { type: string, enum: [ BARCODE, BATCH_NUMBER ] }
+              medicine:
+                type: object
+                required: [ id, code, name, form, unit, priceMinor, taxPercent, isActive, quantityOnHand, barcode, inFormulary ]
+                properties:
+                  id: { type: string, format: uuid }
+                  code: { type: string }
+                  name: { type: string }
+                  genericName: { type: string, nullable: true }
+                  form: { type: string }
+                  strength: { type: string, nullable: true }
+                  unit: { type: string }
+                  priceMinor: { type: integer }
+                  taxPercent: { type: integer }
+                  isActive: { type: boolean }
+                  quantityOnHand: { type: integer }
+                  manufacturer: { type: string, nullable: true }
+                  brandName: { type: string, nullable: true }
+                  unitsPerPack: { type: integer, nullable: true }
+                  packLabel: { type: string, nullable: true }
+                  barcode: { type: string, nullable: true }
+                  rackLocation: { type: string, nullable: true }
+                  storageCondition: { type: string, enum: [ ROOM, COLD_CHAIN_2_8C, FREEZER, PROTECT_FROM_LIGHT ], nullable: true }
+                  drugClass: { type: string, nullable: true }
+                  inFormulary: { type: boolean }
+                  vedClass: { type: string, enum: [ V, E, D ], nullable: true }
+              batches:
+                type: array
+                items: { $ref: '#/components/schemas/PharmacyBarcodeBatch' }
+
+    PharmacyBatchLabel:
+      type: object
+      required: [ batchId, medicineName, form, batchNumber, expiryDate, mrpMinor, barcodeValue, barcodeFromMedicine ]
+      properties:
+        batchId: { type: string, format: uuid }
+        medicineName: { type: string }
+        strength: { type: string, nullable: true }
+        form: { type: string }
+        batchNumber: { type: string }
+        expiryDate: { type: string, format: date }
+        mrpMinor: { type: integer }
+        barcodeValue: { type: string, description: The medicine's barcode when it has one, else the batch number }
+        barcodeFromMedicine: { type: boolean }
+
+    PharmacyMedicineImportInput:
+      type: object
+      description: Send csv or rows, not both
+      properties:
+        csv: { type: string, maxLength: 900000, description: 'CSV text; first line names the columns (code, name, form, price ... see the template)' }
+        rows:
+          type: array
+          maxItems: 1000
+          items: { type: object, additionalProperties: true }
+        dryRun: { type: boolean, default: false }
+
+    PharmacyMedicineImportResult:
+      type: object
+      required: [ dryRun, total, valid, created, failed, rows ]
+      properties:
+        dryRun: { type: boolean }
+        total: { type: integer }
+        valid: { type: integer }
+        created: { type: integer }
+        failed: { type: integer }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [ row, code, name, status, errors ]
+            properties:
+              row: { type: integer, description: Line number in the file (the header is line 1) }
+              code: { type: string }
+              name: { type: string }
+              status: { type: string, enum: [ OK, ERROR ] }
+              errors: { type: array, items: { type: string } }
+
+    PharmacyPriceList:
+      type: object
+      required: [ id, name, kind, discountPercent, isActive, itemCount, version ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [ GENERAL, STAFF, INSURANCE, CORPORATE ] }
+        discountPercent: { type: integer, minimum: 0, maximum: 100, description: Percent off the general price for medicines with no own price or percentage }
+        isActive: { type: boolean }
+        itemCount: { type: integer }
+        version: { type: integer }
+
+    CreatePharmacyPriceListInput:
+      type: object
+      required: [ name ]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        kind: { type: string, enum: [ GENERAL, STAFF, INSURANCE, CORPORATE ], default: GENERAL }
+        discountPercent: { type: integer, minimum: 0, maximum: 100, default: 0 }
+        isActive: { type: boolean, default: true }
+
+    UpdatePharmacyPriceListInput:
+      type: object
+      required: [ version ]
+      properties:
+        version: { type: integer }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        kind: { type: string, enum: [ GENERAL, STAFF, INSURANCE, CORPORATE ] }
+        discountPercent: { type: integer, minimum: 0, maximum: 100 }
+        isActive: { type: boolean }
+
+    PharmacyPriceListItem:
+      type: object
+      required: [ medicineId, medicineCode, medicineName, generalPriceMinor, priceMinor, discountPercent ]
+      properties:
+        medicineId: { type: string, format: uuid }
+        medicineCode: { type: string }
+        medicineName: { type: string }
+        generalPriceMinor: { type: integer }
+        priceMinor: { type: integer, nullable: true, description: Own price before GST }
+        discountPercent: { type: integer, nullable: true, description: Own percentage off }
+
+    PharmacyPriceListItemInput:
+      type: object
+      properties:
+        priceMinor: { type: integer, minimum: 0, nullable: true }
+        discountPercent: { type: integer, minimum: 0, maximum: 100, nullable: true }
+
+    PharmacyScheme:
+      type: object
+      required: [ id, medicineId, buyQty, freeQty, fromDate, toDate, isActive, version ]
+      properties:
+        id: { type: string, format: uuid }
+        medicineId: { type: string, format: uuid }
+        medicineCode: { type: string, nullable: true }
+        medicineName: { type: string, nullable: true }
+        buyQty: { type: integer, minimum: 1 }
+        freeQty: { type: integer, minimum: 1 }
+        fromDate: { type: string, format: date }
+        toDate: { type: string, format: date, nullable: true }
+        isActive: { type: boolean }
+        version: { type: integer }
+
+    CreatePharmacySchemeInput:
+      type: object
+      required: [ medicineId, buyQty, freeQty, fromDate ]
+      properties:
+        medicineId: { type: string, format: uuid }
+        buyQty: { type: integer, minimum: 1, maximum: 10000 }
+        freeQty: { type: integer, minimum: 1, maximum: 10000 }
+        fromDate: { type: string, format: date }
+        toDate: { type: string, format: date, nullable: true }
+        isActive: { type: boolean, default: true }
+
+    UpdatePharmacySchemeInput:
+      type: object
+      required: [ version ]
+      properties:
+        version: { type: integer }
+        buyQty: { type: integer, minimum: 1, maximum: 10000 }
+        freeQty: { type: integer, minimum: 1, maximum: 10000 }
+        fromDate: { type: string, format: date }
+        toDate: { type: string, format: date, nullable: true }
+        isActive: { type: boolean }
+
     PharmacySettings:
       type: object
-      required: [ maxDiscountPercent, invoiceTerms, version ]
+      required: [ maxDiscountPercent, invoiceTerms, priceSource, mrpIncludesGst, marginFloorPercent, version ]
       properties:
         maxDiscountPercent: { type: integer, minimum: 0, maximum: 100, description: The most a pharmacist may take off a sale without an override }
         invoiceTerms: { type: string, nullable: true }
+        priceSource: { type: string, enum: [ MEDICINE_PRICE, BATCH_MRP ], description: 'Where a sale takes the unit price from: the medicine price, or the batch MRP' }
+        mrpIncludesGst: { type: boolean, description: 'The batch MRP already holds GST, so tax is backed out of it and the customer pays the MRP' }
+        marginFloorPercent: { type: integer, minimum: 0, maximum: 100, description: 'Margin over selling price below which a sale needs a reason (MARGIN_BELOW_FLOOR); 0 switches the check off' }
         version: { type: integer, description: 0 when never saved }
 
     PharmacySettingsInput:
@@ -19831,6 +20499,9 @@ components:
       properties:
         maxDiscountPercent: { type: integer, minimum: 0, maximum: 100 }
         invoiceTerms: { type: string, nullable: true, maxLength: 500 }
+        priceSource: { type: string, enum: [ MEDICINE_PRICE, BATCH_MRP ], default: MEDICINE_PRICE, description: Changing it (or the next two) also needs pharmacy.pricing.manage }
+        mrpIncludesGst: { type: boolean, default: true }
+        marginFloorPercent: { type: integer, minimum: 0, maximum: 100, default: 0 }
         version: { type: integer, minimum: 1 }
 
     PharmacyHeldSaleDraftItem:
@@ -19839,6 +20510,7 @@ components:
       properties:
         medicineId: { type: string, format: uuid }
         medicineName: { type: string, maxLength: 120 }
+        prescriptionItemId: { type: string, format: uuid, nullable: true, description: The prescription line this was for, when the draft is a dispense }
         batchId: { type: string, format: uuid, nullable: true }
         quantity: { type: integer, minimum: 1 }
         discountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100 }
@@ -19848,6 +20520,7 @@ components:
       type: object
       required: [ items ]
       properties:
+        visitId: { type: string, format: uuid, nullable: true, description: Set when the draft is a prescription being dispensed, not a walk-in sale }
         note: { type: string, nullable: true, maxLength: 300 }
         billDiscountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100 }
         billDiscountMinor: { type: integer, nullable: true, minimum: 0 }

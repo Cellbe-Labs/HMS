@@ -1,4 +1,4 @@
-import { auditService } from '../../audit/index.ts';
+import { auditService, diffChanges } from '../../audit/index.ts';
 import { businessRule, forbidden, notFound } from '../../common/errors.ts';
 import { staleRecord } from '../../common/optimistic-lock.ts';
 import { prisma, type Db } from '../../database/client.ts';
@@ -22,6 +22,9 @@ async function settingsOf(ctx: AuthedContext, db: Db = prisma) {
   return {
     maxDiscountPercent: row?.maxDiscountPercent ?? DEFAULT_MAX_DISCOUNT_PERCENT,
     invoiceTerms: row?.invoiceTerms ?? null,
+    priceSource: row?.priceSource ?? ('MEDICINE_PRICE' as const),
+    mrpIncludesGst: row?.mrpIncludesGst ?? true,
+    marginFloorPercent: row?.marginFloorPercent ?? 0,
     version: row?.version ?? 0,
   };
 }
@@ -72,9 +75,13 @@ export const counterService = {
   async updateCounterSettings(ctx: AuthedContext, input: PharmacySettingsBody) {
     return prisma.$transaction(async (tx) => {
       const before = await settingsOf(ctx, tx);
+      const values = { maxDiscountPercent: input.maxDiscountPercent, invoiceTerms: input.invoiceTerms, priceSource: input.priceSource, mrpIncludesGst: input.mrpIncludesGst, marginFloorPercent: input.marginFloorPercent };
+      // Price source, GST and margin are pricing rules: they need the pricing permission as well.
+      const pricingChanged = input.priceSource !== before.priceSource || input.mrpIncludesGst !== before.mrpIncludesGst || input.marginFloorPercent !== before.marginFloorPercent;
+      if (pricingChanged && !ctx.user.permissions.has('pharmacy.pricing.manage')) throw forbidden('Changing how prices are taken needs permission to manage pharmacy pricing.');
       if (before.version === 0) {
-        await counter.createSettings({ hospitalId: ctx.user.hospitalId, maxDiscountPercent: input.maxDiscountPercent, invoiceTerms: input.invoiceTerms, updatedBy: ctx.user.id }, tx);
-      } else if (!(await counter.updateSettings(ctx.user.hospitalId, { maxDiscountPercent: input.maxDiscountPercent, invoiceTerms: input.invoiceTerms, updatedBy: ctx.user.id }, input.version, tx))) {
+        await counter.createSettings({ hospitalId: ctx.user.hospitalId, ...values, updatedBy: ctx.user.id }, tx);
+      } else if (!(await counter.updateSettings(ctx.user.hospitalId, { ...values, updatedBy: ctx.user.id }, input.version, tx))) {
         throw staleRecord('pharmacy settings');
       }
       await auditService.record(
@@ -83,8 +90,8 @@ export const counterService = {
           action: 'update',
           entity: 'pharmacy_setting',
           entityId: ctx.user.hospitalId,
-          summary: `Counter discount limit set to ${input.maxDiscountPercent}%`,
-          changes: { maxDiscountPercent: { from: before.maxDiscountPercent, to: input.maxDiscountPercent } },
+          summary: `Counter settings saved (discount limit ${input.maxDiscountPercent}%, price from ${input.priceSource === 'BATCH_MRP' ? 'batch MRP' : 'medicine price'})`,
+          changes: diffChanges(before, { ...before, ...values }, ['maxDiscountPercent', 'priceSource', 'mrpIncludesGst', 'marginFloorPercent']),
         },
         tx,
       );
