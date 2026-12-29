@@ -15,6 +15,8 @@ import { SearchInput } from "@/shared/components/search-input";
 import { SkeletonList } from "@/shared/components/skeleton";
 import { StatusPill } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
+import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
+import { useDebouncedValue } from "@/shared/hooks/use-debounced-value";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { formatDateTime } from "@/shared/lib/format";
@@ -24,13 +26,13 @@ import { useCycles, useSets, useStartCycle } from "../hooks/use-cssd";
 import { cycleSchema, toCycleBody, type CycleFormInput, type CycleFormValues } from "../schemas/cssd-schemas";
 import { CYCLE_STATUS, CYCLE_STATUSES, INDICATOR, METHOD_LABELS, METHODS, setState, type CssdCycle, type CycleStatus } from "../types";
 
-const PICK = { page: 1, pageSize: 100 } as const;
-
 // Sets that can go into a load: back dirty, recalled and back in CSSD, or sterile but expired.
-function useLoadableSets(enabled: boolean) {
-  const dirty = useSets({ ...PICK, status: "DIRTY" }, enabled);
-  const recalled = useSets({ ...PICK, status: "NEEDS_REPROCESSING" }, enabled);
-  const expired = useSets({ ...PICK, expired: "true" }, enabled);
+// Read when the dialog opens, 20 per status, narrowed by the search box (server `?search=`).
+function useLoadableSets(enabled: boolean, search: string) {
+  const pick = { page: 1, pageSize: PICKER_PAGE_SIZE, search: search || undefined } as const;
+  const dirty = useSets({ ...pick, status: "DIRTY" }, enabled);
+  const recalled = useSets({ ...pick, status: "NEEDS_REPROCESSING" }, enabled);
+  const expired = useSets({ ...pick, expired: "true" }, enabled);
   const rows = [...(dirty.data?.data ?? []), ...(recalled.data?.data ?? []).filter((s) => !s.issuedTo), ...(expired.data?.data ?? [])];
   return { rows, isPending: dirty.isPending || recalled.isPending || expired.isPending };
 }
@@ -38,7 +40,8 @@ function useLoadableSets(enabled: boolean) {
 function StartCycleDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const start = useStartCycle();
-  const loadable = useLoadableSets(true);
+  const [setSearch, setSetSearch] = useState("");
+  const loadable = useLoadableSets(true, useDebouncedValue(setSearch.trim()));
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
@@ -104,10 +107,11 @@ function StartCycleDialog({ onClose }: { onClose: () => void }) {
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-label font-medium">Sets in this load</legend>
           {errors.setIds?.message && <p className="text-label font-medium text-critical">{errors.setIds.message}</p>}
+          <SearchInput label="Find a set" placeholder="Set code or name" value={setSearch} onChange={setSetSearch} />
           {loadable.isPending ? (
             <SkeletonList rows={3} />
           ) : loadable.rows.length === 0 ? (
-            <p className="text-label text-ink-muted">No set is waiting for sterilisation.</p>
+            <p className="text-label text-ink-muted">{setSearch.trim() ? "No set matches. Try fewer letters." : "No set is waiting for sterilisation."}</p>
           ) : (
             <Controller
               control={control}

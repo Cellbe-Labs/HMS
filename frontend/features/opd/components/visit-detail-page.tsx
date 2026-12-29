@@ -38,11 +38,11 @@ import {
   type ConsultationFormValues,
 } from "../schemas/opd-schemas";
 import { VISIT_TYPE_LABELS, type OpdPrescriptionTemplate, type OpdVisit } from "../types";
+import { DepartmentPicker } from "@/features/settings";
 import { DoctorPicker } from "@/features/staff";
 import { OrderPicker } from "./order-picker";
 import {
   matchAllergies,
-  ReferralDepartmentOptions,
 } from "./referral-fields";
 import { SaveTemplateDialog } from "./save-template-dialog";
 
@@ -887,18 +887,33 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Refer to department" htmlFor="opd-ref-dept">
-                    <Select id="opd-ref-dept" {...register("referredToDepartmentId")}>
-                      <option value="">None</option>
-                      {canReadSettings ? (
-                        <ReferralDepartmentOptions current={visit.referredToDepartment} />
-                      ) : (
-                        visit.referredToDepartment && (
+                    {canReadSettings ? (
+                      <Controller
+                        control={control}
+                        name="referredToDepartmentId"
+                        render={({ field }) => (
+                          <DepartmentPicker
+                            id="opd-ref-dept"
+                            noneLabel="None"
+                            current={visit.referredToDepartment}
+                            value={field.value ?? ""}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                            name={field.name}
+                            ref={field.ref}
+                          />
+                        )}
+                      />
+                    ) : (
+                      <Select id="opd-ref-dept" {...register("referredToDepartmentId")}>
+                        <option value="">None</option>
+                        {visit.referredToDepartment && (
                           <option value={visit.referredToDepartment.id}>
                             {visit.referredToDepartment.name ?? visit.referredToDepartment.id}
                           </option>
-                        )
-                      )}
-                    </Select>
+                        )}
+                      </Select>
+                    )}
                   </Field>
                   <Field label="Refer to doctor" htmlFor="opd-ref-doc">
                     {canReadStaff ? (

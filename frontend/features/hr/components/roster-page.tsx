@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
-import { useActiveDepartments } from "@/features/settings";
+import { DepartmentPicker } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
@@ -95,7 +95,6 @@ type Grid = Record<string, string>;
 export function RosterPage() {
   const session = useSessionInfo();
   const canManage = usePermission("hr.roster.manage");
-  const departments = useActiveDepartments();
   const shifts = useShifts();
   const [departmentId, setDepartmentId] = useState("");
   const [weekStart, setWeekStart] = useState(() => mondayOf(todayIn(session.hospital.timezone)));
@@ -155,14 +154,7 @@ export function RosterPage() {
       />
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Department" htmlFor="roster-dept">
-          <Select id="roster-dept" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-            <option value="">Choose</option>
-            {(departments.data?.data ?? []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
+          <DepartmentPicker id="roster-dept" value={departmentId} onChange={setDepartmentId} placeholder="Choose a department" />
         </Field>
         <Field label="Week starting" htmlFor="roster-week">
           <DatePicker id="roster-week" className="font-mono" value={weekStart} onChange={(e) => e.target.value && setWeekStart(mondayOf(e.target.value))} />

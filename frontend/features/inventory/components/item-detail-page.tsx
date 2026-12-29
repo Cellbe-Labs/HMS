@@ -22,7 +22,7 @@ import { toast } from "@/shared/lib/toast";
 import { useItem, useRemoveItem, useWriteOffExpired } from "../hooks/use-inventory";
 import { CATEGORY_LABELS, REASON_LABELS, type InventoryBatch, type InventoryItemDetail, type StockMovement } from "../types";
 import { AdjustStockDialog, type AdjustMode } from "./adjust-stock-dialog";
-import { daysUntil, Expiry } from "./expiry";
+import { Expiry } from "./expiry";
 import { ItemDialog, StockLevel } from "./stock-page";
 
 const REFERENCE_HREF: Record<StockMovement["type"], ((id: string) => string) | null> = {
@@ -69,11 +69,9 @@ function ConfirmDialogs({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const { hospital } = useSessionInfo();
   const writeOff = useWriteOffExpired(item.id);
   const remove = useRemoveItem(item.id);
   const [note, setNote] = useState("");
-  const today = todayIn(hospital.timezone);
   const expiredUnits = item.expiredUnits;
   const pending = writeOff.isPending || remove.isPending;
   const error = writeOff.error ?? remove.error;

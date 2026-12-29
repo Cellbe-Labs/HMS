@@ -8,7 +8,7 @@ import { StaffFormDialog } from "./staff-form-dialog";
 
 const usersQueries: { search?: string; pageSize: number }[] = [];
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("@/features/settings", () => ({ useActiveDepartments: () => ({ isPending: false, data: { data: [] } }) }));
+vi.mock("@/features/settings", () => ({ DepartmentPicker: () => null }));
 vi.mock("@/features/auth", () => ({
   roleNames: () => "Doctor",
   useUsers: (query: { search?: string; pageSize: number }) => {

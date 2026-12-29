@@ -1,7 +1,5 @@
 "use client";
 
-import { useActiveDepartments } from "@/features/settings";
-
 export interface RecordedAllergy {
   id: string;
   kind: string;
@@ -26,24 +24,4 @@ export function matchAllergies(
     if (matched.length > 0) hitsByIndex.set(index, matched);
   });
   return hitsByIndex;
-}
-
-export function ReferralDepartmentOptions({
-  current,
-}: {
-  current: { id: string; name: string | null } | null;
-}) {
-  const departments = useActiveDepartments();
-  const rows = departments.data?.data ?? [];
-  const hasCurrent = current && rows.some((d) => d.id === current.id);
-  return (
-    <>
-      {current && !hasCurrent && <option value={current.id}>{current.name ?? current.id}</option>}
-      {rows.map((d) => (
-        <option key={d.id} value={d.id}>
-          {d.name}
-        </option>
-      ))}
-    </>
-  );
 }

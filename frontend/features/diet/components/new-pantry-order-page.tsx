@@ -14,6 +14,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
 import { PageSkeleton } from "@/shared/components/skeleton";
 import { StatusPill } from "@/shared/components/status-pill";
+import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { ApiError } from "@/shared/lib/api-client";
 import { applyApiErrors } from "@/shared/lib/forms";
@@ -62,7 +63,18 @@ export function PantryPatientPicker() {
   );
 }
 
-export function PantryOrderForm({ context, items, onPlaced }: { context: PantryOrderContext; items: PantryItem[]; onPlaced?: () => void }) {
+// Server-paged item browsing for PantryOrderForm: the form keeps the quantities typed on other pages.
+export interface PantryItemBrowse {
+  search: string;
+  onSearchChange: (value: string) => void;
+  meta?: { page: number; pageSize: number; total: number };
+  onPageChange: (page: number) => void;
+  loading?: boolean;
+  busy?: boolean;
+  error?: string;
+}
+
+export function PantryOrderForm({ context, items, browse, onPlaced }: { context: PantryOrderContext; items: PantryItem[]; browse?: PantryItemBrowse; onPlaced?: () => void }) {
   const place = usePlacePantryOrder(context.admissionId);
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -73,7 +85,7 @@ export function PantryOrderForm({ context, items, onPlaced }: { context: PantryO
     formState: { errors },
   } = useForm<PantryOrderFormInput, unknown, PantryOrderFormValues>({
     resolver: zodResolver(pantryOrderSchema),
-    defaultValues: { orderedFor: "PATIENT", quantities: Object.fromEntries(items.map((i) => [i.id, ""])), notes: "", dietOverride: false, dietOverrideReason: "" },
+    defaultValues: { orderedFor: "PATIENT", quantities: {}, notes: "", dietOverride: false, dietOverrideReason: "" },
   });
   const orderedFor = useWatch({ control, name: "orderedFor" });
   const quantities = useWatch({ control, name: "quantities" }) ?? {};
@@ -83,12 +95,45 @@ export function PantryOrderForm({ context, items, onPlaced }: { context: PantryO
   const diet = context.diet;
   const nilByMouth = forPatient && !!diet?.nilByMouth;
 
-  const chosen = items.filter((i) => Number(quantities[i.id]) > 0);
+  // Items seen on any page, so the total and diet checks still count a quantity typed on a page left behind.
+  const [seen, setSeen] = useState<Record<string, PantryItem>>({});
+  if (items.some((i) => seen[i.id] !== i)) setSeen((prev) => ({ ...prev, ...Object.fromEntries(items.map((i) => [i.id, i])) }));
+  const chosen = Object.values(seen).filter((i) => Number(quantities[i.id]) > 0);
   const conflicts = forPatient && diet && !diet.nilByMouth ? chosen.map((i) => ({ item: i, missing: missingTags(i, diet.needs) })).filter((c) => c.missing.length > 0) : [];
   const total = chosen.reduce((sum, i) => {
     const gross = i.priceMinor * Number(quantities[i.id]);
     return sum + gross + (i.taxName ? Math.round((gross * i.taxRateBasisPoints) / 10_000) : 0);
   }, 0);
+
+  const itemColumns: Column<PantryItem>[] = [
+    {
+      key: "item",
+      header: "Item",
+      cell: (i) => (
+        <span className="flex flex-col">
+          <span className="font-medium">{i.name}</span>
+          <span className="text-caption text-ink-muted">
+            {PANTRY_CATEGORY_LABELS[i.category]}
+            {i.dietTags.length > 0 && `, ${i.dietTags.map((t) => PANTRY_TAG_LABELS[t].toLowerCase()).join(", ")}`}
+          </span>
+        </span>
+      ),
+    },
+    { key: "price", header: "Price", numeric: true, cell: (i) => formatMoney(i.priceMinor) },
+    {
+      key: "quantity",
+      header: "Quantity",
+      numeric: true,
+      cell: (i) => (
+        <>
+          <label htmlFor={`pantry-qty-${i.id}`} className="sr-only">
+            Quantity of {i.name}
+          </label>
+          <Input id={`pantry-qty-${i.id}`} inputMode="numeric" className="ml-auto w-20 text-right font-mono" disabled={nilByMouth && eatenByPatient(i.category)} invalid={!!errors.quantities?.[i.id]} {...register(`quantities.${i.id}`)} />
+        </>
+      ),
+    },
+  ];
 
   const submit = handleSubmit((values) => {
     setFormError(null);
@@ -144,45 +189,18 @@ export function PantryOrderForm({ context, items, onPlaced }: { context: PantryO
         </Alert>
       )}
       <Card title="Items" description="Type how many of each. Prices are fixed when the order is placed.">
-        {items.length === 0 ? (
-          <p className="text-ink-muted">The pantry menu has no available items.</p>
-        ) : (
-          <table className="w-full text-left">
-            <caption className="sr-only">Pantry items to order</caption>
-            <thead>
-              <tr className="text-label text-ink-muted">
-                <th className="py-1 font-medium">Item</th>
-                <th className="py-1 text-right font-medium">Price</th>
-                <th className="py-1 text-right font-medium">Quantity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((i) => {
-                const blocked = nilByMouth && eatenByPatient(i.category);
-                return (
-                  <tr key={i.id} className="border-t border-border">
-                    <td className="py-2">
-                      <span className="flex flex-col">
-                        <span className="font-medium">{i.name}</span>
-                        <span className="text-caption text-ink-muted">
-                          {PANTRY_CATEGORY_LABELS[i.category]}
-                          {i.dietTags.length > 0 && `, ${i.dietTags.map((t) => PANTRY_TAG_LABELS[t].toLowerCase()).join(", ")}`}
-                        </span>
-                      </span>
-                    </td>
-                    <td className="py-2 text-right font-mono">{formatMoney(i.priceMinor)}</td>
-                    <td className="py-2 text-right">
-                      <label htmlFor={`pantry-qty-${i.id}`} className="sr-only">
-                        Quantity of {i.name}
-                      </label>
-                      <Input id={`pantry-qty-${i.id}`} inputMode="numeric" className="ml-auto w-20 text-right font-mono" disabled={blocked} invalid={!!errors.quantities?.[i.id]} {...register(`quantities.${i.id}`)} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+        <DataTable
+          caption="Pantry items to order"
+          columns={itemColumns}
+          rows={items}
+          rowKey={(i) => i.id}
+          loading={browse?.loading}
+          busy={browse?.busy}
+          error={browse?.error}
+          emptyMessage={browse?.search ? "No item matches. Try fewer letters." : "The pantry menu has no available items."}
+          toolbar={browse && <SearchInput label="Find an item" placeholder="Item name or code" value={browse.search} onChange={browse.onSearchChange} />}
+          pagination={browse?.meta && { ...browse.meta, onPageChange: browse.onPageChange }}
+        />
         {quantitiesError && <p className="mt-2 text-label text-critical">{quantitiesError}</p>}
         <p className="mt-3 text-right">
           Total with tax: <span className="font-mono font-medium">{formatMoney(total)}</span>
@@ -218,12 +236,13 @@ export function PantryOrderForm({ context, items, onPlaced }: { context: PantryO
 export function NewPantryOrderPage({ admissionId, banner }: { admissionId: string; banner?: ReactNode }) {
   const router = useRouter();
   const context = usePantryOrderContext(admissionId);
-  const items = usePantryItems({ page: 1, pageSize: 100 });
-  if (context.isPending || items.isPending) return <PageSkeleton variant="patient" />;
-  if (context.error || items.error || !context.data || !items.data) {
+  const list = useListState({ pageSize: PICKER_PAGE_SIZE });
+  const items = usePantryItems({ page: list.page, pageSize: PICKER_PAGE_SIZE, search: list.query.search, sort: "name" });
+  if (context.isPending) return <PageSkeleton variant="patient" />;
+  if (context.error || !context.data) {
     return (
       <Alert tone="critical" title="The order screen could not load">
-        {(context.error ?? items.error)?.message ?? "Go back and open it again."}
+        {context.error?.message ?? "Go back and open it again."}
       </Alert>
     );
   }
@@ -239,7 +258,17 @@ export function NewPantryOrderPage({ admissionId, banner }: { admissionId: strin
           </Link>
         }
       />
-      <PantryOrderForm context={context.data} items={items.data.data} onPlaced={() => router.push("/diet/pantry")} />
+      <PantryOrderForm context={context.data} items={items.data?.data ?? []}
+        browse={{
+          search: list.search,
+          onSearchChange: list.setSearch,
+          meta: items.data?.meta,
+          onPageChange: list.setPage,
+          loading: items.isPending,
+          busy: items.isPlaceholderData,
+          error: items.error?.message,
+        }}
+        onPlaced={() => router.push("/diet/pantry")} />
     </div>
   );
 }

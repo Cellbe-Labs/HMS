@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { useActiveDepartments } from "@/features/settings";
+import { DepartmentPicker } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
@@ -90,7 +90,6 @@ function ConductAuditDialog({ onClose }: { onClose: () => void }) {
   const found = useChecklists({ page: 1, pageSize: PICKER_PAGE_SIZE });
   const checklists: QualityChecklist[] = (found.data?.data ?? []).filter((c) => c.isActive);
   const { hospital } = useSessionInfo();
-  const departments = useActiveDepartments();
   const conduct = useConductAudit();
   const [checklistId, setChecklistId] = useState("");
   const [departmentId, setDepartmentId] = useState("");
@@ -156,14 +155,7 @@ function ConductAuditDialog({ onClose }: { onClose: () => void }) {
             </Select>
           </Field>
           <Field label="Department" htmlFor="au-dept" required>
-            <Select id="au-dept" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-              <option value="">Choose</option>
-              {(departments.data?.data ?? []).map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
+            <DepartmentPicker id="au-dept" value={departmentId} onChange={setDepartmentId} placeholder="Choose a department" />
           </Field>
           <Field label="Date" htmlFor="au-date" required>
             <DatePicker id="au-date" value={auditDate} onChange={(e) => setAuditDate(e.target.value)} />

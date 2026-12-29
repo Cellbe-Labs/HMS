@@ -2,9 +2,9 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
-import { useActiveDepartments } from "@/features/settings";
+import { DepartmentPicker } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
@@ -65,10 +65,10 @@ function FormError({ title, message }: { title: string; message: string | null |
 
 export function RegisterAssetDialog({ onClose }: { onClose: (asset?: Asset) => void }) {
   const create = useCreateAsset();
-  const departments = useActiveDepartments();
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
@@ -120,14 +120,13 @@ export function RegisterAssetDialog({ onClose }: { onClose: (asset?: Asset) => v
             </Select>
           </Field>
           <Field label="Department" htmlFor="asset-dept">
-            <Select id="asset-dept" {...register("departmentId")}>
-              <option value="">None</option>
-              {departments.data?.data.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
+            <Controller
+              control={control}
+              name="departmentId"
+              render={({ field }) => (
+                <DepartmentPicker id="asset-dept" noneLabel="None" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} name={field.name} ref={field.ref} />
+              )}
+            />
           </Field>
           <Field label="Make" htmlFor="asset-make">
             <Input id="asset-make" {...register("make")} />

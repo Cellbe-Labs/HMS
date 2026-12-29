@@ -2,12 +2,12 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { useActiveDepartments } from "@/features/settings";
+import { Controller, useForm } from "react-hook-form";
+import { DepartmentPicker } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
-import { Field, Input, Select } from "@/shared/components/field";
+import { Field, Input } from "@/shared/components/field";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { formatDate } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
@@ -24,11 +24,11 @@ export function IssueReturnDialog({ set, onClose }: { set: CssdSet; onClose: () 
 
 function IssueForm({ set, onClose }: { set: CssdSet; onClose: () => void }) {
   const { hospital } = useSessionInfo();
-  const departments = useActiveDepartments();
   const issue = useIssueSet();
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
@@ -81,17 +81,25 @@ function IssueForm({ set, onClose }: { set: CssdSet; onClose: () => void }) {
           label="Issue to"
           htmlFor="cssd-issue-dept"
           required
-          error={errors.departmentId?.message ?? (departments.error ? "The departments could not load. Close and try again." : undefined)}
-          hint={departments.data?.data.length === 0 ? "No active department yet. Add one under Departments." : undefined}
+          error={errors.departmentId?.message}
         >
-          <Select id="cssd-issue-dept" invalid={!!errors.departmentId} disabled={departments.isPending} {...register("departmentId")}>
-            <option value="">{departments.isPending ? "Loading departments…" : "Choose a department"}</option>
-            {departments.data?.data.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
+          <Controller
+            control={control}
+            name="departmentId"
+            render={({ field }) => (
+              <DepartmentPicker
+                id="cssd-issue-dept"
+                invalid={!!errors.departmentId}
+                current={set.department ?? null}
+                placeholder="Choose a department"
+                value={field.value ?? ""}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                name={field.name}
+                ref={field.ref}
+              />
+            )}
+          />
         </Field>
         <Field label="Note (optional)" htmlFor="cssd-issue-note" hint="E.g. the theatre or case" error={errors.note?.message}>
           <Input id="cssd-issue-note" {...register("note")} />

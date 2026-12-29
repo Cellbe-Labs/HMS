@@ -35,7 +35,7 @@ vi.mock("@/features/staff", () => ({
     </select>
   ),
 }));
-vi.mock("@/features/settings", () => ({ useActiveDepartments: () => ({ data: { data: [] } }) }));
+vi.mock("@/features/settings", () => ({ DepartmentPicker: () => null }));
 
 const erDoctor = ["emergency.read", "emergency.register", "emergency.triage", "emergency.notes.write", "emergency.disposition"];
 

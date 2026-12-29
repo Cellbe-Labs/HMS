@@ -1,6 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
 import { CACHE } from "@/shared/lib/query-policy";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { settingsApi, type DepartmentBody, type IdFormatBody, type ServiceBody, type TaxBody } from "../api/settings-api";
@@ -60,13 +61,20 @@ export function useRemoveLogo() {
   return useLogoMutation(() => settingsApi.removeLogo());
 }
 
-export function useDepartments(query: DepartmentsQuery) {
-  return useQuery({ queryKey: settingsKeys.departmentList(query), queryFn: () => settingsApi.listDepartments(query), placeholderData: keepPreviousData, ...CACHE.master });
+export function useDepartments(query: DepartmentsQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: settingsKeys.departmentList(query),
+    queryFn: () => settingsApi.listDepartments(query),
+    placeholderData: keepPreviousData,
+    enabled: options.enabled ?? true,
+    ...CACHE.master,
+  });
 }
 
-// For pickers: every active department, sorted by name.
-export function useActiveDepartments() {
-  return useDepartments({ page: 1, pageSize: 100, isActive: true });
+// For pickers (see DepartmentPicker): one page of active departments matching what was typed,
+// fetched only once the list is opened.
+export function useDepartmentOptions({ search, enabled }: { search: string; enabled: boolean }) {
+  return useDepartments({ page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true, sort: "name", search: search || undefined }, { enabled });
 }
 
 export function useSaveDepartment() {

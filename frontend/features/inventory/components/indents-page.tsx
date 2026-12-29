@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
-import { useActiveDepartments } from "@/features/settings";
+import { DepartmentPicker } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
@@ -31,7 +31,6 @@ const EMPTY_LINE = { itemId: "", quantity: "" };
 // A ward or department asks the store for items. The store then issues them on the indent page.
 function RaiseIndentDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
-  const departments = useActiveDepartments();
   const raise = useRaiseIndent();
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -89,14 +88,22 @@ function RaiseIndentDialog({ open, onClose }: { open: boolean; onClose: () => vo
           </Alert>
         )}
         <Field label="For department" htmlFor="ind-dept" required error={errors.departmentId?.message}>
-          <Select id="ind-dept" invalid={!!errors.departmentId} {...register("departmentId")}>
-            <option value="">Choose the department</option>
-            {departments.data?.data.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
+          <Controller
+            control={control}
+            name="departmentId"
+            render={({ field }) => (
+              <DepartmentPicker
+                id="ind-dept"
+                invalid={!!errors.departmentId}
+                placeholder="Choose the department"
+                value={field.value ?? ""}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                name={field.name}
+                ref={field.ref}
+              />
+            )}
+          />
         </Field>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-label font-medium text-ink">Items</legend>

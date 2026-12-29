@@ -6,7 +6,7 @@ import { assetsApi } from "../api/assets-api";
 import { breakdown, schedule } from "../test-fixtures";
 import { RecordVisitDialog, ResolveBreakdownDialog } from "./dialogs";
 
-vi.mock("@/features/settings", () => ({ useActiveDepartments: () => ({ data: { data: [] } }) }));
+vi.mock("@/features/settings", () => ({ DepartmentPicker: () => null }));
 
 describe("ResolveBreakdownDialog", () => {
   it("resolves with the repair cost in paise and the version it loaded", async () => {

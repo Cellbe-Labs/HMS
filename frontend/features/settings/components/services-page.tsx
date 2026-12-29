@@ -8,7 +8,6 @@ import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Dialog } from "@/shared/components/dialog";
-import { Combobox } from "@/shared/components/combobox";
 import { Field, Input, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
@@ -19,13 +18,13 @@ import { applyApiErrors } from "@/shared/lib/forms";
 import { formatMoney, formatRate, minorToInput } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useActiveDepartments, useSaveService, useServices, useTaxes } from "../hooks/use-settings";
+import { DepartmentPicker } from "./department-picker";
+import { useSaveService, useServices, useTaxes } from "../hooks/use-settings";
 import { serviceSchema, type ServiceFormInput, type ServiceValues } from "../schemas/settings-schemas";
 import { SERVICE_CATEGORIES, SERVICE_CATEGORY_LABELS, type Service, type ServiceCategory } from "../types";
 
 function ServiceDialog({ service, open, onClose }: { service: Service | null; open: boolean; onClose: () => void }) {
   const save = useSaveService();
-  const departments = useActiveDepartments();
   const taxes = useTaxes();
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -124,20 +123,15 @@ function ServiceDialog({ service, open, onClose }: { service: Service | null; op
             control={control}
             name="departmentId"
             render={({ field }) => (
-              <Combobox
+              <DepartmentPicker
                 id="svc-dept"
                 invalid={!!errors.departmentId}
-                loading={departments.isPending}
-                placeholder="Type a department"
-                emptyMessage="No department matches."
-                options={[
-                  { value: "", label: "No department" },
-                  ...(departments.data?.data ?? []).map((d) => ({ value: d.id, label: d.name, caption: d.code })),
-                  ...(service?.department && !departments.data?.data.some((d) => d.id === service.department!.id)
-                    ? [{ value: service.department.id, label: `${service.department.name} (inactive)` }]
-                    : []),
-                ]}
-                {...field}
+                noneLabel="No department"
+                current={service?.department ?? null}
+                name={field.name}
+                ref={field.ref}
+                onBlur={field.onBlur}
+                onChange={field.onChange}
                 value={field.value ?? ""}
               />
             )}

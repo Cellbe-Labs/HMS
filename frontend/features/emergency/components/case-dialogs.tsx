@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { BedPicker } from "@/features/beds";
 import { usePatient } from "@/features/patients";
-import { useActiveDepartments } from "@/features/settings";
+import { DepartmentPicker } from "@/features/settings";
 import { DoctorPicker } from "@/features/staff";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
@@ -243,7 +243,6 @@ export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open
   const admit = useAdmitCase(c.id);
   // The bed picker offers only beds whose ward takes this patient (any ward while gender is unknown).
   const patient = usePatient(c.patientId);
-  const departments = useActiveDepartments();
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
@@ -301,17 +300,24 @@ export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open
           label="Department (optional)"
           htmlFor="er-dept"
           error={errors.departmentId?.message}
-          hint={departments.error ? "The list of departments could not load." : undefined}
           className="sm:col-span-2"
         >
-          <Select id="er-dept" invalid={!!errors.departmentId} {...register("departmentId")}>
-            <option value="">No department</option>
-            {departments.data?.data.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
+          <Controller
+            control={control}
+            name="departmentId"
+            render={({ field }) => (
+              <DepartmentPicker
+                id="er-dept"
+                noneLabel="No department"
+                invalid={!!errors.departmentId}
+                value={field.value ?? ""}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                name={field.name}
+                ref={field.ref}
+              />
+            )}
+          />
         </Field>
         <Field label="Reason for admission" htmlFor="er-reason" required error={errors.reason?.message} className="sm:col-span-2">
           <Input id="er-reason" invalid={!!errors.reason} {...register("reason")} />

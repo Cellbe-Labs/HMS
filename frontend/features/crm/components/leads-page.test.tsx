@@ -6,7 +6,7 @@ import { crmApi } from "../api/crm-api";
 import { lead } from "../test-fixtures";
 import { NewLeadDialog } from "./leads-page";
 
-vi.mock("@/features/settings", () => ({ useActiveDepartments: () => ({ data: { data: [] } }) }));
+vi.mock("@/features/settings", () => ({ DepartmentPicker: () => null }));
 
 const page = <T,>(data: T[]) => ({ data, meta: { page: 1, pageSize: 20, total: data.length } });
 

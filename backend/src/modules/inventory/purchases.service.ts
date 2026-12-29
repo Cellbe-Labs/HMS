@@ -10,6 +10,7 @@ import { settingsService } from '../settings/index.ts';
 import { inventoryRepository as repo } from './inventory.repository.ts';
 import { activeItems, assertLocation, hospitalToday, isoDate, scope, stamp, toDate } from './inventory.shared.ts';
 import { purchaseOrdersService } from './purchase-orders.service.ts';
+import type { PurchaseResponse, PurchaseSummaryResponse } from './inventory.responses.ts';
 import type { CreatePurchaseInput, CreateSupplierInput, ListPurchasesQuery, ListSuppliersQuery, UpdateSupplierInput } from './inventory.schemas.ts';
 
 const SUPPLIER_FIELDS = ['name', 'contactPerson', 'phone', 'email', 'gstin', 'address', 'city', 'state', 'postalCode', 'paymentTermsDays', 'leadTimeDays', 'notes', 'isActive'] as const;
@@ -88,7 +89,7 @@ export const purchasesService = {
   async listPurchases(ctx: AuthedContext, query: ListPurchasesQuery) {
     const { rows, total } = await repo.listPurchases(ctx.user.branchId, query);
     return toPage(
-      rows.map((p) => ({
+      rows.map((p): PurchaseSummaryResponse => ({
         id: p.id,
         purchaseNumber: p.purchaseNumber,
         supplier: p.supplier,
@@ -104,7 +105,7 @@ export const purchasesService = {
     );
   },
 
-  async getPurchase(ctx: AuthedContext, id: string) {
+  async getPurchase(ctx: AuthedContext, id: string): Promise<PurchaseResponse> {
     const purchase = await repo.findPurchase(ctx.user.branchId, id);
     if (!purchase) throw notFound('Goods received note');
     const names = await usersService.names(ctx, [purchase.createdBy]);

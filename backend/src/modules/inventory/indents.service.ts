@@ -8,6 +8,7 @@ import { usersService } from '../auth/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { inventoryRepository as repo } from './inventory.repository.ts';
 import { activeItems, allocateFirstExpiry, checkLowStock, hospitalToday, inDate, scope, stamp } from './inventory.shared.ts';
+import type { IndentResponse, IndentSummaryResponse } from './inventory.responses.ts';
 import type { CreateIndentInput, IssueIndentInput, ListIndentsQuery } from './inventory.schemas.ts';
 
 export const indentsService = {
@@ -20,7 +21,7 @@ export const indentsService = {
       usersService.names(ctx, rows.map((r) => r.requestedBy)),
     ]);
     return toPage(
-      rows.map((i) => ({
+      rows.map((i): IndentSummaryResponse => ({
         id: i.id,
         indentNumber: i.indentNumber,
         status: i.status,
@@ -39,7 +40,7 @@ export const indentsService = {
     );
   },
 
-  async getIndent(ctx: AuthedContext, id: string) {
+  async getIndent(ctx: AuthedContext, id: string): Promise<IndentResponse> {
     const indent = await repo.findIndent(ctx.user.branchId, id);
     if (!indent) throw notFound('Indent');
     const [departments, names] = await Promise.all([

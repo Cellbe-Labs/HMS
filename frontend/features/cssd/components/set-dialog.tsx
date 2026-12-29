@@ -2,12 +2,12 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
-import { useActiveDepartments } from "@/features/settings";
+import { Controller, useForm } from "react-hook-form";
+import { DepartmentPicker } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
-import { Checkbox, Field, Input, Select, Textarea } from "@/shared/components/field";
+import { Checkbox, Field, Input, Textarea } from "@/shared/components/field";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { toast } from "@/shared/lib/toast";
 import { useSaveSet } from "../hooks/use-cssd";
@@ -15,11 +15,11 @@ import { contentsToText, setSchema, toSetBody, type SetFormInput, type SetFormVa
 import type { CssdSet } from "../types";
 
 export function SetDialog({ set, onClose }: { set: CssdSet | null; onClose: () => void }) {
-  const departments = useActiveDepartments();
   const save = useSaveSet();
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
@@ -86,16 +86,24 @@ export function SetDialog({ set, onClose }: { set: CssdSet | null; onClose: () =
             label="Department"
             htmlFor="cssd-set-dept"
             hint="Where the set belongs"
-            error={errors.departmentId?.message ?? (departments.error ? "The departments could not load. Close and try again." : undefined)}
+            error={errors.departmentId?.message}
           >
-            <Select id="cssd-set-dept" disabled={departments.isPending} {...register("departmentId")}>
-              <option value="">{departments.isPending ? "Loading departments…" : "None"}</option>
-              {departments.data?.data.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
+            <Controller
+              control={control}
+              name="departmentId"
+              render={({ field }) => (
+                <DepartmentPicker
+                  id="cssd-set-dept"
+                  noneLabel="None"
+                  current={set?.department ?? null}
+                  value={field.value ?? ""}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  name={field.name}
+                  ref={field.ref}
+                />
+              )}
+            />
           </Field>
           <Field label="Sterile for (days)" htmlFor="cssd-set-days" required hint="After the cycle ends" error={errors.sterileDays?.message}>
             <Input id="cssd-set-days" inputMode="numeric" className="font-mono" invalid={!!errors.sterileDays} {...register("sterileDays")} />

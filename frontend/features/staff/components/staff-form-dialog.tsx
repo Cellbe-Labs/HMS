@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { roleNames, useUsers } from "@/features/auth";
-import { useActiveDepartments } from "@/features/settings";
+import { DepartmentPicker } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
@@ -27,7 +27,6 @@ export function StaffFormDialog({ staff, open, onClose }: { staff: StaffProfile 
   const router = useRouter();
   const create = useCreateStaff();
   const update = useUpdateStaff(staff?.id ?? "");
-  const departments = useActiveDepartments();
   const canSeeUsers = usePermission("users.read");
   // Searched on the server: a hospital can have more logins than one page holds.
   const [userSearch, setUserSearch] = useState("");
@@ -97,14 +96,16 @@ export function StaffFormDialog({ staff, open, onClose }: { staff: StaffProfile 
             control={control}
             name="departmentId"
             render={({ field: f }) => (
-              <Combobox
+              <DepartmentPicker
                 id="st-departmentId"
                 invalid={!!errors.departmentId}
-                loading={departments.isPending}
-                placeholder="Type a department"
-                emptyMessage="No department matches. Add it under Departments first."
-                options={[{ value: "", label: "None" }, ...(departments.data?.data ?? []).map((d) => ({ value: d.id, label: d.name, caption: d.code }))]}
-                {...f}
+                noneLabel="None"
+                current={staff?.department ?? null}
+                name={f.name}
+                ref={f.ref}
+                onBlur={f.onBlur}
+                onChange={f.onChange}
+                value={f.value ?? ""}
               />
             )}
           />

@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm, type Control } from "react-hook-form";
-import { useActiveDepartments } from "@/features/settings";
+import { DepartmentPicker } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Combobox } from "@/shared/components/combobox";
@@ -75,7 +75,6 @@ function ReferralSourcePicker({ control }: { control: Control<LeadFormInput, unk
 
 export function NewLeadDialog({ onClose }: { onClose: () => void }) {
   const create = useCreateLead();
-  const departments = useActiveDepartments();
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
@@ -140,14 +139,13 @@ export function NewLeadDialog({ onClose }: { onClose: () => void }) {
             <Input id="lead-interest" {...register("interest")} />
           </Field>
           <Field label="Department" htmlFor="lead-dept">
-            <Select id="lead-dept" {...register("departmentId")}>
-              <option value="">None</option>
-              {departments.data?.data.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
+            <Controller
+              control={control}
+              name="departmentId"
+              render={({ field }) => (
+                <DepartmentPicker id="lead-dept" noneLabel="None" value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} name={field.name} ref={field.ref} />
+              )}
+            />
           </Field>
           <Field label="Campaign" htmlFor="lead-campaign">
             <CampaignPicker control={control} />

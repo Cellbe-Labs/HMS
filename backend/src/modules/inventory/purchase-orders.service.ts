@@ -10,6 +10,7 @@ import { usersService } from '../auth/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { inventoryRepository as stock } from './inventory.repository.ts';
 import { purchaseOrdersRepository as repo } from './purchase-orders.repository.ts';
+import type { PurchaseOrderResponse, PurchaseOrderSummary, VendorReturnResponse, VendorReturnSummary } from './inventory.responses.ts';
 import type {
   CreatePurchaseOrderInput,
   CreateVendorReturnInput,
@@ -78,7 +79,7 @@ export const purchaseOrdersService = {
     const { rows, total } = await repo.listOrders(ctx.user.branchId, query);
     const names = await usersService.names(ctx, rows.map((r) => r.createdBy));
     return toPage(
-      rows.map(({ _count, expectedDate, ...o }) => ({
+      rows.map(({ _count, expectedDate, ...o }): PurchaseOrderSummary => ({
         id: o.id,
         poNumber: o.poNumber,
         supplier: o.supplier,
@@ -97,7 +98,7 @@ export const purchaseOrdersService = {
     );
   },
 
-  async getOrder(ctx: AuthedContext, id: string) {
+  async getOrder(ctx: AuthedContext, id: string): Promise<PurchaseOrderResponse> {
     const o = await loadOrder(ctx, id);
     const people = [o.createdBy, o.submittedBy, o.approvedBy, o.rejectedBy, o.cancelledBy];
     const names = await usersService.names(ctx, people);
@@ -293,7 +294,7 @@ export const purchaseOrdersService = {
   async listReturns(ctx: AuthedContext, query: ListVendorReturnsQuery) {
     const { rows, total } = await repo.listReturns(ctx.user.branchId, query);
     return toPage(
-      rows.map(({ _count, ...r }) => ({
+      rows.map(({ _count, ...r }): VendorReturnSummary => ({
         id: r.id,
         returnNumber: r.returnNumber,
         supplier: r.supplier,
@@ -308,7 +309,7 @@ export const purchaseOrdersService = {
     );
   },
 
-  async getReturn(ctx: AuthedContext, id: string) {
+  async getReturn(ctx: AuthedContext, id: string): Promise<VendorReturnResponse> {
     const r = await repo.findReturn(ctx.user.branchId, id);
     if (!r) throw notFound('Vendor return');
     const names = await usersService.names(ctx, [r.createdBy]);

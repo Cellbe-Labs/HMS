@@ -7,6 +7,7 @@ export { IdFormatsPage } from "./components/id-formats-page";
 export { DepartmentCountStat } from "./components/department-count-stat";
 export { PublicHomePage } from "./components/public-home-page";
 export { PublicSiteLayout, type SiteLink } from "./components/public-site-layout";
-export { useDepartments, useActiveDepartments, usePublicHospital, useTaxes, useHospital, useServices } from "./hooks/use-settings";
+export { useDepartments, usePublicHospital, useTaxes, useHospital, useServices } from "./hooks/use-settings";
+export { DepartmentPicker } from "./components/department-picker";
 export { AllServices } from "./components/all-services";
 export type { Department, Hospital, Service, ServiceCategory, Tax } from "./types";

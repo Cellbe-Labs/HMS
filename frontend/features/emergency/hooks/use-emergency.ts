@@ -10,6 +10,7 @@ import type { CasesQuery, EmergencyCaseDetail, MlcRegisterQuery, NurseTasksQuery
 
 export const emergencyKeys = {
   all: ["emergency"] as const,
+  summary: ["emergency", "summary"] as const,
   cases: ["emergency", "cases"] as const,
   caseList: (query: CasesQuery) => ["emergency", "cases", "list", query] as const,
   case: (id: string) => ["emergency", "cases", id] as const,
@@ -23,7 +24,7 @@ export const emergencyKeys = {
 
 // Counts for the board header, from the server, so they cover every open case.
 export function useEmergencySummary() {
-  return useQuery({ queryKey: [...emergencyKeys.all, "summary"] as const, queryFn: emergencyApi.summary, ...CACHE.live(POLL.board), refetchOnWindowFocus: false });
+  return useQuery({ queryKey: emergencyKeys.summary, queryFn: emergencyApi.summary, ...CACHE.live(POLL.board), refetchOnWindowFocus: false });
 }
 
 export function useEmergencyCases(query: CasesQuery) {
@@ -57,6 +58,7 @@ export function useCreateCase() {
       idem.reset();
       queryClient.setQueryData(emergencyKeys.case(c.id), c);
       queryClient.invalidateQueries({ queryKey: emergencyKeys.cases });
+      queryClient.invalidateQueries({ queryKey: emergencyKeys.summary });
     },
   });
 }
@@ -71,6 +73,7 @@ function useCaseMutation<V>(send: (vars: V, idempotencyKey: string) => Promise<E
       idem.reset();
       queryClient.setQueryData(emergencyKeys.case(c.id), c);
       queryClient.invalidateQueries({ queryKey: emergencyKeys.cases });
+      queryClient.invalidateQueries({ queryKey: emergencyKeys.summary });
       for (const root of alsoChanges) queryClient.invalidateQueries({ queryKey: [root] });
     },
   });
@@ -135,6 +138,7 @@ function useMlcMutation<V>(caseId: string, send: (vars: V, idempotencyKey: strin
       queryClient.invalidateQueries({ queryKey: emergencyKeys.mlc(caseId) });
       queryClient.invalidateQueries({ queryKey: emergencyKeys.mlcs });
       queryClient.invalidateQueries({ queryKey: emergencyKeys.cases });
+      queryClient.invalidateQueries({ queryKey: emergencyKeys.summary });
     },
     meta: { invalidates: [emergencyKeys.mlc(caseId)] },
   });

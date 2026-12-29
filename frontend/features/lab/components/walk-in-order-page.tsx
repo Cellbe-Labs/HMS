@@ -36,14 +36,18 @@ export function WalkInOrderPage() {
     search: patientSearch.trim() || undefined,
   });
 
-  const testsQuery = useLabTests({
-    page: 1,
-    pageSize: PICKER_PAGE_SIZE,
-    isActive: true,
-    search: debouncedTestSearch || undefined,
-  });
+  // Tests and packages are read only once a patient is chosen (not when the page opens), 20 at a time,
+  // and narrowed by the filter box.
+  const picking = !!selectedPatient;
+  const testsQuery = useLabTests(
+    { page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true, search: debouncedTestSearch || undefined },
+    { enabled: picking },
+  );
 
-  const packagesQuery = useLabPackages({ page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true });
+  const packagesQuery = useLabPackages(
+    { page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true, search: debouncedTestSearch || undefined },
+    { enabled: picking },
+  );
   const [selectedPackages, setSelectedPackages] = useState<LabPackage[]>([]);
 
   const createOrderMutation = useCreateLabOrder();
@@ -150,7 +154,7 @@ export function WalkInOrderPage() {
         </div>
 
         {/* Packages: several tests at one package price */}
-        {activePackages.length > 0 && (
+        {picking && activePackages.length > 0 && (
           <div className="rounded-lg border border-border bg-surface p-5 space-y-4">
             <h3 className="text-section-title font-semibold text-ink">2. Packages (optional)</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -186,6 +190,7 @@ export function WalkInOrderPage() {
         )}
 
         {/* Step 2: Test Selection */}
+        {picking && (
         <div className="rounded-lg border border-border bg-surface p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h3 className="text-section-title font-semibold text-ink">{activePackages.length > 0 ? "3. Single tests" : "2. Select Lab Tests"}</h3>
@@ -194,7 +199,8 @@ export function WalkInOrderPage() {
                 type="search"
                 value={testSearch}
                 onChange={(e) => setTestSearch(e.target.value)}
-                placeholder="Filter tests…"
+                placeholder="Filter tests and packages…"
+                aria-label="Filter tests and packages"
                 className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-label text-ink focus:border-primary focus:outline-none"
               />
             </div>
@@ -242,7 +248,14 @@ export function WalkInOrderPage() {
               );
             })}
           </div>
+          {testsQuery.isPending && <p className="text-caption text-ink-muted">Finding tests…</p>}
+          {testsQuery.isError && (
+            <Alert tone="critical" title="Tests could not load">
+              {testsQuery.error.message}
+            </Alert>
+          )}
         </div>
+        )}
 
         {/* Step 3: Order Summary & Draft Bill Note */}
         <div className="rounded-lg border border-border bg-surface p-5 space-y-4">
