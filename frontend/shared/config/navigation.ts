@@ -126,6 +126,7 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/patients/new", label: "Register patient", icon: UserPlus, description: "Give a new patient an MRN and card", permission: "patients.create" },
       { href: "/appointments/new", label: "Book a visit", icon: CalendarPlus, description: "A time with a doctor, or a walk-in for today", permission: "appointments.book" },
       { href: "/appointments/quick", label: "Quick booking", icon: Phone, description: "Phone bookings without a record; register them on arrival", permission: "appointments.book" },
+      { href: "/appointments/my-opd", label: "My OPD", icon: Stethoscope, description: "Start, pause or end your OPD for today", permission: "appointments.session.run" },
       { href: "/appointments", label: "Today's queue", icon: ListOrdered, description: "Appointments and walk-ins in token order, check in and call in", permission: "appointments.read" },
       { href: "/opd", label: "OPD visits", icon: ClipboardCheck, description: "Consultations, prescriptions, orders and bills", permission: "opd.visits.list" },
       { href: "/patients/duplicates", label: "Duplicate records", icon: Copy, description: "Records that may be the same person, and merging them", permission: "patients.merge" },

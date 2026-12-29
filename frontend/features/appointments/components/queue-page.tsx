@@ -3,6 +3,7 @@
 import { CalendarPlus, Megaphone, MonitorPlay } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { useMyStaffProfile } from "@/features/staff";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { Combobox } from "@/shared/components/combobox";
@@ -19,10 +20,9 @@ import { useAppointments, useAppointmentSummary, useCallNext, useDoctorDays } fr
 import { APPOINTMENT_STATUS, APPOINTMENT_STATUSES, type AppointmentStatus } from "../types";
 import { AppointmentsTable } from "./appointments-table";
 import { DOCTOR_PRESENCE } from "./doctor-presence-pill";
-import { DoctorsTodayList } from "./doctors-today";
-import { MyOpdCard } from "./opd-session-controls";
 import { OPD_SESSION } from "./opd-session-pill";
 
+const ALL_DOCTORS = "all";
 const noSubscribe = () => () => {};
 const dayFromUrl = () => new URLSearchParams(window.location.search).get("date") ?? "";
 
@@ -38,16 +38,20 @@ export function QueuePage() {
   const today = useSyncExternalStore(noSubscribe, () => todayIn(hospital.timezone), () => "");
   const linked = useSyncExternalStore(noSubscribe, dayFromUrl, () => "");
   const queue = useListState({ pageSize: 50, filters: { date: "", doctorId: "", status: "" } });
-  const { doctorId, status } = queue.filters;
+  const { status } = queue.filters;
+  // A doctor starts on their own patients; "All doctors" or another doctor is their choice.
+  const mine = useMyStaffProfile();
+  const myDoctorId = canConsult && mine.data?.staffType === "DOCTOR" ? mine.data.id : "";
+  const picked = queue.filters.doctorId;
+  const doctorId = picked === ALL_DOCTORS ? "" : picked || myDoctorId;
   const date = queue.filters.date || linked || today;
   const isToday = date === today;
   const doctors = useDoctorDays(date, undefined, { live: isToday });
-  const canRunOwn = usePermission("appointments.session.run");
   const list = useAppointments(
     { page: queue.page, pageSize: 50, date, doctorId: doctorId || undefined, status: (status || undefined) as AppointmentStatus | undefined },
-    { live: isToday, enabled: date !== "" },
+    { live: isToday, enabled: date !== "" && !mine.isPending },
   );
-  const summary = useAppointmentSummary({ date, doctorId: doctorId || undefined }, { live: isToday, enabled: date !== "" });
+  const summary = useAppointmentSummary({ date, doctorId: doctorId || undefined }, { live: isToday, enabled: date !== "" && !mine.isPending });
   const counts: Record<string, number> = summary.data
     ? { BOOKED: summary.data.booked, CHECKED_IN: summary.data.checkedIn, IN_CONSULTATION: summary.data.inConsultation, COMPLETED: summary.data.completed, NO_SHOW: summary.data.noShow, CANCELLED: summary.data.cancelled }
     : {};
@@ -93,8 +97,6 @@ export function QueuePage() {
         <StatCard label="Still to come" loading={summary.isPending} value={count("BOOKED")} meta="Booked, not checked in" />
         <StatCard label="Seen" loading={summary.isPending} value={count("COMPLETED")} meta={`${count("NO_SHOW")} did not come`} />
       </section>
-      {isToday && canRunOwn && <MyOpdCard />}
-      {isToday && <DoctorsTodayList date={date} />}
       <AppointmentsTable
         caption="Appointments"
         appointments={list.data?.data}
@@ -117,13 +119,13 @@ export function QueuePage() {
               <Combobox
                 id="queue-doctor"
                 className="max-w-64"
-                value={doctorId}
+                value={doctorId || ALL_DOCTORS}
                 onChange={(v) => queue.setFilter("doctorId", v)}
                 loading={doctors.isPending}
                 placeholder="All doctors"
                 emptyMessage="No doctor matches."
                 options={[
-                  { value: "", label: "All doctors" },
+                  { value: ALL_DOCTORS, label: "All doctors" },
                   ...(doctors.data ?? []).map((d) => ({
                     value: d.id,
                     label: d.fullName,
