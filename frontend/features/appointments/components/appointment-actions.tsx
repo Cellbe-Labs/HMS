@@ -33,14 +33,7 @@ import { DatePicker } from "@/shared/components/date-picker";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDateTime, formatDay } from "@/shared/lib/format";
 import { toast } from "@/shared/lib/toast";
-import {
-  useAssignDoctor,
-  useChangeStatus,
-  useDoctorDays,
-  useQueueMove,
-  useReschedule,
-  useSendReminder,
-} from "../hooks/use-appointments";
+import { useAssignDoctor, useChangeStatus, useDoctorDays, useQueueMove, useReschedule, useSendReminder } from "../hooks/use-appointments";
 import { cancelSchema } from "../schemas/appointment-schemas";
 import type { Appointment, StatusTarget } from "../types";
 import { SlotPicker } from "./slot-picker";
@@ -58,15 +51,7 @@ const DONE_WORDS: Record<StatusTarget, string> = {
   CANCELLED: "cancelled",
 };
 
-function CancelDialog({
-  appointment,
-  open,
-  onClose,
-}: {
-  appointment: Appointment;
-  open: boolean;
-  onClose: () => void;
-}) {
+function CancelDialog({ appointment, open, onClose }: { appointment: Appointment; open: boolean; onClose: () => void }) {
   const change = useChangeStatus();
   const {
     register,
@@ -98,12 +83,7 @@ function CancelDialog({
           <Button variant="secondary" onClick={onClose}>
             Keep it
           </Button>
-          <Button
-            variant="danger"
-            type="submit"
-            form="appt-cancel-form"
-            disabled={change.isPending}
-          >
+          <Button variant="danger" type="submit" form="appt-cancel-form" disabled={change.isPending}>
             Cancel appointment
           </Button>
         </>
@@ -123,15 +103,7 @@ function CancelDialog({
   );
 }
 
-function RescheduleDialog({
-  appointment,
-  open,
-  onClose,
-}: {
-  appointment: Appointment;
-  open: boolean;
-  onClose: () => void;
-}) {
+function RescheduleDialog({ appointment, open, onClose }: { appointment: Appointment; open: boolean; onClose: () => void }) {
   const reschedule = useReschedule();
   const [date, setDate] = useState(appointment.date);
   const [time, setTime] = useState("");
@@ -187,29 +159,14 @@ function RescheduleDialog({
             }}
           />
         </Field>
-        {date && (
-          <SlotPicker
-            doctorId={appointment.doctor.id ?? ""}
-            date={date}
-            value={time}
-            onChange={setTime}
-          />
-        )}
+        {date && <SlotPicker doctorId={appointment.doctor.id ?? ""} date={date} value={time} onChange={setTime} />}
       </div>
     </Dialog>
   );
 }
 
 // A phone booking with no doctor: the desk picks one (and a time, if the caller wants one).
-function AssignDoctorDialog({
-  appointment,
-  open,
-  onClose,
-}: {
-  appointment: Appointment;
-  open: boolean;
-  onClose: () => void;
-}) {
+function AssignDoctorDialog({ appointment, open, onClose }: { appointment: Appointment; open: boolean; onClose: () => void }) {
   const assign = useAssignDoctor();
   const doctors = useDoctorDays(appointment.date);
   const [doctorId, setDoctorId] = useState("");
@@ -273,9 +230,7 @@ function AssignDoctorDialog({
             }))}
           />
         </Field>
-        {doctorId && (
-          <SlotPicker doctorId={doctorId} date={appointment.date} value={time} onChange={setTime} />
-        )}
+        {doctorId && <SlotPicker doctorId={doctorId} date={appointment.date} value={time} onChange={setTime} />}
       </div>
     </Dialog>
   );
@@ -283,13 +238,7 @@ function AssignDoctorDialog({
 
 // The next steps for one appointment, as buttons, for the people allowed to take them: the desk
 // checks in, moves, cancels and marks no-shows; the doctor calls in and completes.
-export function AppointmentActions({
-  appointment,
-  onHasRecord,
-}: {
-  appointment: Appointment;
-  onHasRecord?: (a: Appointment) => void;
-}) {
+export function AppointmentActions({ appointment, onHasRecord }: { appointment: Appointment; onHasRecord?: (a: Appointment) => void }) {
   const canBook = usePermission("appointments.book");
   const canConsult = usePermission("appointments.consult");
   const canOpdConsult = usePermission("opd.consult");
@@ -302,28 +251,25 @@ export function AppointmentActions({
   const [editingLink, setEditingLink] = useState(false);
   const a = appointment;
   const step = (status: StatusTarget) =>
-    change.mutate(
-      { id: a.id, status, reason: null, version: a.version },
-      { onSuccess: () => toast(`Token ${a.tokenNumber} ${DONE_WORDS[status]}`) },
-    );
+    change.mutate({ id: a.id, status, reason: null, version: a.version }, { onSuccess: () => toast(`Token ${a.tokenNumber} ${DONE_WORDS[status]}`) });
   // When the row was shown: "Did not come" appears once the slot time has passed (the API checks too).
   const [shownAt] = useState(() => Date.now());
   const past = a.startAt !== null && new Date(a.startAt).getTime() < shownAt;
+  // The slip is a front desk job (it carries the token for the patient), so doctors do not see it.
+  const showSlip = canBook && a.status !== "CANCELLED";
+  const showVideoLink =
+    a.mode === "TELECONSULT" && (a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION") && (canBook || canConsult);
+  const showDeskExtras = canBook && (a.status === "BOOKED" || a.status === "CHECKED_IN");
+  // No extras, no divider: a doctor's row is just the one main step.
+  const hasExtras = showSlip || showVideoLink || showDeskExtras;
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
-      {a.mode === "TELECONSULT" &&
-        a.videoLink &&
-        (a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION") && (
-          <a
-            href={a.videoLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClass("secondary", "sm")}
-          >
-            <Video size={16} aria-hidden /> Join video
-          </a>
-        )}
+      {a.mode === "TELECONSULT" && a.videoLink && (a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION") && (
+        <a href={a.videoLink} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary", "sm")}>
+          <Video size={16} aria-hidden /> Join video
+        </a>
+      )}
       {a.status === "BOOKED" && canBook && (
         <>
           {!a.doctor.id && (
@@ -352,11 +298,7 @@ export function AppointmentActions({
         </>
       )}
       {a.status === "CHECKED_IN" && canBook && (
-        <span
-          className="flex gap-0.5"
-          role="group"
-          aria-label={`Move token ${a.tokenNumber} in the line`}
-        >
+        <span className="flex gap-0.5" role="group" aria-label={`Move token ${a.tokenNumber} in the line`}>
           {(
             [
               ["FRONT", "Move to front", ChevronsUp],
@@ -372,10 +314,7 @@ export function AppointmentActions({
               title={label}
               disabled={move.isPending}
               onClick={() =>
-                move.mutate(
-                  { id: a.id, move: m, version: a.version },
-                  { onSuccess: () => toast(`Token ${a.tokenNumber}: ${label.toLowerCase()}`) },
-                )
+                move.mutate({ id: a.id, move: m, version: a.version }, { onSuccess: () => toast(`Token ${a.tokenNumber}: ${label.toLowerCase()}`) })
               }
             >
               <Icon size={16} aria-hidden />
@@ -400,14 +339,9 @@ export function AppointmentActions({
         ) : null)}
 
       {/* Quiet extras: icons with a name on hover and for screen readers. */}
-      <span
-        className="ml-1 flex items-center gap-0.5 border-l border-border pl-1.5"
-        role="group"
-        aria-label={`More for token ${a.tokenNumber}`}
-      >
-        {a.mode === "TELECONSULT" &&
-          (a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION") &&
-          (canBook || canConsult) && (
+      {hasExtras && (
+        <span className="ml-1 flex items-center gap-0.5 border-l border-border pl-1.5" role="group" aria-label={`More for token ${a.tokenNumber}`}>
+          {showVideoLink && (
             <button
               type="button"
               className={iconButton}
@@ -418,88 +352,66 @@ export function AppointmentActions({
               <Link2 size={16} aria-hidden />
             </button>
           )}
-        {a.status !== "CANCELLED" && (
-          <Link
-            href={`/appointments/${a.id}/slip`}
-            className={iconButton}
-            aria-label="Print slip"
-            title="Print slip"
-          >
-            <Printer size={16} aria-hidden />
-          </Link>
-        )}
-        {a.status === "BOOKED" && canBook && (
-          <>
+          {showSlip && (
+            <Link href={`/appointments/${a.id}/slip`} className={iconButton} aria-label="Print slip" title="Print slip">
+              <Printer size={16} aria-hidden />
+            </Link>
+          )}
+          {a.status === "BOOKED" && canBook && (
+            <>
+              <button
+                type="button"
+                className={iconButton}
+                disabled={remind.isPending}
+                aria-label={a.remindedAt ? "Remind again" : "Send reminder"}
+                title={a.remindedAt ? `Remind again (last reminded ${formatDateTime(a.remindedAt)})` : "Send reminder"}
+                onClick={() =>
+                  remind.mutate(a.id, {
+                    onSuccess: () => toast(`Reminder queued for token ${a.tokenNumber}`),
+                  })
+                }
+              >
+                {a.remindedAt ? <BellRing size={16} aria-hidden /> : <Bell size={16} aria-hidden />}
+              </button>
+              {a.doctor.id && (
+                <button type="button" className={iconButton} aria-label="Move to another time" title="Move to another time" onClick={() => setMoving(true)}>
+                  <CalendarClock size={16} aria-hidden />
+                </button>
+              )}
+              {past && (
+                <button
+                  type="button"
+                  className={iconButton}
+                  disabled={change.isPending}
+                  aria-label="Did not come"
+                  title="Did not come"
+                  onClick={() => step("NO_SHOW")}
+                >
+                  <UserX size={16} aria-hidden />
+                </button>
+              )}
+            </>
+          )}
+          {showDeskExtras && (
             <button
               type="button"
-              className={iconButton}
-              disabled={remind.isPending}
-              aria-label={a.remindedAt ? "Remind again" : "Send reminder"}
-              title={
-                a.remindedAt
-                  ? `Remind again (last reminded ${formatDateTime(a.remindedAt)})`
-                  : "Send reminder"
-              }
-              onClick={() =>
-                remind.mutate(a.id, {
-                  onSuccess: () => toast(`Reminder queued for token ${a.tokenNumber}`),
-                })
-              }
+              className={`${iconButton} hover:!bg-critical-soft hover:!text-critical`}
+              aria-label="Cancel appointment"
+              title="Cancel appointment"
+              onClick={() => setCancelling(true)}
             >
-              {a.remindedAt ? <BellRing size={16} aria-hidden /> : <Bell size={16} aria-hidden />}
+              <X size={16} aria-hidden />
             </button>
-            {a.doctor.id && (
-              <button
-                type="button"
-                className={iconButton}
-                aria-label="Move to another time"
-                title="Move to another time"
-                onClick={() => setMoving(true)}
-              >
-                <CalendarClock size={16} aria-hidden />
-              </button>
-            )}
-            {past && (
-              <button
-                type="button"
-                className={iconButton}
-                disabled={change.isPending}
-                aria-label="Did not come"
-                title="Did not come"
-                onClick={() => step("NO_SHOW")}
-              >
-                <UserX size={16} aria-hidden />
-              </button>
-            )}
-          </>
-        )}
-        {(a.status === "BOOKED" || a.status === "CHECKED_IN") && canBook && (
-          <button
-            type="button"
-            className={`${iconButton} hover:!bg-critical-soft hover:!text-critical`}
-            aria-label="Cancel appointment"
-            title="Cancel appointment"
-            onClick={() => setCancelling(true)}
-          >
-            <X size={16} aria-hidden />
-          </button>
-        )}
-      </span>
-      {(change.error ?? remind.error ?? move.error) && (
-        <span className="basis-full text-right text-caption text-critical">
-          {(change.error ?? remind.error ?? move.error)!.message}
+          )}
         </span>
       )}
+      {(change.error ?? remind.error ?? move.error) && (
+        <span className="basis-full text-right text-caption text-critical">{(change.error ?? remind.error ?? move.error)!.message}</span>
+      )}
       <CancelDialog appointment={a} open={cancelling} onClose={() => setCancelling(false)} />
-      {a.mode === "TELECONSULT" && (
-        <VideoLinkDialog appointment={a} open={editingLink} onClose={() => setEditingLink(false)} />
-      )}
-      {a.status === "BOOKED" && !a.doctor.id && (
-        <AssignDoctorDialog appointment={a} open={assigning} onClose={() => setAssigning(false)} />
-      )}
-      {a.status === "BOOKED" && a.doctor.id && (
-        <RescheduleDialog appointment={a} open={moving} onClose={() => setMoving(false)} />
-      )}
+      {a.mode === "TELECONSULT" && <VideoLinkDialog appointment={a} open={editingLink} onClose={() => setEditingLink(false)} />}
+      {a.status === "BOOKED" && !a.doctor.id && <AssignDoctorDialog appointment={a} open={assigning} onClose={() => setAssigning(false)} />}
+      {a.status === "BOOKED" && a.doctor.id && <RescheduleDialog appointment={a} open={moving} onClose={() => setMoving(false)} />}
     </div>
   );
 }
