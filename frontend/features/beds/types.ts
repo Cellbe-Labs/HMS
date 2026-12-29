@@ -75,6 +75,16 @@ export interface RoomSummary {
   bedCount: number;
 }
 
+export interface BedBoardSummaryResponse {
+  total: number;
+  free: number;
+  occupied: number;
+  cleaning: number;
+  reserved: number;
+  blocked: number;
+  floors: { key: string; name: string; free: number; total: number; wards: { wardId: string; wardName: string; free: number; total: number }[] }[];
+}
+
 export interface BedFloor {
   id: string;
   name: string;

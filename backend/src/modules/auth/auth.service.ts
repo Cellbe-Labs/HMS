@@ -5,7 +5,7 @@ import { AppError, badRequest, unauthorized } from '../../common/errors.ts';
 import type { AuthedContext, RequestContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import { settingsService } from '../settings/index.ts';
-import { authRepository as repo } from './auth.repository.ts';
+import { authRepository as repo, type MeUser } from './auth.repository.ts';
 import type { ChangePasswordInput, LoginInput } from './auth.schemas.ts';
 import { hashPassword, temporaryPasswordExpiresAt, verifyPassword } from './passwords.ts';
 import { forgetSessions, forgetUser } from './session-cache.ts';
@@ -69,6 +69,13 @@ async function issueTokens(ctx: RequestContext, userId: string, familyId: string
     db,
   );
   return { accessToken: signAccessToken(userId, familyId), refreshToken, sessionExpiresAt };
+}
+
+// GET /auth/me body (openapi MeResponse).
+export interface MeResponse {
+  user: MeUser;
+  permissions: string[];
+  hospital: { name: string; timezone: string; currency: string; sessionIdleMinutes: number };
 }
 
 export const authService = {
@@ -202,16 +209,16 @@ export const authService = {
   },
 
   // The logged-in user, their permissions and the hospital rules the web app needs.
-  async me(ctx: AuthedContext) {
+  async me(ctx: AuthedContext): Promise<MeResponse> {
     const [user, hospital] = await Promise.all([
-      repo.findUser(ctx.user.hospitalId, ctx.user.id),
+      repo.findMe(ctx.user.hospitalId, ctx.user.id),
       settingsService.getHospitalSummary(ctx.user.hospitalId),
     ]);
     if (!user) throw sessionExpired();
     return {
       user,
       permissions: [...ctx.user.permissions].sort(),
-      hospital,
+      hospital: { name: hospital.name, timezone: hospital.timezone, currency: hospital.currency, sessionIdleMinutes: hospital.sessionIdleMinutes },
     };
   },
 

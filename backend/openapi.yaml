@@ -65,6 +65,19 @@ tags:
   - name: System admin
 
 paths:
+  /live:
+    get:
+      summary: Liveness check (no database)
+      description: Served at /api/live, outside /api/v1. Use /api/health for readiness.
+      servers:
+        - url: /api
+      security: []
+      responses:
+        '200':
+          description: The process is running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LiveResponse' }
   /auth/login:
     post:
       tags: [ Auth ]
@@ -150,7 +163,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { $ref: '#/components/schemas/Me' }
+                  data: { $ref: '#/components/schemas/MeResponse' }
         '401': { $ref: '#/components/responses/Error' }
 
   /auth/change-password:
@@ -246,7 +259,7 @@ paths:
                   - $ref: '#/components/schemas/PageMeta'
                   - type: object
                     properties:
-                      data: { type: array, items: { $ref: '#/components/schemas/User' } }
+                      data: { type: array, items: { $ref: '#/components/schemas/UserSummary' } }
         '403': { $ref: '#/components/responses/Error' }
     post:
       tags: [ Users ]
@@ -1608,6 +1621,25 @@ paths:
                   data: { $ref: '#/components/schemas/StaffProfile' }
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
+
+  /staff/by-user/{userId}:
+    get:
+      tags: [ Staff ]
+      summary: The staff member who uses a login
+      description: 'Permission: staff.read. 404 when the login is not linked to a staff member.'
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/StaffByUserResponse' }
+        '404': { $ref: '#/components/responses/Error' }
 
   /staff/me:
     get:
@@ -3126,6 +3158,7 @@ paths:
         - { name: doctorId, in: query, schema: { type: string, format: uuid } }
         - { name: patientId, in: query, schema: { type: string, format: uuid } }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/AppointmentStatus' } }
+        - { name: phoned, in: query, description: 'true: only phone bookings and people with no record yet.', schema: { type: string, enum: [ 'true', 'false' ] } }
       responses:
         '200':
           description: OK
@@ -3508,6 +3541,25 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+
+  /appointments/summary:
+    get:
+      tags: [ Appointments ]
+      summary: One day's appointment counts per status
+      description: 'Permission: appointments.read. Counts only, over every appointment of the day (not a page). date defaults to today in the hospital time zone.'
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: doctorId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/AppointmentSummaryResponse' }
 
   /appointments/queue-board:
     get:
@@ -4977,6 +5029,22 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/BedDetail' }
 
+  /beds/summary:
+    get:
+      tags: [ Beds ]
+      summary: Bed board counts by state, floor and ward
+      description: 'Permission: beds.read. Counts every bed of the branch; a bed switched off in setup counts as blocked.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/BedBoardSummaryResponse' }
+
   /beds/floors:
     get:
       tags: [ Beds ]
@@ -5331,6 +5399,22 @@ paths:
   # ============================================================================
   # IPD: Inpatient Stay
   # ============================================================================
+
+  /ipd/admissions/summary:
+    get:
+      tags: [ IPD ]
+      summary: Admission counts by status
+      description: 'Permission: ipd.read.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/IpdAdmissionsSummaryResponse' }
 
   /ipd/admissions:
     get:
@@ -5747,6 +5831,22 @@ paths:
   # ============================================================================
   # Emergency Department
   # ============================================================================
+
+  /emergency/summary:
+    get:
+      tags: [ Emergency ]
+      summary: Open emergency cases and how many are past their target
+      description: 'Permission: emergency.read.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/EmergencySummaryResponse' }
 
   /emergency/cases:
     get:
@@ -6193,6 +6293,23 @@ paths:
   # Days are in the hospital's time zone. Each report has an /export twin that sends the same
   # report as an Excel workbook.
 
+  /reports/dashboard-summary:
+    get:
+      tags: [ Reports ]
+      summary: The staff home numbers and newest patients in one call
+      description: 'Any signed-in user. Each section is left out when the caller lacks its permission (patients: patients.read with reports.read or mis.read; staff: staff.read with staff.manage, reports.read or mis.read; inventory: inventory.read with a purchasing permission; users: users.read; recentPatients: patients.read and patients.create).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/DashboardSummaryResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+
   /reports/daily-summary:
     get:
       tags: [ Reports ]
@@ -6490,13 +6607,7 @@ paths:
                 type: object
                 required: [ data ]
                 properties:
-                  data:
-                    type: object
-                    required: [ freeBeds, totalBeds, visitorsInside ]
-                    properties:
-                      freeBeds: { type: integer }
-                      totalBeds: { type: integer }
-                      visitorsInside: { type: integer }
+                  data: { $ref: '#/components/schemas/FrontdeskSummaryResponse' }
   /frontdesk/beds:
     get:
       tags: [ Front desk ]
@@ -13691,6 +13802,21 @@ paths:
             application/json:
               schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/HrAttendance' } } }
         '422': { $ref: '#/components/responses/Error' }
+  /hr/me/attendance/today:
+    get:
+      tags: [ HR ]
+      summary: Your check-in state today, without the month
+      description: 'Permission: hr.attendance.self. data is null when the login has no staff profile (no error). An open check-in from last night still counts as open.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { allOf: [ { $ref: '#/components/schemas/AttendanceTodayResponse' } ], nullable: true }
   /hr/me/attendance:
     get:
       tags: [ HR ]
@@ -15458,6 +15584,11 @@ components:
               data: { $ref: '#/components/schemas/RadiologyOrder' }
 
   schemas:
+    LiveResponse:
+      type: object
+      required: [ status ]
+      properties:
+        status: { type: string, enum: [ ok ] }
     Error:
       type: object
       required: [ code, message, details ]
@@ -15655,12 +15786,27 @@ components:
         key: { type: string, example: nurse }
         name: { type: string, example: Nurse }
 
+    UserSummary:
+      type: object
+      description: One row of the users list; GET /users/{id} returns the full User.
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        phone: { type: [ string, 'null' ] }
+        isActive: { type: boolean }
+        mustChangePassword: { type: boolean }
+        lastLoginAt: { type: [ string, 'null' ], format: date-time }
+        lockedUntil: { type: [ string, 'null' ], format: date-time }
+        temporaryPasswordExpiresAt: { type: [ string, 'null' ], format: date-time }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/RoleRef' }
+
     User:
       type: object
       properties:
         id: { type: string, format: uuid }
-        hospitalId: { type: string, format: uuid }
-        branchId: { type: string, format: uuid }
         email: { type: string, format: email }
         fullName: { type: string }
         phone: { type: [ string, 'null' ] }
@@ -15699,19 +15845,27 @@ components:
           minimum: 1
           description: Goes up by one on every save. Send it back when editing.
 
-    Me:
+    MeResponse:
       type: object
       properties:
-        user: { $ref: '#/components/schemas/User' }
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            fullName: { type: string }
+            email: { type: string, format: email }
+            phone: { type: [ string, 'null' ] }
+            lastLoginAt: { type: [ string, 'null' ], format: date-time }
+            passwordChangedAt: { type: [ string, 'null' ], format: date-time }
+            mustChangePassword: { type: boolean }
+            roles: { type: array, items: { $ref: '#/components/schemas/RoleRef' } }
         permissions: { type: array, items: { type: string } }
         hospital:
           type: object
           properties:
-            id: { type: string, format: uuid }
             name: { type: string }
             timezone: { type: string, example: Asia/Kolkata }
             currency: { type: string, example: INR }
-            country: { type: string, example: IN }
             sessionIdleMinutes: { type: integer, example: 15 }
 
     Role:
@@ -16571,6 +16725,9 @@ components:
         - $ref: '#/components/schemas/InventoryItem'
         - type: object
           properties:
+            expiredUnits: { type: integer, description: Units in batches already past expiry }
+            expiredBatches: { type: integer, description: Batches already past expiry }
+            stockValueMinor: { type: integer, description: Stock at cost, in paise }
             batches:
               type: array
               description: Batches with stock left, in the order they are issued (earliest expiry first)
@@ -16873,6 +17030,7 @@ components:
               items: { type: integer }
               units: { type: integer }
               valueMinor: { type: integer }
+        reorderEstimatedTotalMinor: { type: integer, description: Sum of the estimated costs of the reorder list, in paise }
         outOfStock: { type: integer }
         needToOrder: { type: integer }
         expired: { type: integer, description: Batches past expiry still in stock }
@@ -17347,6 +17505,75 @@ components:
       type: string
       enum: [ IN_PERSON, TELECONSULT ]
 
+    FrontdeskSummaryResponse:
+      type: object
+      required: [ freeBeds, totalBeds, visitorsInside, doctorsToday, doctorsIn ]
+      properties:
+        freeBeds: { type: integer }
+        totalBeds: { type: integer }
+        visitorsInside: { type: integer }
+        doctorsToday: { type: integer }
+        doctorsIn: { type: integer }
+    AppointmentSummaryResponse:
+      type: object
+      required: [ date, booked, checkedIn, inConsultation, completed, noShow, cancelled, waiting, total ]
+      properties:
+        date: { type: string, format: date }
+        booked: { type: integer }
+        checkedIn: { type: integer }
+        inConsultation: { type: integer }
+        completed: { type: integer }
+        noShow: { type: integer }
+        cancelled: { type: integer }
+        waiting: { type: integer, description: Checked in and not yet called }
+        total: { type: integer }
+    BedBoardSummaryResponse:
+      type: object
+      required: [ total, free, occupied, cleaning, reserved, blocked, floors ]
+      properties:
+        total: { type: integer }
+        free: { type: integer }
+        occupied: { type: integer }
+        cleaning: { type: integer }
+        reserved: { type: integer }
+        blocked: { type: integer }
+        floors:
+          type: array
+          items:
+            type: object
+            required: [ key, name, free, total, wards ]
+            properties:
+              key: { type: string }
+              name: { type: string }
+              free: { type: integer }
+              total: { type: integer }
+              wards:
+                type: array
+                items:
+                  type: object
+                  required: [ wardId, wardName, free, total ]
+                  properties:
+                    wardId: { type: string, format: uuid }
+                    wardName: { type: string }
+                    free: { type: integer }
+                    total: { type: integer }
+    IpdAdmissionsSummaryResponse:
+      type: object
+      required: [ admitted, discharged ]
+      properties:
+        admitted: { type: integer }
+        discharged: { type: integer }
+    EmergencySummaryResponse:
+      type: object
+      required: [ open, waiting, inTreatment, overdue ]
+      properties:
+        open: { type: integer }
+        waiting: { type: integer }
+        inTreatment: { type: integer }
+        overdue: { type: integer }
+    StaffByUserResponse:
+      allOf:
+        - $ref: '#/components/schemas/StaffMember'
     QueueBoard:
       type: object
       required: [ hospitalName, date, updatedAt, doctors ]
@@ -22740,6 +22967,33 @@ components:
         ip: { type: string, nullable: true }
         userAgent: { type: string, nullable: true }
 
+    AttendanceTodayResponse:
+      type: object
+      required: [ state, checkInAt, checkOutAt ]
+      properties:
+        state: { type: string, enum: [ none, open, done ] }
+        checkInAt: { type: string, format: date-time, nullable: true }
+        checkOutAt: { type: string, format: date-time, nullable: true }
+    DashboardSummaryResponse:
+      type: object
+      description: Sections the caller may not see are absent.
+      properties:
+        patients: { type: object, required: [ total ], properties: { total: { type: integer } } }
+        staff: { type: object, required: [ activeTotal ], properties: { activeTotal: { type: integer } } }
+        inventory: { type: object, required: [ lowStockCount ], properties: { lowStockCount: { type: integer } } }
+        users: { type: object, required: [ activeTotal ], properties: { activeTotal: { type: integer } } }
+        recentPatients:
+          type: array
+          items:
+            type: object
+            required: [ id, mrn, fullName, sex, ageYears, createdAt ]
+            properties:
+              id: { type: string, format: uuid }
+              mrn: { type: string }
+              fullName: { type: string }
+              sex: { type: string, enum: [ MALE, FEMALE, OTHER, UNKNOWN ] }
+              ageYears: { type: integer }
+              createdAt: { type: string, format: date-time }
     HrMonthAttendance:
       type: object
       required: [ staffId, staffName, month, days, summary ]
@@ -22751,9 +23005,10 @@ components:
           type: array
           items:
             type: object
-            required: [ date, status, shifts, attendance, leaveType, correction ]
+            required: [ date, status, shifts, workedMinutes, attendance, leaveType, correction ]
             properties:
               date: { type: string, format: date }
+              workedMinutes: { type: integer, nullable: true, description: Minutes between check-in and check-out; null while still checked in or with no mark }
               status:
                 type: string
                 enum: [ PRESENT, ON_DUTY, HALF_DAY, ABSENT, LEAVE, OFF ]
@@ -22772,8 +23027,9 @@ components:
                   status: { type: string, enum: [ PENDING, APPROVED ] }
         summary:
           type: object
-          required: [ present, onDuty, halfDay, absent, onLeave, off ]
+          required: [ present, onDuty, halfDay, absent, onLeave, off, totalWorkedMinutes ]
           properties:
+            totalWorkedMinutes: { type: integer, description: Worked minutes over the month }
             present: { type: integer }
             onDuty: { type: integer }
             halfDay: { type: integer }
@@ -22931,7 +23187,7 @@ components:
 
     HrSalaryStructure:
       type: object
-      required: [ id, staff, basicMinor, allowances, deductions, pfRateBp, esiRateBp, version ]
+      required: [ id, staff, basicMinor, allowances, allowancesMinor, deductions, pfRateBp, esiRateBp, version ]
       properties:
         id: { type: string, format: uuid }
         staff:
@@ -22942,6 +23198,7 @@ components:
             name: { type: string, nullable: true }
         basicMinor: { type: integer }
         allowances: { type: array, items: { $ref: '#/components/schemas/HrLineItem' } }
+        allowancesMinor: { type: integer, description: Sum of the allowances, in paise }
         deductions: { type: array, items: { $ref: '#/components/schemas/HrLineItem' } }
         pfRateBp: { type: integer }
         esiRateBp: { type: integer }

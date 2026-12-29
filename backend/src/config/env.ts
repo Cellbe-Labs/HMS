@@ -12,6 +12,12 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4100),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().url(),
+  // Connection pool size per API process, and the longest a single statement may run (ms; 0 = no limit).
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  DATABASE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(0).default(30_000),
+  // Queries slower than this are logged (model and operation only), as are responses slower than SLOW_REQUEST_MS.
+  SLOW_QUERY_MS: z.coerce.number().int().min(1).default(200),
+  SLOW_REQUEST_MS: z.coerce.number().int().min(1).default(1000),
   // Optional CA certificate (file path or inline PEM) for managed PostgreSQL TLS verification (e.g. Aiven ca.pem).
   DATABASE_SSL_CA: z
     .string()

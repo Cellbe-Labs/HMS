@@ -3,7 +3,7 @@ export { QueuePage } from "./components/queue-page";
 export { BookAppointmentPage } from "./components/book-appointment-page";
 export { PatientAppointmentsTab } from "./components/patient-appointments-tab";
 export { TokenSlipPage } from "./components/token-slip-page";
-export { useAppointments, useLinkPatient } from "./hooks/use-appointments";
+export { useAppointments, useAppointmentSummary, useLinkPatient } from "./hooks/use-appointments";
 export { APPOINTMENT_STATUS } from "./types";
 export { QueueDisplay } from "./components/queue-display";
 export { DoctorPresencePill } from "./components/doctor-presence-pill";

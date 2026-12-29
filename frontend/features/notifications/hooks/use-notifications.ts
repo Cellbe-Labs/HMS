@@ -1,11 +1,12 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAfterPaint } from "@/shared/hooks/use-after-paint";
 import { notificationsApi } from "../api/notifications-api";
 import type { NotificationsQuery, OutboundQuery } from "../types";
 
 // Polled, not pushed (no websockets in v1).
-export const NOTIFICATIONS_POLL_MS = 30_000;
+export const NOTIFICATIONS_POLL_MS = 60_000;
 
 export const notificationsKeys = {
   all: ["notifications"] as const,
@@ -14,11 +15,14 @@ export const notificationsKeys = {
 };
 
 export function useNotificationCounts() {
+  const ready = useAfterPaint();
   return useQuery({
     queryKey: notificationsKeys.counts,
     queryFn: notificationsApi.counts,
+    enabled: ready,
     refetchInterval: NOTIFICATIONS_POLL_MS,
     refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
 }
 

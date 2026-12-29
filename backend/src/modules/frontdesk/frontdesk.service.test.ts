@@ -74,6 +74,7 @@ const { frontdeskService } = await import('./frontdesk.service.ts');
 const { frontdeskRepository: repo } = await import('./frontdesk.repository.ts');
 const { ipdService } = await import('../ipd/index.ts');
 const { patientsService } = await import('../patients/index.ts');
+const { appointmentsService } = await import('../appointments/index.ts');
 const { auditService } = await import('../../audit/index.ts');
 
 const desk = makeCtx(['frontdesk.enquiry.read', 'frontdesk.visitors.manage']);
@@ -100,6 +101,17 @@ describe('enquiry', () => {
   it('audits a patient location lookup as a read of the record', async () => {
     await frontdeskService.patientLocation(desk, 'patient-1');
     expect(auditService.record).toHaveBeenCalledWith(desk, expect.objectContaining({ action: 'read', patientId: 'patient-1' }));
+  });
+});
+
+describe('summary', () => {
+  it('returns beds, visitors and doctors in one go', async () => {
+    vi.mocked(appointmentsService.doctors).mockResolvedValueOnce([
+      { onLeave: false, presence: 'PRESENT' },
+      { onLeave: false, presence: 'NOT_IN_YET' },
+      { onLeave: true, presence: 'ON_LEAVE' },
+    ] as never);
+    expect(await frontdeskService.summary(desk)).toEqual({ freeBeds: 3, totalBeds: 15, visitorsInside: 2, doctorsToday: 3, doctorsIn: 1 });
   });
 });
 

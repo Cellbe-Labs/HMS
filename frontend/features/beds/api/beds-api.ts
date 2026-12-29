@@ -1,5 +1,6 @@
 import { apiRequest, type Page } from '@/shared/lib/api-client';
 import type {
+  BedBoardSummaryResponse,
   BedDetail,
   BedFloor,
   CreateBedFloorInput,
@@ -24,6 +25,10 @@ import type {
 } from '../types';
 
 export const bedsApi = {
+  boardSummary(): Promise<{ data: BedBoardSummaryResponse }> {
+    return apiRequest<{ data: BedBoardSummaryResponse }>('/beds/summary');
+  },
+
   listBeds(query?: ListBedsQuery): Promise<{ data: BedSummary[] }> {
     const params = new URLSearchParams();
     if (query?.wardId) params.append('wardId', query.wardId);

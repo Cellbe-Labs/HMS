@@ -1,12 +1,13 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
 import type { AdmitBody, CompleteDetailsBody, NewCaseBody, NoteBody, NoteErrorBody, StatusBody, TriageBody } from "../schemas/emergency-schemas";
 import type { IntimationBody, MlcBody } from "../schemas/mlc-schemas";
-import type { CasesQuery, EmergencyCaseDetail, EmergencyCaseSummary, EmergencyNote, Mlc, MlcRegisterQuery, NurseTasks, NurseTasksQuery, PoliceIntimation } from "../types";
+import type { EmergencySummaryResponse, CasesQuery, EmergencyCaseDetail, EmergencyCaseSummary, EmergencyNote, Mlc, MlcRegisterQuery, NurseTasks, NurseTasksQuery, PoliceIntimation } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 const caseUrl = (id: string, path = "") => `/emergency/cases/${id}${path}`;
 
 export const emergencyApi = {
+  summary: () => apiRequest<{ data: EmergencySummaryResponse }>("/emergency/summary").then((res) => res.data),
   listCases: (query: CasesQuery) => apiRequest<Page<EmergencyCaseSummary>>("/emergency/cases", { query: { ...query } }),
   getCase: (id: string) => apiRequest<{ data: EmergencyCaseDetail }>(caseUrl(id)).then(unwrap),
   createCase: (body: NewCaseBody, idempotencyKey?: string) =>

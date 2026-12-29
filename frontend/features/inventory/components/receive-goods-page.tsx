@@ -5,10 +5,10 @@ import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
-import { Field, Input, Select } from "@/shared/components/field";
+import { Field, Input } from "@/shared/components/field";
 import { DatePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
 import { PageSkeleton } from "@/shared/components/skeleton";
@@ -18,7 +18,8 @@ import type { PurchaseOrderDetail } from "../po-types";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useItemChoices, useLocationChoices, useReceiveGoods, useSupplierChoices } from "../hooks/use-inventory";
+import { ItemPicker, LocationPicker, SupplierPicker } from "./pickers";
+import { useReceiveGoods } from "../hooks/use-inventory";
 import { purchaseFormToBody, purchaseSchema, type PurchaseFormInput, type PurchaseFormValues } from "../schemas/inventory-schemas";
 
 const EMPTY_LINE = { itemId: "", purchaseOrderLineId: "", batchNumber: "", expiryDate: "", quantity: "", unitCost: "", locationId: "" };
@@ -43,9 +44,6 @@ export function ReceiveGoodsPage({ purchaseOrderId }: { purchaseOrderId?: string
 function ReceiveGoodsForm({ order }: { order?: PurchaseOrderDetail }) {
   const router = useRouter();
   const { hospital } = useSessionInfo();
-  const suppliers = useSupplierChoices();
-  const items = useItemChoices();
-  const locations = useLocationChoices();
   const receive = useReceiveGoods();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -89,21 +87,12 @@ function ReceiveGoodsForm({ order }: { order?: PurchaseOrderDetail }) {
     });
   });
 
-  const noSuppliers = suppliers.data?.data.length === 0;
-  const noItems = items.data?.data.length === 0;
-
   return (
     <>
       <PageHeader
         title={order ? `Receive goods against ${order.poNumber}` : "Receive goods"}
         description={order ? "Up to what is still open on each line. A number (GRN) is given when you save" : "A number (GRN) is given when you save"}
       />
-      {(noSuppliers || noItems) && (
-        <Alert tone="info" title="Set up the store first">
-          {noSuppliers && "Add a supplier under Suppliers. "}
-          {noItems && "Add the items you stock under Items."}
-        </Alert>
-      )}
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6 rounded-md border border-border bg-surface p-4 sm:p-6">
         {formError && (
           <Alert tone="critical" title="Not received">
@@ -112,14 +101,7 @@ function ReceiveGoodsForm({ order }: { order?: PurchaseOrderDetail }) {
         )}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Supplier" htmlFor="grn-supplier" required error={errors.supplierId?.message} className="lg:col-span-2">
-            <Select id="grn-supplier" invalid={!!errors.supplierId} {...register("supplierId")}>
-              <option value="">Choose a supplier</option>
-              {suppliers.data?.data.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
+            <Controller control={control} name="supplierId" render={({ field }) => <SupplierPicker id="grn-supplier" invalid={!!errors.supplierId} selectedLabel={order?.supplier.name} {...field} />} />
           </Field>
           <Field label="Supplier invoice number" htmlFor="grn-invoice" error={errors.supplierInvoiceNumber?.message}>
             <Input id="grn-invoice" className="font-mono" invalid={!!errors.supplierInvoiceNumber} {...register("supplierInvoiceNumber")} />
@@ -138,14 +120,7 @@ function ReceiveGoodsForm({ order }: { order?: PurchaseOrderDetail }) {
             return (
               <div key={field.id} className="grid items-start gap-3 rounded-md border border-border bg-ground p-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_0.8fr_1fr_1.2fr_auto]">
                 <Field label="Item" htmlFor={`l-${index}-item`} required error={e?.itemId?.message}>
-                  <Select id={`l-${index}-item`} invalid={!!e?.itemId} {...register(`lines.${index}.itemId`)}>
-                    <option value="">Choose an item</option>
-                    {items.data?.data.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.name} ({i.unit})
-                      </option>
-                    ))}
-                  </Select>
+                  <Controller control={control} name={`lines.${index}.itemId`} render={({ field }) => <ItemPicker id={`l-${index}-item`} invalid={!!e?.itemId} selectedLabel={order?.lines.find((l) => l.item.id === field.value)?.item.name} {...field} />} />
                 </Field>
                 <Field label="Batch" htmlFor={`l-${index}-batch`} error={e?.batchNumber?.message}>
                   <Input id={`l-${index}-batch`} className="font-mono" invalid={!!e?.batchNumber} {...register(`lines.${index}.batchNumber`)} />
@@ -160,14 +135,7 @@ function ReceiveGoodsForm({ order }: { order?: PurchaseOrderDetail }) {
                   <Input id={`l-${index}-cost`} inputMode="decimal" className="font-mono" invalid={!!e?.unitCost} {...register(`lines.${index}.unitCost`)} />
                 </Field>
                 <Field label="Put in" htmlFor={`l-${index}-loc`} error={e?.locationId?.message}>
-                  <Select id={`l-${index}-loc`} invalid={!!e?.locationId} {...register(`lines.${index}.locationId`)}>
-                    <option value="">Usual place</option>
-                    {locations.data?.data.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </Select>
+                  <Controller control={control} name={`lines.${index}.locationId`} render={({ field }) => <LocationPicker id={`l-${index}-loc`} invalid={!!e?.locationId} placeholder="Usual place" {...field} />} />
                 </Field>
                 <div className="flex h-full items-end">
                   <Button variant="ghost" size="sm" disabled={lines.fields.length === 1} onClick={() => lines.remove(index)} aria-label={`Remove line ${index + 1}`}>

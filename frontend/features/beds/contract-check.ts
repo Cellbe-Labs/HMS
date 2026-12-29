@@ -1,6 +1,7 @@
 import type { paths } from '@/shared/api/openapi';
 import type { components } from '@/shared/api/openapi';
 import type {
+  BedBoardSummaryResponse,
   BedDetail,
   BedFloor,
   CreateBedFloorInput,
@@ -58,3 +59,5 @@ export type _CheckUpdateFloor = AssertSubtype<UpdateBedFloorInput, ApiSchemas["U
 export type _CheckUpdateRoom = AssertSubtype<UpdateRoomInput, ApiSchemas["UpdateRoomInput"]>;
 export type _CheckCreateBedsBulk = AssertSubtype<CreateBedsBulkInput, ApiSchemas["CreateBedsBulkInput"]>;
 export type _CheckBedsBulk = AssertSubtype<BedDetail[], paths["/beds/beds/bulk"]["post"]["responses"]["201"]["content"]["application/json"]["data"]>;
+
+export type _CheckBedBoardSummary = AssertSubtype<BedBoardSummaryResponse, ApiSchemas["BedBoardSummaryResponse"]>;

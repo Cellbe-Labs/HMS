@@ -10,9 +10,13 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
   const header = req.header('authorization');
   const token = header?.startsWith('Bearer ') ? header.slice(7) : (req.cookies?.[ACCESS_COOKIE] as string | undefined);
   const claims = token ? verifyAccessToken(token) : null;
-  if (claims && (await isSessionActive(claims.sessionId))) {
-    req.ctx.user = await loadSessionUser(claims.userId);
-    req.ctx.sessionId = claims.sessionId;
+  if (claims) {
+    // Independent lookups (both cached 30 s), so a cold cache costs one round trip, not two.
+    const [active, user] = await Promise.all([isSessionActive(claims.sessionId), loadSessionUser(claims.userId)]);
+    if (active) {
+      req.ctx.user = user;
+      req.ctx.sessionId = claims.sessionId;
+    }
   }
   next();
 };

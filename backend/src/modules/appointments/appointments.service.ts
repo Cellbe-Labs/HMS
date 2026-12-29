@@ -15,7 +15,7 @@ import { settingsService } from '../settings/index.ts';
 import { hrService } from '../hr/index.ts';
 import { staffService } from '../staff/index.ts';
 import { appointmentsRepository as repo } from './appointments.repository.ts';
-import type { AssignDoctorInput, ChangeStatusInput, CreateAppointmentInput, LinkPatientInput, ListAppointmentsQuery, OpdDelayInput, OpdSessionInput, QueueMoveInput, RescheduleInput, VideoLinkInput } from './appointments.schemas.ts';
+import type { AssignDoctorInput, ChangeStatusInput, CreateAppointmentInput, LinkPatientInput, ListAppointmentsQuery, SummaryQuery, OpdDelayInput, OpdSessionInput, QueueMoveInput, RescheduleInput, VideoLinkInput } from './appointments.schemas.ts';
 
 const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 // Every row carries its tenant (hospital) and site (branch): see decision 0014.
@@ -371,6 +371,18 @@ async function bookWithoutDoctor(ctx: AuthedContext, input: CreateAppointmentInp
   return created;
 }
 
+export interface AppointmentSummaryResponse {
+  date: string;
+  booked: number;
+  checkedIn: number;
+  inConsultation: number;
+  completed: number;
+  noShow: number;
+  cancelled: number;
+  waiting: number;
+  total: number;
+}
+
 export const appointmentsService = {
   // Doctors working that day, their sessions and how full they are.
   async doctors(ctx: AuthedContext, date: string, departmentId?: string) {
@@ -580,6 +592,24 @@ export const appointmentsService = {
       });
     }
     return toPage(rows.map((r) => toAppointment(r, l)), total, query);
+  },
+
+  // One day's counts per status. `waiting` is those checked in and not yet called.
+  async summary(ctx: AuthedContext, query: SummaryQuery): Promise<AppointmentSummaryResponse> {
+    const date = query.date ?? todayIn(await timezoneOf(ctx));
+    const groups = await repo.countsByStatus(ctx.user.branchId, date, query.doctorId);
+    const n = (status: string) => groups.find((g) => g.status === status)?._count._all ?? 0;
+    return {
+      date,
+      booked: n('BOOKED'),
+      checkedIn: n('CHECKED_IN'),
+      inConsultation: n('IN_CONSULTATION'),
+      completed: n('COMPLETED'),
+      noShow: n('NO_SHOW'),
+      cancelled: n('CANCELLED'),
+      waiting: n('CHECKED_IN'),
+      total: groups.reduce((sum, g) => sum + g._count._all, 0),
+    };
   },
 
   async get(ctx: AuthedContext, id: string) {

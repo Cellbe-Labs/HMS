@@ -41,6 +41,7 @@ vi.mock('../settings/index.ts', () => ({
 vi.mock('./beds.repository.ts', () => ({
   bedsRepository: {
     listWards: vi.fn(),
+    countForBoard: vi.fn(),
     findWardById: vi.fn(),
     findWardByCode: vi.fn(),
     createWard: vi.fn(),
@@ -83,6 +84,22 @@ describe('BedsService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe('boardSummary', () => {
+    it('adds up states and free beds per floor and ward', async () => {
+      const row = (floorKey: string, floorName: string, sortOrder: number | null, wardId: string, state: string, count: number) => ({ floorKey, floorName, sortOrder, wardId, wardName: wardId, state, count: BigInt(count) });
+      vi.mocked(repo.countForBoard).mockResolvedValue([
+        row('f2', 'Second', 2, 'w2', 'FREE', 3),
+        row('f1', 'First', 1, 'w1', 'FREE', 120),
+        row('f1', 'First', 1, 'w1', 'OCCUPIED', 40),
+        row('f1', 'First', 1, 'w1', 'BLOCKED', 2),
+        row('none', 'No floor set', null, 'w3', 'CLEANING', 1),
+      ]);
+      const { data } = await bedsService.boardSummary(ctx);
+      expect(data).toMatchObject({ total: 166, free: 123, occupied: 40, cleaning: 1, reserved: 0, blocked: 2 });
+      expect(data.floors.map((f) => [f.key, f.free, f.total])).toEqual([['f1', 120, 162], ['f2', 3, 3], ['none', 0, 1]]);
+    });
   });
 
   describe('assign', () => {

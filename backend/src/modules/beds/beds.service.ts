@@ -135,6 +135,16 @@ async function closeHeld(
   return true;
 }
 
+export interface BedBoardSummaryResponse {
+  total: number;
+  free: number;
+  occupied: number;
+  cleaning: number;
+  reserved: number;
+  blocked: number;
+  floors: { key: string; name: string; free: number; total: number; wards: { wardId: string; wardName: string; free: number; total: number }[] }[];
+}
+
 export const bedsService = {
   // ---- For reports (read-only aggregates) ----
 
@@ -142,6 +152,49 @@ export const bedsService = {
   async occupancyCounts(ctx: AuthedContext) {
     const rows = await repo.countByWardAndStatus(ctx.user.branchId);
     return rows.map((r) => ({ wardId: r.wardId, wardName: r.wardName, status: r.status as BedStatus, count: Number(r.count) }));
+  },
+
+  // What the bed board header shows: totals by state, and free of total per floor and ward.
+  async boardSummary(ctx: AuthedContext): Promise<{ data: BedBoardSummaryResponse }> {
+    const rows = await repo.countForBoard(ctx.user.branchId);
+    const totals = { FREE: 0, OCCUPIED: 0, CLEANING: 0, RESERVED: 0, BLOCKED: 0 };
+    type Ward = { wardId: string; wardName: string; free: number; total: number };
+    const floors = new Map<string, { key: string; name: string; sortOrder: number | null; free: number; total: number; wards: Map<string, Ward> }>();
+    for (const r of rows) {
+      const count = Number(r.count);
+      const state = r.state as keyof typeof totals;
+      totals[state] += count;
+      const floor = floors.get(r.floorKey) ?? { key: r.floorKey, name: r.floorName, sortOrder: r.sortOrder, free: 0, total: 0, wards: new Map<string, Ward>() };
+      floors.set(r.floorKey, floor);
+      const ward = floor.wards.get(r.wardId) ?? { wardId: r.wardId, wardName: r.wardName, free: 0, total: 0 };
+      floor.wards.set(r.wardId, ward);
+      floor.total += count;
+      ward.total += count;
+      if (state === 'FREE') {
+        floor.free += count;
+        ward.free += count;
+      }
+    }
+    const order = (f: { key: string; sortOrder: number | null; name: string }) => (f.key === 'none' ? Infinity : (f.sortOrder ?? 1000));
+    return {
+      data: {
+        total: Object.values(totals).reduce((a, b) => a + b, 0),
+        free: totals.FREE,
+        occupied: totals.OCCUPIED,
+        cleaning: totals.CLEANING,
+        reserved: totals.RESERVED,
+        blocked: totals.BLOCKED,
+        floors: [...floors.values()]
+          .sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, undefined, { numeric: true }))
+          .map((f) => ({
+            key: f.key,
+            name: f.name,
+            free: f.free,
+            total: f.total,
+            wards: [...f.wards.values()].sort((a, b) => a.wardName.localeCompare(b.wardName)),
+          })),
+      },
+    };
   },
 
   // ---- Beds & Bed Board -----------------------------------------------------

@@ -94,6 +94,11 @@ export const ipdRepository = {
     return { total, data };
   },
 
+  // Admissions per status, for the list header.
+  async countsByStatus(branchId: string, db: Db = prisma) {
+    return db.ipdAdmission.groupBy({ by: ['status'], where: { branchId }, _count: { _all: true } });
+  },
+
   async updateAdmission(
     id: string,
     data: Prisma.IpdAdmissionUncheckedUpdateInput,

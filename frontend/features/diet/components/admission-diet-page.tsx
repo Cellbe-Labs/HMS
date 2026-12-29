@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
@@ -17,18 +17,25 @@ import { StatusPill } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { formatDateTime } from "@/shared/lib/format";
+import { AsyncCombobox } from "@/shared/components/async-combobox";
+import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useAdmissionDiet, useCreateDietOrder, useDietTypes, useStopDietOrder } from "../hooks/use-diet";
 import { dietOrderSchema, dietOrderToBody, stopReasonSchema, type DietOrderFormInput, type DietOrderFormValues } from "../schemas/diet-schemas";
 import { DIET_MEALS, DIET_TEXTURES, MEAL_LABELS, TEXTURE_LABELS, type DietOrder } from "../types";
 
+function useDietTypeOptions({ search, enabled }: { search: string; enabled: boolean }) {
+  const q = useDietTypes({ page: 1, pageSize: PICKER_PAGE_SIZE, search: search || undefined }, { enabled });
+  return { options: (q.data?.data ?? []).map((t) => ({ value: t.id, label: t.name })), isPending: q.isPending, isError: q.isError };
+}
+
 function OrderForm({ admissionId, hasActive }: { admissionId: string; hasActive: boolean }) {
-  const types = useDietTypes({ page: 1, pageSize: 100 });
   const create = useCreateDietOrder(admissionId);
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
+    control,
     handleSubmit,
     reset,
     setError,
@@ -60,17 +67,9 @@ function OrderForm({ admissionId, hasActive }: { admissionId: string; hasActive:
             label="Diet"
             htmlFor="diet-order-type"
             required
-            error={errors.dietTypeId?.message ?? (types.error ? "The diet types could not load. Reload the page." : undefined)}
-            hint={types.data?.data.length === 0 ? "No diet type in use yet. Add one under Diet types." : undefined}
+            error={errors.dietTypeId?.message}
           >
-            <Select id="diet-order-type" invalid={!!errors.dietTypeId} disabled={types.isPending} {...register("dietTypeId")}>
-              <option value="">{types.isPending ? "Loading diets…" : "Choose"}</option>
-              {types.data?.data.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
+            <Controller control={control} name="dietTypeId" render={({ field }) => <AsyncCombobox id="diet-order-type" invalid={!!errors.dietTypeId} placeholder="Type a diet" emptyMessage="No diet type matches. Add one under Diet types." useOptions={useDietTypeOptions} {...field} />} />
           </Field>
           <Field label="Texture" htmlFor="diet-order-texture">
             <Select id="diet-order-texture" {...register("texture")}>

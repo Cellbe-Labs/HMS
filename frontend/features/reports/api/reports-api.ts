@@ -1,5 +1,5 @@
 import { apiRequest, apiUrl, ensureSession } from "@/shared/lib/api-client";
-import type { BedOccupancyReport, DailySummaryReport, DateRange, PendingDuesPage, PendingDuesQuery, PharmacyReport, ReportKey, RevenueReport } from "../types";
+import type { BedOccupancyReport, DailySummaryReport, DashboardSummaryResponse, DateRange, PendingDuesPage, PendingDuesQuery, PharmacyReport, ReportKey, RevenueReport } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 
@@ -13,6 +13,7 @@ function exportUrl(report: ReportKey, query: ExportQuery = {}) {
 }
 
 export const reportsApi = {
+  getDashboardSummary: () => apiRequest<{ data: DashboardSummaryResponse }>("/reports/dashboard-summary").then(unwrap),
   getDailySummary: (date: string) => apiRequest<{ data: DailySummaryReport }>("/reports/daily-summary", { query: { date } }).then(unwrap),
   getRevenue: (range: DateRange) => apiRequest<{ data: RevenueReport }>("/reports/revenue", { query: { ...range } }).then(unwrap),
   getBedOccupancy: () => apiRequest<{ data: BedOccupancyReport }>("/reports/bed-occupancy").then(unwrap),

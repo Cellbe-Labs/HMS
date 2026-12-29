@@ -1,5 +1,6 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { env } from '../config/env.ts';
+import { logger } from '../common/logger.ts';
 import { Prisma, PrismaClient } from './generated/client.ts';
 import { buildPgConfig } from './pg-config.ts';
 
@@ -10,8 +11,23 @@ export const prisma = new PrismaClient({
     buildPgConfig(env.DATABASE_URL, {
       sslCa: env.DATABASE_SSL_CA,
       options: '-c TimeZone=UTC',
+      pool: { max: env.DATABASE_POOL_MAX, statementTimeoutMs: env.DATABASE_STATEMENT_TIMEOUT_MS },
     }),
   ),
+  log: [{ emit: 'event', level: 'query' }],
+});
+
+// Slow queries: only the statement kind, table and time are logged. The SQL text and the
+// parameters (patient data) are never written.
+export function describeQuery(sql: string) {
+  const operation = /^\s*(\w+)/.exec(sql)?.[1]?.toUpperCase() ?? 'UNKNOWN';
+  const table = /\b(?:FROM|INTO|UPDATE)\s+(?:ONLY\s+)?("?[\w]+"?\."?[\w]+"?|"?[\w]+"?)/i.exec(sql)?.[1]?.replaceAll('"', '');
+  return { operation, table: table ?? null };
+}
+prisma.$on('query', (event) => {
+  if (event.duration >= env.SLOW_QUERY_MS) {
+    logger.warn({ ...describeQuery(event.query), durationMs: event.duration }, 'Slow database query');
+  }
 });
 
 // Repositories accept either the client or a transaction, so a service can run several

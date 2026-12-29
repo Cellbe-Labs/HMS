@@ -38,7 +38,7 @@ describe("ItemDetailPage", () => {
   });
 
   it("warns about expired stock and writes it off after confirming", async () => {
-    const item = itemDetail({ batches: [expiredBatch, batch()], quantityOnHand: 46 });
+    const item = itemDetail({ batches: [expiredBatch, batch()], quantityOnHand: 46, expiredUnits: 6, expiredBatches: 1 });
     const user = setup(item);
     const writeOff = vi.spyOn(inventoryApi, "writeOffExpired").mockResolvedValue(itemDetail());
 

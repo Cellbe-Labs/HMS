@@ -1,6 +1,6 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
 import type { BookingBody } from "../schemas/appointment-schemas";
-import type { Appointment, AppointmentsQuery, DoctorDay, DoctorSlots, OpdSession, OpdSessionAction, QueueBoard, StatusTarget } from "../types";
+import type { Appointment, AppointmentSummaryResponse, AppointmentsQuery, DoctorDay, DoctorSlots, OpdSession, OpdSessionAction, QueueBoard, StatusTarget } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 
@@ -9,6 +9,7 @@ export const appointmentsApi = {
     apiRequest<{ data: DoctorDay[] }>("/appointments/doctors", { query: { date, departmentId } }).then(unwrap),
   getSlots: (doctorId: string, date: string) => apiRequest<{ data: DoctorSlots }>("/appointments/slots", { query: { doctorId, date } }).then(unwrap),
   list: (query: AppointmentsQuery) => apiRequest<Page<Appointment>>("/appointments", { query: { ...query } }),
+  summary: (query: { date?: string; doctorId?: string }) => apiRequest<{ data: AppointmentSummaryResponse }>("/appointments/summary", { query }).then(unwrap),
   get: (id: string) => apiRequest<{ data: Appointment }>(`/appointments/${id}`).then(unwrap),
   // warning: plain words when the booking went ahead but needs telling (doctor not checked in yet).
   book: (body: BookingBody, idempotencyKey?: string) =>

@@ -39,6 +39,7 @@ vi.mock('./emergency.repository.ts', () => ({
     findCaseById: vi.fn(),
     findOpenForPatient: vi.fn(async () => null),
     listCases: vi.fn(),
+    openForCounts: vi.fn(),
     updateCase: vi.fn(async () => ({})),
     createNote: vi.fn(async (data: Record<string, unknown>) => ({ id: 'note-1', version: 1, createdAt: new Date(), isEnteredInError: false, errorReason: null, errorMarkedBy: null, errorMarkedAt: null, ...data })),
     findNote: vi.fn(),
@@ -330,5 +331,17 @@ describe('admit', () => {
     await expect(emergencyService.admit(ctx, 'case-1', input)).rejects.toMatchObject({ code: 'INVALID_STATUS_CHANGE' });
     await expect(emergencyService.admit(ctx, 'case-1', { ...input, version: 1 })).rejects.toMatchObject({ code: 'STALE_RECORD' });
     expect(ipdService.admit).not.toHaveBeenCalled();
+  });
+});
+
+describe('summary', () => {
+  it('counts open cases and those waiting past their target', async () => {
+    const ago = (min: number) => new Date(Date.now() - min * 60_000);
+    vi.mocked(repo.openForCounts).mockResolvedValueOnce([
+      { triageLevel: 2, arrivalTime: ago(30), status: 'WAITING', treatmentStartedAt: null },
+      { triageLevel: 4, arrivalTime: ago(30), status: 'WAITING', treatmentStartedAt: null },
+      { triageLevel: 1, arrivalTime: ago(90), status: 'IN_TREATMENT', treatmentStartedAt: ago(80) },
+    ] as never);
+    expect(await emergencyService.summary(ctx)).toEqual({ data: { open: 3, waiting: 2, inTreatment: 1, overdue: 1 } });
   });
 });

@@ -17,6 +17,8 @@ import { usePermission } from "@/shared/hooks/use-permission";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { formatDay, todayIn } from "@/shared/lib/format";
+import { AsyncCombobox } from "@/shared/components/async-combobox";
+import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useAudits, useChecklists, useConductAudit, useCreateChecklist } from "../hooks/use-quality";
@@ -78,7 +80,15 @@ function NewChecklistDialog({ onClose }: { onClose: () => void }) {
 }
 
 // Conduct an audit: pick a checklist, department and date, then answer each item.
-function ConductAuditDialog({ checklists, onClose }: { checklists: QualityChecklist[]; onClose: () => void }) {
+function useChecklistOptions({ search, enabled }: { search: string; enabled: boolean }) {
+  const q = useChecklists({ page: 1, pageSize: PICKER_PAGE_SIZE, search: search || undefined }, { enabled });
+  return { options: (q.data?.data ?? []).map((c) => ({ value: c.id, label: c.name })), isPending: q.isPending, isError: q.isError };
+}
+
+function ConductAuditDialog({ onClose }: { onClose: () => void }) {
+  // The dialog is rendered only while open, so the checklists are read when the audit starts.
+  const found = useChecklists({ page: 1, pageSize: PICKER_PAGE_SIZE });
+  const checklists: QualityChecklist[] = (found.data?.data ?? []).filter((c) => c.isActive);
   const { hospital } = useSessionInfo();
   const departments = useActiveDepartments();
   const conduct = useConductAudit();
@@ -201,8 +211,6 @@ export function AuditsPage() {
   const canManage = usePermission("quality.manage");
   const list = useListState({ filters: { checklistId: "" } });
   const audits = useAudits({ ...list.query, checklistId: list.filters.checklistId || undefined });
-  const checklists = useChecklists({ page: 1, pageSize: 100 });
-  const active = (checklists.data?.data ?? []).filter((c) => c.isActive);
   const [dialog, setDialog] = useState<"checklist" | "audit" | null>(null);
 
   const columns: Column<QualityAudit>[] = [
@@ -230,7 +238,7 @@ export function AuditsPage() {
               <Button variant="secondary" onClick={() => setDialog("checklist")}>
                 <Plus size={18} aria-hidden /> Add checklist
               </Button>
-              <Button onClick={() => setDialog("audit")} disabled={active.length === 0}>
+              <Button onClick={() => setDialog("audit")} >
                 Conduct audit
               </Button>
             </div>
@@ -250,20 +258,20 @@ export function AuditsPage() {
         onSortChange={list.setSort}
         toolbar={
           <Field label="Checklist" htmlFor="au-filter">
-            <Select id="au-filter" value={list.filters.checklistId} onChange={(e) => list.setFilter("checklistId", e.target.value)}>
-              <option value="">All checklists</option>
-              {(checklists.data?.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
+            <AsyncCombobox
+              id="au-filter"
+              value={list.filters.checklistId}
+              onChange={(v) => list.setFilter("checklistId", v)}
+              placeholder="All checklists"
+              extraOptions={[{ value: "", label: "All checklists" }]}
+              useOptions={useChecklistOptions}
+            />
           </Field>
         }
         pagination={audits.data && { ...audits.data.meta, onPageChange: list.setPage }}
       />
       {dialog === "checklist" && <NewChecklistDialog onClose={() => setDialog(null)} />}
-      {dialog === "audit" && <ConductAuditDialog checklists={active} onClose={() => setDialog(null)} />}
+      {dialog === "audit" && <ConductAuditDialog onClose={() => setDialog(null)} />}
     </>
   );
 }

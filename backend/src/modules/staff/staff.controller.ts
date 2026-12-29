@@ -1,6 +1,6 @@
 import { authed } from '../../common/request-context.ts';
 import { validate } from '../../common/validate.ts';
-import { createAccountBody, createStaffBody, feesBody, leaveBody, leaveParams, listStaffQuery, scheduleBody, staffParams, updateStaffBody } from './staff.schemas.ts';
+import { createAccountBody, createStaffBody, feesBody, leaveBody, leaveParams, listStaffQuery, scheduleBody, staffParams, userParams, updateStaffBody } from './staff.schemas.ts';
 import { staffService } from './staff.service.ts';
 
 export const staffController = {
@@ -10,6 +10,10 @@ export const staffController = {
 
   mine: validate({}, async (req, res) => {
     res.json({ data: await staffService.mine(authed(req.ctx)) });
+  }),
+
+  byUser: validate({ params: userParams }, async (req, res) => {
+    res.json({ data: await staffService.byUser(authed(req.ctx), req.valid.params.userId) });
   }),
 
   get: validate({ params: staffParams }, async (req, res) => {

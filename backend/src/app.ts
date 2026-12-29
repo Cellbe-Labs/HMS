@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express, type RequestHandler } from 'express';
+import express, { type Express, type RequestHandler, type Response } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
@@ -63,6 +63,11 @@ import { portalService } from './modules/portal/index.ts';
 import { qualityRoutes } from './modules/quality/quality.routes.ts';
 import { hrRoutes } from './modules/hr/hr.routes.ts';
 import { sysadminRoutes } from './modules/sysadmin/sysadmin.routes.ts';
+
+import { requestTiming } from './common/request-timing.ts';
+
+// Matches components/schemas/LiveResponse in openapi.yaml.
+interface LiveResponse { status: 'ok' }
 
 const openApiPath = new URL('../openapi.yaml', import.meta.url);
 
@@ -147,6 +152,11 @@ export function createApp(): Express {
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
   app.use(requestContext);
+  app.use(requestTiming);
+  // Liveness: the process answers. No database, so it is cheap enough to poll often (/api/health is readiness).
+  app.get('/api/live', (_req, res: Response<LiveResponse>) => {
+    res.json({ status: 'ok' });
+  });
   app.use(pinoHttp({ logger, genReqId: (req) => (req as express.Request).ctx.requestId, serializers: requestLogSerializers, customErrorObject: requestErrorObject }));
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());

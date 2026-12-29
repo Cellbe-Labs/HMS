@@ -9,6 +9,7 @@ const statusUpdate = { permission: 'beds.status.update' } as const;
 const reserve = { permission: 'beds.reserve' } as const;
 
 // Specific paths before /:id parameter paths
+r.get('/beds/summary', read, c.summary);
 r.get('/beds/floors', read, c.listFloors);
 r.post('/beds/floors', manage, c.createFloor);
 r.patch('/beds/floors/:id', manage, c.updateFloor);

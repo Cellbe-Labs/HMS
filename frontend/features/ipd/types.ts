@@ -1,6 +1,7 @@
 import type { components } from '@/shared/api/openapi';
 
 export type IpdAdmissionSummary = components['schemas']['IpdAdmissionSummary'];
+export type IpdAdmissionsSummaryResponse = components['schemas']['IpdAdmissionsSummaryResponse'];
 export type IpdAdmissionDetail = components['schemas']['IpdAdmissionDetail'];
 export type CreateIpdAdmissionInput = components['schemas']['CreateIpdAdmissionInput'];
 export type TransferIpdBedInput = components['schemas']['TransferIpdBedInput'];

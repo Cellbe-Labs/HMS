@@ -8,6 +8,11 @@ import { bedsService } from '../beds/index.ts';
 import { billingService } from '../billing/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
+export interface IpdAdmissionsSummaryResponse {
+  admitted: number;
+  discharged: number;
+}
+
 import { ipdRepository as repo } from './ipd.repository.ts';
 import type {
   CreateIpdAdmissionInput,
@@ -287,6 +292,12 @@ export const admissionsService = {
           }
         : undefined,
     };
+  },
+
+  async admissionsSummary(ctx: AuthedContext): Promise<{ data: IpdAdmissionsSummaryResponse }> {
+    const groups = await repo.countsByStatus(ctx.user.branchId);
+    const n = (status: string) => groups.find((g) => g.status === status)?._count._all ?? 0;
+    return { data: { admitted: n('ADMITTED'), discharged: n('DISCHARGED') } };
   },
 
   async listAdmissions(ctx: AuthedContext, query: ListAdmissionsQuery) {

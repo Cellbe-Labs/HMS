@@ -14,6 +14,34 @@ import type { CreatePurchaseInput, CreateSupplierInput, ListPurchasesQuery, List
 
 const SUPPLIER_FIELDS = ['name', 'contactPerson', 'phone', 'email', 'gstin', 'address', 'city', 'state', 'postalCode', 'paymentTermsDays', 'leadTimeDays', 'notes', 'isActive'] as const;
 
+// Response type Supplier (openapi.yaml).
+export interface SupplierResponse {
+  id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; gstin: string | null;
+  address: string | null; city: string | null; state: string | null; postalCode: string | null;
+  paymentTermsDays: number | null; leadTimeDays: number | null; notes: string | null; isActive: boolean;
+  version: number; createdAt: Date; updatedAt: Date;
+}
+
+const toSupplier = (s: InventorySupplier): SupplierResponse => ({
+  id: s.id,
+  name: s.name,
+  contactPerson: s.contactPerson,
+  phone: s.phone,
+  email: s.email,
+  gstin: s.gstin,
+  address: s.address,
+  city: s.city,
+  state: s.state,
+  postalCode: s.postalCode,
+  paymentTermsDays: s.paymentTermsDays,
+  leadTimeDays: s.leadTimeDays,
+  notes: s.notes,
+  isActive: s.isActive,
+  version: s.version,
+  createdAt: s.createdAt,
+  updatedAt: s.updatedAt,
+});
+
 export const purchasesService = {
   // ---- Suppliers ----
 
@@ -23,14 +51,14 @@ export const purchasesService = {
 
   async listSuppliers(ctx: AuthedContext, query: ListSuppliersQuery) {
     const { rows, total } = await repo.listSuppliers(ctx.user.hospitalId, query);
-    return toPage(rows, total, query);
+    return toPage(rows.map(toSupplier), total, query);
   },
 
   async createSupplier(ctx: AuthedContext, input: CreateSupplierInput) {
     return prisma.$transaction(async (tx) => {
       const supplier = await repo.createSupplier({ ...input, ...scope(ctx), ...stamp(ctx) }, tx);
       await auditService.record(ctx, { action: 'create', entity: 'supplier', entityId: supplier.id, summary: `Added supplier ${supplier.name}` }, tx);
-      return supplier;
+      return toSupplier(supplier);
     });
   },
 
@@ -46,7 +74,7 @@ export const purchasesService = {
         const action = before.isActive === after.isActive ? 'update' : after.isActive ? 'reactivate' : 'deactivate';
         await auditService.record(ctx, { action, entity: 'supplier', entityId: id, summary: `Updated supplier ${after.name}`, changes }, tx);
       }
-      return after;
+      return toSupplier(after);
     });
   },
 
@@ -60,7 +88,17 @@ export const purchasesService = {
   async listPurchases(ctx: AuthedContext, query: ListPurchasesQuery) {
     const { rows, total } = await repo.listPurchases(ctx.user.branchId, query);
     return toPage(
-      rows.map(({ _count, invoiceDate, ...p }) => ({ ...p, invoiceDate: isoDate(invoiceDate), lineCount: _count.lines })),
+      rows.map((p) => ({
+        id: p.id,
+        purchaseNumber: p.purchaseNumber,
+        supplier: p.supplier,
+        supplierInvoiceNumber: p.supplierInvoiceNumber,
+        invoiceDate: isoDate(p.invoiceDate),
+        receivedAt: p.receivedAt,
+        totalMinor: p.totalMinor,
+        note: p.note,
+        lineCount: p._count.lines,
+      })),
       total,
       query,
     );
@@ -71,10 +109,26 @@ export const purchasesService = {
     if (!purchase) throw notFound('Goods received note');
     const names = await usersService.names(ctx, [purchase.createdBy]);
     return {
-      ...purchase,
+      id: purchase.id,
+      purchaseNumber: purchase.purchaseNumber,
+      supplier: purchase.supplier,
+      supplierInvoiceNumber: purchase.supplierInvoiceNumber,
       invoiceDate: isoDate(purchase.invoiceDate),
+      receivedAt: purchase.receivedAt,
+      totalMinor: purchase.totalMinor,
+      note: purchase.note,
+      purchaseOrderId: purchase.purchaseOrderId,
+      purchaseOrder: purchase.purchaseOrder,
       receivedBy: purchase.createdBy ? { id: purchase.createdBy, name: names.get(purchase.createdBy) ?? null } : null,
-      lines: purchase.lines.map((l) => ({ ...l, expiryDate: isoDate(l.expiryDate) })),
+      lines: purchase.lines.map((l) => ({
+        id: l.id,
+        item: l.item,
+        batchNumber: l.batchNumber,
+        expiryDate: isoDate(l.expiryDate),
+        quantity: l.quantity,
+        unitCostMinor: l.unitCostMinor,
+        lineTotalMinor: l.lineTotalMinor,
+      })),
     };
   },
 

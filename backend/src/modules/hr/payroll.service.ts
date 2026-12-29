@@ -43,11 +43,18 @@ export function computePayslip(
   return { payableDays, earnings, deductions, grossMinor, totalDeductionsMinor, netMinor: Math.max(0, grossMinor - totalDeductionsMinor) };
 }
 
-const toStructure = (s: HrSalaryStructure, staffName: string | null) => ({
+// Response type HrSalaryStructure (openapi.yaml).
+export interface SalaryStructureResponse {
+  id: string; staff: { id: string; name: string | null }; basicMinor: number; allowances: LineItem[]; allowancesMinor: number;
+  deductions: LineItem[]; pfRateBp: number; esiRateBp: number; version: number;
+}
+
+const toStructure = (s: HrSalaryStructure, staffName: string | null): SalaryStructureResponse => ({
   id: s.id,
   staff: { id: s.staffId, name: staffName },
   basicMinor: s.basicMinor,
   allowances: lines(s.allowances),
+  allowancesMinor: lines(s.allowances).reduce((sum, a) => sum + a.amountMinor, 0),
   deductions: lines(s.deductions),
   pfRateBp: s.pfRateBp,
   esiRateBp: s.esiRateBp,

@@ -23,7 +23,7 @@ describe("ReceiveGoodsPage against a purchase order", () => {
 
     expect(await screen.findByRole("heading", { name: "Receive goods against PO-26-27-00001" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Quantity/)).toHaveValue("12");
-    await screen.findByRole("option", { name: "Gauze swab 10 cm (pack)" });
+    expect(screen.getByLabelText(/^Item/)).toHaveValue("Gauze swab 10 cm");
     await user.click(screen.getByRole("button", { name: "Receive into stock" }));
 
     await vi.waitFor(() => expect(create).toHaveBeenCalled());

@@ -9,6 +9,7 @@ import type {
   HrLeaveType,
   HrLineItem,
   HrMonthAttendance,
+  AttendanceTodayResponse,
   HrPayrollRun,
   HrPayrollRunDetail,
   HrPayslipDetail,
@@ -90,6 +91,7 @@ export const hrApi = {
   selfCheckOut: (body: SelfAttendanceBody, idempotencyKey?: string) =>
     apiRequest<{ data: HrAttendance }>("/hr/me/attendance/check-out", { method: "POST", body, idempotencyKey }).then(unwrap),
   selfMonth: (month: string) => apiRequest<{ data: HrMonthAttendance }>("/hr/me/attendance", { query: { month } }).then(unwrap),
+  selfToday: () => apiRequest<{ data: AttendanceTodayResponse | null }>("/hr/me/attendance/today").then(unwrap),
 
   ownCorrections: (query: { page: number; pageSize: number }) => apiRequest<Page<HrAttendanceCorrection>>("/hr/me/attendance/corrections", { query: { ...query } }),
   listCorrections: (query: { page: number; pageSize: number; status?: LeaveStatus }) => apiRequest<Page<HrAttendanceCorrection>>("/hr/attendance/corrections", { query: { ...query } }),

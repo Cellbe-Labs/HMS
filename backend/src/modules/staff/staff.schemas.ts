@@ -174,5 +174,6 @@ export const leaveBody = z
 
 export type LeaveInput = z.infer<typeof leaveBody>;
 
+export const userParams = z.object({ userId: z.uuid('Invalid user id') });
 export const staffParams = z.object({ id: z.uuid('Invalid staff id') });
 export const leaveParams = z.object({ id: z.uuid(), leaveId: z.uuid() });

@@ -4,6 +4,7 @@ import { mlcController as mlc } from './mlc.controller.ts';
 
 const r = createRouter();
 
+r.get('/emergency/summary', { permission: 'emergency.read' }, c.summary);
 r.get('/emergency/cases', { permission: 'emergency.read' }, c.listCases);
 r.post('/emergency/cases', { permission: 'emergency.register' }, c.createCase);
 r.get('/emergency/cases/:id', { permission: 'emergency.read' }, c.getCase);

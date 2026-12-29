@@ -76,9 +76,13 @@ export async function idempotency(req: Request, res: Response, next: NextFunctio
             where: { userId_key: { userId, key } },
             data: { responseStatus: res.statusCode, responseBody: body === null ? Prisma.DbNull : (body as Prisma.InputJsonValue) },
           });
-    // Expired keys go now and then, piggybacking on writes rather than needing a job.
-    const purge = Math.random() < 0.05 ? prisma.idempotencyKey.deleteMany({ where: { expiresAt: { lt: new Date() } } }) : null;
-    Promise.all([settle, purge]).catch((err) => logger.error({ err, requestId: req.ctx.requestId }, 'Could not store idempotent response'));
+    settle.catch((err) => logger.error({ err, requestId: req.ctx.requestId }, 'Could not store idempotent response'));
+    // Expired keys go now and then (indexed on expires_at), off the request path; failures are only logged.
+    if (Math.random() < 0.05) {
+      prisma.idempotencyKey
+        .deleteMany({ where: { expiresAt: { lt: new Date() } } })
+        .catch((err) => logger.warn({ err }, 'Could not purge expired idempotency keys'));
+    }
   };
   const json = res.json.bind(res);
   res.json = (payload: unknown) => {

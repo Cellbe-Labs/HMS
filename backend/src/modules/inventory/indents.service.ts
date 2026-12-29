@@ -20,11 +20,19 @@ export const indentsService = {
       usersService.names(ctx, rows.map((r) => r.requestedBy)),
     ]);
     return toPage(
-      rows.map(({ _count, ...i }) => ({
-        ...i,
+      rows.map((i) => ({
+        id: i.id,
+        indentNumber: i.indentNumber,
+        status: i.status,
+        note: i.note,
+        requestedAt: i.requestedAt,
+        requestedBy: i.requestedBy,
+        lastIssuedAt: i.lastIssuedAt,
+        cancelledAt: i.cancelledAt,
+        version: i.version,
         department: { id: i.departmentId, name: departments.get(i.departmentId) ?? null },
         requestedByName: names.get(i.requestedBy) ?? null,
-        lineCount: _count.lines,
+        lineCount: i._count.lines,
       })),
       total,
       query,
@@ -39,10 +47,24 @@ export const indentsService = {
       usersService.names(ctx, [indent.requestedBy]),
     ]);
     return {
-      ...indent,
+      id: indent.id,
+      indentNumber: indent.indentNumber,
+      status: indent.status,
+      note: indent.note,
+      requestedAt: indent.requestedAt,
+      requestedBy: indent.requestedBy,
+      lastIssuedAt: indent.lastIssuedAt,
+      cancelledAt: indent.cancelledAt,
+      version: indent.version,
       department: { id: indent.departmentId, name: departments.get(indent.departmentId) ?? null },
       requestedByName: names.get(indent.requestedBy) ?? null,
-      lines: indent.lines.map((l) => ({ ...l, quantityRemaining: l.quantityRequested - l.quantityIssued })),
+      lines: indent.lines.map((l) => ({
+        id: l.id,
+        item: l.item,
+        quantityRequested: l.quantityRequested,
+        quantityIssued: l.quantityIssued,
+        quantityRemaining: l.quantityRequested - l.quantityIssued,
+      })),
     };
   },
 

@@ -16,6 +16,10 @@ import {
 } from './emergency.schemas.ts';
 
 export const emergencyController = {
+  summary: validate({}, async (req, res) => {
+    res.json(await emergencyService.summary(authed(req.ctx)));
+  }),
+
   listCases: validate({ query: listEmergencyCasesQuery }, async (req, res) => {
     res.json(await emergencyService.listCases(authed(req.ctx), req.valid.query));
   }),

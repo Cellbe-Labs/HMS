@@ -36,6 +36,7 @@ vi.mock('./appointments.repository.ts', () => ({
     updateSession: vi.fn(async (id: string, data: Record<string, unknown>) => ({ id, version: 3, ...data })),
     openFor: vi.fn(async () => []),
     walkInCount: vi.fn(async () => 0),
+    countsByStatus: vi.fn(async () => []),
   },
 }));
 
@@ -579,5 +580,17 @@ describe('a patient whose death is recorded', () => {
     expect(repo.update).not.toHaveBeenCalled();
     vi.mocked(patientsService.brief).mockReset();
     vi.mocked(patientsService.brief).mockImplementation(async (_ctx: unknown, id: string) => ({ ...deceased, id, deceasedAt: null }) as never);
+  });
+});
+
+describe('summary', () => {
+  it('counts each status for the day and the total', async () => {
+    vi.mocked(repo.countsByStatus).mockResolvedValueOnce([
+      { status: 'BOOKED', _count: { _all: 4 } },
+      { status: 'CHECKED_IN', _count: { _all: 2 } },
+      { status: 'COMPLETED', _count: { _all: 130 } },
+    ] as never);
+    const result = await appointmentsService.summary(desk, { date: TODAY });
+    expect(result).toEqual({ date: TODAY, booked: 4, checkedIn: 2, inConsultation: 0, completed: 130, noShow: 0, cancelled: 0, waiting: 2, total: 136 });
   });
 });

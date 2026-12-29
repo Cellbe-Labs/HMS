@@ -116,5 +116,7 @@ export interface FleetQuery {
   pageSize: number;
   search?: string;
   isActive?: boolean;
+  // Vehicles only.
+  status?: "AVAILABLE" | "ON_TRIP" | "MAINTENANCE";
   sort?: string;
 }

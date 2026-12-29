@@ -69,6 +69,12 @@ async function locate(ctx: AuthedContext, input: MarkSelfInput, action: 'in' | '
 const how = (source: 'SELF' | 'HR', fix: Fix | null) =>
   fix ? ` (self, GPS, ${formatDistance(fix.distanceMeters)} from hospital)` : source === 'SELF' ? ' (self)' : '';
 
+export interface AttendanceTodayResponse {
+  state: 'none' | 'open' | 'done';
+  checkInAt: Date | null;
+  checkOutAt: Date | null;
+}
+
 // Under this many hours between check-in and check-out counts as a half day.
 export const HALF_DAY_MINUTES = 4.5 * 60;
 // A 24-hour duty plus a late check-out; an open check-in older than this was a forgotten check-out.
@@ -105,7 +111,7 @@ async function monthAttendance(ctx: AuthedContext, staffId: string, value: strin
   ]);
   const today = todayIn(await timezone(ctx));
   const days = [];
-  const summary = { present: 0, onDuty: 0, halfDay: 0, absent: 0, onLeave: 0, off: 0 };
+  const summary = { present: 0, onDuty: 0, halfDay: 0, absent: 0, onLeave: 0, off: 0, totalWorkedMinutes: 0 };
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const mark = attendance.find((a) => isoDay(a.workDate) === d);
     const shifts = roster.filter((r) => isoDay(r.dutyDate) === d).map((r) => r.shift.name);
@@ -119,7 +125,10 @@ async function monthAttendance(ctx: AuthedContext, staffId: string, value: strin
     else if (status === 'ABSENT') summary.absent++;
     else if (status === 'LEAVE') summary.onLeave++;
     else summary.off++;
-    days.push({ date: d, status, shifts, attendance: mark ? toAttendance(mark) : null, leaveType: onLeave ? onLeave.leaveType.name : null,
+    // Minutes between check-in and check-out; null while still checked in or with no mark.
+    const workedMinutes = mark?.checkOutAt ? Math.round((mark.checkOutAt.getTime() - mark.checkInAt.getTime()) / 60_000) : null;
+    summary.totalWorkedMinutes += workedMinutes ?? 0;
+    days.push({ date: d, status, shifts, workedMinutes, attendance: mark ? toAttendance(mark) : null, leaveType: onLeave ? onLeave.leaveType.name : null,
       correction: request ? { id: request.id, kind: request.kind, status: request.status as 'PENDING' | 'APPROVED' } : null,
     });
   }
@@ -231,6 +240,21 @@ export const attendanceService = {
     const rows = await repo.attendanceBetween(ctx.user.branchId, [...new Set(staffIds)], dayDate(date), dayDate(date));
     for (const row of rows) presence.set(row.staffId, row.checkOutAt ? 'LEFT' : 'PRESENT');
     return presence;
+  },
+
+  // Today's state for the staff home card, without the month. A login with no staff profile gets
+  // null (not an error), so the card simply hides. An open check-in from last night counts as open.
+  async selfToday(ctx: AuthedContext): Promise<AttendanceTodayResponse | null> {
+    const me = (await staffService.list(ctx, { page: 1, pageSize: 1, userId: ctx.user.id } as Parameters<typeof staffService.list>[1])).data[0];
+    if (!me) return null;
+    const today = todayIn(await timezone(ctx));
+    const rows = await repo.attendanceBetween(ctx.user.branchId, [me.id], dayDate(addDays(today, -1)), dayDate(today));
+    const todays = rows.find((a) => isoDay(a.workDate) === today);
+    const last = rows.find((a) => isoDay(a.workDate) === addDays(today, -1));
+    const open = last && !last.checkOutAt && Date.now() - last.checkInAt.getTime() <= MAX_SHIFT_MINUTES * 60_000 ? last : null;
+    const mark = todays ?? open;
+    if (!mark) return { state: 'none', checkInAt: null, checkOutAt: null };
+    return { state: mark.checkOutAt ? 'done' : 'open', checkInAt: mark.checkInAt, checkOutAt: mark.checkOutAt };
   },
 
   async selfMonthAttendance(ctx: AuthedContext, month: string) {

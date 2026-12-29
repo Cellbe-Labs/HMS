@@ -832,3 +832,13 @@ describe('death recorded elsewhere', () => {
     expect(bedsService.release).not.toHaveBeenCalled();
   });
 });
+
+describe('admissionsSummary', () => {
+  it('returns the admitted and discharged counts', async () => {
+    vi.mocked(repo.countsByStatus).mockResolvedValueOnce([
+      { status: 'ADMITTED', _count: { _all: 7 } },
+      { status: 'DISCHARGED', _count: { _all: 240 } },
+    ] as never);
+    expect(await ipdService.admissionsSummary(ctx)).toEqual({ data: { admitted: 7, discharged: 240 } });
+  });
+});

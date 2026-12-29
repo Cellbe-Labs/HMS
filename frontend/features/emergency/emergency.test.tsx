@@ -25,15 +25,15 @@ vi.mock("@/features/beds", () => ({
 }));
 // The signed-in test user (renderWithApp) is Dr. Rao's login.
 const ME = "00000000-0000-4000-8000-000000000001";
+// The doctor picker is covered by its own test; here it is a plain select of two doctors.
 vi.mock("@/features/staff", () => ({
-  useStaffList: () => ({
-    data: {
-      data: [
-        { id: "staff-1", fullName: "Dr. Meera Rao", userId: "00000000-0000-4000-8000-000000000001" },
-        { id: "staff-2", fullName: "Dr. Anil Shah", userId: "user-anil" },
-      ],
-    },
-  }),
+  DoctorPicker: ({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) => (
+    <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Choose</option>
+      <option value="00000000-0000-4000-8000-000000000001">Dr. Meera Rao</option>
+      <option value="user-anil">Dr. Anil Shah</option>
+    </select>
+  ),
 }));
 vi.mock("@/features/settings", () => ({ useActiveDepartments: () => ({ data: { data: [] } }) }));
 
@@ -42,6 +42,7 @@ const erDoctor = ["emergency.read", "emergency.register", "emergency.triage", "e
 describe("EmergencyBoardPage", () => {
   it("shows the triage number and name, and flags a patient past target in words", async () => {
     vi.spyOn(emergencyApi, "listCases").mockResolvedValue({ data: [emergencyCase()], meta: { page: 1, pageSize: 25, total: 1 } });
+    vi.spyOn(emergencyApi, "summary").mockResolvedValue({ open: 1, waiting: 1, inTreatment: 0, overdue: 1 });
     renderWithApp(<EmergencyBoardPage />, { permissions: erDoctor });
     expect(await screen.findByText("Past target by 15 min")).toBeInTheDocument();
     expect(screen.getByText("Very urgent")).toBeInTheDocument();
@@ -172,7 +173,7 @@ describe("Start treatment", () => {
   it("names the signed-in doctor, or another doctor chosen, as the treating doctor", async () => {
     vi.spyOn(emergencyApi, "getCase").mockResolvedValue(emergencyCase({ status: "WAITING" }));
     const update = vi.spyOn(emergencyApi, "updateStatus").mockResolvedValue(emergencyCase({ status: "IN_TREATMENT" }));
-    renderWithApp(<EmergencyCasePage caseId="case-1" />, { permissions: erDoctor });
+    renderWithApp(<EmergencyCasePage caseId="case-1" />, { permissions: erDoctor, roleKeys: ["doctor"] });
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Start treatment" }));

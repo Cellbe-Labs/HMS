@@ -51,6 +51,14 @@ export const emergencyRepository = {
     return { total, data };
   },
 
+  // The few fields the board's counts need, for every open case (no page limit).
+  async openForCounts(branchId: string, db: Db = prisma) {
+    return db.emergencyCase.findMany({
+      where: { branchId, status: { in: ['WAITING', 'IN_TREATMENT'] } },
+      select: { triageLevel: true, arrivalTime: true, status: true, treatmentStartedAt: true },
+    });
+  },
+
   // Optimistic lock: the update matches only the version the client loaded.
   async updateCase(id: string, data: Prisma.EmergencyCaseUncheckedUpdateInput, expectedVersion: number, db: Db = prisma) {
     return db.emergencyCase.update({ where: { id, ...versionWhere(expectedVersion) }, data: { ...data, ...bumpVersion } });

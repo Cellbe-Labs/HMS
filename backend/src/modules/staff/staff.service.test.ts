@@ -125,3 +125,16 @@ describe('staffService', () => {
     expect(repo.createLeave).not.toHaveBeenCalled();
   });
 });
+
+describe('staffService.byUser', () => {
+  it('returns the summary of the staff member who uses the login', async () => {
+    vi.mocked(repo.findByUserId).mockResolvedValueOnce({ id: 's1', departmentId: null } as never);
+    expect(await staffService.byUser(ctx, 'u1')).toMatchObject({ id: 's1', department: null });
+    expect(vi.mocked(repo.findByUserId)).toHaveBeenLastCalledWith(ctx.user.hospitalId, 'u1');
+  });
+
+  it('answers 404 when the login is not linked', async () => {
+    vi.mocked(repo.findByUserId).mockResolvedValueOnce(null);
+    await expect(staffService.byUser(ctx, 'u1')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});

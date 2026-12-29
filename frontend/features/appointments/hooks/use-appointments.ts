@@ -12,6 +12,7 @@ export const appointmentKeys = {
   doctors: (date: string, departmentId?: string) => ["appointments", "doctors", date, departmentId ?? ""] as const,
   slots: (doctorId: string, date: string) => ["appointments", "slots", doctorId, date] as const,
   lists: ["appointments", "list"] as const,
+  summary: (query: { date?: string; doctorId?: string }) => ["appointments", "summary", query] as const,
   list: (query: AppointmentsQuery) => ["appointments", "list", query] as const,
   queueBoard: (query: { doctorId?: string; departmentId?: string }) => ["appointments", "queue-board", query] as const,
 };
@@ -42,6 +43,17 @@ export function useAppointments(query: AppointmentsQuery, { live = false, enable
     queryFn: () => appointmentsApi.list(query),
     placeholderData: keepPreviousData,
     ...(live ? CACHE.live(POLL.board) : {}),
+    enabled,
+  });
+}
+
+// Counts per status for a day, from the server (never worked out from a page of rows).
+export function useAppointmentSummary(query: { date?: string; doctorId?: string }, { live = false, enabled = true } = {}) {
+  return useQuery({
+    queryKey: appointmentKeys.summary(query),
+    queryFn: () => appointmentsApi.summary(query),
+    ...(live ? CACHE.live(POLL.board) : {}),
+    refetchOnWindowFocus: false,
     enabled,
   });
 }

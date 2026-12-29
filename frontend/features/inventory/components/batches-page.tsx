@@ -8,7 +8,8 @@ import { SearchInput } from "@/shared/components/search-input";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { formatDateTime, formatMoney, todayIn } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
-import { useBatches, useLocationChoices } from "../hooks/use-inventory";
+import { LocationFilter } from "./pickers";
+import { useBatches } from "../hooks/use-inventory";
 import { CATEGORY_LABELS, INVENTORY_CATEGORIES, type BatchesQuery, type InventoryCategory, type StoreBatch } from "../types";
 import { Expiry, EXPIRY_WARNING_DAYS } from "./expiry";
 
@@ -16,7 +17,6 @@ import { Expiry, EXPIRY_WARNING_DAYS } from "./expiry";
 // how much is left and what it is worth.
 export function BatchesPage() {
   const { hospital } = useSessionInfo();
-  const locations = useLocationChoices();
   const list = useListState({ filters: { category: "", locationId: "", expiry: "" }, sort: { key: "expiryDate", direction: "asc" } });
   const { category, locationId, expiry } = list.filters;
   const batches = useBatches({
@@ -93,14 +93,7 @@ export function BatchesPage() {
                 </option>
               ))}
             </Select>
-            <Select aria-label="Filter by location" className="max-w-52" value={locationId} onChange={(e) => list.setFilter("locationId", e.target.value)}>
-              <option value="">All locations</option>
-              {locations.data?.data.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </Select>
+            <LocationFilter value={locationId} onChange={(v) => list.setFilter("locationId", v)} />
           </>
         }
       />

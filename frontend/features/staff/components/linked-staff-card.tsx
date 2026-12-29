@@ -6,16 +6,16 @@ import { PanelLoader } from "@/shared/components/skeleton";
 import { StatusPill } from "@/shared/components/status-pill";
 import { useMinimumLoading } from "@/shared/hooks/use-minimum-loading";
 import { usePermission } from "@/shared/hooks/use-permission";
-import { useStaffList } from "../hooks/use-staff";
+import { useStaffByUser } from "../hooks/use-staff";
 import { STAFF_TYPE_LABELS } from "../types";
 
 // On a login account's page: the staff profile of the person who uses it, if any.
 export function LinkedStaffCard({ userId }: { userId: string }) {
   const canRead = usePermission("staff.read");
-  const staff = useStaffList({ page: 1, pageSize: 1, userId });
+  const staff = useStaffByUser(userId, canRead);
   const showLoading = useMinimumLoading(staff.isPending);
   if (!canRead) return null;
-  const s = staff.data?.data[0];
+  const s = staff.data;
 
   return (
     <Card title="Staff profile" description="The person who uses this login.">

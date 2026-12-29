@@ -4,19 +4,20 @@ import { Stethoscope } from "lucide-react";
 import { CountUp } from "@/shared/components/count-up";
 import { StatCard } from "@/shared/components/stat-card";
 import { usePermission } from "@/shared/hooks/use-permission";
-import { useStaffList } from "../hooks/use-staff";
+import { useDashboardSummary } from "@/features/reports";
 
 // Home page card: how many staff are active. A head count for HR and management, not for every
 // role that looks up a doctor's schedule.
 function StaffCount() {
-  const staff = useStaffList({ page: 1, pageSize: 1, isActive: true });
+  const summary = useDashboardSummary();
+  const total = summary.data?.staff?.activeTotal;
   return (
     <StatCard
       label="Active staff"
       icon={Stethoscope}
       href="/staff"
-      loading={staff.isPending}
-      value={staff.data ? <CountUp value={staff.data.meta.total} /> : "—"}
+      loading={summary.isPending}
+      value={total !== undefined ? <CountUp value={total} /> : "—"}
       meta="Doctors, nurses and others"
     />
   );

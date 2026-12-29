@@ -13,7 +13,7 @@ import { useListState } from "@/shared/hooks/use-list-state";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDateTime } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
-import { useEmergencyCases } from "../hooks/use-emergency";
+import { useEmergencyCases, useEmergencySummary } from "../hooks/use-emergency";
 import { EMERGENCY_STATUS, EMERGENCY_STATUSES, type CasesQuery, type EmergencyCaseSummary } from "../types";
 import { CaseStatus, CaseWait } from "./case-status";
 
@@ -28,7 +28,7 @@ export function EmergencyBoardPage() {
     status: list.filters.status as CasesQuery["status"],
     triageLevel: list.filters.level ? Number(list.filters.level) : undefined,
   });
-  const overdue = cases.data?.data.filter((c) => c.overdue).length ?? 0;
+  const overdue = useEmergencySummary().data?.overdue ?? 0;
 
   const columns: Column<EmergencyCaseSummary>[] = [
     { key: "triage", header: "Triage", sortKey: "triageLevel", cell: (c) => <TriageChip level={c.triageLevel} /> },

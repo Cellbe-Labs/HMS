@@ -5,10 +5,10 @@ import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
-import { Field, Input, Select } from "@/shared/components/field";
+import { Field, Input } from "@/shared/components/field";
 import { DatePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
 import { PageSkeleton } from "@/shared/components/skeleton";
@@ -16,7 +16,7 @@ import { formatMoney, minorToInput, parseMoneyToMinor } from "@/shared/lib/forma
 import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useItemChoices, useSupplierChoices } from "../hooks/use-inventory";
+import { ItemPicker, SupplierPicker } from "./pickers";
 import { usePurchaseOrder, useSavePurchaseOrder } from "../hooks/use-purchase-orders";
 import type { PurchaseOrderDetail } from "../po-types";
 import { purchaseOrderFormToBody, purchaseOrderSchema, type PurchaseOrderFormInput, type PurchaseOrderFormValues } from "../schemas/po-schemas";
@@ -48,8 +48,6 @@ export function PurchaseOrderFormPage({ orderId }: { orderId?: string }) {
 function OrderForm({ order }: { order?: PurchaseOrderDetail }) {
   const router = useRouter();
   const { hospital } = useSessionInfo();
-  const suppliers = useSupplierChoices();
-  const items = useItemChoices();
   const save = useSavePurchaseOrder();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -111,14 +109,7 @@ function OrderForm({ order }: { order?: PurchaseOrderDetail }) {
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Supplier" htmlFor="po-supplier" required error={errors.supplierId?.message}>
-            <Select id="po-supplier" invalid={!!errors.supplierId} {...register("supplierId")}>
-              <option value="">Choose a supplier</option>
-              {suppliers.data?.data.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
+            <Controller control={control} name="supplierId" render={({ field }) => <SupplierPicker id="po-supplier" invalid={!!errors.supplierId} selectedLabel={order?.supplier.name} {...field} />} />
           </Field>
           <Field label="Expected delivery" htmlFor="po-expected" error={errors.expectedDate?.message}>
             <DatePicker id="po-expected" invalid={!!errors.expectedDate} {...register("expectedDate")} />
@@ -134,14 +125,7 @@ function OrderForm({ order }: { order?: PurchaseOrderDetail }) {
             return (
               <div key={field.id} className="grid items-start gap-3 rounded-md border border-border bg-ground p-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]">
                 <Field label="Item" htmlFor={`po-${index}-item`} required error={e?.itemId?.message}>
-                  <Select id={`po-${index}-item`} invalid={!!e?.itemId} {...register(`lines.${index}.itemId`)}>
-                    <option value="">Choose an item</option>
-                    {items.data?.data.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.name} ({i.unit})
-                      </option>
-                    ))}
-                  </Select>
+                  <Controller control={control} name={`lines.${index}.itemId`} render={({ field }) => <ItemPicker id={`po-${index}-item`} invalid={!!e?.itemId} selectedLabel={order?.lines.find((l) => l.item.id === field.value)?.item.name} {...field} />} />
                 </Field>
                 <Field label="Quantity" htmlFor={`po-${index}-qty`} required error={e?.quantity?.message}>
                   <Input id={`po-${index}-qty`} inputMode="numeric" className="font-mono" invalid={!!e?.quantity} {...register(`lines.${index}.quantity`)} />

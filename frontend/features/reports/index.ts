@@ -5,3 +5,5 @@ export { RevenuePage } from "./components/revenue-page";
 export { BedOccupancyPage } from "./components/bed-occupancy-page";
 export { PharmacyReportPage } from "./components/pharmacy-report-page";
 export { PendingDuesPage } from "./components/pending-dues-page";
+export { useDashboardSummary } from "./hooks/use-reports";
+export type { DashboardSummaryResponse } from "./types";

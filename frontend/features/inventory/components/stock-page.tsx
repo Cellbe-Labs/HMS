@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
@@ -17,7 +17,8 @@ import { useListState } from "@/shared/hooks/use-list-state";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { toast } from "@/shared/lib/toast";
-import { useItems, useLocationChoices, useSaveItem, useSupplierChoices } from "../hooks/use-inventory";
+import { LocationPicker, SupplierPicker, LocationFilter } from "./pickers";
+import { useItems, useSaveItem } from "../hooks/use-inventory";
 import { itemSchema, type ItemBody, type ItemFormInput } from "../schemas/inventory-schemas";
 import { CATEGORY_LABELS, INVENTORY_CATEGORIES, type InventoryCategory, type InventoryItem } from "../types";
 
@@ -38,11 +39,10 @@ const FIELDS = ["code", "name", "category", "unit", "reorderLevel", "reorderQuan
 
 export function ItemDialog({ item, open, onClose }: { item: InventoryItem | null; open: boolean; onClose: () => void }) {
   const save = useSaveItem();
-  const locations = useLocationChoices();
-  const suppliers = useSupplierChoices();
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
@@ -125,24 +125,10 @@ export function ItemDialog({ item, open, onClose }: { item: InventoryItem | null
           <Input id="item-reorder-qty" inputMode="numeric" className="max-w-32 font-mono" invalid={!!errors.reorderQuantity} {...register("reorderQuantity")} />
         </Field>
         <Field label="Kept in" htmlFor="item-location" hint="Its usual place in the store." error={errors.locationId?.message}>
-          <Select id="item-location" invalid={!!errors.locationId} {...register("locationId")}>
-            <option value="">No set place</option>
-            {locations.data?.data.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </Select>
+          <Controller control={control} name="locationId" render={({ field }) => <LocationPicker id="item-location" invalid={!!errors.locationId} placeholder="No set place" selectedLabel={item?.location?.name} {...field} />} />
         </Field>
         <Field label="Preferred supplier" htmlFor="item-supplier" hint="Shown on the reorder list." error={errors.preferredSupplierId?.message} className="sm:col-span-2">
-          <Select id="item-supplier" invalid={!!errors.preferredSupplierId} {...register("preferredSupplierId")}>
-            <option value="">None</option>
-            {suppliers.data?.data.map((sup) => (
-              <option key={sup.id} value={sup.id}>
-                {sup.name}
-              </option>
-            ))}
-          </Select>
+          <Controller control={control} name="preferredSupplierId" render={({ field }) => <SupplierPicker id="item-supplier" invalid={!!errors.preferredSupplierId} placeholder="None" selectedLabel={item?.preferredSupplier?.name} {...field} />} />
         </Field>
       </form>
     </Dialog>
@@ -153,7 +139,6 @@ export function StockPage() {
   const canManage = usePermission("inventory.items.manage");
   const list = useListState({ filters: { category: "", show: "active", locationId: "" } });
   const { category, show, locationId } = list.filters;
-  const locations = useLocationChoices();
   const items = useItems({
     ...list.query,
     category: (category as InventoryCategory) || undefined,
@@ -241,14 +226,7 @@ export function StockPage() {
                 </option>
               ))}
             </Select>
-            <Select aria-label="Filter by location" className="max-w-52" value={locationId} onChange={(e) => list.setFilter("locationId", e.target.value)}>
-              <option value="">All locations</option>
-              {locations.data?.data.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </Select>
+            <LocationFilter value={locationId} onChange={(v) => list.setFilter("locationId", v)} />
             <Select aria-label="Which items" className="max-w-48" value={show} onChange={(e) => list.setFilter("show", e.target.value)}>
               <option value="active">In use</option>
               <option value="low">Low stock only</option>

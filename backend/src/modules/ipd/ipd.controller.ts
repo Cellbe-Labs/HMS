@@ -22,6 +22,10 @@ import {
 } from './ipd.schemas.ts';
 
 export const ipdController = {
+  admissionsSummary: validate({}, async (req, res) => {
+    res.json(await ipdService.admissionsSummary(authed(req.ctx)));
+  }),
+
   listAdmissions: validate({ query: listAdmissionsQuery }, async (req, res) => {
     res.json(await ipdService.listAdmissions(authed(req.ctx), req.valid.query));
   }),

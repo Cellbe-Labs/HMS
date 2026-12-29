@@ -4,7 +4,8 @@ import { renderWithApp } from "@/shared/test/render";
 import { FrontdeskHomePage } from "./frontdesk-home-page";
 
 const useAppointments = vi.hoisted(() => vi.fn());
-vi.mock("@/features/appointments", () => ({ useAppointments, DoctorsTodayList: ({ date }: { date: string }) => <p>Doctors on {date}</p> }));
+const useAppointmentSummary = vi.hoisted(() => vi.fn());
+vi.mock("@/features/appointments", () => ({ useAppointments, useAppointmentSummary, DoctorsTodayList: ({ date }: { date: string }) => <p>Doctors on {date}</p> }));
 
 const row = (id: string, status: string) => ({
   id,
@@ -16,14 +17,18 @@ const row = (id: string, status: string) => ({
 });
 
 describe("FrontdeskHomePage", () => {
-  beforeEach(() => useAppointments.mockReset());
+  beforeEach(() => {
+    useAppointments.mockReset();
+    useAppointmentSummary.mockReset();
+  });
 
   it("shows today's counts and who has not checked in", () => {
     useAppointments.mockReturnValue({
       isPending: false,
       isError: false,
-      data: { data: [row("a1", "BOOKED"), row("a2", "CHECKED_IN"), row("a3", "CHECKED_IN"), row("a4", "NO_SHOW")] },
+      data: { data: [row("a1", "BOOKED")] },
     });
+    useAppointmentSummary.mockReturnValue({ isPending: false, data: { booked: 1, checkedIn: 2, inConsultation: 0, completed: 0, noShow: 1 } });
     renderWithApp(<FrontdeskHomePage />, { permissions: ["appointments.read", "patients.read"] });
     expect(screen.getByRole("button", { name: "Find patient" })).toBeInTheDocument();
     expect(screen.getByText("Asha Rao")).toBeInTheDocument();
@@ -35,11 +40,13 @@ describe("FrontdeskHomePage", () => {
 
   it("hides quick actions the role cannot use", () => {
     useAppointments.mockReturnValue({ isPending: true, isError: false, data: undefined });
+    useAppointmentSummary.mockReturnValue({ isPending: true, data: undefined });
     renderWithApp(<FrontdeskHomePage />, { permissions: ["frontdesk.enquiry.read"] });
     expect(screen.getByRole("link", { name: "Enquiry desk" })).toHaveAttribute("href", "/frontdesk/enquiry");
     expect(screen.queryByRole("link", { name: "Register patient" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Admit patient" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Find patient" })).not.toBeInTheDocument();
     expect(useAppointments.mock.calls.every(([, opts]) => opts.enabled === false)).toBe(true);
+    expect(useAppointmentSummary.mock.calls.every(([, opts]) => opts.enabled === false)).toBe(true);
   });
 });

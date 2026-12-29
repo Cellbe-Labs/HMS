@@ -8,23 +8,24 @@ import { SkeletonList } from "@/shared/components/skeleton";
 import { StatCard } from "@/shared/components/stat-card";
 import { useMinimumLoading } from "@/shared/hooks/use-minimum-loading";
 import { usePermission } from "@/shared/hooks/use-permission";
-import { formatAge, formatDateTime } from "@/shared/lib/format";
+import { formatDateTime } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
-import { usePatientSearch } from "../hooks/use-patients";
+import { useDashboardSummary } from "@/features/reports";
 
 const SEX = { MALE: "M", FEMALE: "F", OTHER: "O", UNKNOWN: "Sex unknown" } as const;
 
 // Home page cards from the patients feature. Each says below which roles it is for.
 
 function PatientCount() {
-  const patients = usePatientSearch({ page: 1, pageSize: 1 });
+  const summary = useDashboardSummary();
+  const total = summary.data?.patients?.total;
   return (
     <StatCard
       label="Patients"
       icon={UsersRound}
       href="/patients"
-      loading={patients.isPending}
-      value={patients.data ? <CountUp value={patients.data.meta.total} /> : "—"}
+      loading={summary.isPending}
+      value={total !== undefined ? <CountUp value={total} /> : "—"}
       meta="Registered in total"
     />
   );
@@ -40,9 +41,9 @@ export function PatientCountStat() {
 
 function RecentPatients() {
   const { hospital } = useSessionInfo();
-  const patients = usePatientSearch({ page: 1, pageSize: 5 });
+  const patients = useDashboardSummary();
   const showLoading = useMinimumLoading(patients.isPending);
-  const list = patients.data?.data ?? [];
+  const list = patients.data?.recentPatients ?? [];
 
   return (
     <Card
@@ -68,8 +69,7 @@ function RecentPatients() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink group-hover:text-primary">{p.fullName}</span>
                   <span className="block text-label text-ink-muted">
-                    {SEX[p.gender]} · {formatAge(p.dateOfBirth)}
-                    {p.dobIsEstimated && " (est.)"}
+                    {SEX[p.sex]} · {p.ageYears} y
                   </span>
                 </span>
                 <span className="font-mono text-caption text-ink-muted">{formatDateTime(p.createdAt, hospital.timezone)}</span>

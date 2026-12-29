@@ -1,3 +1,2 @@
 export { reportsRoutes } from './reports.routes.ts';
-export { reportsService } from './reports.service.ts';
-
+export { reportsService, dashboardService } from './reports.service.ts';

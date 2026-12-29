@@ -71,12 +71,14 @@ export interface HrMonthAttendance {
     date: string;
     status: DayStatus;
     shifts: string[];
+    // Minutes between check-in and check-out; null while still checked in or with no mark.
+    workedMinutes: number | null;
     attendance: HrAttendance | null;
     leaveType: string | null;
     // The latest pending or approved on-duty / missed-punch request for the day.
     correction: { id: string; kind: CorrectionKind; status: "PENDING" | "APPROVED" } | null;
   }[];
-  summary: { present: number; onDuty: number; halfDay: number; absent: number; onLeave: number; off: number };
+  summary: { present: number; onDuty: number; halfDay: number; absent: number; onLeave: number; off: number; totalWorkedMinutes: number };
 }
 
 export interface HrAttendanceCorrection {
@@ -154,6 +156,7 @@ export interface HrSalaryStructure {
   staff: NamedRef;
   basicMinor: number;
   allowances: HrLineItem[];
+  allowancesMinor: number;
   deductions: HrLineItem[];
   pfRateBp: number;
   esiRateBp: number;
@@ -220,3 +223,10 @@ export const DAY_LABELS: Record<DayStatus, string> = { PRESENT: "Present", ON_DU
 export const DAY_TONES = { PRESENT: "success", ON_DUTY: "primary", HALF_DAY: "warning", ABSENT: "critical", LEAVE: "info", OFF: "neutral" } as const;
 export const CORRECTION_KIND_LABELS: Record<CorrectionKind, string> = { ON_DUTY: "On duty", MISSED_PUNCH: "Missed check-in/out" };
 export const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// GET /hr/me/attendance/today: null for a login with no staff profile.
+export interface AttendanceTodayResponse {
+  state: "none" | "open" | "done";
+  checkInAt: string | null;
+  checkOutAt: string | null;
+}

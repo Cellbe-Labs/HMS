@@ -7,8 +7,6 @@ import { temporaryPasswordExpiresAt } from './passwords.ts';
 // Never select password_hash except where a password is checked.
 const userSelect = {
   id: true,
-  hospitalId: true,
-  branchId: true,
   email: true,
   fullName: true,
   phone: true,
@@ -26,12 +24,97 @@ const userSelect = {
 
 type UserRow = Prisma.UserGetPayload<{ select: typeof userSelect }>;
 
-// The API shape: roles as a flat list, sorted by name.
-function toUser({ roles, ...user }: UserRow) {
+type RoleRef = { id: string; key: string; name: string };
+export interface UserSummary {
+  id: string; email: string; fullName: string; phone: string | null; isActive: boolean; mustChangePassword: boolean;
+  lastLoginAt: Date | null; lockedUntil: Date | null; temporaryPasswordExpiresAt: Date | null; roles: RoleRef[];
+}
+export type UserDetail = {
+  id: string; email: string; fullName: string; phone: string | null; isActive: boolean; mustChangePassword: boolean;
+  lastLoginAt: Date | null; lockedUntil: Date | null; failedLoginCount: number; passwordChangedAt: Date | null;
+  temporaryPasswordExpiresAt: Date | null; version: number; createdAt: Date; updatedAt: Date;
+  roles: (RoleRef & { isSystem: boolean })[];
+}
+export interface MeUser {
+  id: string; fullName: string; email: string; phone: string | null; lastLoginAt: Date | null;
+  passwordChangedAt: Date | null; mustChangePassword: boolean; roles: RoleRef[];
+}
+
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+
+// The API shape of a user's full detail: roles as a flat list sorted by name. No hospital or branch id.
+function toUser(row: UserRow): UserDetail {
   return {
-    ...user,
-    roles: roles.map((r) => r.role).sort((a, b) => a.name.localeCompare(b.name)),
-    temporaryPasswordExpiresAt: temporaryPasswordExpiresAt(user),
+    id: row.id,
+    email: row.email,
+    fullName: row.fullName,
+    phone: row.phone,
+    isActive: row.isActive,
+    mustChangePassword: row.mustChangePassword,
+    lastLoginAt: row.lastLoginAt,
+    lockedUntil: row.lockedUntil,
+    failedLoginCount: row.failedLoginCount,
+    passwordChangedAt: row.passwordChangedAt,
+    temporaryPasswordExpiresAt: temporaryPasswordExpiresAt(row),
+    version: row.version,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    roles: row.roles.map((r) => r.role).sort(byName),
+  };
+}
+
+// The users list: only what its table shows.
+const listSelect = {
+  id: true,
+  email: true,
+  fullName: true,
+  phone: true,
+  isActive: true,
+  mustChangePassword: true,
+  lastLoginAt: true,
+  lockedUntil: true,
+  passwordChangedAt: true,
+  createdAt: true,
+  roles: { select: { role: { select: { id: true, key: true, name: true } } } },
+} satisfies Prisma.UserSelect;
+
+function toUserSummary(row: Prisma.UserGetPayload<{ select: typeof listSelect }>): UserSummary {
+  return {
+    id: row.id,
+    email: row.email,
+    fullName: row.fullName,
+    phone: row.phone,
+    isActive: row.isActive,
+    mustChangePassword: row.mustChangePassword,
+    lastLoginAt: row.lastLoginAt,
+    lockedUntil: row.lockedUntil,
+    temporaryPasswordExpiresAt: temporaryPasswordExpiresAt(row),
+    roles: row.roles.map((r) => r.role).sort(byName),
+  };
+}
+
+// GET /auth/me: just what the web app's session needs.
+const meSelect = {
+  id: true,
+  fullName: true,
+  email: true,
+  phone: true,
+  lastLoginAt: true,
+  passwordChangedAt: true,
+  mustChangePassword: true,
+  roles: { select: { role: { select: { id: true, key: true, name: true } } } },
+} satisfies Prisma.UserSelect;
+
+function toMeUser(row: Prisma.UserGetPayload<{ select: typeof meSelect }>): MeUser {
+  return {
+    id: row.id,
+    fullName: row.fullName,
+    email: row.email,
+    phone: row.phone,
+    lastLoginAt: row.lastLoginAt,
+    passwordChangedAt: row.passwordChangedAt,
+    mustChangePassword: row.mustChangePassword,
+    roles: row.roles.map((r) => r.role).sort(byName),
   };
 }
 
@@ -84,6 +167,11 @@ export const authRepository = {
     return row ? toUser(row) : null;
   },
 
+  async findMe(hospitalId: string, id: string) {
+    const row = await prisma.user.findFirst({ where: { id, hospitalId }, select: meSelect });
+    return row ? toMeUser(row) : null;
+  },
+
   async listUsers(hospitalId: string, query: ListUsersQuery) {
     const where: Prisma.UserWhereInput = {
       hospitalId,
@@ -103,7 +191,7 @@ export const authRepository = {
     const [rows, total] = await prisma.$transaction([
       prisma.user.findMany({
         where,
-        select: userSelect,
+        select: listSelect,
         orderBy: orderByFor<string, Prisma.UserOrderByWithRelationInput>(
           query.sort,
           {
@@ -117,7 +205,7 @@ export const authRepository = {
       }),
       prisma.user.count({ where }),
     ]);
-    return { rows: rows.map(toUser), total };
+    return { rows: rows.map(toUserSummary), total };
   },
 
   async createUser(data: Omit<Prisma.UserUncheckedCreateInput, 'roles'>, roleIds: string[], db: Db = prisma) {

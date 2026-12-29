@@ -72,6 +72,21 @@ async function hospitalOrThrow(ctx: AuthedContext, db: Db = prisma) {
   return hospital;
 }
 
+// The hospital time zone rarely changes; nextId runs on every new record, so it is kept for 5 minutes
+// (and dropped when the hospital profile is saved).
+const TIMEZONE_TTL_MS = 5 * 60_000;
+const timezoneCache = new Map<string, { timezone: string; expiresAt: number }>();
+async function hospitalTimezone(ctx: AuthedContext, db: Db) {
+  const hit = timezoneCache.get(ctx.user.hospitalId);
+  if (hit && hit.expiresAt > Date.now()) return hit.timezone;
+  const { timezone } = await hospitalOrThrow(ctx, db);
+  timezoneCache.set(ctx.user.hospitalId, { timezone, expiresAt: Date.now() + TIMEZONE_TTL_MS });
+  return timezone;
+}
+export function forgetHospitalTimezone() {
+  timezoneCache.clear();
+}
+
 async function assertDepartmentInBranch(ctx: AuthedContext, departmentId: string | null | undefined, db: Db) {
   if (!departmentId) return;
   const department = await repo.findDepartment(ctx.user.branchId, departmentId, db);
@@ -82,6 +97,12 @@ async function assertActiveTax(ctx: AuthedContext, taxId: string | null | undefi
   if (!taxId) return;
   const tax = await repo.findTax(ctx.user.hospitalId, taxId, db);
   if (!tax || !tax.isActive) throw businessRule('INVALID_TAX', 'Choose an active tax.');
+}
+
+// The API shape of an ID format: no hospital/branch ids or audit columns.
+function toIdFormat(row: { id: string; version: number; key: string; label: string; prefix: string; includeYear: boolean; padding: number; resetRule: string; nextValue: number; currentPeriod: number | null; lastIssuedAt: Date | null }): { id: string; version: number; key: string; label: string; prefix: string; includeYear: boolean; padding: number; resetRule: string; nextValue: number; currentPeriod: number | null; lastIssuedAt: Date | null } {
+  const { id, version, key, label, prefix, includeYear, padding, resetRule, nextValue, currentPeriod, lastIssuedAt } = row;
+  return { id, version, key, label, prefix, includeYear, padding, resetRule, nextValue, currentPeriod, lastIssuedAt };
 }
 
 export const settingsService = {
@@ -99,6 +120,7 @@ export const settingsService = {
       const { version, ...fields } = input;
       assertVersion('hospital profile', before, version);
       const after = await repo.updateHospital(before.id, { ...fields, updatedBy: ctx.user.id }, tx, version);
+      forgetHospitalTimezone();
       const changes = diffChanges(before, after, HOSPITAL_FIELDS);
       if (changes) {
         await auditService.record(ctx, { action: 'update', entity: 'hospital', entityId: after.id, summary: 'Updated hospital profile', changes }, tx);
@@ -306,7 +328,7 @@ export const settingsService = {
     const rows = await repo.listIdSequences(ctx.user.branchId);
     return {
       data: rows.map((row) => ({
-        ...row,
+        ...toIdFormat(row),
         nextId: formatId(row, upcomingValue(row, periods), periods),
         locked: row.lastIssuedAt !== null,
         invoice: isIdSequenceKey(row.key) && isInvoiceSequence(row.key),
@@ -349,7 +371,7 @@ export const settingsService = {
       if (changes) {
         await auditService.record(ctx, { action: 'update', entity: 'id_format', entityId: key, summary: `Updated ${ID_SEQUENCES[key].label} format`, changes }, tx);
       }
-      return saved;
+      return toIdFormat(saved);
     });
   },
 
@@ -357,8 +379,7 @@ export const settingsService = {
   // Call it inside the same transaction that saves the record, so a rolled-back save does not
   // burn a number.
   async nextId(ctx: AuthedContext, key: IdSequenceKey, db: Db) {
-    const hospital = await hospitalOrThrow(ctx, db);
-    const periods = periodsAt(hospital.timezone);
+    const periods = periodsAt(await hospitalTimezone(ctx, db));
     const row = await repo.takeNextValue(ctx.user.branchId, key, periods, db);
     if (!row) throw businessRule('ID_FORMAT_MISSING', `No ID format is set up for ${ID_SEQUENCES[key].label}. Ask an admin to add it in Settings.`);
     return formatId({ prefix: row.prefix, includeYear: row.include_year, padding: row.padding, resetRule: row.reset_rule }, Number(row.value), periods);

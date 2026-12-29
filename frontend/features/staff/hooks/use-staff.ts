@@ -1,5 +1,6 @@
 "use client";
 
+import { ApiError } from "@/shared/lib/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { staffApi } from "../api/staff-api";
@@ -11,10 +12,21 @@ export const staffKeys = {
   list: (query: StaffQuery) => ["staff", "list", query] as const,
   detail: (id: string) => ["staff", id] as const,
   mine: ["staff", "me"] as const,
+  byUser: (userId: string) => ["staff", "by-user", userId] as const,
 };
 
-export function useStaffList(query: StaffQuery) {
-  return useQuery({ queryKey: staffKeys.list(query), queryFn: () => staffApi.list(query), placeholderData: keepPreviousData });
+export function useStaffList(query: StaffQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: staffKeys.list(query), queryFn: () => staffApi.list(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
+}
+
+// The staff member who uses a login; a 404 means the login is not linked (no retry, no error screen).
+export function useStaffByUser(userId: string, enabled = true) {
+  return useQuery({
+    queryKey: staffKeys.byUser(userId),
+    queryFn: () => staffApi.byUser(userId).catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
+    enabled,
+    retry: false,
+  });
 }
 
 export function useMyStaffProfile() {

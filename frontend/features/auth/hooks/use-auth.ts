@@ -18,7 +18,7 @@ export const authKeys = {
 };
 
 export function useMe() {
-  return useQuery({ queryKey: authKeys.me, queryFn: authApi.me, staleTime: 60_000, retry: false });
+  return useQuery({ queryKey: authKeys.me, queryFn: authApi.me, staleTime: 5 * 60_000, refetchOnWindowFocus: false, retry: false });
 }
 
 export function useLogin() {

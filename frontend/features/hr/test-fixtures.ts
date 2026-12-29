@@ -7,6 +7,7 @@ export function structure(overrides: Partial<HrSalaryStructure> = {}): HrSalaryS
     staff: { id: "staff-1", name: "Asha Nurse" },
     basicMinor: 3_000_000,
     allowances: [{ name: "HRA", amountMinor: 1_200_000 }],
+    allowancesMinor: 1_200_000,
     deductions: [],
     pfRateBp: 1200,
     esiRateBp: 75,

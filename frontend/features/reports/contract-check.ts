@@ -4,6 +4,7 @@ import type {
   BedCounts,
   BedOccupancyReport,
   DailySummaryReport,
+  DashboardSummaryResponse,
   PendingDue,
   PendingDuesSummary,
   PharmacyMedicineSales,
@@ -27,4 +28,5 @@ export const contract: [
   SameFields<PharmacyReport["stock"], ApiSchema<"PharmacyReport">["stock"]>,
   SameFields<PendingDue, ApiSchema<"PendingDue">>,
   SameFields<PendingDuesSummary, ApiSchema<"PendingDuesSummary">>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true];
+  SameFields<DashboardSummaryResponse, ApiSchema<"DashboardSummaryResponse">>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true];

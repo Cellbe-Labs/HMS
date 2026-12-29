@@ -9,6 +9,7 @@ const day = (date: string, status: HrMonthAttendance["days"][number]["status"], 
   date,
   status,
   shifts: [],
+  workedMinutes: null,
   attendance: null,
   leaveType: null,
   correction: null,
@@ -21,13 +22,14 @@ const data: HrMonthAttendance = {
   month: "2026-12",
   days: [
     day("2026-12-01", "PRESENT", {
+      workedMinutes: 480,
       attendance: { id: "a1", staffId: "staff-1", workDate: "2026-12-01", checkInAt: "2026-12-01T03:30:00Z", checkOutAt: "2026-12-01T11:30:00Z", source: "SELF", note: null, correctionId: null, checkInLocation: null, checkOutLocation: null, version: 1 },
     }),
     day("2026-12-02", "HALF_DAY"),
     day("2026-12-03", "ABSENT", { shifts: ["Morning"] }),
     day("2026-12-04", "LEAVE", { leaveType: "Casual leave" }),
   ],
-  summary: { present: 1, onDuty: 0, halfDay: 1, absent: 1, onLeave: 1, off: 27 },
+  summary: { present: 1, onDuty: 0, halfDay: 1, absent: 1, onLeave: 1, off: 27, totalWorkedMinutes: 480 },
 };
 
 describe("monthWeeks and shiftMonth", () => {

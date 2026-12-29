@@ -407,8 +407,6 @@ function FreeBeds() {
 // The enquiry counter: where is a patient, which doctors are in, which beds are free.
 export function EnquiryPage() {
   const summary = useFrontdeskSummary();
-  const doctors = useDoctorsToday();
-  const inNow = doctors.data?.doctors.filter((d) => !d.onLeave && d.presence === "PRESENT").length;
   const canPass = usePermission("frontdesk.visitors.manage");
 
   return (
@@ -416,7 +414,7 @@ export function EnquiryPage() {
       <PageHeader title="Enquiry desk" description="Where a patient is, doctors on duty and free beds. No clinical details are shown here." />
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Free beds" icon={BedDouble} loading={summary.isPending} value={summary.data?.freeBeds ?? 0} meta={summary.data ? `of ${summary.data.totalBeds} beds` : undefined} />
-        <StatCard label="Doctors in now" icon={Stethoscope} loading={doctors.isPending} value={inNow ?? 0} meta={doctors.data ? `of ${doctors.data.doctors.length} with OPD today` : undefined} />
+        <StatCard label="Doctors in now" icon={Stethoscope} loading={summary.isPending} value={summary.data?.doctorsIn ?? 0} meta={summary.data ? `of ${summary.data.doctorsToday} with OPD today` : undefined} />
         <StatCard label="Visitors inside" icon={DoorOpen} loading={summary.isPending} value={summary.data?.visitorsInside ?? 0} meta="Checked in on a pass" href={canPass ? "/frontdesk/visitors" : undefined} />
       </div>
       <PatientFinder />

@@ -74,8 +74,7 @@ function ConfirmDialogs({
   const remove = useRemoveItem(item.id);
   const [note, setNote] = useState("");
   const today = todayIn(hospital.timezone);
-  const expired = item.batches.filter((b) => b.expiryDate && daysUntil(b.expiryDate, today) < 0);
-  const expiredUnits = expired.reduce((sum, b) => sum + b.quantity, 0);
+  const expiredUnits = item.expiredUnits;
   const pending = writeOff.isPending || remove.isPending;
   const error = writeOff.error ?? remove.error;
 
@@ -96,7 +95,7 @@ function ConfirmDialogs({
           ? item.quantityOnHand > 0
             ? `The ${item.quantityOnHand} ${item.unit} still in stock are written off. The item leaves every list; its history stays.`
             : "The item leaves every list; its history stays."
-          : `${expired.length} expired batch${expired.length === 1 ? "" : "es"} (${expiredUnits} ${item.unit}) leave stock in one adjustment.`
+          : `${item.expiredBatches} expired batch${item.expiredBatches === 1 ? "" : "es"} (${expiredUnits} ${item.unit}) leave stock in one adjustment.`
       }
       footer={
         <>
@@ -166,8 +165,8 @@ export function ItemDetailPage({ itemId }: { itemId: string }) {
 
   const i = item.data;
   const today = todayIn(hospital.timezone);
-  const hasExpired = i.batches.some((b) => b.expiryDate && daysUntil(b.expiryDate, today) < 0);
-  const value = i.batches.reduce((sum, b) => sum + b.quantity * b.unitCostMinor, 0);
+  const hasExpired = i.expiredBatches > 0;
+  const value = i.stockValueMinor;
 
   const batchColumns: Column<InventoryBatch>[] = [
     { key: "batch", header: "Batch", cell: (b) => (b.batchNumber ? <span className="font-mono">{b.batchNumber}</span> : <span className="text-ink-muted">—</span>) },

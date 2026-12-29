@@ -4,6 +4,45 @@
  */
 
 export interface paths {
+    "/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Liveness check (no database)
+         * @description Served at /api/live, outside /api/v1. Use /api/health for readiness.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The process is running */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LiveResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -180,7 +219,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: components["schemas"]["Me"];
+                            data?: components["schemas"]["MeResponse"];
                         };
                     };
                 };
@@ -388,7 +427,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["PageMeta"] & {
-                            data?: components["schemas"]["User"][];
+                            data?: components["schemas"]["UserSummary"][];
                         };
                     };
                 };
@@ -2947,6 +2986,50 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/staff/by-user/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The staff member who uses a login
+         * @description Permission: staff.read. 404 when the login is not linked to a staff member.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["StaffByUserResponse"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5834,6 +5917,8 @@ export interface paths {
                     doctorId?: string;
                     patientId?: string;
                     status?: components["schemas"]["AppointmentStatus"];
+                    /** @description true: only phone bookings and people with no record yet. */
+                    phoned?: "true" | "false";
                 };
                 header?: never;
                 path?: never;
@@ -6547,6 +6632,50 @@ export interface paths {
                 422: components["responses"]["Error"];
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appointments/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One day's appointment counts per status
+         * @description Permission: appointments.read. Counts only, over every appointment of the day (not a page). date defaults to today in the hospital time zone.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    date?: string;
+                    doctorId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AppointmentSummaryResponse"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -9399,6 +9528,47 @@ export interface paths {
         };
         trace?: never;
     };
+    "/beds/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bed board counts by state, floor and ward
+         * @description Permission: beds.read. Counts every bed of the branch; a bed switched off in setup counts as blocked.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["BedBoardSummaryResponse"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/beds/floors": {
         parameters: {
             query?: never;
@@ -10064,6 +10234,47 @@ export interface paths {
                 422: components["responses"]["Error"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ipd/admissions/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admission counts by status
+         * @description Permission: ipd.read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["IpdAdmissionsSummaryResponse"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10821,6 +11032,47 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 404: components["responses"]["Error"];
                 422: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/emergency/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open emergency cases and how many are past their target
+         * @description Permission: emergency.read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["EmergencySummaryResponse"];
+                        };
+                    };
+                };
             };
         };
         put?: never;
@@ -11640,6 +11892,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/dashboard-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The staff home numbers and newest patients in one call
+         * @description Any signed-in user. Each section is left out when the caller lacks its permission (patients: patients.read with reports.read or mis.read; staff: staff.read with staff.manage, reports.read or mis.read; inventory: inventory.read with a purchasing permission; users: users.read; recentPatients: patients.read and patients.create).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DashboardSummaryResponse"];
+                        };
+                    };
+                };
+                401: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/daily-summary": {
         parameters: {
             query?: never;
@@ -12353,11 +12647,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data: {
-                                freeBeds: number;
-                                totalBeds: number;
-                                visitorsInside: number;
-                            };
+                            data: components["schemas"]["FrontdeskSummaryResponse"];
                         };
                     };
                 };
@@ -25970,6 +26260,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/hr/me/attendance/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your check-in state today, without the month
+         * @description Permission: hr.attendance.self. data is null when the login has no staff profile (no error). An open check-in from last night still counts as open.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AttendanceTodayResponse"] | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hr/me/attendance": {
         parameters: {
             query?: never;
@@ -29682,6 +30013,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        LiveResponse: {
+            /** @enum {string} */
+            status: "ok";
+        };
         Error: {
             /** @example VALIDATION_ERROR */
             code: string;
@@ -29862,13 +30197,27 @@ export interface components {
             /** @example Nurse */
             name?: string;
         };
+        /** @description One row of the users list; GET /users/{id} returns the full User. */
+        UserSummary: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: email */
+            email?: string;
+            fullName?: string;
+            phone?: string | null;
+            isActive?: boolean;
+            mustChangePassword?: boolean;
+            /** Format: date-time */
+            lastLoginAt?: string | null;
+            /** Format: date-time */
+            lockedUntil?: string | null;
+            /** Format: date-time */
+            temporaryPasswordExpiresAt?: string | null;
+            roles?: components["schemas"]["RoleRef"][];
+        };
         User: {
             /** Format: uuid */
             id?: string;
-            /** Format: uuid */
-            hospitalId?: string;
-            /** Format: uuid */
-            branchId?: string;
             /** Format: email */
             email?: string;
             fullName?: string;
@@ -29899,19 +30248,28 @@ export interface components {
             /** @description Goes up by one on every save. Send it back when editing. */
             version?: number;
         };
-        Me: {
-            user?: components["schemas"]["User"];
-            permissions?: string[];
-            hospital?: {
+        MeResponse: {
+            user?: {
                 /** Format: uuid */
                 id?: string;
+                fullName?: string;
+                /** Format: email */
+                email?: string;
+                phone?: string | null;
+                /** Format: date-time */
+                lastLoginAt?: string | null;
+                /** Format: date-time */
+                passwordChangedAt?: string | null;
+                mustChangePassword?: boolean;
+                roles?: components["schemas"]["RoleRef"][];
+            };
+            permissions?: string[];
+            hospital?: {
                 name?: string;
                 /** @example Asia/Kolkata */
                 timezone?: string;
                 /** @example INR */
                 currency?: string;
-                /** @example IN */
-                country?: string;
                 /** @example 15 */
                 sessionIdleMinutes?: number;
             };
@@ -30621,6 +30979,12 @@ export interface components {
             updatedAt?: string;
         };
         InventoryItemDetail: components["schemas"]["InventoryItem"] & {
+            /** @description Units in batches already past expiry */
+            expiredUnits?: number;
+            /** @description Batches already past expiry */
+            expiredBatches?: number;
+            /** @description Stock at cost */
+            stockValueMinor?: number;
             /** @description Batches with stock left, in the order they are issued (earliest expiry first) */
             batches?: {
                 /** Format: uuid */
@@ -30991,6 +31355,8 @@ export interface components {
                 units?: number;
                 valueMinor?: number;
             }[];
+            /** @description Sum of the estimated costs of the reorder list */
+            reorderEstimatedTotalMinor?: number;
             outOfStock?: number;
             needToOrder?: number;
             /** @description Batches past expiry still in stock */
@@ -31550,6 +31916,58 @@ export interface components {
         AppointmentChannel: "FRONT_DESK" | "WALK_IN" | "PHONE" | "ONLINE" | "WHATSAPP";
         /** @enum {string} */
         AppointmentMode: "IN_PERSON" | "TELECONSULT";
+        FrontdeskSummaryResponse: {
+            freeBeds: number;
+            totalBeds: number;
+            visitorsInside: number;
+            doctorsToday: number;
+            doctorsIn: number;
+        };
+        AppointmentSummaryResponse: {
+            /** Format: date */
+            date: string;
+            booked: number;
+            checkedIn: number;
+            inConsultation: number;
+            completed: number;
+            noShow: number;
+            cancelled: number;
+            /** @description Checked in and not yet called */
+            waiting: number;
+            total: number;
+        };
+        BedBoardSummaryResponse: {
+            total: number;
+            free: number;
+            occupied: number;
+            cleaning: number;
+            reserved: number;
+            blocked: number;
+            floors: {
+                key: string;
+                name: string;
+                free: number;
+                total: number;
+                wards: {
+                    /** Format: uuid */
+                    wardId: string;
+                    wardName: string;
+                    free: number;
+                    total: number;
+                }[];
+            }[];
+        };
+        IpdAdmissionsSummaryResponse: {
+            admitted: number;
+            discharged: number;
+        };
+        EmergencySummaryResponse: {
+            open: number;
+            waiting: number;
+            inTreatment: number;
+            overdue: number;
+        };
+        StaffByUserResponse: components["schemas"]["StaffMember"];
         QueueBoard: {
             hospitalName: string;
             /** Format: date */
@@ -36905,6 +37323,40 @@ export interface components {
             ip: string | null;
             userAgent: string | null;
         };
+        AttendanceTodayResponse: {
+            /** @enum {string} */
+            state: "none" | "open" | "done";
+            /** Format: date-time */
+            checkInAt: string | null;
+            /** Format: date-time */
+            checkOutAt: string | null;
+        };
+        /** @description Sections the caller may not see are absent. */
+        DashboardSummaryResponse: {
+            patients?: {
+                total: number;
+            };
+            staff?: {
+                activeTotal: number;
+            };
+            inventory?: {
+                lowStockCount: number;
+            };
+            users?: {
+                activeTotal: number;
+            };
+            recentPatients?: {
+                /** Format: uuid */
+                id: string;
+                mrn: string;
+                fullName: string;
+                /** @enum {string} */
+                sex: "MALE" | "FEMALE" | "OTHER" | "UNKNOWN";
+                ageYears: number;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
+        };
         HrMonthAttendance: {
             /** Format: uuid */
             staffId: string;
@@ -36914,6 +37366,8 @@ export interface components {
             days: {
                 /** Format: date */
                 date: string;
+                /** @description Minutes between check-in and check-out; null while still checked in or with no mark */
+                workedMinutes: number | null;
                 /**
                  * @description HALF_DAY = approved half-day leave, or checked out after under 4.5 hours of work. ON_DUTY = a full day filled in by an approved on-duty or missed-punch request.
                  * @enum {string}
@@ -36933,6 +37387,8 @@ export interface components {
                 } | null;
             }[];
             summary: {
+                /** @description Worked minutes over the month */
+                totalWorkedMinutes: number;
                 present: number;
                 onDuty: number;
                 halfDay: number;
@@ -37095,6 +37551,8 @@ export interface components {
             };
             basicMinor: number;
             allowances: components["schemas"]["HrLineItem"][];
+            /** @description Sum of the allowances */
+            allowancesMinor: number;
             deductions: components["schemas"]["HrLineItem"][];
             pfRateBp: number;
             esiRateBp: number;

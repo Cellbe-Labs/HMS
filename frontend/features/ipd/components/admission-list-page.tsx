@@ -14,7 +14,7 @@ import { formatDateTime } from '@/shared/lib/format';
 import { usePermission } from '@/shared/hooks/use-permission';
 import { useSessionInfo } from '@/shared/lib/session-context';
 import { StatusPill } from '@/shared/components/status-pill';
-import { useAdmissions } from '../hooks/use-ipd';
+import { useAdmissions, useAdmissionsSummary } from '../hooks/use-ipd';
 import type { IpdAdmissionStatus, IpdAdmissionSummary } from '../types';
 import { AdmitDialog } from './admit-dialog';
 
@@ -36,8 +36,7 @@ export function AdmissionListPage() {
   });
   // The counts are for the whole hospital, whatever the list below is filtered to: one row
   // each is enough, the total comes with it.
-  const admitted = useAdmissions({ status: 'ADMITTED', pageSize: 1 });
-  const discharged = useAdmissions({ status: 'DISCHARGED', pageSize: 1 });
+  const { summary, loading: summaryLoading } = useAdmissionsSummary();
 
   const columns: Column<IpdAdmissionSummary>[] = [
     {
@@ -119,15 +118,15 @@ export function AdmissionListPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <StatCard
           label="Admitted now"
-          value={admitted.total}
-          loading={admitted.loading}
+          value={summary?.admitted ?? 0}
+          loading={summaryLoading}
           meta="Patients in a bed"
           icon={Users}
         />
         <StatCard
           label="Discharged"
-          value={discharged.total}
-          loading={discharged.loading}
+          value={summary?.discharged ?? 0}
+          loading={summaryLoading}
           meta="Completed inpatient stays"
           icon={UserCheck}
         />

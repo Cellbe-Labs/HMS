@@ -3,7 +3,7 @@ import { authed } from '../../common/request-context.ts';
 import { validate } from '../../common/validate.ts';
 import { reportsExcel } from './reports.excel.ts';
 import { dailySummaryQuery, pendingDuesExportQuery, pendingDuesQuery, rangeQuery } from './reports.schemas.ts';
-import { reportsService } from './reports.service.ts';
+import { dashboardService, reportsService } from './reports.service.ts';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -15,6 +15,10 @@ function sendWorkbook(res: Response, filename: string, buffer: Buffer) {
 }
 
 export const reportsController = {
+  dashboardSummary: validate({}, async (req, res) => {
+    res.json({ data: await dashboardService.summary(authed(req.ctx)) });
+  }),
+
   dailySummary: validate({ query: dailySummaryQuery }, async (req, res) => {
     res.json({ data: await reportsService.dailySummary(authed(req.ctx), req.valid.query) });
   }),

@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { PatientPicker, type PickedPatient } from "@/features/patients";
 import { Button } from "@/shared/components/button";
-import { Combobox } from "@/shared/components/combobox";
+import { AsyncCombobox } from "@/shared/components/async-combobox";
+import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
 import { Field, Input } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { PanelLoader } from "@/shared/components/skeleton";
@@ -32,13 +33,23 @@ function useTariffChoice(patientId: string) {
   return { byCategory, chosenId, setChosenId, reason, setReason, overridden, rates };
 }
 
+function useTariffOptions({ search, enabled }: { search: string; enabled: boolean }) {
+  const tariffs = useTariffs({ page: 1, pageSize: PICKER_PAGE_SIZE, active: "true", search: search || undefined }, { enabled });
+  const options = (tariffs.data?.data ?? []).map((t) => ({
+    value: t.id,
+    label: t.name,
+    caption:
+      t.payerKind !== "SELF"
+        ? `${t.payerKind === "CORPORATE" && t.corporate?.name ? t.corporate.name : PAYER_KIND_LABELS[t.payerKind]} covers ${shareLabel(t.payerShareBasisPoints)}`
+        : "Patient pays all",
+  }));
+  return { options, isPending: tariffs.isPending, isError: tariffs.isError };
+}
+
 function TariffChoice({ choice, reasonError }: { choice: ReturnType<typeof useTariffChoice>; reasonError: string | null }) {
-  const tariffs = useTariffs({ page: 1, pageSize: 100, active: "true" });
   const info = choice.byCategory.data;
   const fallback = info?.tariff;
-  const options = tariffs.data?.data ?? [];
   if (choice.byCategory.isPending) return <PanelLoader label="Finding the patient's tariff" />;
-  if (options.length === 0 && !fallback) return null;
 
   return (
     <fieldset className="grid gap-3 rounded-md border border-border bg-ground p-3 sm:grid-cols-2">
@@ -52,25 +63,15 @@ function TariffChoice({ choice, reasonError }: { choice: ReturnType<typeof useTa
             : undefined
         }
       >
-        <Combobox
+        <AsyncCombobox
           id="bill-tariff"
           value={choice.chosenId || (fallback?.id ?? "")}
           onChange={(v) => choice.setChosenId(v === (fallback?.id ?? "") ? "" : v)}
-          loading={tariffs.isPending}
           placeholder="Type a tariff or company"
           emptyMessage="No tariff matches."
           selectedLabel={fallback?.name}
-          options={[
-            { value: "", label: "Master prices", caption: "The hospital's own prices" },
-            ...options.map((t) => ({
-              value: t.id,
-              label: t.name,
-              caption:
-                t.payerKind !== "SELF"
-                  ? `${t.payerKind === "CORPORATE" && t.corporate?.name ? t.corporate.name : PAYER_KIND_LABELS[t.payerKind]} covers ${shareLabel(t.payerShareBasisPoints)}`
-                  : "Patient pays all",
-            })),
-          ]}
+          extraOptions={[{ value: "", label: "Master prices", caption: "The hospital's own prices" }]}
+          useOptions={useTariffOptions}
         />
       </Field>
       {choice.overridden ? (

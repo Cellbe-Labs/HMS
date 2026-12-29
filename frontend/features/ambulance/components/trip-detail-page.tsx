@@ -2,9 +2,11 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Alert } from "@/shared/components/alert";
+import { AsyncCombobox } from "@/shared/components/async-combobox";
+import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
 import { Button } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
 import { DetailList, DetailRow } from "@/shared/components/detail-list";
@@ -62,13 +64,21 @@ function FormDialog({ title, description, formId, submitLabel, pending, error, d
   );
 }
 
+function useVehicleOptions({ search, enabled }: { search: string; enabled: boolean }) {
+  const q = useVehicles({ page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true, status: "AVAILABLE", search: search || undefined }, { enabled });
+  return { options: (q.data?.data ?? []).map((v) => ({ value: v.id, label: v.registrationNo, caption: VEHICLE_TYPE_LABELS[v.vehicleType] })), isPending: q.isPending, isError: q.isError };
+}
+
+function useCrewOptions({ search, enabled }: { search: string; enabled: boolean }) {
+  const q = useCrew({ page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true, search: search || undefined }, { enabled });
+  return { options: (q.data?.data ?? []).map((c) => ({ value: c.id, label: c.fullName })), isPending: q.isPending, isError: q.isError };
+}
+
 function DispatchDialog({ trip, onClose }: { trip: AmbulanceTrip; onClose: () => void }) {
   const dispatch = useDispatchTrip();
-  const vehicles = useVehicles({ page: 1, pageSize: 100, isActive: true });
-  const crew = useCrew({ page: 1, pageSize: 100, isActive: true });
-  const free = vehicles.data?.data.filter((v) => v.status === "AVAILABLE") ?? [];
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors },
   } = useForm<DispatchFormInput, unknown, DispatchFormValues>({ resolver: zodResolver(dispatchSchema), defaultValues: { vehicleId: "", driverId: "", attendantId: "", odometerStartKm: "" } });
@@ -86,35 +96,14 @@ function DispatchDialog({ trip, onClose }: { trip: AmbulanceTrip; onClose: () =>
   return (
     <FormDialog title={`Dispatch trip ${trip.tripNumber}`} formId="dispatch-form" submitLabel="Dispatch ambulance" pending={dispatch.isPending} error={dispatch.error?.message} onClose={onClose}>
       <form id="dispatch-form" onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <Field label="Ambulance" htmlFor="dispatch-vehicle" required error={errors.vehicleId?.message} hint={free.length === 0 ? "No ambulance is free right now" : undefined}>
-          <Select id="dispatch-vehicle" invalid={!!errors.vehicleId} {...register("vehicleId")}>
-            <option value="">Choose</option>
-            {free.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.registrationNo} ({VEHICLE_TYPE_LABELS[v.vehicleType]})
-              </option>
-            ))}
-          </Select>
+        <Field label="Ambulance" htmlFor="dispatch-vehicle" required error={errors.vehicleId?.message}>
+          <Controller control={control} name="vehicleId" render={({ field }) => <AsyncCombobox id="dispatch-vehicle" invalid={!!errors.vehicleId} useOptions={useVehicleOptions} {...field} />} />
         </Field>
         <Field label="Driver" htmlFor="dispatch-driver" required error={errors.driverId?.message}>
-          <Select id="dispatch-driver" invalid={!!errors.driverId} {...register("driverId")}>
-            <option value="">Choose</option>
-            {crew.data?.data.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.fullName}
-              </option>
-            ))}
-          </Select>
+          <Controller control={control} name="driverId" render={({ field }) => <AsyncCombobox id="dispatch-driver" invalid={!!errors.driverId} useOptions={useCrewOptions} {...field} />} />
         </Field>
         <Field label="Attendant (optional)" htmlFor="dispatch-attendant">
-          <Select id="dispatch-attendant" {...register("attendantId")}>
-            <option value="">None</option>
-            {crew.data?.data.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.fullName}
-              </option>
-            ))}
-          </Select>
+          <Controller control={control} name="attendantId" render={({ field }) => <AsyncCombobox id="dispatch-attendant" placeholder="None. Type a name" useOptions={useCrewOptions} {...field} />} />
         </Field>
         <Field label="Odometer at start, km (optional)" htmlFor="dispatch-odo" error={errors.odometerStartKm?.message} hint="Blank uses the vehicle's last reading">
           <Input id="dispatch-odo" inputMode="numeric" className="font-mono" {...register("odometerStartKm")} />

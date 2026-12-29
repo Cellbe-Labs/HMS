@@ -12,8 +12,6 @@ export interface User {
   id: string;
   // Goes up on every save; edits send it back (409 STALE_RECORD if someone saved first).
   version: number;
-  hospitalId: string;
-  branchId: string;
   email: string;
   fullName: string;
   phone: string | null;
@@ -31,15 +29,36 @@ export interface User {
   updatedAt: string;
 }
 
-export interface Me {
-  user: User;
+// One row of the users list; the full User comes from GET /users/{id}.
+export interface UserSummary {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string | null;
+  roles: RoleRef[];
+  isActive: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt: string | null;
+  lockedUntil: string | null;
+  temporaryPasswordExpiresAt: string | null;
+}
+
+export interface MeResponse {
+  user: {
+    id: string;
+    fullName: string;
+    email: string;
+    phone: string | null;
+    lastLoginAt: string | null;
+    passwordChangedAt: string | null;
+    mustChangePassword: boolean;
+    roles: RoleRef[];
+  };
   permissions: string[];
   hospital: {
-    id: string;
     name: string;
     timezone: string;
     currency: string;
-    country: string;
     sessionIdleMinutes: number;
   };
 }

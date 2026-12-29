@@ -6,7 +6,9 @@ const COST = 12;
 export const MAX_PASSWORD_BYTES = 72;
 
 // Compared against when the email is unknown, so a wrong email takes as long as a wrong password.
-const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', COST);
+// Computed on first use, asynchronously, so startup is not blocked by a ~250 ms hash.
+let dummyHash: Promise<string> | undefined;
+const getDummyHash = () => (dummyHash ??= bcrypt.hash('not-a-real-password', COST));
 
 export const passwordPolicy = z
   .string()
@@ -20,8 +22,8 @@ export function hashPassword(password: string) {
   return bcrypt.hash(password, COST);
 }
 
-export function verifyPassword(password: string, hash: string | null) {
-  return bcrypt.compare(password, hash ?? DUMMY_HASH);
+export async function verifyPassword(password: string, hash: string | null) {
+  return bcrypt.compare(password, hash ?? (await getDummyHash()));
 }
 
 // When a temporary password stops working, or null when the user has chosen their own.

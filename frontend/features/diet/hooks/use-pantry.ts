@@ -15,8 +15,8 @@ export const pantryKeys = {
   orderList: (query: PantryOrdersQuery) => ["diet", "pantry", "orders", query] as const,
 };
 
-export function usePantryItems(query: PantryItemsQuery) {
-  return useQuery({ queryKey: pantryKeys.itemList(query), queryFn: () => pantryApi.listItems(query), placeholderData: keepPreviousData });
+export function usePantryItems(query: PantryItemsQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: pantryKeys.itemList(query), queryFn: () => pantryApi.listItems(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
 export function useSavePantryItem(existing: PantryItem | null) {

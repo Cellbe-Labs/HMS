@@ -41,8 +41,8 @@ export function useIndicatorTrend(id: string) {
   return useQuery({ queryKey: qualityKeys.trend(id), queryFn: () => qualityApi.indicatorValues(id), enabled: id !== "" });
 }
 
-export function useChecklists(query: ChecklistsQuery) {
-  return useQuery({ queryKey: qualityKeys.checklistList(query), queryFn: () => qualityApi.listChecklists(query), placeholderData: keepPreviousData });
+export function useChecklists(query: ChecklistsQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: qualityKeys.checklistList(query), queryFn: () => qualityApi.listChecklists(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
 export function useAudits(query: AuditsQuery) {

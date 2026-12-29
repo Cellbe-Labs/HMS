@@ -15,8 +15,8 @@ export const dietKeys = {
   kitchenDay: (date: string) => ["diet", "kitchen", date] as const,
 };
 
-export function useDietTypes(query: DietTypesQuery) {
-  return useQuery({ queryKey: dietKeys.typeList(query), queryFn: () => dietApi.listTypes(query), placeholderData: keepPreviousData });
+export function useDietTypes(query: DietTypesQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: dietKeys.typeList(query), queryFn: () => dietApi.listTypes(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
 export function useSaveDietType(existing: DietType | null) {

@@ -9,8 +9,6 @@ import { UserDetailPage } from "./user-detail-page";
 const user: User = {
   id: "user-2",
   version: 1,
-  hospitalId: "h-1",
-  branchId: "b-1",
   email: "ravi@example.in",
   fullName: "Ravi Kumar",
   phone: null,

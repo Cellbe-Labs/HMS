@@ -11,6 +11,8 @@ import { PageHeader } from "@/shared/components/page-header";
 import { formatMoney } from "@/shared/lib/format";
 import { useCreateLabOrder, useLabPackages, useLabTests } from "../hooks/use-lab";
 import { LAB_SAMPLE_TYPE_LABELS, type LabPackage, type LabTestSummary } from "../types";
+import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
+import { useDebouncedValue } from "@/shared/hooks/use-debounced-value";
 
 export function WalkInOrderPage() {
   const router = useRouter();
@@ -25,6 +27,7 @@ export function WalkInOrderPage() {
   const [pickedTests, setPickedTests] = useState<LabTestSummary[]>([]);
   const selectedTestIds = pickedTests.map((t) => t.id);
   const [testSearch, setTestSearch] = useState("");
+  const debouncedTestSearch = useDebouncedValue(testSearch.trim());
 
   // Queries & Mutations
   const patientsQuery = usePatientSearch({
@@ -35,12 +38,12 @@ export function WalkInOrderPage() {
 
   const testsQuery = useLabTests({
     page: 1,
-    pageSize: 100,
+    pageSize: PICKER_PAGE_SIZE,
     isActive: true,
-    search: testSearch.trim() || undefined,
+    search: debouncedTestSearch || undefined,
   });
 
-  const packagesQuery = useLabPackages({ page: 1, pageSize: 100, isActive: true });
+  const packagesQuery = useLabPackages({ page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true });
   const [selectedPackages, setSelectedPackages] = useState<LabPackage[]>([]);
 
   const createOrderMutation = useCreateLabOrder();

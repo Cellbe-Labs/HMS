@@ -1,15 +1,15 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
-import type { Me, PermissionInfo, Role, Session, User, UsersQuery, WithTemporaryPassword } from "../types";
+import type { MeResponse, PermissionInfo, Role, Session, User, UsersQuery, UserSummary, WithTemporaryPassword } from "../types";
 import type { ChangePasswordValues, CreateUserValues, LoginValues, UpdateUserValues } from "../schemas/auth-schemas";
 
 export const authApi = {
   login: (body: LoginValues) => apiRequest<{ data: unknown }>("/auth/login", { method: "POST", body }),
   logout: () => apiRequest<void>("/auth/logout", { method: "POST" }),
-  me: () => apiRequest<{ data: Me }>("/auth/me").then((res) => res.data),
+  me: () => apiRequest<{ data: MeResponse }>("/auth/me").then((res) => res.data),
   changePassword: (body: Omit<ChangePasswordValues, "confirmPassword">) =>
     apiRequest<void>("/auth/change-password", { method: "POST", body }),
 
-  listUsers: (query: UsersQuery) => apiRequest<Page<User>>("/users", { query: { ...query } }),
+  listUsers: (query: UsersQuery) => apiRequest<Page<UserSummary>>("/users", { query: { ...query } }),
   getUser: (id: string) => apiRequest<{ data: User }>(`/users/${id}`).then((res) => res.data),
   createUser: (body: CreateUserValues, idempotencyKey?: string) =>
     apiRequest<{ data: WithTemporaryPassword<User> }>("/users", { method: "POST", body, idempotencyKey }).then((res) => res.data),

@@ -20,6 +20,24 @@ export const bedsRepository = {
       GROUP BY w.id, w.name, b.status`;
   },
 
+  // Every bed counted by floor, ward and board state (a bed switched off in setup is BLOCKED).
+  // The floor key matches the board: the floor record, else the old text floor, else 'none'.
+  async countForBoard(branchId: string) {
+    return prisma.$queryRaw<{ floorKey: string; floorName: string; sortOrder: number | null; wardId: string; wardName: string; state: string; count: bigint }[]>`
+      SELECT COALESCE(w.floor_id::text, CASE WHEN btrim(COALESCE(w.floor, '')) <> '' THEN 'text:' || btrim(w.floor) END, 'none') AS "floorKey",
+             COALESCE(f.name, NULLIF(btrim(COALESCE(w.floor, '')), ''), 'No floor set') AS "floorName",
+             f.sort_order AS "sortOrder",
+             w.id AS "wardId", w.name AS "wardName",
+             CASE WHEN b.is_active THEN b.status::text ELSE 'BLOCKED' END AS state,
+             COUNT(*)::bigint AS count
+      FROM beds.beds_bed b
+      JOIN beds.beds_room r ON r.id = b.room_id
+      JOIN beds.beds_ward w ON w.id = r.ward_id
+      LEFT JOIN beds.beds_floor f ON f.id = w.floor_id
+      WHERE b.branch_id = ${branchId}::uuid
+      GROUP BY 1, 2, 3, 4, 5, 6`;
+  },
+
   // ---- Wards & Rooms --------------------------------------------------------
 
   async listWards(branchId: string, db: Db = prisma) {

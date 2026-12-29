@@ -50,6 +50,10 @@ export const bedsController = {
     res.status(201).json(await bedsService.createRoom(authed(req.ctx), req.valid.body));
   }),
 
+  summary: validate({}, async (req, res) => {
+    res.json(await bedsService.boardSummary(authed(req.ctx)));
+  }),
+
   listFloors: validate({}, async (req, res) => {
     res.json(await bedsService.listFloors(authed(req.ctx)));
   }),

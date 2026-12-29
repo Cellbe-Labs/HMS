@@ -9,6 +9,8 @@ export interface BuildPgConfigOptions {
   options?: string;
   /** Refuse TLS without certificate checks. Defaults to NODE_ENV=production. */
   production?: boolean;
+  /** Pool size and per-statement timeout (ms, 0 or unset = none). */
+  pool?: { max?: number; statementTimeoutMs?: number };
 }
 
 const LENIENT_SSL_MODES = new Set(['prefer', 'allow', 'require', 'no-verify']);
@@ -30,9 +32,18 @@ function loadCaCertificate(sslCa: string): string {
  */
 export function buildPgConfig(
   connectionString: string,
-  { sslCa, options, production = process.env['NODE_ENV'] === 'production' }: BuildPgConfigOptions = {},
+  { sslCa, options, pool = {}, production = process.env['NODE_ENV'] === 'production' }: BuildPgConfigOptions = {},
 ): pg.PoolConfig {
-  const base: pg.PoolConfig = { connectionString, ...(options ? { options } : {}) };
+  // Prisma's connection_limit / pool_timeout URL params are not read by the pg adapter; the pool is sized here.
+  const base: pg.PoolConfig = {
+    connectionString,
+    ...(options ? { options } : {}),
+    max: pool.max ?? 10,
+    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: 30_000,
+    keepAlive: true,
+    ...(pool.statementTimeoutMs ? { statement_timeout: pool.statementTimeoutMs } : {}),
+  };
 
   let url: URL;
   try {

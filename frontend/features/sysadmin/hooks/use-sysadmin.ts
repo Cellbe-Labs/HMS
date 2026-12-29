@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
+import { useAfterPaint } from "@/shared/hooks/use-after-paint";
 import { CACHE, POLL } from "@/shared/lib/query-policy";
 import { sysadminApi, type AnnouncementBody, type BackupBody } from "../api/sysadmin-api";
 import type { AnnouncementsQuery, BackupsQuery } from "../types";
@@ -21,7 +22,8 @@ export function useSystemStatus() {
 }
 
 export function useActiveAnnouncements() {
-  return useQuery({ queryKey: sysadminKeys.active, queryFn: sysadminApi.activeAnnouncements, ...CACHE.live(POLL.desk) });
+  const ready = useAfterPaint();
+  return useQuery({ queryKey: sysadminKeys.active, queryFn: sysadminApi.activeAnnouncements, ...CACHE.live(POLL.desk), refetchOnWindowFocus: false, enabled: ready });
 }
 
 export function useAnnouncements(query: AnnouncementsQuery) {

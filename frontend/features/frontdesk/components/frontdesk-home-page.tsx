@@ -3,7 +3,7 @@
 import { AlertTriangle, BedDouble, BadgeCheck, CalendarPlus, ConciergeBell, ListOrdered, PhoneCall, UserPlus, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { DoctorsTodayList, useAppointments } from "@/features/appointments";
+import { DoctorsTodayList, useAppointments, useAppointmentSummary } from "@/features/appointments";
 import { FindPatientButton } from "@/features/patients";
 import { buttonClass } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
@@ -43,10 +43,11 @@ export function FrontdeskHomePage() {
   const canRead = usePermission("appointments.read");
   const canFindPatient = usePermission("patients.read");
   const today = useSyncExternalStore(noSubscribe, () => todayIn(hospital.timezone), () => "");
-  const all = useAppointments({ page: 1, pageSize: 100, date: today }, { live: true, enabled: canRead && today !== "" });
-  const rows = all.data?.data ?? [];
-  const count = (s: string) => rows.filter((a) => a.status === s).length;
-  const waiting = rows.filter((a) => a.status === "BOOKED");
+  const enabled = canRead && today !== "";
+  const counts = useAppointmentSummary({ date: today }, { live: true, enabled });
+  // The "needs action" list shows the first few only; the count above is the real number.
+  const all = useAppointments({ page: 1, pageSize: 8, date: today, status: "BOOKED", sort: "tokenNumber" }, { live: true, enabled });
+  const waiting = all.data?.data ?? [];
 
   return (
     <>
@@ -60,11 +61,11 @@ export function FrontdeskHomePage() {
       {canRead && (
         <>
           <section aria-label="Today's appointments" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <StatCard label="Still to come" loading={all.isPending} value={count("BOOKED")} meta="Booked, not checked in" />
-            <StatCard label="Waiting" loading={all.isPending} value={count("CHECKED_IN")} meta="Checked in, not yet called" />
-            <StatCard label="With doctor" loading={all.isPending} value={count("IN_CONSULTATION")} meta="In consultation now" />
-            <StatCard label="Seen" loading={all.isPending} value={count("COMPLETED")} meta="Visit completed" />
-            <StatCard label="Did not come" loading={all.isPending} value={count("NO_SHOW")} meta="Marked no-show" />
+            <StatCard label="Still to come" loading={counts.isPending} value={counts.data?.booked ?? 0} meta="Booked, not checked in" />
+            <StatCard label="Waiting" loading={counts.isPending} value={counts.data?.checkedIn ?? 0} meta="Checked in, not yet called" />
+            <StatCard label="With doctor" loading={counts.isPending} value={counts.data?.inConsultation ?? 0} meta="In consultation now" />
+            <StatCard label="Seen" loading={counts.isPending} value={counts.data?.completed ?? 0} meta="Visit completed" />
+            <StatCard label="Did not come" loading={counts.isPending} value={counts.data?.noShow ?? 0} meta="Marked no-show" />
           </section>
           {today && <DoctorsTodayList date={today} />}
           <Card title="Needs action" description="Booked today and not yet checked in">

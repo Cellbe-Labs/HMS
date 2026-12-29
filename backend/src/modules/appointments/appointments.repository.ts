@@ -58,6 +58,7 @@ export const appointmentsRepository = {
       doctorId: query.doctorId,
       patientId: query.patientId,
       status: query.status,
+      OR: query.phoned ? [{ patientId: null }, { channel: 'PHONE' }] : undefined,
       date: query.date ? toDate(query.date) : query.from || query.to ? { gte: query.from ? toDate(query.from) : undefined, lte: query.to ? toDate(query.to) : undefined } : undefined,
     };
     // A day's queue reads in token order; a patient's history newest first.
@@ -77,6 +78,11 @@ export const appointmentsRepository = {
       prisma.appointment.count({ where }),
     ]);
     return { rows, total };
+  },
+
+  // Rows per status for one day (optionally one doctor): the counts, not the rows.
+  async countsByStatus(branchId: string, date: string, doctorId?: string) {
+    return prisma.appointment.groupBy({ by: ['status'], where: { branchId, date: toDate(date), doctorId }, _count: { _all: true } });
   },
 
   async recentFor(branchId: string, patientId: string, fromDate: string, take = 30) {

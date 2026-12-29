@@ -40,6 +40,7 @@ export function ModuleDirectory() {
                 >
                 <Link
                   href={item.href}
+                  prefetch={false}
                   className="group flex h-full items-center gap-3 rounded-md border border-border bg-surface p-4 transition-[border-color,box-shadow] hover:border-primary hover:shadow-overlay"
                 >
                   <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary">

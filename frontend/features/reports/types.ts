@@ -151,3 +151,12 @@ export const SERVICE_CATEGORY_LABELS: Record<string, string> = {
   OTHER: "Other",
   PHARMACY: "Pharmacy",
 };
+
+// GET /reports/dashboard-summary: the staff home's numbers. A section is absent when the caller may not see it.
+export interface DashboardSummaryResponse {
+  patients?: { total: number };
+  staff?: { activeTotal: number };
+  inventory?: { lowStockCount: number };
+  users?: { activeTotal: number };
+  recentPatients?: { id: string; mrn: string; fullName: string; sex: "MALE" | "FEMALE" | "OTHER" | "UNKNOWN"; ageYears: number; createdAt: string }[];
+}

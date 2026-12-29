@@ -16,7 +16,10 @@ vi.mock('../ipd/index.ts', () => ({ ipdService: { countMovements: vi.fn(), billL
 vi.mock('../billing/index.ts', () => ({ billingService: { collections: vi.fn(), revenueLines: vi.fn(), pendingDues: vi.fn() } }));
 vi.mock('../beds/index.ts', () => ({ bedsService: { occupancyCounts: vi.fn() } }));
 vi.mock('../pharmacy/index.ts', () => ({ pharmacyService: { salesSummary: vi.fn(), stockValue: vi.fn() } }));
-vi.mock('../staff/index.ts', () => ({ staffService: { namesWithDepartment: vi.fn(async () => new Map()) } }));
+vi.mock('../staff/index.ts', () => ({ staffService: { namesWithDepartment: vi.fn(async () => new Map()), list: vi.fn() } }));
+vi.mock('../patients/index.ts', () => ({ patientsService: { search: vi.fn() } }));
+vi.mock('../inventory/index.ts', () => ({ inventoryService: { listItems: vi.fn() } }));
+vi.mock('../auth/index.ts', () => ({ usersService: { list: vi.fn() } }));
 
 const { auditService } = await import('../../audit/index.ts');
 const { settingsService } = await import('../settings/index.ts');
@@ -221,5 +224,34 @@ describe('pending dues', () => {
     await reportsService.pendingDuesForExport(ctx, { search: undefined, from: undefined, to: undefined });
     expect(billingService.pendingDues).toHaveBeenCalledWith(ctx, expect.objectContaining({ page: 1, pageSize: 5000, sort: undefined }), {});
     expect(auditService.recordMany).toHaveBeenCalledWith(ctx, [expect.objectContaining({ patientId: 'p1', summary: 'Exported pending dues of Asha Rao (MRN-1)' })]);
+  });
+});
+
+describe('dashboardService.summary', () => {
+  const page = (total: number, data: unknown[] = []) => ({ data, meta: { page: 1, pageSize: 1, total } });
+
+  it('leaves out sections the caller may not see and asks the owners only for what it shows', async () => {
+    const { dashboardService } = await import('./reports.service.ts');
+    const { patientsService } = await import('../patients/index.ts');
+    const { staffService: staff } = await import('../staff/index.ts');
+    const search = vi.mocked(patientsService.search as never) as unknown as ReturnType<typeof vi.fn>;
+    search.mockClear();
+    search.mockResolvedValue(page(42));
+    const none = await dashboardService.summary(makeCtx(['patients.read']));
+    expect(none).toEqual({});
+    expect(search).not.toHaveBeenCalled();
+    const out = await dashboardService.summary(makeCtx(['patients.read', 'reports.read']));
+    expect(out).toEqual({ patients: { total: 42 } });
+    expect(staff).toBeDefined();
+  });
+
+  it('maps recent patients to the five public fields', async () => {
+    const { dashboardService } = await import('./reports.service.ts');
+    const { patientsService } = await import('../patients/index.ts');
+    const search = vi.mocked(patientsService.search as never) as unknown as ReturnType<typeof vi.fn>;
+    const born = new Date(Date.now() - 31 * 365.25 * 86_400_000).toISOString().slice(0, 10);
+    search.mockResolvedValue(page(1, [{ id: 'p1', mrn: 'MRN-1', fullName: 'Asha Rao', gender: 'FEMALE', dateOfBirth: born, phone: '999', city: 'X', createdAt: new Date('2026-12-01T00:00:00Z') }]));
+    const out = await dashboardService.summary(makeCtx(['patients.read', 'patients.create']));
+    expect(out).toEqual({ recentPatients: [{ id: 'p1', mrn: 'MRN-1', fullName: 'Asha Rao', sex: 'FEMALE', ageYears: 31, createdAt: new Date('2026-12-01T00:00:00Z') }] });
   });
 });

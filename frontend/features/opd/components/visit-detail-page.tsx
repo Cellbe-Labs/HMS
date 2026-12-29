@@ -5,7 +5,7 @@ import { BookmarkPlus, Check, Plus, Printer, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { ConsultNoteDraftPanel } from "@/features/ai";
 import { PatientHeader, usePatient } from "@/features/patients";
 import { MedicineSuggestions } from "@/features/pharmacy";
@@ -38,11 +38,11 @@ import {
   type ConsultationFormValues,
 } from "../schemas/opd-schemas";
 import { VISIT_TYPE_LABELS, type OpdPrescriptionTemplate, type OpdVisit } from "../types";
+import { DoctorPicker } from "@/features/staff";
 import { OrderPicker } from "./order-picker";
 import {
   matchAllergies,
   ReferralDepartmentOptions,
-  ReferralDoctorOptions,
 } from "./referral-fields";
 import { SaveTemplateDialog } from "./save-template-dialog";
 
@@ -901,21 +901,26 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
                     </Select>
                   </Field>
                   <Field label="Refer to doctor" htmlFor="opd-ref-doc">
-                    <Select id="opd-ref-doc" {...register("referredToDoctorId")}>
-                      <option value="">None</option>
-                      {canReadStaff ? (
-                        <ReferralDoctorOptions
-                          current={visit.referredToDoctor}
-                          excludeDoctorId={visit.doctor.id}
-                        />
-                      ) : (
-                        visit.referredToDoctor && (
-                          <option value={visit.referredToDoctor.id}>
-                            {visit.referredToDoctor.name ?? visit.referredToDoctor.id}
-                          </option>
-                        )
-                      )}
-                    </Select>
+                    {canReadStaff ? (
+                      <Controller
+                        control={control}
+                        name="referredToDoctorId"
+                        render={({ field }) => (
+                          <DoctorPicker
+                            id="opd-ref-doc"
+                            excludeId={visit.doctor.id}
+                            selectedLabel={visit.referredToDoctor?.name ?? undefined}
+                            placeholder="None. Type a doctor to refer"
+                            {...field}
+                          />
+                        )}
+                      />
+                    ) : (
+                      <Select id="opd-ref-doc" {...register("referredToDoctorId")}>
+                        <option value="">None</option>
+                        {visit.referredToDoctor && <option value={visit.referredToDoctor.id}>{visit.referredToDoctor.name ?? visit.referredToDoctor.id}</option>}
+                      </Select>
+                    )}
                   </Field>
                 </div>
                 <Field

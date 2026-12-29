@@ -3,10 +3,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check } from 'lucide-react';
 import { useCallback, useState, type ReactNode } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { BedPicker, type BedPickerStage } from '@/features/beds';
 import { PatientPicker, usePatient, type PickedPatient } from '@/features/patients';
-import { useStaffList } from '@/features/staff';
+import { DoctorPicker } from '@/features/staff';
 import { Alert } from '@/shared/components/alert';
 import { Button } from '@/shared/components/button';
 import { DateTimePicker } from '@/shared/components/date-picker';
@@ -88,10 +88,6 @@ function Section({ n, title, children }: { n: number; title: string; children: R
 function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId = '', initialVisitId, initialBedId = '' }: Omit<AdmitDialogProps, 'open'>) {
   const admit = useAdmit();
   // The admitting doctor is a login (a user id): only doctors with a login can be chosen.
-  const doctors = useStaffList({ page: 1, pageSize: 100, staffType: 'DOCTOR', isActive: true, sort: 'fullName' });
-  const allDoctors = doctors.data?.data ?? [];
-  const withLogin = allDoctors.filter((d) => d.userId);
-  const withoutLogin = allDoctors.filter((d) => !d.userId);
   const [picked, setPicked] = useState<PickedPatient | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [bedStage, setBedStage] = useState<BedPickerStage>('floor');
@@ -219,36 +215,13 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
                 htmlFor="admit-doctor"
                 required
                 error={errors.admittingDoctorId?.message}
-                hint={
-                  doctors.error
-                    ? 'The list of doctors could not load.'
-                    : doctors.data && allDoctors.length === 0
-                      ? 'No active doctor yet. Add one in Staff.'
-                      : doctors.data && withLogin.length === 0
-                        ? 'No doctor has a login yet. Create one from the staff profile.'
-                        : withoutLogin.length > 0
-                          ? `${withoutLogin.length} doctor(s) without a login cannot be chosen until they get one.`
-                          : undefined
-                }
+                hint="Only doctors with a login can be chosen."
               >
-                {doctors.isPending ? (
-                  <Skeleton className="h-10 w-full" />
-                ) : (
-                  <Select id="admit-doctor" invalid={!!errors.admittingDoctorId} {...register('admittingDoctorId')}>
-                    <option value="">Choose a doctor</option>
-                    {withLogin.map((d) => (
-                      <option key={d.id} value={d.userId!}>
-                        {d.fullName}
-                        {d.specialty ? ` (${d.specialty})` : ''}
-                      </option>
-                    ))}
-                    {withoutLogin.map((d) => (
-                      <option key={d.id} value="" disabled>
-                        {d.fullName} (no login)
-                      </option>
-                    ))}
-                  </Select>
-                )}
+                <Controller
+                  control={control}
+                  name="admittingDoctorId"
+                  render={({ field }) => <DoctorPicker id="admit-doctor" valueKind="user" invalid={!!errors.admittingDoctorId} {...field} />}
+                />
               </Field>
               <Field
                 label="Reason for admission"

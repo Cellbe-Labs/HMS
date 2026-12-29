@@ -29,6 +29,20 @@ const BEDS = [
 function board(permissions: string[], renderAdmit?: NonNullable<Parameters<typeof BedBoardPage>[0]>['renderAdmit']) {
   vi.spyOn(bedsApi, 'listBeds').mockResolvedValue({ data: BEDS });
   vi.spyOn(bedsApi, 'listFloors').mockResolvedValue({ data: FLOORS });
+  vi.spyOn(bedsApi, 'boardSummary').mockResolvedValue({
+    data: {
+      total: 4,
+      free: 1,
+      occupied: 1,
+      cleaning: 1,
+      reserved: 0,
+      blocked: 1,
+      floors: [
+        { key: 'fl-0', name: 'Ground floor', free: 0, total: 1, wards: [] },
+        { key: 'fl-1', name: '1st floor', free: 1, total: 3, wards: [] },
+      ],
+    },
+  });
   renderWithApp(<BedBoardPage renderAdmit={renderAdmit} />, { permissions });
   return userEvent.setup();
 }

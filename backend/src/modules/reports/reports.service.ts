@@ -8,9 +8,12 @@ import { dayRangeIn, todayIn } from '../../common/time-zone.ts';
 import { bedsService } from '../beds/index.ts';
 import { billingService } from '../billing/index.ts';
 import { ipdService } from '../ipd/index.ts';
+import { inventoryService } from '../inventory/index.ts';
 import { opdService } from '../opd/index.ts';
+import { patientsService } from '../patients/index.ts';
 import { pharmacyService } from '../pharmacy/index.ts';
 import { settingsService } from '../settings/index.ts';
+import { usersService } from '../auth/index.ts';
 import { staffService } from '../staff/index.ts';
 import type { DailySummaryQuery, PendingDuesExportQuery, PendingDuesQuery, RangeQuery } from './reports.schemas.ts';
 
@@ -183,6 +186,58 @@ export const reportsService = {
       data: rows.map((r) => ({ ...r, daysOutstanding: Math.max(0, Math.floor((now - r.finalisedAt.getTime()) / DAY_MS)) })),
       meta: { page: query.page, pageSize: query.pageSize, total },
       summary: { billCount: total, dueMinor },
+    };
+  },
+};
+
+// ---- Dashboard summary ---------------------------------------------------------------------
+
+const ONE = { page: 1, pageSize: 1 } as const;
+const has = (ctx: AuthedContext, ...permissions: string[]) => permissions.some((p) => ctx.user.permissions.has(p));
+const AGE_YEAR_MS = 365.25 * DAY_MS;
+
+export interface DashboardSummaryResponse {
+  patients?: { total: number };
+  staff?: { activeTotal: number };
+  inventory?: { lowStockCount: number };
+  users?: { activeTotal: number };
+  recentPatients?: { id: string; mrn: string; fullName: string; sex: string; ageYears: number; createdAt: Date }[];
+}
+
+// The staff home's numbers in one call. Each section follows the rule of the card it feeds and is
+// left out when the caller may not see it. Counts come from the owning modules' list services.
+export const dashboardService = {
+  async summary(ctx: AuthedContext): Promise<DashboardSummaryResponse> {
+    const patients = has(ctx, 'patients.read') && has(ctx, 'reports.read', 'mis.read');
+    const staff = has(ctx, 'staff.read') && has(ctx, 'staff.manage', 'reports.read', 'mis.read');
+    const inventory = has(ctx, 'inventory.read') && has(ctx, 'inventory.purchases.create', 'inventory.po.approve');
+    const users = has(ctx, 'users.read');
+    const recent = has(ctx, 'patients.read') && has(ctx, 'patients.create');
+    const now = Date.now();
+    const [patientPage, staffPage, lowStock, userPage, recentPage] = await Promise.all([
+      patients ? patientsService.search(ctx, { ...ONE } as Parameters<typeof patientsService.search>[1]) : null,
+      staff ? staffService.list(ctx, { ...ONE, isActive: true } as Parameters<typeof staffService.list>[1]) : null,
+      inventory ? inventoryService.listItems(ctx, { ...ONE, isActive: true, lowStock: true } as Parameters<typeof inventoryService.listItems>[1]) : null,
+      users ? usersService.list(ctx, { ...ONE, isActive: true } as Parameters<typeof usersService.list>[1]) : null,
+      recent ? patientsService.search(ctx, { page: 1, pageSize: 5, sort: { field: 'createdAt', direction: 'desc' } } as Parameters<typeof patientsService.search>[1]) : null,
+    ]);
+    return {
+      ...(patientPage ? { patients: { total: patientPage.meta.total } } : {}),
+      ...(staffPage ? { staff: { activeTotal: staffPage.meta.total } } : {}),
+      ...(lowStock ? { inventory: { lowStockCount: lowStock.meta.total } } : {}),
+      ...(userPage ? { users: { activeTotal: userPage.meta.total } } : {}),
+      ...(recentPage
+        ? {
+            recentPatients: recentPage.data.map((p) => ({
+              id: p.id,
+              mrn: p.mrn,
+              fullName: p.fullName,
+              sex: p.gender,
+              ageYears: Math.max(0, Math.floor((now - new Date(p.dateOfBirth).getTime()) / AGE_YEAR_MS)),
+              createdAt: p.createdAt,
+            })),
+          }
+        : {}),
     };
   },
 };

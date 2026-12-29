@@ -1,11 +1,12 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
-import type { ScheduleSession, StaffMember, StaffProfile, StaffQuery, VisitType } from "../types";
+import type { StaffByUserResponse, ScheduleSession, StaffMember, StaffProfile, StaffQuery, VisitType } from "../types";
 import type { StaffValues } from "../schemas/staff-schemas";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 
 export const staffApi = {
   list: (query: StaffQuery) => apiRequest<Page<StaffMember>>("/staff", { query: { ...query } }),
+  byUser: (userId: string) => apiRequest<{ data: StaffByUserResponse }>(`/staff/by-user/${userId}`).then(unwrap),
   get: (id: string) => apiRequest<{ data: StaffProfile }>(`/staff/${id}`).then(unwrap),
   // The logged-in user's own profile; null when their login has no staff record.
   mine: () => apiRequest<{ data: StaffProfile | null }>("/staff/me").then(unwrap),

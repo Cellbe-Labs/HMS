@@ -31,7 +31,7 @@ function useBusy(delayMs = 150) {
 // motion the trace shows still.
 function Logo({ busy }: { busy: boolean }) {
   return (
-    <Link href="/dashboard" className="flex items-center gap-2 font-semibold text-primary">
+    <Link href="/dashboard" prefetch={false} className="flex items-center gap-2 font-semibold text-primary">
       <span
         aria-hidden
         className={`relative size-[22px] rounded-sm bg-primary ${busy ? "motion-safe:animate-[heartbeat_0.7s_ease-in-out_infinite]" : "motion-safe:animate-[heartbeat_1.6s_ease-in-out_infinite]"}`}
@@ -147,6 +147,7 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 title={item.description}

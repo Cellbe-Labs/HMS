@@ -50,8 +50,7 @@ const clock = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone }).format(new Date(iso));
 
 // Minutes between check-in and check-out; null while still checked in.
-const workedMinutes = (d: Day) =>
-  d.attendance?.checkOutAt ? Math.round((new Date(d.attendance.checkOutAt).getTime() - new Date(d.attendance.checkInAt).getTime()) / 60_000) : null;
+const workedMinutes = (d: Day) => d.workedMinutes;
 
 export const formatHours = (minutes: number) => `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
 
@@ -115,7 +114,7 @@ export function AttendanceCalendar({ month, onMonthChange, today, timeZone, data
   const counts: Record<DayStatus, number> = data
     ? { PRESENT: data.summary.present, ON_DUTY: data.summary.onDuty ?? 0, HALF_DAY: data.summary.halfDay ?? 0, ABSENT: data.summary.absent, LEAVE: data.summary.onLeave, OFF: data.summary.off }
     : { PRESENT: 0, ON_DUTY: 0, HALF_DAY: 0, ABSENT: 0, LEAVE: 0, OFF: 0 };
-  const totalMinutes = (data?.days ?? []).reduce((sum, d) => sum + (workedMinutes(d) ?? 0), 0);
+  const totalMinutes = data?.summary.totalWorkedMinutes ?? 0;
   const thisMonth = today.slice(0, 7);
   const selected = picked?.startsWith(month) ? byDate.get(picked) : undefined;
   const go = (next: string) => {

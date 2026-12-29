@@ -7,6 +7,8 @@ const read = { permission: 'reports.read' } as const;
 const revenue = { permission: 'reports.revenue' } as const;
 const dues = { permission: 'reports.dues' } as const;
 
+// Open to any signed-in user: the service leaves out every section the caller may not see.
+r.get('/reports/dashboard-summary', 'authenticated', c.dashboardSummary);
 r.get('/reports/daily-summary', read, c.dailySummary);
 r.get('/reports/daily-summary/export', read, c.exportDailySummary);
 r.get('/reports/bed-occupancy', read, c.bedOccupancy);

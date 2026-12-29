@@ -110,7 +110,7 @@ export function OverviewPage() {
     { key: "value", header: "Value", numeric: true, cell: (b) => <span className="font-mono">{formatMoney(b.valueMinor, hospital.currency)}</span> },
   ];
 
-  const estimatedTotal = o?.reorder.reduce((sum, r) => sum + (r.estimatedCostMinor ?? 0), 0) ?? 0;
+  const estimatedTotal = o?.reorderEstimatedTotalMinor ?? 0;
 
   return (
     <>

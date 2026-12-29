@@ -5,7 +5,7 @@ import { ClipboardPlus, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { useActiveDepartments } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
@@ -21,7 +21,8 @@ import { formatDateTime } from "@/shared/lib/format";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useIndents, useItemChoices, useRaiseIndent } from "../hooks/use-inventory";
+import { ItemPicker } from "./pickers";
+import { useIndents, useRaiseIndent } from "../hooks/use-inventory";
 import { indentSchema, type IndentBody, type IndentFormInput } from "../schemas/inventory-schemas";
 import { INDENT_STATUS, INDENT_STATUSES, type IndentStatus, type IndentSummary } from "../types";
 
@@ -31,7 +32,6 @@ const EMPTY_LINE = { itemId: "", quantity: "" };
 function RaiseIndentDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const departments = useActiveDepartments();
-  const items = useItemChoices();
   const raise = useRaiseIndent();
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -108,14 +108,7 @@ function RaiseIndentDialog({ open, onClose }: { open: boolean; onClose: () => vo
             return (
               <div key={field.id} className="grid grid-cols-[1fr_7rem_auto] items-start gap-2">
                 <Field label="Item" htmlFor={`ind-${index}-item`} error={e?.itemId?.message}>
-                  <Select id={`ind-${index}-item`} invalid={!!e?.itemId} {...register(`lines.${index}.itemId`)}>
-                    <option value="">Choose an item</option>
-                    {items.data?.data.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.name} ({i.unit})
-                      </option>
-                    ))}
-                  </Select>
+                  <Controller control={control} name={`lines.${index}.itemId`} render={({ field }) => <ItemPicker id={`ind-${index}-item`} invalid={!!e?.itemId} {...field} />} />
                 </Field>
                 <Field label="Quantity" htmlFor={`ind-${index}-qty`} error={e?.quantity?.message}>
                   <Input id={`ind-${index}-qty`} inputMode="numeric" className="font-mono" invalid={!!e?.quantity} {...register(`lines.${index}.quantity`)} />

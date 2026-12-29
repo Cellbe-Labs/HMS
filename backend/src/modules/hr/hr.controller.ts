@@ -69,6 +69,9 @@ export const hrController = {
   monthAttendance: validate({ query: attendanceQuery }, async (req, res) => {
     res.json({ data: await s.monthAttendance(authed(req.ctx), req.valid.query.staffId, req.valid.query.month) });
   }),
+  selfToday: validate({}, async (req, res) => {
+    res.json({ data: await s.selfToday(authed(req.ctx)) });
+  }),
   selfMonthAttendance: validate({ query: selfMonthQuery }, async (req, res) => {
     res.json({ data: await s.selfMonthAttendance(authed(req.ctx), req.valid.query.month) });
   }),

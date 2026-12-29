@@ -25,8 +25,8 @@ function month(attendance: HrAttendance | null): HrMonthAttendance {
     staffId: "staff-1",
     staffName: "Asha Nurse",
     month: today.slice(0, 7),
-    days: [{ date: today, status: attendance ? "PRESENT" : "OFF", shifts: [], attendance, leaveType: null, correction: null }],
-    summary: { present: attendance ? 1 : 0, onDuty: 0, halfDay: 0, absent: 0, onLeave: 0, off: attendance ? 0 : 1 },
+    days: [{ date: today, status: attendance ? "PRESENT" : "OFF", shifts: [], workedMinutes: null, attendance, leaveType: null, correction: null }],
+    summary: { present: attendance ? 1 : 0, onDuty: 0, halfDay: 0, absent: 0, onLeave: 0, off: attendance ? 0 : 1, totalWorkedMinutes: 0 },
   };
 }
 
@@ -94,7 +94,7 @@ describe("MyAttendanceCard", () => {
 
 describe("MyCheckInCard", () => {
   it("shows the state and checks out with one button", async () => {
-    vi.spyOn(hrApi, "selfMonth").mockResolvedValue(month(record()));
+    vi.spyOn(hrApi, "selfToday").mockResolvedValue({ state: "open", checkInAt: record().checkInAt, checkOutAt: null });
     const checkOut = vi.spyOn(hrApi, "selfCheckOut").mockResolvedValue(record({ checkOutAt: new Date().toISOString() }));
     renderWithApp(<MyCheckInCard />, { permissions: ["hr.attendance.self"] });
     expect(await screen.findByText(/In since/)).toBeInTheDocument();
@@ -104,7 +104,7 @@ describe("MyCheckInCard", () => {
 
   it("asks to allow location access when the browser refuses it, without calling the API", async () => {
     mockGeolocation((_ok, fail) => fail!({ code: 1 } as GeolocationPositionError));
-    vi.spyOn(hrApi, "selfMonth").mockResolvedValue(month(null));
+    vi.spyOn(hrApi, "selfToday").mockResolvedValue({ state: "none", checkInAt: null, checkOutAt: null });
     const checkIn = vi.spyOn(hrApi, "selfCheckIn");
     renderWithApp(<MyCheckInCard />, { permissions: ["hr.attendance.self"] });
     await userEvent.setup().click(await screen.findByRole("button", { name: "Check in" }));
@@ -114,14 +114,14 @@ describe("MyCheckInCard", () => {
 
   it("says when finding the location timed out", async () => {
     mockGeolocation((_ok, fail) => fail!({ code: 3 } as GeolocationPositionError));
-    vi.spyOn(hrApi, "selfMonth").mockResolvedValue(month(null));
+    vi.spyOn(hrApi, "selfToday").mockResolvedValue({ state: "none", checkInAt: null, checkOutAt: null });
     renderWithApp(<MyCheckInCard />, { permissions: ["hr.attendance.self"] });
     await userEvent.setup().click(await screen.findByRole("button", { name: "Check in" }));
     expect(await screen.findByText(/Finding your location took too long/)).toBeInTheDocument();
   });
 
   it("shows the API's distance message when checking in from outside the hospital", async () => {
-    vi.spyOn(hrApi, "selfMonth").mockResolvedValue(month(null));
+    vi.spyOn(hrApi, "selfToday").mockResolvedValue({ state: "none", checkInAt: null, checkOutAt: null });
     vi.spyOn(hrApi, "selfCheckIn").mockRejectedValue(
       new ApiError(422, { code: "OUTSIDE_HOSPITAL", message: "You are 1.2 km from the hospital. Check in from inside the hospital.", details: { distanceMeters: 1200, radiusMeters: 300 } }),
     );
@@ -132,7 +132,7 @@ describe("MyCheckInCard", () => {
   });
 
   it("is hidden for a login with no staff profile", async () => {
-    const spy = vi.spyOn(hrApi, "selfMonth").mockRejectedValue(new ApiError(422, { code: "NO_STAFF_PROFILE", message: "Not linked.", details: null }));
+    const spy = vi.spyOn(hrApi, "selfToday").mockResolvedValue(null);
     const { container } = renderWithApp(<MyCheckInCard />, { permissions: ["hr.attendance.self"] });
     await vi.waitFor(() => expect(spy).toHaveBeenCalled());
     await vi.waitFor(() => expect(container).toBeEmptyDOMElement());

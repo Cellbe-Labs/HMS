@@ -12,4 +12,4 @@ export { UserStatus } from "./components/user-status";
 export { UserCountStat } from "./components/user-count-stat";
 export { useRoles, useUpdateUser, useUsers } from "./hooks/use-auth";
 export { roleNames } from "./types";
-export type { User, Role, Me } from "./types";
+export type { User, Role, MeResponse, UserSummary } from "./types";

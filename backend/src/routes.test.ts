@@ -88,6 +88,7 @@ describe('openapi.yaml', () => {
     const routes = new Set(routeTable.map((r) => `${r.method} ${toOpenApi(r.path)}`));
     const extra = Object.entries(openApi.paths).flatMap(([path, ops]) =>
       Object.keys(ops)
+        .filter(() => path !== '/live') // served at /api/live, outside the /api/v1 route table
         .filter((m) => ['get', 'post', 'put', 'patch', 'delete'].includes(m))
         .filter((m) => !routes.has(`${m} ${path}`))
         .map((m) => `${m.toUpperCase()} ${path}`),

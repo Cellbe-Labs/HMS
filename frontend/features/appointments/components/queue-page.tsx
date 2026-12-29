@@ -15,7 +15,7 @@ import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDay, todayIn } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useAppointments, useCallNext, useDoctorDays } from "../hooks/use-appointments";
+import { useAppointments, useAppointmentSummary, useCallNext, useDoctorDays } from "../hooks/use-appointments";
 import { APPOINTMENT_STATUS, APPOINTMENT_STATUSES, type AppointmentStatus } from "../types";
 import { AppointmentsTable } from "./appointments-table";
 import { DOCTOR_PRESENCE } from "./doctor-presence-pill";
@@ -47,8 +47,11 @@ export function QueuePage() {
     { page: queue.page, pageSize: 50, date, doctorId: doctorId || undefined, status: (status || undefined) as AppointmentStatus | undefined },
     { live: isToday, enabled: date !== "" },
   );
-  const all = useAppointments({ page: 1, pageSize: 100, date, doctorId: doctorId || undefined }, { live: isToday, enabled: date !== "" });
-  const count = (s: AppointmentStatus) => all.data?.data.filter((a) => a.status === s).length ?? 0;
+  const summary = useAppointmentSummary({ date, doctorId: doctorId || undefined }, { live: isToday, enabled: date !== "" });
+  const counts: Record<string, number> = summary.data
+    ? { BOOKED: summary.data.booked, CHECKED_IN: summary.data.checkedIn, IN_CONSULTATION: summary.data.inConsultation, COMPLETED: summary.data.completed, NO_SHOW: summary.data.noShow, CANCELLED: summary.data.cancelled }
+    : {};
+  const count = (s: AppointmentStatus) => counts[s] ?? 0;
 
   return (
     <>
@@ -85,10 +88,10 @@ export function QueuePage() {
         </Alert>
       )}
       <section aria-label="The day at a glance" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Waiting" loading={all.isPending} value={count("CHECKED_IN")} meta="Checked in, not yet called" />
-        <StatCard label="With doctor" loading={all.isPending} value={count("IN_CONSULTATION")} meta="In consultation now" />
-        <StatCard label="Still to come" loading={all.isPending} value={count("BOOKED")} meta="Booked, not checked in" />
-        <StatCard label="Seen" loading={all.isPending} value={count("COMPLETED")} meta={`${count("NO_SHOW")} did not come`} />
+        <StatCard label="Waiting" loading={summary.isPending} value={count("CHECKED_IN")} meta="Checked in, not yet called" />
+        <StatCard label="With doctor" loading={summary.isPending} value={count("IN_CONSULTATION")} meta="In consultation now" />
+        <StatCard label="Still to come" loading={summary.isPending} value={count("BOOKED")} meta="Booked, not checked in" />
+        <StatCard label="Seen" loading={summary.isPending} value={count("COMPLETED")} meta={`${count("NO_SHOW")} did not come`} />
       </section>
       {isToday && canRunOwn && <MyOpdCard />}
       {isToday && <DoctorsTodayList date={date} />}

@@ -6,6 +6,7 @@ import type {
   CreateIpdNoteInput,
   DischargeIpdAdmissionInput,
   IpdAdmissionDetail,
+  IpdAdmissionsSummaryResponse,
   IpdAdmissionSummary,
   IpdDischargeSummaryDetail,
   IpdMedicationOrderDetail,
@@ -15,6 +16,8 @@ import type {
 
 // Compile-time checks against OpenAPI definitions
 type AssertSubtype<T extends Expected, Expected> = T;
+
+export type _CheckAdmissionsSummary = AssertSubtype<IpdAdmissionsSummaryResponse, paths['/ipd/admissions/summary']['get']['responses']['200']['content']['application/json']['data']>;
 
 export type _CheckAdmissionsList = AssertSubtype<
   paths['/ipd/admissions']['get']['responses']['200']['content']['application/json']['data'],

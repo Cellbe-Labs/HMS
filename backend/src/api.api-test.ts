@@ -6,6 +6,7 @@
 // It creates users, patients and departments, so point it at a test database, never production.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { assertMatchesContract } from './test/contract.ts';
+import { assertNoForbiddenKeys } from './test/response-keys.ts';
 
 const API = process.env['API_URL'] ?? 'http://localhost:4100';
 const ADMIN_EMAIL = process.env['ADMIN_EMAIL'] ?? 'admin@hospital.local';
@@ -42,6 +43,7 @@ function client() {
     const text = await res.text();
     const body = text ? JSON.parse(text) : null;
     if (opts.contract !== false) assertMatchesContract(method, template, res.status, body);
+    assertNoForbiddenKeys(method, template, body);
     return { status: res.status, body };
   };
 }
@@ -715,7 +717,8 @@ describe('under concurrency', () => {
     const activeAdmins = (await admin('GET', '/users', { query: `roleId=${adminRole.id}&isActive=true&pageSize=100` })).body.data;
     if (activeAdmins.length !== 1) return t.skip(`needs exactly one active Admin, found ${activeAdmins.length}`);
 
-    const me = (await admin('GET', '/auth/me')).body.data.user;
+    const meId = (await admin('GET', '/auth/me')).body.data.user.id;
+    const me = (await admin('GET', '/users/{id}', { params: { id: meId } })).body.data;
     const other = await newUser(['admin'], 'apiadmin');
     const otherUser = (await admin('GET', '/users/{id}', { params: { id: other.id } })).body.data;
     const [a, b] = await Promise.all([

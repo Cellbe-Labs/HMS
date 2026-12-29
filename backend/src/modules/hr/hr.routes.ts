@@ -28,6 +28,7 @@ r.post('/hr/attendance/check-out', attendance, c.checkOut);
 r.get('/hr/attendance', read, c.monthAttendance);
 r.post('/hr/me/attendance/check-in', self, c.selfCheckIn);
 r.post('/hr/me/attendance/check-out', self, c.selfCheckOut);
+r.get('/hr/me/attendance/today', self, c.selfToday);
 r.get('/hr/me/attendance', self, c.selfMonthAttendance);
 
 // On-duty / missed-punch requests: staff ask for a day to be filled in; HR approves (never their own).

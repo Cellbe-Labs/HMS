@@ -205,7 +205,7 @@ export function PayrollPage() {
   const structColumns: Column<HrSalaryStructure>[] = [
     { key: "staff", header: "Staff", cell: (s) => <span className="font-medium">{s.staff.name ?? "—"}</span> },
     { key: "basic", header: "Basic", numeric: true, cell: (s) => money(s.basicMinor) },
-    { key: "allow", header: "Allowances", numeric: true, cell: (s) => money(s.allowances.reduce((a, b) => a + b.amountMinor, 0)) },
+    { key: "allow", header: "Allowances", numeric: true, cell: (s) => money(s.allowancesMinor) },
     { key: "pf", header: "PF", cell: (s) => formatRate(s.pfRateBp) },
     { key: "esi", header: "ESI", cell: (s) => formatRate(s.esiRateBp) },
   ];

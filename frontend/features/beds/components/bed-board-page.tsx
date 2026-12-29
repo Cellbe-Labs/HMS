@@ -13,7 +13,7 @@ import { ContentSkeleton } from "@/shared/components/skeleton";
 import { StatusPill, type Tone } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { toast } from "@/shared/lib/toast";
-import { useBeds, useFloors, useUpdateBedStatus } from "../hooks/use-beds";
+import { useBedBoardSummary, useBeds, useFloors, useUpdateBedStatus } from "../hooks/use-beds";
 import { BED_STATUS_INFO, BED_TYPE_LABELS, type BedStatus, type BedSummary } from "../types";
 import { groupByFloor } from "./bed-picker";
 
@@ -61,6 +61,8 @@ export function BedBoardPage({ renderAdmit }: BedBoardPageProps = {}) {
   // The whole branch in one list, so the counts stay whole while filters narrow the view.
   const { data: bedsData, isLoading, error: bedsError, refetch, isRefetching } = useBeds({ search: search.trim() || undefined });
   const floorsQuery = useFloors();
+  const boardSummary = useBedBoardSummary().data?.data;
+  const freeOnFloor = (key: string) => boardSummary?.floors.find((f) => f.key === key)?.free ?? 0;
   const updateStatusMutation = useUpdateBedStatus();
   // Ward and bed setup is for admins; bed status changes for nursing and housekeeping. Others see the board only.
   const canManageBeds = usePermission("beds.manage");
@@ -70,11 +72,13 @@ export function BedBoardPage({ renderAdmit }: BedBoardPageProps = {}) {
   const beds = useMemo(() => bedsData?.data ?? [], [bedsData?.data]);
   const floors = useMemo(() => groupByFloor(beds, floorsQuery.data?.data).filter((f) => f.beds.length > 0), [beds, floorsQuery.data?.data]);
 
-  const counts = useMemo(() => {
-    const c: Record<BoardState, number> = { FREE: 0, OCCUPIED: 0, CLEANING: 0, RESERVED: 0, BLOCKED: 0 };
-    for (const b of beds) c[stateOf(b)]++;
-    return c;
-  }, [beds]);
+  const counts: Record<BoardState, number> = {
+    FREE: boardSummary?.free ?? 0,
+    OCCUPIED: boardSummary?.occupied ?? 0,
+    CLEANING: boardSummary?.cleaning ?? 0,
+    RESERVED: boardSummary?.reserved ?? 0,
+    BLOCKED: boardSummary?.blocked ?? 0,
+  };
 
   const onFloor = floorFilter === "ALL" ? beds : (floors.find((f) => f.key === floorFilter)?.beds ?? []);
   const wardOptions = [...new Map(onFloor.map((b) => [b.wardId, b.wardName])).entries()];
@@ -166,7 +170,7 @@ export function BedBoardPage({ renderAdmit }: BedBoardPageProps = {}) {
       <div className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
         <div role="group" aria-label="Floor" className="flex flex-wrap items-center gap-2">
           <button type="button" aria-pressed={floorFilter === "ALL"} className={chip(floorFilter === "ALL")} onClick={() => { setFloorFilter("ALL"); setWardFilter("ALL"); }}>
-            All floors <span className="font-mono text-caption">{beds.length}</span>
+            All floors <span className="font-mono text-caption">{boardSummary?.total ?? 0}</span>
           </button>
           {floors.map((f) => (
             <button
@@ -179,7 +183,7 @@ export function BedBoardPage({ renderAdmit }: BedBoardPageProps = {}) {
                 setWardFilter("ALL");
               }}
             >
-              {f.name} <span className="font-mono text-caption">{f.beds.filter((b) => stateOf(b) === "FREE").length} free</span>
+              {f.name} <span className="font-mono text-caption">{freeOnFloor(f.key)} free</span>
             </button>
           ))}
         </div>

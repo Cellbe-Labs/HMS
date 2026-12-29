@@ -15,6 +15,7 @@ import {
   queueMoveBody,
   rescheduleBody,
   slotsQuery,
+  summaryQuery,
   videoLinkBody,
 } from './appointments.schemas.ts';
 import { appointmentsService } from './appointments.service.ts';
@@ -30,6 +31,10 @@ export const appointmentsController = {
 
   list: validate({ query: listAppointmentsQuery }, async (req, res) => {
     res.json(await appointmentsService.list(authed(req.ctx), req.valid.query));
+  }),
+
+  summary: validate({ query: summaryQuery }, async (req, res) => {
+    res.json({ data: await appointmentsService.summary(authed(req.ctx), req.valid.query) });
   }),
 
   get: validate({ params: idParams }, async (req, res) => {

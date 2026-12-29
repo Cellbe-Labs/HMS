@@ -45,7 +45,7 @@ const location: PatientLocation = {
 
 describe("EnquiryPage", () => {
   beforeEach(() => {
-    vi.spyOn(frontdeskApi, "summary").mockResolvedValue({ freeBeds: 3, totalBeds: 10, visitorsInside: 2 });
+    vi.spyOn(frontdeskApi, "summary").mockResolvedValue({ freeBeds: 3, totalBeds: 10, visitorsInside: 2, doctorsToday: 1, doctorsIn: 1 });
     vi.spyOn(frontdeskApi, "beds").mockResolvedValue({
       wards: [
         { wardId: "w1", wardName: "General Ward", free: 3, occupied: 5, reserved: 0, cleaning: 0, total: 8 },

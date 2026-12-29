@@ -6,6 +6,7 @@ import * as useIpdModule from './hooks/use-ipd';
 
 vi.mock('./hooks/use-ipd', () => ({
   useAdmissions: vi.fn(),
+  useAdmissionsSummary: () => ({ summary: { admitted: 1, discharged: 0 }, loading: false }),
 }));
 
 describe('IPD Frontend Module', () => {

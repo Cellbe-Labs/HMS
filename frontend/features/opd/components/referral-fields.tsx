@@ -1,7 +1,6 @@
 "use client";
 
 import { useActiveDepartments } from "@/features/settings";
-import { useStaffList } from "@/features/staff";
 
 export interface RecordedAllergy {
   id: string;
@@ -43,29 +42,6 @@ export function ReferralDepartmentOptions({
       {rows.map((d) => (
         <option key={d.id} value={d.id}>
           {d.name}
-        </option>
-      ))}
-    </>
-  );
-}
-
-export function ReferralDoctorOptions({
-  current,
-  excludeDoctorId,
-}: {
-  current: { id: string; name: string | null } | null;
-  excludeDoctorId: string;
-}) {
-  const doctors = useStaffList({ page: 1, pageSize: 100, staffType: "DOCTOR", isActive: true });
-  const rows = (doctors.data?.data ?? []).filter((d) => d.id !== excludeDoctorId);
-  const hasCurrent = current && rows.some((d) => d.id === current.id);
-  return (
-    <>
-      {current && !hasCurrent && <option value={current.id}>{current.name ?? current.id}</option>}
-      {rows.map((d) => (
-        <option key={d.id} value={d.id}>
-          {d.fullName}
-          {d.specialty ? ` (${d.specialty})` : ""}
         </option>
       ))}
     </>

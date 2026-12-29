@@ -4,7 +4,7 @@ import { assertVersion } from '../../common/optimistic-lock.ts';
 import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
-import type { InventoryAdjustmentKind, InventoryAdjustmentReason, InventoryItem, InventoryMovement } from '../../database/generated/client.ts';
+import type { InventoryAdjustmentKind, InventoryAdjustmentReason, InventoryItem, InventoryLocation, InventoryMovement } from '../../database/generated/client.ts';
 import { usersService } from '../auth/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { inventoryRepository as repo } from './inventory.repository.ts';
@@ -28,9 +28,54 @@ const isLowStock = (item: Pick<InventoryItem, 'reorderLevel' | 'quantityOnHand'>
 
 type ItemRow = InventoryItem & { location?: { id: string; name: string } | null; preferredSupplier?: { id: string; name: string } | null };
 
-function toItem({ deletedAt: _deleted, locationId: _l, preferredSupplierId: _s, ...item }: ItemRow) {
-  return { ...item, location: item.location ?? null, preferredSupplier: item.preferredSupplier ?? null, lowStock: isLowStock(item) };
+type Ref = { id: string; name: string };
+
+// Response type InventoryItem (openapi.yaml).
+export interface InventoryItemResponse {
+  id: string; code: string; name: string; category: InventoryItem['category']; unit: string;
+  reorderLevel: number; reorderQuantity: number; quantityOnHand: number; lowStock: boolean;
+  location: Ref | null; preferredSupplier: Ref | null; isActive: boolean; version: number; createdAt: Date; updatedAt: Date;
 }
+
+function toItem(item: ItemRow): InventoryItemResponse {
+  return {
+    id: item.id,
+    code: item.code,
+    name: item.name,
+    category: item.category,
+    unit: item.unit,
+    reorderLevel: item.reorderLevel,
+    reorderQuantity: item.reorderQuantity,
+    quantityOnHand: item.quantityOnHand,
+    lowStock: isLowStock(item),
+    location: item.location ?? null,
+    preferredSupplier: item.preferredSupplier ?? null,
+    isActive: item.isActive,
+    version: item.version,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  };
+}
+
+// Response type StorageLocation (openapi.yaml).
+export interface StorageLocationResponse {
+  id: string; code: string; name: string; description: string | null; isActive: boolean; version: number;
+  batches: number; units: number; valueMinor: number; createdAt: Date; updatedAt: Date;
+}
+
+const toLocation = (l: InventoryLocation, stock?: { batches: number; units: number; valueMinor: number }): StorageLocationResponse => ({
+  id: l.id,
+  code: l.code,
+  name: l.name,
+  description: l.description,
+  isActive: l.isActive,
+  version: l.version,
+  batches: stock?.batches ?? 0,
+  units: stock?.units ?? 0,
+  valueMinor: stock?.valueMinor ?? 0,
+  createdAt: l.createdAt,
+  updatedAt: l.updatedAt,
+});
 
 // How much to order: the usual order quantity, or else enough to reach twice the reorder level.
 export function suggestOrderQuantity(item: Pick<InventoryItem, 'reorderLevel' | 'reorderQuantity' | 'quantityOnHand'>) {
@@ -138,8 +183,13 @@ export const stockService = {
       repo.findAdjustments([...new Set(adjustmentIds)]),
     ]);
     const reasons = new Map(adjustments.map((a) => [a.id, a]));
+    const today = toDate(await hospitalToday(ctx));
+    const expired = batches.filter((b) => b.expiryDate && b.expiryDate < today);
     return {
       ...toItem(item),
+      expiredUnits: expired.reduce((sum, b) => sum + b.quantity, 0),
+      expiredBatches: expired.length,
+      stockValueMinor: batches.reduce((sum, b) => sum + b.quantity * b.unitCostMinor, 0),
       batches: batches.map((b) => ({
         id: b.id,
         batchNumber: b.batchNumber,
@@ -319,11 +369,7 @@ export const stockService = {
     });
     // What the store is worth is a revenue report; the store sees the counts and lists it acts on.
     const seesValue = ctx.user.permissions.has('reports.revenue');
-    return {
-      totals: seesValue ? totals : { ...totals, valueMinor: null },
-      byCategory: seesValue ? byCategory : [],
-      ...counts,
-      reorder: candidates.map((item) => {
+    const reorder = candidates.map((item) => {
         const suggestedQuantity = suggestOrderQuantity(item);
         const lastUnitCostMinor = lastCosts.get(item.id) ?? null;
         return {
@@ -334,7 +380,13 @@ export const stockService = {
           lastUnitCostMinor,
           estimatedCostMinor: lastUnitCostMinor === null ? null : lastUnitCostMinor * suggestedQuantity,
         };
-      }),
+    });
+    return {
+      totals: seesValue ? totals : { ...totals, valueMinor: null },
+      byCategory: seesValue ? byCategory : [],
+      ...counts,
+      reorder,
+      reorderEstimatedTotalMinor: reorder.reduce((sum, r) => sum + (r.estimatedCostMinor ?? 0), 0),
       expiring: expiring.map((b) => ({
         id: b.id,
         item: b.item,
@@ -371,7 +423,7 @@ export const stockService = {
     const { rows, total } = await repo.listLocations(ctx.user.branchId, query);
     const stock = await repo.stockByLocation(ctx.user.branchId, rows.map((r) => r.id));
     return toPage(
-      rows.map((l) => ({ ...l, ...(stock.get(l.id) ?? { batches: 0, units: 0, valueMinor: 0 }) })),
+      rows.map((l) => toLocation(l, stock.get(l.id))),
       total,
       query,
     );
@@ -381,7 +433,7 @@ export const stockService = {
     return prisma.$transaction(async (tx) => {
       const location = await repo.createLocation({ ...input, ...scope(ctx), ...stamp(ctx) }, tx);
       await auditService.record(ctx, { action: 'create', entity: 'inventory_location', entityId: location.id, summary: `Added storage location ${location.name}` }, tx);
-      return { ...location, batches: 0, units: 0, valueMinor: 0 };
+      return toLocation(location);
     });
   },
 
@@ -400,6 +452,6 @@ export const stockService = {
       return after;
     });
     const stock = await repo.stockByLocation(ctx.user.branchId, [id]);
-    return { ...location, ...(stock.get(id) ?? { batches: 0, units: 0, valueMinor: 0 }) };
+    return toLocation(location, stock.get(id));
   },
 };

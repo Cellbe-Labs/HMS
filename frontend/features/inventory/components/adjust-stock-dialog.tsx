@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
@@ -13,7 +13,8 @@ import { formatDay } from "@/shared/lib/format";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useAdjustStock, useLocationChoices } from "../hooks/use-inventory";
+import { LocationPicker } from "./pickers";
+import { useAdjustStock } from "../hooks/use-inventory";
 import {
   addStockSchema,
   addStockToBody,
@@ -40,10 +41,10 @@ const batchLabel = (b: InventoryItemDetail["batches"][number], unit: string) =>
 function AddForm({ item, onDone }: { item: InventoryItemDetail; onDone: () => void }) {
   const { hospital } = useSessionInfo();
   const adjust = useAdjustStock(item.id);
-  const locations = useLocationChoices();
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors },
@@ -93,14 +94,7 @@ function AddForm({ item, onDone }: { item: InventoryItemDetail; onDone: () => vo
         <Input id="adj-cost" inputMode="decimal" className="max-w-40 font-mono" invalid={!!errors.unitCost} {...register("unitCost")} />
       </Field>
       <Field label="Put in" htmlFor="adj-loc" error={errors.locationId?.message}>
-        <Select id="adj-loc" invalid={!!errors.locationId} {...register("locationId")}>
-          <option value="">{item.location ? `Usual place (${item.location.name})` : "No set place"}</option>
-          {locations.data?.data.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </Select>
+        <Controller control={control} name="locationId" render={({ field }) => <LocationPicker id="adj-loc" invalid={!!errors.locationId} placeholder={item.location ? `Usual place (${item.location.name})` : "No set place"} {...field} />} />
       </Field>
       <Field label="Note (optional)" htmlFor="adj-note" error={errors.note?.message} className="sm:col-span-2">
         <Input id="adj-note" invalid={!!errors.note} {...register("note")} />

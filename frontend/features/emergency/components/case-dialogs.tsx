@@ -2,11 +2,11 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { BedPicker } from "@/features/beds";
 import { usePatient } from "@/features/patients";
 import { useActiveDepartments } from "@/features/settings";
-import { useStaffList } from "@/features/staff";
+import { DoctorPicker } from "@/features/staff";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
@@ -33,22 +33,15 @@ import { EMERGENCY_OUTCOME_LABELS, OUTCOMES_FOR, type EmergencyCaseDetail, type 
 
 type Close = { onClose: () => void };
 
-// Says why the doctor list is empty, so it is never silently blank.
-function doctorsHint(doctors: { isPending: boolean; error: unknown; data?: unknown }, withLogin: number) {
-  if (doctors.error) return "The list of doctors could not load.";
-  if (!doctors.isPending && withLogin === 0) return "No active doctor has a login yet. Create one from the staff profile.";
-  return undefined;
-}
-
 // Starting treatment names the treating doctor: the user when they are a doctor, else whoever
 // they choose. A nurse or administrator who opens the case is not recorded as the doctor.
 export function StartTreatmentDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open: boolean } & Close) {
   const start = useUpdateStatus(c.id);
-  const { userId } = useSessionInfo();
-  const doctors = useStaffList({ page: 1, pageSize: 100, staffType: "DOCTOR", isActive: true, sort: "fullName" });
-  const withLogin = doctors.data?.data.filter((d) => d.userId) ?? [];
+  const { userId, userName, roleKeys } = useSessionInfo();
   const [chosen, setChosen] = useState<string | null>(null);
-  const doctorId = chosen ?? (withLogin.some((d) => d.userId === userId) ? userId : "");
+  // A doctor who opens the case is the default treating doctor.
+  const isDoctor = roleKeys.includes("doctor");
+  const doctorId = chosen ?? (isDoctor ? userId : "");
   const [error, setError] = useState<string | null>(null);
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -72,15 +65,8 @@ export function StartTreatmentDialog({ c, open, onClose }: { c: EmergencyCaseDet
             {error}
           </Alert>
         )}
-        <Field label="Treating doctor" htmlFor="er-start-doctor" required hint={doctorsHint(doctors, withLogin.length)}>
-          <Select id="er-start-doctor" value={doctorId} disabled={doctors.isPending} onChange={(e) => setChosen(e.target.value)}>
-            <option value="">{doctors.isPending ? "Loading doctors…" : "Choose a doctor"}</option>
-            {withLogin.map((d) => (
-              <option key={d.id} value={d.userId!}>
-                {d.fullName}
-              </option>
-            ))}
-          </Select>
+        <Field label="Treating doctor" htmlFor="er-start-doctor" required >
+          <DoctorPicker id="er-start-doctor" valueKind="user" value={doctorId} selectedLabel={doctorId === userId ? userName : undefined} onChange={setChosen} />
         </Field>
       </form>
     </Dialog>
@@ -255,7 +241,6 @@ export function LeaveDialog({ c, status, onClose }: { c: EmergencyCaseDetail; st
 // Admitting goes through IPD: it creates the admission on a free bed and closes the case.
 export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open: boolean } & Close) {
   const admit = useAdmitCase(c.id);
-  const doctors = useStaffList({ page: 1, pageSize: 100, staffType: "DOCTOR", isActive: true, sort: "fullName" });
   // The bed picker offers only beds whose ward takes this patient (any ward while gender is unknown).
   const patient = usePatient(c.patientId);
   const departments = useActiveDepartments();
@@ -284,7 +269,6 @@ export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open
       },
     );
   });
-  const withLogin = doctors.data?.data.filter((d) => d.userId) ?? [];
   const bedId = useWatch({ control, name: "bedId" });
   return (
     <Dialog open={open} onClose={onClose} title="Admit patient" description="Creates the IPD admission and closes the emergency case." footer={<Footer form="er-admit" label="Admit patient" pending={admit.isPending} onClose={onClose} />}>
@@ -296,15 +280,12 @@ export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open
             </Alert>
           </div>
         )}
-        <Field label="Admitting doctor" htmlFor="er-doctor" required error={errors.admittingDoctorId?.message} hint={doctorsHint(doctors, withLogin.length)}>
-          <Select id="er-doctor" invalid={!!errors.admittingDoctorId} disabled={doctors.isPending} {...register("admittingDoctorId")}>
-            <option value="">{doctors.isPending ? "Loading doctors…" : "Choose a doctor"}</option>
-            {withLogin.map((d) => (
-              <option key={d.id} value={d.userId!}>
-                {d.fullName}
-              </option>
-            ))}
-          </Select>
+        <Field label="Admitting doctor" htmlFor="er-doctor" required error={errors.admittingDoctorId?.message}>
+          <Controller
+            control={control}
+            name="admittingDoctorId"
+            render={({ field }) => <DoctorPicker id="er-doctor" valueKind="user" invalid={!!errors.admittingDoctorId} {...field} />}
+          />
         </Field>
         <div className="sm:col-span-2">
           <BedPicker

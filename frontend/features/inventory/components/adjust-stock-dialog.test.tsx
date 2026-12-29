@@ -49,7 +49,8 @@ describe("AdjustStockDialog", () => {
     await user.type(screen.getByLabelText(/Quantity/), "25");
     await user.type(screen.getByLabelText("Batch number"), "GZ-777");
     await user.type(screen.getByLabelText(/Unit cost/), "12.5");
-    await user.selectOptions(screen.getByLabelText("Put in"), await screen.findByRole("option", { name: "OT store" }));
+    await user.click(screen.getByLabelText("Put in"));
+    await user.click(await screen.findByRole("option", { name: /OT store/ }));
     await user.click(screen.getByRole("button", { name: "Add stock" }));
 
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled());

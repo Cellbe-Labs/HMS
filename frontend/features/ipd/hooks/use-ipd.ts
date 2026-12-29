@@ -58,6 +58,11 @@ export function useAdmissions(filter?: {
   };
 }
 
+export function useAdmissionsSummary() {
+  const query = useQuery({ queryKey: [...ipdKeys.all, 'summary'], queryFn: () => ipdApi.admissionsSummary(), refetchOnWindowFocus: false });
+  return { summary: query.data?.data ?? null, loading: query.isPending };
+}
+
 export function useAdmission(id: string) {
   const query = useQuery({
     queryKey: ipdKeys.detail(id),

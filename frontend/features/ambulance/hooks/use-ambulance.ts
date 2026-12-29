@@ -25,12 +25,12 @@ export function useAmbulanceBoard() {
   return useQuery({ queryKey: ambulanceKeys.board, queryFn: ambulanceApi.board, ...LIVE });
 }
 
-export function useVehicles(query: FleetQuery) {
-  return useQuery({ queryKey: ambulanceKeys.vehicleList(query), queryFn: () => ambulanceApi.listVehicles(query), placeholderData: keepPreviousData });
+export function useVehicles(query: FleetQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: ambulanceKeys.vehicleList(query), queryFn: () => ambulanceApi.listVehicles(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
-export function useCrew(query: FleetQuery) {
-  return useQuery({ queryKey: ambulanceKeys.crewList(query), queryFn: () => ambulanceApi.listCrew(query), placeholderData: keepPreviousData });
+export function useCrew(query: FleetQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: ambulanceKeys.crewList(query), queryFn: () => ambulanceApi.listCrew(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
 export function useTrips(query: TripsQuery) {

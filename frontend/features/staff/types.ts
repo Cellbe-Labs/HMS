@@ -19,6 +19,9 @@ export const VISIT_TYPE_LABELS: Record<VisitType, string> = { NEW: "New visit", 
 
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
+// Response of GET /staff/by-user/{userId}: the summary row of the staff member who uses a login.
+export type StaffByUserResponse = StaffMember;
+
 export interface StaffMember {
   id: string;
   // Goes up on every save; edits send it back (409 STALE_RECORD if someone saved first).

@@ -56,6 +56,14 @@ async function passOrThrow(ctx: AuthedContext, id: string, db: Db = prisma) {
   return row;
 }
 
+export interface FrontdeskSummaryResponse {
+  freeBeds: number;
+  totalBeds: number;
+  visitorsInside: number;
+  doctorsToday: number;
+  doctorsIn: number;
+}
+
 export const frontdeskService = {
   // ---- Enquiry ---------------------------------------------------------------------------------
 
@@ -111,9 +119,16 @@ export const frontdeskService = {
     };
   },
 
-  async summary(ctx: AuthedContext) {
-    const [beds, inside] = await Promise.all([this.bedAvailability(ctx), repo.countInside(ctx.user.branchId)]);
-    return { freeBeds: beds.totals.free, totalBeds: beds.totals.total, visitorsInside: inside };
+  async summary(ctx: AuthedContext): Promise<FrontdeskSummaryResponse> {
+    const [beds, inside, today] = await Promise.all([this.bedAvailability(ctx), repo.countInside(ctx.user.branchId), this.doctorsToday(ctx)]);
+    return {
+      freeBeds: beds.totals.free,
+      totalBeds: beds.totals.total,
+      visitorsInside: inside,
+      // Doctors with OPD today, and those in the building now.
+      doctorsToday: today.doctors.length,
+      doctorsIn: today.doctors.filter((d) => !d.onLeave && d.presence === 'PRESENT').length,
+    };
   },
 
   // ---- Visitor passes ----------------------------------------------------------------------------

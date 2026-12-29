@@ -191,8 +191,25 @@ function toProfile(row: PatientProfileRow) {
   };
 }
 
-function toSummary(row: { id: string; mrn: string; fullName: string; gender: string; dateOfBirth: Date; dobIsEstimated: boolean; phone: string; city: string | null; category?: string; createdAt: Date }) {
-  return { ...row, category: row.category ?? 'GENERAL', dateOfBirth: isoDate(row.dateOfBirth) };
+// A list row (openapi PatientSummary).
+export interface PatientSummary {
+  id: string; mrn: string; fullName: string; gender: string; dateOfBirth: string; dobIsEstimated: boolean;
+  phone: string; city: string | null; category: string; createdAt: Date;
+}
+
+function toSummary(row: { id: string; mrn: string; fullName: string; gender: string; dateOfBirth: Date; dobIsEstimated: boolean; phone: string; city: string | null; category?: string; createdAt: Date }): PatientSummary {
+  return {
+    id: row.id,
+    mrn: row.mrn,
+    fullName: row.fullName,
+    gender: row.gender,
+    dateOfBirth: isoDate(row.dateOfBirth),
+    dobIsEstimated: row.dobIsEstimated,
+    phone: row.phone,
+    city: row.city,
+    category: row.category ?? 'GENERAL',
+    createdAt: row.createdAt,
+  };
 }
 
 // A merged-away record answers with where the patient's record is now, so the web app can open it.

@@ -37,6 +37,11 @@ export function useBeds(query?: ListBedsQuery) {
   });
 }
 
+// Counts for the board header and floor chips, from the server (every bed, whatever the filters).
+export function useBedBoardSummary() {
+  return useQuery({ queryKey: [...bedsKeys.all, 'summary'] as const, queryFn: () => bedsApi.boardSummary(), ...CACHE.live(POLL.board), refetchOnWindowFocus: false });
+}
+
 export function useBed(id: string) {
   return useQuery({
     queryKey: bedsKeys.detail(id),

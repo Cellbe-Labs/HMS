@@ -17,7 +17,7 @@ import { GeolocationError } from "@/shared/lib/geolocation";
 import { EASE_OUT } from "@/shared/lib/motion";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useMarkAttendance, useMonthAttendance, useSelfAttendance, useSelfMonth } from "../hooks/use-hr";
+import { useMarkAttendance, useMonthAttendance, useSelfAttendance, useSelfMonth, useSelfToday } from "../hooks/use-hr";
 import type { HrAttendance, HrMonthAttendance } from "../types";
 import { AttendanceCalendar } from "./attendance-calendar";
 import { canRequestFor, CorrectionRequests, RequestCorrectionDialog } from "./corrections";
@@ -64,7 +64,9 @@ export function attendanceState(data: HrMonthAttendance | undefined, today: stri
   return { state: "none" };
 }
 
-function StateButtons({ state, pending, timeZone, onAct, inLabel, outLabel }: { state: AttendanceState; pending: boolean; timeZone: string; onAct: (kind: "in" | "out") => void; inLabel: string; outLabel: string }) {
+type ButtonState = { state: "none" } | { state: "open" | "done"; record: Pick<HrAttendance, "checkInAt" | "checkOutAt"> };
+
+function StateButtons({ state, pending, timeZone, onAct, inLabel, outLabel }: { state: ButtonState; pending: boolean; timeZone: string; onAct: (kind: "in" | "out") => void; inLabel: string; outLabel: string }) {
   if (state.state === "done") {
     return (
       <span className="inline-flex items-center gap-2 text-label text-success">
@@ -169,11 +171,12 @@ function StaffMonth() {
 export function MyCheckInCard() {
   const { hospital } = useSessionInfo();
   const tz = hospital.timezone;
-  const current = useSelfMonth(thisMonth(tz));
+  const current = useSelfToday();
   const mark = useSelfAttendance();
   const [error, setError] = useState<string | null>(null);
-  if (current.error instanceof ApiError && current.error.code === "NO_STAFF_PROFILE") return null;
-  const state = attendanceState(current.data, todayIn(tz));
+  if (current.data === null) return null;
+  const today = current.data;
+  const state: ButtonState = today && today.state !== "none" && today.checkInAt ? { state: today.state, record: { checkInAt: today.checkInAt, checkOutAt: today.checkOutAt } } : { state: "none" };
   const act = (kind: "in" | "out") => {
     setError(null);
     mark.mutate(kind, { onSuccess: (a) => toast(attendanceToast(a, kind, tz)), onError: (e) => setError(errorText(e)) });

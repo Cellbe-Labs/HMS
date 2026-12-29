@@ -44,6 +44,8 @@ interface ComboboxProps {
   // Shown when nothing matches, or the list is empty.
   emptyMessage?: string;
   onSearchChange?: (search: string) => void;
+  // Called when the list opens or closes; lets a caller fetch only once opened (see useAsyncPicker).
+  onOpenChange?: (open: boolean) => void;
   selectedLabel?: string;
   className?: string;
   ref?: Ref<HTMLInputElement>;
@@ -75,6 +77,7 @@ export function Combobox({
   placeholder = "Type to search",
   emptyMessage = "Nothing matches. Try fewer letters.",
   onSearchChange,
+  onOpenChange,
   selectedLabel,
   className = "",
   ref,
@@ -88,6 +91,11 @@ export function Combobox({
   // The list floats (fixed) so a Dialog's scrolling body cannot clip it.
   const wrapRef = useRef<HTMLDivElement>(null);
   const [floatStyle, setFloatStyle] = useState<CSSProperties>({});
+
+  useEffect(() => {
+    onOpenChange?.(open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

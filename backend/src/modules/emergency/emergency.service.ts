@@ -11,6 +11,13 @@ import { ipdService } from '../ipd/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { staffService } from '../staff/index.ts';
+export interface EmergencySummaryResponse {
+  open: number;
+  waiting: number;
+  inTreatment: number;
+  overdue: number;
+}
+
 import { emergencyRepository as repo, type EmergencyCaseRow } from './emergency.repository.ts';
 import { mlcRepository } from './mlc.repository.ts';
 import type {
@@ -124,6 +131,20 @@ export const emergencyService = {
     ]);
     const now = new Date();
     return toPage(data.map((c) => toSummary(c, patients.get(c.patientId), names, now, mlcCases)), total, query);
+  },
+
+  // The board header's numbers: open cases, and how many waiting patients are past their target.
+  async summary(ctx: AuthedContext): Promise<{ data: EmergencySummaryResponse }> {
+    const rows = await repo.openForCounts(ctx.user.branchId);
+    const now = new Date();
+    return {
+      data: {
+        open: rows.length,
+        waiting: rows.filter((c) => c.status === 'WAITING').length,
+        inTreatment: rows.filter((c) => c.status === 'IN_TREATMENT').length,
+        overdue: rows.filter((c) => waitOf(c, now).overdue).length,
+      },
+    };
   },
 
   // Quick registration, in seconds: an existing patient, or a new one with whatever is known.

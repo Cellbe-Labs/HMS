@@ -79,7 +79,11 @@ export const listAppointmentsQuery = paginationQuery.extend({
   doctorId: id.optional(),
   patientId: id.optional(),
   status: z.enum(APPOINTMENT_STATUSES).optional(),
+  // Only phone bookings and people with no record yet (the quick-booking list).
+  phoned: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
 });
+
+export const summaryQuery = z.object({ date: day.optional(), doctorId: id.optional() });
 
 export const changeStatusBody = z
   .object({ status: z.enum(STATUS_TARGETS), reason: optionalText(300), version })
@@ -130,6 +134,7 @@ export type OpdSessionInput = z.infer<typeof opdSessionBody>;
 export type OpdDelayInput = z.infer<typeof opdDelayBody>;
 
 export type CreateAppointmentInput = z.infer<typeof createAppointmentBody>;
+export type SummaryQuery = z.infer<typeof summaryQuery>;
 export type ListAppointmentsQuery = z.infer<typeof listAppointmentsQuery>;
 export type ChangeStatusInput = z.infer<typeof changeStatusBody>;
 export type RescheduleInput = z.infer<typeof rescheduleBody>;

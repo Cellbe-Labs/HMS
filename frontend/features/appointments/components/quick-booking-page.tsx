@@ -80,8 +80,8 @@ export function QuickBookingPage() {
   const date = picked || today;
   const doctors = useDoctorDays(date, undefined, { live: date === today });
   const book = useBookAppointment();
-  const list = useAppointments({ page: 1, pageSize: 100, date, sort: "tokenNumber" }, { live: true, enabled: date !== "" });
-  const phoned = (list.data?.data ?? []).filter((a) => a.isGuest || a.channel === "PHONE");
+  const list = useAppointments({ page: 1, pageSize: 100, date, sort: "tokenNumber", phoned: true }, { live: true, enabled: date !== "" });
+  const phoned = list.data?.data ?? [];
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

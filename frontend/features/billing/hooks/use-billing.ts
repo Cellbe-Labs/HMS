@@ -131,8 +131,8 @@ export function useShiftCash(range: { from: string; to: string } | null) {
 
 // ---- Tariffs, corporate clients and credit notes ----
 
-export function useTariffs(query: { page: number; pageSize: number; search?: string; active?: "true" | "false" }) {
-  return useQuery({ queryKey: billingKeys.tariffList(query), queryFn: () => billingApi.listTariffs(query), placeholderData: keepPreviousData, ...CACHE.master });
+export function useTariffs(query: { page: number; pageSize: number; search?: string; active?: "true" | "false" }, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: billingKeys.tariffList(query), queryFn: () => billingApi.listTariffs(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true, ...CACHE.master });
 }
 
 export function useTariff(id: string) {

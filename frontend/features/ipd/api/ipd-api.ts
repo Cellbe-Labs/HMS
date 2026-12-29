@@ -11,6 +11,7 @@ import type {
   IpdAdmissionDetail,
   IpdAdmissionStatus,
   IpdAdmissionSummary,
+  IpdAdmissionsSummaryResponse,
   IpdDischargeSummaryDetail,
   IpdMedicationDoseDetail,
   IpdMedicationOrderDetail,
@@ -23,6 +24,10 @@ import type {
 } from '../types';
 
 export const ipdApi = {
+  admissionsSummary(): Promise<{ data: IpdAdmissionsSummaryResponse }> {
+    return apiRequest<{ data: IpdAdmissionsSummaryResponse }>('/ipd/admissions/summary');
+  },
+
   listAdmissions(query?: {
     status?: IpdAdmissionStatus;
     patientId?: string;

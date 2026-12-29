@@ -14,16 +14,14 @@ const BEDS = [
   { ...bedRow, id: "bed-1", code: "G-01", wardId: "w-1", wardName: "General", wardGender: null, roomId: "r-1", roomName: "Room 1" },
   { ...bedRow, id: "bed-2", code: "M-01", wardId: "w-2", wardName: "Male ward", wardGender: "MALE" as const, roomId: "r-2", roomName: "Room 2" },
 ];
+// The doctor picker is covered by its own test; here it is a plain select of one doctor.
 vi.mock("@/features/staff", () => ({
-  useStaffList: () => ({
-    isPending: false,
-    data: {
-      data: [
-        { id: "staff-1", fullName: "Dr. Meera Rao", specialty: "Medicine", userId: DOCTOR_USER },
-        { id: "staff-2", fullName: "Dr. No Login", specialty: null, userId: null },
-      ],
-    },
-  }),
+  DoctorPicker: ({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) => (
+    <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Choose</option>
+      <option value={DOCTOR_USER}>Dr. Meera Rao</option>
+    </select>
+  ),
 }));
 
 function setup() {
@@ -42,14 +40,6 @@ function setup() {
 }
 
 describe("AdmitDialog", () => {
-  it("offers doctors with a login, and shows the others greyed out", () => {
-    setup();
-    const doctor = screen.getByLabelText(/Admitting doctor/);
-    expect(screen.getByRole("option", { name: "Dr. Meera Rao (Medicine)" })).toHaveValue(DOCTOR_USER);
-    expect(screen.getByRole("option", { name: /No Login.*\(no login\)/ })).toBeDisabled();
-    expect(doctor).toBeInTheDocument();
-  });
-
   it("lets only beds in wards that take the patient's gender be chosen", async () => {
     const { user } = setup();
     await user.click(await screen.findByRole("button", { name: /Room 2/ }));

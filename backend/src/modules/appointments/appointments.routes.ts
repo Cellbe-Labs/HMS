@@ -14,6 +14,7 @@ const runSession = { anyPermission: ['appointments.session.run', 'appointments.s
 r.get('/appointments/my-opd', { permission: 'appointments.session.run' }, c.myOpd);
 r.post('/appointments/opd-session', runSession, c.changeSession);
 r.put('/appointments/opd-session/delay', runSession, c.setDelay);
+r.get('/appointments/summary', read, c.summary);
 r.get('/appointments', read, c.list);
 r.post('/appointments', { permission: 'appointments.book' }, c.book);
 r.get('/appointments/:id', read, c.get);

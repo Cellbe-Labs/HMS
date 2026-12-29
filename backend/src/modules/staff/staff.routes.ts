@@ -10,6 +10,7 @@ r.get('/staff', read, c.list);
 r.post('/staff', manage, c.create);
 // Your own staff profile (My account), for any logged-in user. Must come before /staff/:id.
 r.get('/staff/me', 'authenticated', c.mine);
+r.get('/staff/by-user/:userId', read, c.byUser);
 r.get('/staff/:id', read, c.get);
 r.patch('/staff/:id', manage, c.update);
 r.put('/staff/:id/fees', manage, c.setFees);

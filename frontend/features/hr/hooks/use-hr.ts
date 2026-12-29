@@ -11,6 +11,7 @@ export const hrKeys = {
   roster: (departmentId: string, weekStart: string) => ["hr", "roster", departmentId, weekStart] as const,
   attendance: ["hr", "attendance"] as const,
   month: (staffId: string, month: string) => ["hr", "attendance", staffId, month] as const,
+  selfToday: ["hr", "attendance", "me", "today"] as const,
   selfMonth: (month: string) => ["hr", "attendance", "me", month] as const,
   corrections: ["hr", "corrections"] as const,
   ownCorrections: (query: object) => ["hr", "corrections", "me", query] as const,
@@ -268,4 +269,9 @@ export function useRunAction() {
 
 export function usePayslip(id: string) {
   return useQuery({ queryKey: hrKeys.payslip(id), queryFn: () => hrApi.getPayslip(id), enabled: id !== "" });
+}
+
+// Today's check-in state for the staff home card: one small request instead of a whole month.
+export function useSelfToday() {
+  return useQuery({ queryKey: hrKeys.selfToday, queryFn: hrApi.selfToday });
 }

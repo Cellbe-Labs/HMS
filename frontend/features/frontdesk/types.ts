@@ -8,10 +8,12 @@ export interface PatientRef {
   fullName: string;
 }
 
-export interface FrontdeskSummary {
+export interface FrontdeskSummaryResponse {
   freeBeds: number;
   totalBeds: number;
   visitorsInside: number;
+  doctorsToday: number;
+  doctorsIn: number;
 }
 
 export interface BedAvailability {

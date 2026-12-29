@@ -1,6 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { inventoryApi } from "../api/inventory-api";
 import type { AdjustBody, IndentBody, ItemBody, LocationBody, PurchaseBody, SupplierBody } from "../schemas/inventory-schemas";
@@ -35,15 +36,13 @@ function invalidateStock(queryClient: ReturnType<typeof useQueryClient>) {
 
 // ---- Items ----
 
-export function useItems(query: ItemsQuery) {
-  return useQuery({ queryKey: inventoryKeys.itemList(query), queryFn: () => inventoryApi.listItems(query), placeholderData: keepPreviousData });
+export function useItems(query: ItemsQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: inventoryKeys.itemList(query), queryFn: () => inventoryApi.listItems(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
-// Items to pick on a purchase or indent: the active ones, A to Z.
-// shortcut: the first 100 only (the API's page limit); switch to a search-as-you-type picker
-// when a store holds more than 100 active items.
-export function useItemChoices() {
-  return useItems({ page: 1, pageSize: 100, isActive: true, sort: "name" });
+// Items to pick on a purchase or indent: active ones A to Z, 20 per search, fetched only once the picker is opened.
+export function useItemChoices({ search, enabled }: { search?: string; enabled: boolean }) {
+  return useItems({ page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true, sort: "name", search }, { enabled });
 }
 
 export function useItem(id: string) {
@@ -115,12 +114,12 @@ export function useBatches(query: BatchesQuery) {
   return useQuery({ queryKey: inventoryKeys.batchList(query), queryFn: () => inventoryApi.listBatches(query), placeholderData: keepPreviousData });
 }
 
-export function useLocations(query: LocationsQuery) {
-  return useQuery({ queryKey: inventoryKeys.locationList(query), queryFn: () => inventoryApi.listLocations(query), placeholderData: keepPreviousData });
+export function useLocations(query: LocationsQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: inventoryKeys.locationList(query), queryFn: () => inventoryApi.listLocations(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
-export function useLocationChoices() {
-  return useLocations({ page: 1, pageSize: 100, isActive: true, sort: "name" });
+export function useLocationChoices({ search, enabled }: { search?: string; enabled: boolean }) {
+  return useLocations({ page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true, sort: "name", search }, { enabled });
 }
 
 export function useSaveLocation() {
@@ -138,12 +137,12 @@ export function useSaveLocation() {
 
 // ---- Suppliers ----
 
-export function useSuppliers(query: SuppliersQuery) {
-  return useQuery({ queryKey: inventoryKeys.supplierList(query), queryFn: () => inventoryApi.listSuppliers(query), placeholderData: keepPreviousData });
+export function useSuppliers(query: SuppliersQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: inventoryKeys.supplierList(query), queryFn: () => inventoryApi.listSuppliers(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
-export function useSupplierChoices() {
-  return useSuppliers({ page: 1, pageSize: 100, isActive: true, sort: "name" });
+export function useSupplierChoices({ search, enabled }: { search?: string; enabled: boolean }) {
+  return useSuppliers({ page: 1, pageSize: PICKER_PAGE_SIZE, isActive: true, sort: "name", search }, { enabled });
 }
 
 export function useSaveSupplier() {

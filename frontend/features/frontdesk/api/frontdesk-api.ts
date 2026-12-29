@@ -1,5 +1,5 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
-import type { BedAvailability, DoctorDay, FrontdeskSummary, PassesQuery, PassKind, PatientLocation, VisitorPass } from "../types";
+import type { BedAvailability, DoctorDay, FrontdeskSummaryResponse, PassesQuery, PassKind, PatientLocation, VisitorPass } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 
@@ -14,7 +14,7 @@ export interface PassBody {
 }
 
 export const frontdeskApi = {
-  summary: () => apiRequest<{ data: FrontdeskSummary }>("/frontdesk/summary").then(unwrap),
+  summary: () => apiRequest<{ data: FrontdeskSummaryResponse }>("/frontdesk/summary").then(unwrap),
   beds: () => apiRequest<{ data: BedAvailability }>("/frontdesk/beds").then(unwrap),
   doctors: () => apiRequest<{ data: { date: string; doctors: DoctorDay[] } }>("/frontdesk/doctors").then(unwrap),
   patientLocation: (patientId: string) => apiRequest<{ data: PatientLocation }>("/frontdesk/patient-location", { query: { patientId } }).then(unwrap),

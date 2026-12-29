@@ -24,6 +24,8 @@ function todayIn(timezone: string) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
+export type StaffByUserResponse = ReturnType<typeof toStaff>;
+
 function toStaff(row: StaffMember, departments: Map<string, string>) {
   return {
     ...row,
@@ -152,6 +154,14 @@ export const staffService = {
       schedule: schedules.map(toSession),
       upcomingLeave: leaves.map(toLeave),
     };
+  },
+
+  // The staff member who uses a login: the summary row only, 404 when the login is not linked.
+  async byUser(ctx: AuthedContext, userId: string): Promise<StaffByUserResponse> {
+    const staff = await repo.findByUserId(ctx.user.hospitalId, userId);
+    if (!staff) throw notFound('Staff member');
+    const departments = await settingsService.departmentNames(ctx, staff.departmentId ? [staff.departmentId] : []);
+    return toStaff(staff, departments);
   },
 
   // The logged-in user's own staff profile, or null when their login is not linked to one.

@@ -6,6 +6,7 @@ import type { DateRange, PendingDuesQuery } from "../types";
 
 export const reportsKeys = {
   all: ["reports"] as const,
+  dashboardSummary: ["reports", "dashboard-summary"] as const,
   dailySummary: (date: string) => ["reports", "daily-summary", date] as const,
   revenue: (range: DateRange) => ["reports", "revenue", range] as const,
   bedOccupancy: ["reports", "bed-occupancy"] as const,
@@ -34,4 +35,9 @@ export function usePharmacyReport(range: DateRange) {
 
 export function usePendingDues(query: PendingDuesQuery) {
   return useQuery({ queryKey: reportsKeys.pendingDues(query), queryFn: () => reportsApi.listPendingDues(query), placeholderData: keepPreviousData });
+}
+
+// The staff home's counts and newest patients in one request, shared by every card on the page.
+export function useDashboardSummary() {
+  return useQuery({ queryKey: reportsKeys.dashboardSummary, queryFn: reportsApi.getDashboardSummary, staleTime: 30_000 });
 }

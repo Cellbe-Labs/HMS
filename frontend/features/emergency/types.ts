@@ -32,6 +32,13 @@ export const OUTCOMES_FOR: Record<"DISCHARGED" | "TRANSFERRED", readonly Emergen
 
 export type Gender = "MALE" | "FEMALE" | "OTHER" | "UNKNOWN";
 
+export interface EmergencySummaryResponse {
+  open: number;
+  waiting: number;
+  inTreatment: number;
+  overdue: number;
+}
+
 export interface EmergencyCaseSummary {
   id: string;
   caseNumber: string;

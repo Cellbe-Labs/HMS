@@ -146,6 +146,18 @@ export interface Appointment {
   version: number;
 }
 
+export interface AppointmentSummaryResponse {
+  date: string;
+  booked: number;
+  checkedIn: number;
+  inConsultation: number;
+  completed: number;
+  noShow: number;
+  cancelled: number;
+  waiting: number;
+  total: number;
+}
+
 export interface AppointmentsQuery {
   page: number;
   pageSize: number;
@@ -156,6 +168,8 @@ export interface AppointmentsQuery {
   doctorId?: string;
   patientId?: string;
   status?: AppointmentStatus;
+  // Only phone bookings and people with no record yet.
+  phoned?: boolean;
 }
 
 export type StatusTarget = Exclude<AppointmentStatus, "BOOKED">;

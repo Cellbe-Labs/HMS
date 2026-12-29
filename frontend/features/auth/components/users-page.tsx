@@ -17,7 +17,7 @@ import { formatDateTime, formatPhone } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useLockUser, useRoles, useUnlockUser, useUsers } from "../hooks/use-auth";
-import { roleNames, type User, type UserStatus as Status } from "../types";
+import { roleNames, type UserSummary, type UserStatus as Status } from "../types";
 import { UserFormDialog } from "./user-form-dialog";
 import { UserStatus } from "./user-status";
 
@@ -35,7 +35,7 @@ export function UsersPage() {
   const canCreate = usePermission("users.create");
   const canUpdate = usePermission("users.update");
   const [adding, setAdding] = useState(false);
-  const [locking, setLocking] = useState<User | null>(null);
+  const [locking, setLocking] = useState<UserSummary | null>(null);
   const list = useListState({ filters: { roleId: "", status: "" } });
   const users = useUsers({ ...list.query, roleId: list.filters.roleId || undefined, status: (list.filters.status as Status) || undefined });
   const roles = useRoles();
@@ -43,7 +43,7 @@ export function UsersPage() {
   const unlock = useUnlockUser();
   const actionError = [lock.error, unlock.error].find((e) => e instanceof ApiError) as ApiError | undefined;
 
-  const columns: Column<User>[] = [
+  const columns: Column<UserSummary>[] = [
     {
       key: "name",
       header: "Name",

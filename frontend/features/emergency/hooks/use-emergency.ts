@@ -21,6 +21,11 @@ export const emergencyKeys = {
 
 // The board is live: waits and overdue flags change by the minute.
 
+// Counts for the board header, from the server, so they cover every open case.
+export function useEmergencySummary() {
+  return useQuery({ queryKey: [...emergencyKeys.all, "summary"] as const, queryFn: emergencyApi.summary, ...CACHE.live(POLL.board), refetchOnWindowFocus: false });
+}
+
 export function useEmergencyCases(query: CasesQuery) {
   return useQuery({
     queryKey: emergencyKeys.caseList(query),
