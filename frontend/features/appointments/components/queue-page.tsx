@@ -19,7 +19,6 @@ import { useAppointments, useAppointmentSummary, useCallNext, useDoctorDays } fr
 import { APPOINTMENT_STATUS, APPOINTMENT_STATUSES, type AppointmentStatus } from "../types";
 import { AppointmentsTable } from "./appointments-table";
 import { DOCTOR_PRESENCE } from "./doctor-presence-pill";
-import { DoctorsTodayList } from "./doctors-today";
 import { MyOpdCard } from "./opd-session-controls";
 import { OPD_SESSION } from "./opd-session-pill";
 
@@ -94,7 +93,6 @@ export function QueuePage() {
         <StatCard label="Seen" loading={summary.isPending} value={count("COMPLETED")} meta={`${count("NO_SHOW")} did not come`} />
       </section>
       {isToday && canRunOwn && <MyOpdCard />}
-      {isToday && <DoctorsTodayList date={date} />}
       <AppointmentsTable
         caption="Appointments"
         appointments={list.data?.data}
