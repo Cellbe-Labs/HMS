@@ -1,5 +1,5 @@
 import { apiRequest, apiUrl, ensureSession, type Page } from "@/shared/lib/api-client";
-import type { AccountChart, AccountGroup, AccountLedger, AccountNature, AccountVoucher, DayBook, DayEndPreview, LedgerStatement, TrialBalance, VoucherType, VouchersQuery } from "../types";
+import type { AccountChart, AccountGroup, AccountLedger, AccountNature, AccountVoucher, DayBook, DayEndPreview, LedgerStatement, PharmacyPostingStatus, PostPendingResult, TrialBalance, VoucherType, VouchersQuery } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 
@@ -35,6 +35,10 @@ export const accountsApi = {
   dayEnd: (date: string) => apiRequest<{ data: DayEndPreview }>("/accounts/day-end", { query: { date } }).then(unwrap),
   postDayEnd: (date: string, idempotencyKey?: string) =>
     apiRequest<{ data: AccountVoucher }>("/accounts/day-end", { method: "POST", body: { date }, idempotencyKey }).then(unwrap),
+
+  pharmacyPostings: (range: { from: string; to: string }) => apiRequest<{ data: PharmacyPostingStatus }>("/accounts/pharmacy-postings", { query: { ...range } }).then(unwrap),
+  postPharmacyPending: (range: { from: string; to: string }, idempotencyKey?: string) =>
+    apiRequest<{ data: PostPendingResult }>("/accounts/pharmacy-postings", { method: "POST", body: range, idempotencyKey }).then(unwrap),
 
   trialBalance: (asOn: string) => apiRequest<{ data: TrialBalance }>("/accounts/trial-balance", { query: { asOn } }).then(unwrap),
   dayBook: (date: string) => apiRequest<{ data: DayBook }>("/accounts/day-book", { query: { date } }).then(unwrap),

@@ -4496,6 +4496,10 @@ paths:
         - name: medicineId
           in: query
           schema: { type: string, format: uuid }
+        - name: purchaseId
+          in: query
+          description: Only the batches that came in on this GRN
+          schema: { type: string, format: uuid }
         - name: expiringDays
           in: query
           schema: { type: integer, minimum: 1 }
@@ -4746,6 +4750,30 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/PharmacySaleDetail' }
 
+  /pharmacy/sales/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Pharmacy ]
+      summary: Cancel a completed sale
+      description: 'Permission: pharmacy.sales.cancel. Only a COMPLETED sale with no returns and a bill that is still a draft (or none). Stock goes back to its batches and the draft bill is cancelled. 422 SALE_HAS_RETURNS, SALE_BILL_FINAL.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelPharmacySaleInput' }
+      responses:
+        '200':
+          description: Sale cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacySaleDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
   /pharmacy/returns:
     post:
       tags: [ Pharmacy ]
@@ -4770,6 +4798,108 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '404': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/returns/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: Get a medicine return, for the credit note
+      description: 'Permission: pharmacy.read.'
+      responses:
+        '200':
+          description: Return with its lines
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyReturnNote' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/settings:
+    get:
+      tags: [ Pharmacy ]
+      summary: Counter settings (discount limit, invoice terms)
+      description: 'Permission: pharmacy.read.'
+      responses:
+        '200':
+          description: Settings; the defaults until saved (version 0)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacySettings' }
+    put:
+      tags: [ Pharmacy ]
+      summary: Save the counter settings
+      description: 'Permission: pharmacy.settings.manage. Send the version you loaded (0 when never saved); 409 STALE_RECORD when someone saved since.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PharmacySettingsInput' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacySettings' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/held-sales:
+    get:
+      tags: [ Pharmacy ]
+      summary: The signed-in user's held counter sales
+      description: 'Permission: pharmacy.dispense. Only the caller''s own, not yet expired (24 hours).'
+      responses:
+        '200':
+          description: Held sales, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/PharmacyHeldSale' }
+    post:
+      tags: [ Pharmacy ]
+      summary: Hold the sale being keyed in, to resume later
+      description: 'Permission: pharmacy.dispense. Nothing is sold and no stock moves; the server prices the sale again when it is finally recorded.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HoldPharmacySaleInput' }
+      responses:
+        '201':
+          description: Held
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyHeldSale' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /pharmacy/held-sales/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    delete:
+      tags: [ Pharmacy ]
+      summary: Delete a held sale (after resuming it, or to drop it)
+      description: 'Permission: pharmacy.dispense. Only the caller''s own.'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Error' }
 
   /pharmacy/indent-medicines:
     get:
@@ -9088,6 +9218,300 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PharmacyExpiryReport' }
 
+  /pharmacy/reports/{report}:
+    get:
+      tags: [ Pharmacy ]
+      summary: A pharmacy report as a table (stock valuation, registers, margin, GST sheets, scheduled drugs, day-end, price list)
+      description: 'Permission: pharmacy.reports.read. Aggregated on the server; the response names its own columns, so one shape serves every report. Dates are the hospital days (from defaults to 30 days before to; to defaults to today). Totals cover the whole report, not only the page. Reports that name patients are audited as reads of each patient. The patient-ledger report needs patientId.'
+      parameters:
+        - { name: report, in: path, required: true, schema: { $ref: '#/components/schemas/PharmacyReportKey' } }
+        - $ref: '#/components/parameters/page'
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 5000, default: 50 } }
+        - $ref: '#/components/parameters/search'
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: by, in: query, schema: { type: string, enum: [ medicine, batch, day, month, abc, ved ] } }
+        - { name: mode, in: query, schema: { type: string, enum: [ fast, slow, dead ] } }
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 730 } }
+        - { name: patientId, in: query, schema: { type: string, format: uuid } }
+        - { name: schedule, in: query, schema: { type: string, enum: [ H, H1, X, NDPS ] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PharmacyReportTable' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /pharmacy/reports/{report}/export:
+    get:
+      tags: [ Pharmacy ]
+      summary: A pharmacy report as a CSV file
+      description: 'Permission: pharmacy.reports.read. The whole report (page and pageSize ignored) as UTF-8 CSV with money in rupees; same filters as the table.'
+      parameters:
+        - { name: report, in: path, required: true, schema: { $ref: '#/components/schemas/PharmacyReportKey' } }
+        - $ref: '#/components/parameters/page'
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 5000, default: 50 } }
+        - $ref: '#/components/parameters/search'
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: by, in: query, schema: { type: string, enum: [ medicine, batch, day, month, abc, ved ] } }
+        - { name: mode, in: query, schema: { type: string, enum: [ fast, slow, dead ] } }
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 730 } }
+        - { name: patientId, in: query, schema: { type: string, format: uuid } }
+        - { name: schedule, in: query, schema: { type: string, enum: [ H, H1, X, NDPS ] } }
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  # ---- Pharmacy stock control (step 5) ----
+  /pharmacy/batches/{id}/hold:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [ Pharmacy ]
+      summary: Put a batch on hold (quarantine)
+      description: 'Permission: pharmacy.recall.manage. A held batch cannot be sold, dispensed or transferred (422 BATCH_QUARANTINED). Only an ACTIVE batch can be held.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PharmacyBatchHoldInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyBatchStatusResult' } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/batches/{id}/release:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [ Pharmacy ]
+      summary: Release a held batch
+      description: 'Permission: pharmacy.recall.manage. A recalled batch cannot be released (422 BATCH_RECALLED).'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PharmacyBatchReleaseInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyBatchStatusResult' } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/batches/{id}/markdown:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [ Pharmacy ]
+      summary: Set the near-expiry markdown on a batch
+      description: 'Permission: pharmacy.stores.manage. Percent off the selling price (0 clears it). Stored on the batch; the sale flow reads it.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PharmacyMarkdownInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyMarkdownResult' } } } } } }
+  /pharmacy/recalls:
+    get:
+      tags: [ Pharmacy ]
+      summary: Batch recalls
+      description: 'Permission: pharmacy.recall.manage. Newest first.'
+      parameters: [ { $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/pageSize' }, { $ref: '#/components/parameters/search' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/PageMeta' }, { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/PharmacyRecallSummary' } } } } ] } } } }
+    post:
+      tags: [ Pharmacy ]
+      summary: Recall a batch
+      description: 'Permission: pharmacy.recall.manage. Marks the batch RECALLED (never sold or dispensed again) and records the recall. 422 BATCH_RECALLED when already recalled.'
+      parameters: [ { $ref: '#/components/parameters/idempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreatePharmacyRecallInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyRecallDetail' } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/recalls/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      tags: [ Pharmacy ]
+      summary: One recall with the trace of where the batch went
+      description: 'Permission: pharmacy.recall.manage. Every sale or dispense of the batch with patient, date and quantity (less returns), and what is still in the hospital.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyRecallDetail' } } } } } }
+  /pharmacy/recalls/{id}/patients:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      tags: [ Pharmacy ]
+      summary: Patients to contact for a recall
+      description: 'Permission: pharmacy.recall.manage. Patients who still hold units of the batch, with phone numbers. Each patient is audited as a read of their record.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { type: array, items: { $ref: '#/components/schemas/PharmacyRecallPatient' } } } } } } }
+  /pharmacy/stores:
+    get:
+      tags: [ Pharmacy ]
+      summary: Pharmacy stores with their stock
+      description: 'Permission: pharmacy.read. The main store comes first with a null id; batches with no store are in it.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { type: array, items: { $ref: '#/components/schemas/PharmacyStore' } } } } } } }
+    post:
+      tags: [ Pharmacy ]
+      summary: Add a store
+      description: 'Permission: pharmacy.stores.manage. 422 STORE_CODE_TAKEN when the code is used. Returns the whole list.'
+      parameters: [ { $ref: '#/components/parameters/idempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreatePharmacyStoreInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { type: array, items: { $ref: '#/components/schemas/PharmacyStore' } } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/stores/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    patch:
+      tags: [ Pharmacy ]
+      summary: Edit a store
+      description: 'Permission: pharmacy.stores.manage. Optimistic locking: 409 STALE_RECORD. Returns the whole list.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UpdatePharmacyStoreInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { type: array, items: { $ref: '#/components/schemas/PharmacyStore' } } } } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /pharmacy/stock-counts:
+    get:
+      tags: [ Pharmacy ]
+      summary: Physical stock counts
+      description: 'Permission: pharmacy.stock.count.'
+      parameters: [ { $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/pageSize' }, { $ref: '#/components/parameters/search' }, { name: status, in: query, schema: { type: string, enum: [ DRAFT, COUNTING, SUBMITTED, APPROVED ] } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/PageMeta' }, { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/PharmacyStockCountSummary' } } } } ] } } } }
+    post:
+      tags: [ Pharmacy ]
+      summary: Start a count of one store
+      description: 'Permission: pharmacy.stock.count. Takes a snapshot sheet of every batch in stock in the store (up to 2000). 422 NOTHING_TO_COUNT.'
+      parameters: [ { $ref: '#/components/parameters/idempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreatePharmacyStockCountInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyStockCountDetail' } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/stock-counts/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      tags: [ Pharmacy ]
+      summary: One count sheet with its variance
+      description: 'Permission: pharmacy.stock.count. Variance is counted minus system quantity; value is at cost.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyStockCountDetail' } } } } } }
+  /pharmacy/stock-counts/{id}/counts:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [ Pharmacy ]
+      summary: Enter counted quantities
+      description: 'Permission: pharmacy.stock.count. Moves DRAFT to COUNTING. 422 COUNT_LOCKED once submitted. Optimistic locking: 409 STALE_RECORD.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EnterPharmacyCountsInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyStockCountDetail' } } } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/stock-counts/{id}/submit:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [ Pharmacy ]
+      summary: Submit a count for approval
+      description: 'Permission: pharmacy.stock.count. 422 NOTHING_COUNTED when no quantity was entered.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Versioned' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyStockCountDetail' } } } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/stock-counts/{id}/approve:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [ Pharmacy ]
+      summary: Approve a count and correct the stock
+      description: 'Permission: pharmacy.stock.count.approve. Every counted line that differs gets a COUNT adjustment and a movement (and a controlled-drug register row), all or none. Lines not counted are left alone.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Versioned' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyStockCountDetail' } } } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/transfers:
+    get:
+      tags: [ Pharmacy ]
+      summary: Stock transfers between stores
+      description: 'Permission: pharmacy.transfers.manage.'
+      parameters: [ { $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/pageSize' }, { $ref: '#/components/parameters/search' }, { name: status, in: query, schema: { type: string, enum: [ REQUESTED, IN_TRANSIT, RECEIVED, CANCELLED ] } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/PageMeta' }, { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/PharmacyTransferSummary' } } } } ] } } } }
+    post:
+      tags: [ Pharmacy ]
+      summary: Request a transfer
+      description: 'Permission: pharmacy.transfers.manage. Batches must be in the sending store, in stock and not held or recalled. No stock moves until it is issued.'
+      parameters: [ { $ref: '#/components/parameters/idempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreatePharmacyTransferInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyTransferDetail' } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/transfers/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      tags: [ Pharmacy ]
+      summary: One transfer (the transfer note)
+      description: 'Permission: pharmacy.transfers.manage.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyTransferDetail' } } } } } }
+  /pharmacy/transfers/{id}/issue:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [ Pharmacy ]
+      summary: Issue a transfer
+      description: 'Permission: pharmacy.transfers.manage. REQUESTED to IN_TRANSIT. The units leave the sending store with a TRANSFER movement. 422 INSUFFICIENT_BATCH_STOCK.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Versioned' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyTransferDetail' } } } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/transfers/{id}/receive:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [ Pharmacy ]
+      summary: Receive a transfer
+      description: 'Permission: pharmacy.transfers.manage. IN_TRANSIT to RECEIVED. The units go into the receiving store with a TRANSFER movement.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Versioned' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyTransferDetail' } } } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/transfers/{id}/cancel:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [ Pharmacy ]
+      summary: Cancel a transfer not yet issued
+      description: 'Permission: pharmacy.transfers.manage.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Versioned' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyTransferDetail' } } } } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/near-expiry:
+    get:
+      tags: [ Pharmacy ]
+      summary: Near-expiry or expired stock
+      description: 'Permission: pharmacy.read. view=near lists batches inside their medicine class window (default 30 days); view=expired lists expired batches still in stock. Opening the first page of the near view publishes PharmacyNearExpiry once per batch per day.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+        - { name: view, in: query, schema: { type: string, enum: [ near, expired ], default: near } }
+        - { name: markedDown, in: query, schema: { type: string, enum: [ 'true', 'false' ] } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PharmacyNearExpiryList' } } } }
+  /pharmacy/near-expiry/rules:
+    get:
+      tags: [ Pharmacy ]
+      summary: Near-expiry windows per medicine class
+      description: 'Permission: pharmacy.read. The row with an empty category is the default window.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyNearExpiryRules' } } } } } }
+    put:
+      tags: [ Pharmacy ]
+      summary: Save near-expiry windows
+      description: 'Permission: pharmacy.stores.manage. Replaces all rules.'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SavePharmacyNearExpiryRulesInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyNearExpiryRules' } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/near-expiry/write-off:
+    post:
+      tags: [ Pharmacy ]
+      summary: Write off expired batches in bulk
+      description: 'Permission: pharmacy.stores.manage. Each expired batch gets a WRITE_OFF_EXPIRED adjustment, a movement and, for scheduled drugs, a register row with the witness (required, 422 WITNESS_REQUIRED). All or none. 422 NOT_EXPIRED.'
+      parameters: [ { $ref: '#/components/parameters/idempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PharmacyWriteOffInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyWriteOffResult' } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+
   /pharmacy/medicines/{id}/substitutes:
     parameters:
       - $ref: '#/components/parameters/id'
@@ -9106,6 +9530,270 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/PharmacySubstitute' } }
         '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/interactions:
+    get:
+      tags: [ Pharmacy ]
+      summary: Drug interaction table
+      description: 'Permission: pharmacy.read. The editable list of generic-name pairs that should not be given together. Searched by either generic name.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+        - { name: severity, in: query, schema: { type: string, enum: [ MINOR, MODERATE, MAJOR, CONTRAINDICATED ] } }
+        - { name: isActive, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PharmacyInteraction' } }
+    post:
+      tags: [ Pharmacy ]
+      summary: Add an interaction pair
+      description: 'Permission: pharmacy.medicines.manage. 409 when the pair already exists (the order of the two names does not matter).'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePharmacyInteractionInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyInteraction' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Error' }
+  /pharmacy/interactions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    patch:
+      tags: [ Pharmacy ]
+      summary: Edit an interaction pair
+      description: 'Permission: pharmacy.medicines.manage. The two names are fixed; change the severity, the message, or switch it off. 409 STALE_RECORD when it changed meanwhile.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePharmacyInteractionInput' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyInteraction' } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /pharmacy/medicines/{id}/safety:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: Dose and age limits of a medicine
+      description: 'Permission: pharmacy.read. All limits are null (and version null) until first saved.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyMedicineSafety' } } }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [ Pharmacy ]
+      summary: Save the dose and age limits of a medicine
+      description: 'Permission: pharmacy.medicines.manage. Send version null the first time. 409 STALE_RECORD when it changed meanwhile.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePharmacyMedicineSafetyInput' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyMedicineSafety' } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /pharmacy/safety-check:
+    post:
+      tags: [ Pharmacy ]
+      summary: Check the medicines in a basket
+      description: 'Permission: pharmacy.dispense. Read-only (nothing is saved). Interactions, duplicate therapy, daily dose, pregnancy and age warnings for the basket and the patient''s recent prescriptions and sales (last 14 days). blocking is true for MAJOR and CONTRAINDICATED: a sale or dispense then needs safetyOverrideReason, else 422 SAFETY_WARNING with details.safetyWarnings.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PharmacySafetyCheckInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { type: array, items: { $ref: '#/components/schemas/PharmacySafetyWarning' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /pharmacy/sales/{id}/counselling:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: Counselling given with a sale
+      description: 'Permission: pharmacy.read. One entry per medicine that had counselling; the label print reads it.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { type: array, items: { $ref: '#/components/schemas/PharmacyCounselling' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /pharmacy/external-prescriptions:
+    get:
+      tags: [ Pharmacy ]
+      summary: Prescriptions from outside the hospital
+      description: 'Permission: pharmacy.read. Newest first. Searched by patient, doctor, clinic or registration number.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+        - { name: patientId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PharmacyExternalPrescriptionSummary' } }
+    post:
+      tags: [ Pharmacy ]
+      summary: Record an outside prescription
+      description: 'Permission: pharmacy.external_rx.manage. Kept for at least two years (Schedule H): it can never be deleted or changed. Upload the image next, with PUT .../document.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePharmacyExternalPrescriptionInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyExternalPrescriptionDetail' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /pharmacy/external-prescriptions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: One outside prescription
+      description: 'Permission: pharmacy.read. Audited as a read of the patient when one is linked.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyExternalPrescriptionDetail' } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /pharmacy/external-prescriptions/{id}/document:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    put:
+      tags: [ Pharmacy ]
+      summary: Upload the prescription image (PDF, JPEG or PNG)
+      description: 'Permission: pharmacy.external_rx.manage. Once only; the type is checked from the contents. 409 DOCUMENT_EXISTS; 413 FILE_TOO_LARGE; 422 FILE_REQUIRED, UNSUPPORTED_FILE_TYPE.'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ file ]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Uploaded
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyExternalPrescriptionDetail' } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [ Pharmacy ]
+      summary: Open the prescription image
+      description: 'Permission: pharmacy.read. Audited as a read of the patient when one is linked.'
+      responses:
+        '200':
+          description: The file
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Error' }
+  /pharmacy/pending-items:
+    get:
+      tags: [ Pharmacy ]
+      summary: Part-filled prescription lines with a balance to give
+      description: 'Permission: pharmacy.dispense. Open balances, oldest first.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PharmacyPendingItem' } }
+  /pharmacy/pending-items/{id}/close:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Pharmacy ]
+      summary: Close a pending balance without giving it
+      description: 'Permission: pharmacy.dispense. For a balance the patient no longer needs. The reason is kept.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClosePharmacyPendingItemInput' }
+      responses:
+        '200':
+          description: Closed
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyPendingItem' } } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /pharmacy/worklist-summary:
+    get:
+      tags: [ Pharmacy ]
+      summary: Counts for the dispense worklist badge
+      description: 'Permission: pharmacy.dispense. Prescriptions that reached the pharmacy and are not yet dispensed, and the open balances. Polled by the worklist.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, required: [ data ], properties: { data: { $ref: '#/components/schemas/PharmacyWorklistSummary' } } }
 
   /pharmacy/witnesses:
     get:
@@ -9244,6 +9932,396 @@ paths:
                   data: { $ref: '#/components/schemas/PharmacySupplierReturnDetail' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+  /pharmacy/purchase-orders:
+    get:
+      tags: [ Pharmacy ]
+      summary: Purchase orders to suppliers
+      description: 'Permission: pharmacy.read. Newest first; sort by createdAt or orderNumber.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+        - { name: status, in: query, schema: { type: string, enum: [ DRAFT, APPROVED, SENT, PARTLY_RECEIVED, CLOSED, CANCELLED ] } }
+        - { name: supplierId, in: query, schema: { type: string, format: uuid } }
+        - { name: sort, in: query, schema: { type: string, enum: [ createdAt, -createdAt, orderNumber, -orderNumber ] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PharmacyPurchaseOrderSummary' } }
+    post:
+      tags: [ Pharmacy ]
+      summary: Draft a purchase order
+      description: 'Permission: pharmacy.purchase_orders.manage. Saved as DRAFT. Needs approval before it can be sent. Each medicine once (422 INVALID_MEDICINE).'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePharmacyPurchaseOrderInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPurchaseOrderDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/purchase-orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: One purchase order
+      description: 'Permission: pharmacy.read.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPurchaseOrderDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [ Pharmacy ]
+      summary: Change a draft purchase order
+      description: 'Permission: pharmacy.purchase_orders.manage. Only a DRAFT can change (422 ORDER_NOT_DRAFT); the lines are replaced. Optimistic locking: 409 STALE_RECORD.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePharmacyPurchaseOrderInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPurchaseOrderDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/purchase-orders/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Pharmacy ]
+      summary: Approve a purchase order
+      description: 'Permission: pharmacy.purchase_orders.approve. DRAFT to APPROVED (422 ORDER_NOT_DRAFT). Optimistic locking: 409 STALE_RECORD.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Versioned' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPurchaseOrderDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/purchase-orders/{id}/send:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Pharmacy ]
+      summary: Mark a purchase order sent to the supplier
+      description: 'Permission: pharmacy.purchase_orders.manage. APPROVED to SENT (422 ORDER_NOT_APPROVED). Optimistic locking: 409 STALE_RECORD.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Versioned' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPurchaseOrderDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/purchase-orders/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Pharmacy ]
+      summary: Cancel a purchase order
+      description: 'Permission: pharmacy.purchase_orders.manage. A DRAFT, APPROVED or SENT order with nothing received yet (422 ORDER_NOT_CANCELLABLE). Optimistic locking: 409 STALE_RECORD.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelPharmacyPurchaseOrderInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPurchaseOrderDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/purchases/{id}/update:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Pharmacy ]
+      summary: Correct the header of a goods received note
+      description: 'Permission: pharmacy.purchases.create. Supplier invoice number, date, invoice total and note only; stock and lines are changed by reversing the GRN and receiving again. A reversed GRN gives 422 PURCHASE_REVERSED. Optimistic locking: 409 STALE_RECORD.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePharmacyPurchaseInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPurchaseDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/purchases/{id}/reverse:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Pharmacy ]
+      summary: Reverse a goods received note
+      description: 'Permission: pharmacy.purchases.create. Writes opposite stock movements, only while every batch of the GRN is untouched (422 STOCK_USED), no return to the supplier is open against it (422 HAS_RETURNS) and it is not already reversed (422 PURCHASE_REVERSED). Quantities received on its purchase order are taken back. Optimistic locking: 409 STALE_RECORD.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReversePharmacyPurchaseInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPurchaseDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/suppliers:
+    get:
+      tags: [ Pharmacy ]
+      summary: Suppliers, as pharmacy sees them
+      description: 'Permission: pharmacy.read. The store''s supplier list (one list for the hospital), searched by name.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PharmacySupplierSummary' } }
+
+  /pharmacy/suppliers/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: One supplier with what is owed to it
+      description: 'Permission: pharmacy.read.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacySupplierDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [ Pharmacy ]
+      summary: Edit a supplier's GSTIN, drug licence and credit terms
+      description: 'Permission: pharmacy.suppliers.manage. Saved on the store''s supplier record. Optimistic locking: 409 STALE_RECORD.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePharmacySupplierInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacySupplierDetail' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/suppliers/{id}/statement:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Pharmacy ]
+      summary: Supplier statement
+      description: 'Permission: pharmacy.read. Invoices (GRNs), payments and credited returns in date order with a running balance, from the opening balance on the first day (default: all time).'
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacySupplierStatement' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/payables:
+    get:
+      tags: [ Pharmacy ]
+      summary: What is owed to suppliers, with ageing
+      description: 'Permission: pharmacy.read. Suppliers with an outstanding balance, largest first. Outstanding is the GRNs less payments and credited returns; payments clear the oldest invoices first. Ageing is by days since the invoice date (0-30, 31-60, 61-90, 90+). The summary is the totals over all suppliers.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [ summary ]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PharmacyPayableSummary' } }
+                      summary: { $ref: '#/components/schemas/PharmacyAgeing' }
+
+  /pharmacy/supplier-payments:
+    get:
+      tags: [ Pharmacy ]
+      summary: Payments made to suppliers
+      description: 'Permission: pharmacy.read. Newest first.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+        - { name: supplierId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PharmacySupplierPayment' } }
+    post:
+      tags: [ Pharmacy ]
+      summary: Record a payment to a supplier
+      description: 'Permission: pharmacy.payments.manage. Cash, bank, UPI or cheque; all but cash need a reference (cheque number, UTR or UPI id). It cannot be more than what is owed (422 OVERPAYMENT), or than what is owed on the chosen GRN. A GRN of another supplier or a reversed one gives 422 INVALID_PURCHASE.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePharmacySupplierPaymentInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacySupplierPayment' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /pharmacy/reorder-suggestions:
+    get:
+      tags: [ Pharmacy ]
+      summary: Medicines to reorder
+      description: 'Permission: pharmacy.read. Active medicines whose stock on hand plus stock on order is at or below the reorder level. Quantity to order is the maximum level (default: twice the reorder level) less on hand less on order. On order is what open purchase orders (approved, sent, partly received) still expect.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/PharmacyReorderSuggestion' } }
   /specialty/anc/pregnancies:
     get:
       tags: [ Specialty ]
@@ -10281,6 +11359,60 @@ paths:
                 required: [ data ]
                 properties:
                   data: { $ref: '#/components/schemas/AccountVoucher' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/Error' }
+  /accounts/pharmacy-postings:
+    get:
+      tags: [ Accounts ]
+      summary: Pharmacy documents and whether each is posted to the books
+      description: 'Permission: accounts.read. Walk-in counter sales and returns, medicines received, supplier credits and stock written off in the date range (at most 366 days), each POSTED (its own voucher or the day-end journal) or PENDING. Sales to patients are on a bill and billing posts them.'
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+        - { name: type, in: query, schema: { type: string, enum: [ COUNTER_SALE, COUNTER_RETURN, PURCHASE, SUPPLIER_CREDIT, STOCK_WRITE_OFF ] } }
+        - { name: status, in: query, schema: { type: string, enum: [ POSTED, PENDING ] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/PharmacyPostingStatus' }
+    post:
+      tags: [ Accounts ]
+      summary: Post the pending pharmacy documents of a date range
+      description: 'Permission: accounts.post. Posts each pending document as its own voucher, at most 300 a call (run again while remainingCount is above 0). Safe to repeat: a posted document is skipped. 422 DATE_IN_FUTURE, INVALID_RANGE.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ from, to ]
+              properties:
+                from: { type: string, format: date }
+                to: { type: string, format: date }
+      responses:
+        '201':
+          description: Posted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: object
+                    required: [ postedCount, postedMinor, remainingCount ]
+                    properties:
+                      postedCount: { type: integer }
+                      postedMinor: { type: integer }
+                      remainingCount: { type: integer }
         '400': { $ref: '#/components/responses/ValidationError' }
         '422': { $ref: '#/components/responses/Error' }
   /accounts/trial-balance:
@@ -15610,7 +16742,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [ LAB_RESULT, LAB_CRITICAL, RADIOLOGY_CRITICAL, PHARMACY_STOCK_LOW, INVENTORY_STOCK_LOW, IPD_ADMISSION, CSSD_RECALL, BED_TO_CLEAN, BLOOD_ISSUED ]
+      enum: [ LAB_RESULT, LAB_CRITICAL, RADIOLOGY_CRITICAL, PHARMACY_STOCK_LOW, PHARMACY_RX_READY, INVENTORY_STOCK_LOW, IPD_ADMISSION, CSSD_RECALL, BED_TO_CLEAN, BLOOD_ISSUED ]
 
     Notification:
       type: object
@@ -15900,6 +17032,7 @@ components:
         website: { type: [ string, 'null' ], format: uri }
         taxNumber: { type: [ string, 'null' ], description: e.g. GSTIN }
         registrationNumber: { type: [ string, 'null' ] }
+        drugLicenceNumber: { type: [ string, 'null' ], maxLength: 200, description: Retail drug licence number(s), e.g. Form 20 / 21; printed on pharmacy invoices }
         timezone: { type: string, example: Asia/Kolkata }
         currency: { type: string, minLength: 3, maxLength: 3, example: INR }
         sessionIdleMinutes: { type: integer, minimum: 5, maximum: 120, description: Staff are logged out after this long without activity. }
@@ -16768,6 +17901,7 @@ components:
         phone: { type: string, nullable: true }
         email: { type: string, format: email, nullable: true }
         gstin: { type: string, nullable: true, example: 27AAPFU0939F1ZV }
+        drugLicenceNumber: { type: string, nullable: true, maxLength: 200, description: The supplier's wholesale drug licence number }
         address: { type: string, nullable: true }
         city: { type: string, nullable: true }
         state: { type: string, nullable: true }
@@ -16784,6 +17918,7 @@ components:
         phone: { type: string, nullable: true }
         email: { type: string, nullable: true }
         gstin: { type: string, nullable: true }
+        drugLicenceNumber: { type: string, nullable: true }
         address: { type: string, nullable: true }
         city: { type: string, nullable: true }
         state: { type: string, nullable: true }
@@ -18237,14 +19372,18 @@ components:
         taxPercent: { type: integer }
         hsnCode: { type: string, nullable: true, description: HSN code printed on GST invoices (4 to 8 digits) }
         reorderLevel: { type: integer }
+        maxLevel: { type: integer, nullable: true, description: Most to hold; reorder suggestions fill up to it (default twice the reorder level) }
+        leadTimeDays: { type: integer, nullable: true, description: Days a delivery usually takes }
         quantityOnHand: { type: integer }
         isActive: { type: boolean }
         batchesCount: { type: integer }
 
     PharmacyBatchSummary:
       type: object
-      required: [ id, medicineId, medicineName, medicineCode, batchNumber, expiryDate, quantity, unitCostMinor, mrpMinor, receivedAt, isExpired, isNearExpiry ]
+      required: [ id, medicineId, medicineName, medicineCode, batchNumber, expiryDate, quantity, unitCostMinor, mrpMinor, receivedAt, isExpired, isNearExpiry, status, markdownPercent ]
       properties:
+        status: { type: string, enum: [ ACTIVE, QUARANTINED, RECALLED ] }
+        markdownPercent: { type: integer, description: Percent off the selling price set on a near-expiry batch }
         id: { type: string, format: uuid }
         medicineId: { type: string, format: uuid }
         medicineName: { type: string }
@@ -18299,6 +19438,8 @@ components:
         taxPercent: { type: integer, minimum: 0, default: 0 }
         hsnCode: { type: string, nullable: true, pattern: '^\d{4,8}$', description: 'HSN code, 4 to 8 digits (e.g. 3004)' }
         reorderLevel: { type: integer, minimum: 0, default: 0 }
+        maxLevel: { type: integer, minimum: 0, nullable: true }
+        leadTimeDays: { type: integer, minimum: 0, maximum: 365, nullable: true }
 
     UpdatePharmacyMedicineInput:
       type: object
@@ -18316,6 +19457,8 @@ components:
         taxPercent: { type: integer, minimum: 0 }
         hsnCode: { type: string, nullable: true, pattern: '^\d{4,8}$', description: 'HSN code, 4 to 8 digits; null clears it' }
         reorderLevel: { type: integer, minimum: 0 }
+        maxLevel: { type: integer, minimum: 0, nullable: true }
+        leadTimeDays: { type: integer, minimum: 0, maximum: 365, nullable: true }
         isActive: { type: boolean }
 
     PharmacyPurchaseSummary:
@@ -18326,33 +19469,49 @@ components:
         purchaseNumber: { type: string }
         supplierId: { type: string, format: uuid }
         supplierName: { type: string }
+        supplierDrugLicenceNumber: { type: string, nullable: true, description: The supplier's drug licence number }
         supplierInvoiceNumber: { type: string, nullable: true }
         invoiceDate: { type: string, format: date, nullable: true }
         receivedAt: { type: string, format: date-time }
-        totalMinor: { type: integer }
+        totalMinor: { type: integer, description: Lines after discount with tax, plus freight }
+        invoiceTotalMinor: { type: integer, nullable: true, description: The total on the supplier's invoice }
+        status: { type: string, enum: [ ACTIVE, REVERSED ] }
         lineCount: { type: integer }
 
     PharmacyPurchaseLineDetail:
       type: object
-      required: [ id, medicineId, medicineName, batchNumber, expiryDate, quantity, unitCostMinor, mrpMinor, lineTotalMinor ]
+      required: [ id, medicineId, medicineName, batchNumber, expiryDate, quantity, freeQuantity, unitCostMinor, mrpMinor, discountMinor, taxPercent, taxMinor, lineTotalMinor ]
       properties:
         id: { type: string, format: uuid }
         medicineId: { type: string, format: uuid }
         medicineName: { type: string }
         batchNumber: { type: string }
         expiryDate: { type: string, format: date }
-        quantity: { type: integer }
+        quantity: { type: integer, description: Paid units }
+        freeQuantity: { type: integer, description: Scheme units given free }
         unitCostMinor: { type: integer }
         mrpMinor: { type: integer }
-        lineTotalMinor: { type: integer }
+        discountMinor: { type: integer, description: Amount off the line, paise }
+        taxPercent: { type: integer }
+        taxMinor: { type: integer }
+        lineTotalMinor: { type: integer, description: After discount, with tax }
 
     PharmacyPurchaseDetail:
       allOf:
         - $ref: '#/components/schemas/PharmacyPurchaseSummary'
         - type: object
-          required: [ lines ]
+          required: [ lines, freightMinor, taxMinor, discountMinor, mismatchMinor, purchaseOrderId, purchaseOrderNumber, reversedAt, reverseReason, version ]
           properties:
             note: { type: string, nullable: true }
+            freightMinor: { type: integer }
+            taxMinor: { type: integer }
+            discountMinor: { type: integer }
+            mismatchMinor: { type: integer, nullable: true, description: Invoice total less the computed total; null without an invoice total }
+            purchaseOrderId: { type: string, format: uuid, nullable: true }
+            purchaseOrderNumber: { type: string, nullable: true }
+            reversedAt: { type: string, format: date-time, nullable: true }
+            reverseReason: { type: string, nullable: true }
+            version: { type: integer }
             lines:
               type: array
               items: { $ref: '#/components/schemas/PharmacyPurchaseLineDetail' }
@@ -18365,8 +19524,11 @@ components:
         batchNumber: { type: string, minLength: 1, maxLength: 40 }
         expiryDate: { type: string, format: date }
         quantity: { type: integer, minimum: 1 }
+        freeQuantity: { type: integer, minimum: 0, default: 0, description: Scheme units given free; they join the same batch }
         unitCostMinor: { type: integer, minimum: 0 }
         mrpMinor: { type: integer, minimum: 0, default: 0 }
+        discountMinor: { type: integer, minimum: 0, default: 0, description: Amount off the line before tax, paise }
+        taxPercent: { type: integer, minimum: 0, maximum: 100, default: 0 }
 
     CreatePharmacyPurchaseInput:
       type: object
@@ -18376,6 +19538,10 @@ components:
         supplierInvoiceNumber: { type: string, nullable: true, maxLength: 50 }
         invoiceDate: { type: string, format: date, nullable: true }
         note: { type: string, nullable: true, maxLength: 300 }
+        purchaseOrderId: { type: string, format: uuid, nullable: true, description: An APPROVED, SENT or PARTLY_RECEIVED order of the same supplier; its lines get the received quantities }
+        freightMinor: { type: integer, minimum: 0, default: 0 }
+        invoiceTotalMinor: { type: integer, minimum: 0, nullable: true, description: The total on the supplier's invoice; a difference above ₹1 from the computed total gives 422 INVOICE_MISMATCH unless acceptMismatch }
+        acceptMismatch: { type: boolean, default: false }
         lines:
           type: array
           minItems: 1
@@ -18465,24 +19631,51 @@ components:
     DispenseItemInput:
       type: object
       description: Priced by the API from the medicine master; the line keeps that price and tax.
-      required: [ medicineId, batchId, quantity ]
+      required: [ medicineId, quantity ]
       properties:
         prescriptionItemId: { type: string, format: uuid, nullable: true }
         medicineId: { type: string, format: uuid }
-        batchId: { type: string, format: uuid }
+        batchId: { type: string, format: uuid, nullable: true }
+        batchOverrideReason: { type: string, nullable: true, maxLength: 300 }
         quantity: { type: integer, minimum: 1 }
         substitutionReason: { type: string, nullable: true, maxLength: 200, description: Required when the medicine differs from the prescribed one }
+        discountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100 }
+        discountMinor: { type: integer, nullable: true, minimum: 0 }
+        prescribedQuantity: { type: integer, minimum: 1, nullable: true, description: With prescriptionItemId. When quantity is less, the balance is kept as a pending item for the worklist }
+        counselling: { allOf: [ { $ref: '#/components/schemas/PharmacyLineCounsellingInput' } ], nullable: true }
 
+    PharmacySalePayerInput:
+      type: object
+      description: The sale goes on a bill whose payer pays its share of the total (the tariff's share); the patient pays the rest. Medicine prices stay as sold.
+      properties:
+        tariffId: { type: string, format: uuid, nullable: true, description: The insurance, company or scheme tariff. Left out - the one the patient's category gives. }
+        reason: { type: string, maxLength: 300, nullable: true, description: Required when the tariff is not the patient's category default }
+        preauthId: { type: string, format: uuid, nullable: true, description: An approved pre-authorisation of this patient; its number goes on the bill's note }
+    PharmacySalePayer:
+      type: object
+      required: [ kind, name, tariffName, coveredMinor, patientShareMinor, preauthNumber ]
+      properties:
+        kind: { type: string, enum: [ CORPORATE, INSURANCE, SCHEME ] }
+        name: { type: string, nullable: true }
+        tariffName: { type: string, nullable: true }
+        coveredMinor: { type: integer, description: What the payer covers of the total }
+        patientShareMinor: { type: integer, description: What the patient pays }
+        preauthNumber: { type: string, nullable: true }
     DispensePrescriptionInput:
       type: object
       required: [ visitId, patientId, items ]
       properties:
         prescriberName: { type: string, nullable: true, maxLength: 120, description: Required for a scheduled medicine; written to the controlled-drug register }
         prescriberRegistrationNumber: { type: string, nullable: true, maxLength: 60 }
+        billDiscountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100 }
+        billDiscountMinor: { type: integer, nullable: true, minimum: 0 }
+        discountReason: { type: string, nullable: true, maxLength: 200 }
         visitId: { type: string, format: uuid }
         patientId: { type: string, format: uuid }
+        payer: { allOf: [ { $ref: '#/components/schemas/PharmacySalePayerInput' } ], nullable: true, description: 'Dispense to an insurer, TPA, company or scheme (see CreatePharmacySaleInput).' }
         note: { type: string, nullable: true, maxLength: 300 }
         allergyOverrideReason: { type: string, nullable: true, maxLength: 300, description: "Required when a medicine matches the patient's recorded drug allergy; without it the API answers 422 ALLERGY_WARNING with details.allergyWarnings" }
+        safetyOverrideReason: { type: string, nullable: true, maxLength: 300, description: Required when the safety check finds a MAJOR or CONTRAINDICATED warning; without it the API answers 422 SAFETY_WARNING with details.safetyWarnings }
         items:
           type: array
           minItems: 1
@@ -18491,11 +19684,15 @@ components:
     CreatePharmacySaleItemInput:
       type: object
       description: Priced by the API from the medicine master; the line keeps that price and tax.
-      required: [ medicineId, batchId, quantity ]
+      required: [ medicineId, quantity ]
       properties:
         medicineId: { type: string, format: uuid }
-        batchId: { type: string, format: uuid }
+        batchId: { type: string, format: uuid, nullable: true, description: Left out, the API takes stock from the earliest-expiring in-date batches first. }
+        batchOverrideReason: { type: string, nullable: true, maxLength: 300, description: Required when the chosen batch is not the earliest-expiring in-date batch (422 BATCH_OVERRIDE_REASON_REQUIRED) }
         quantity: { type: integer, minimum: 1 }
+        discountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100, description: 'Discount on this line, as a percentage. Not with discountMinor. Needs pharmacy.discount.apply.' }
+        discountMinor: { type: integer, nullable: true, minimum: 0, description: 'Discount on this line, as an amount.' }
+        counselling: { allOf: [ { $ref: '#/components/schemas/PharmacyLineCounsellingInput' } ], nullable: true }
 
     CreatePharmacySaleInput:
       type: object
@@ -18504,8 +19701,20 @@ components:
         prescriberName: { type: string, nullable: true, maxLength: 120, description: Required for a scheduled medicine; written to the controlled-drug register }
         prescriberRegistrationNumber: { type: string, nullable: true, maxLength: 60 }
         patientId: { type: string, format: uuid, nullable: true }
+        payer: { allOf: [ { $ref: '#/components/schemas/PharmacySalePayerInput' } ], nullable: true, description: 'Sell to an insurer, TPA, company or scheme. Needs a patientId. 422 NO_PAYER_TARIFF, PAYER_NEEDS_PATIENT, PREAUTH_NOT_APPROVED.' }
+        billDiscountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100, description: 'Discount on the whole sale, as a percentage. Not with billDiscountMinor. Needs pharmacy.discount.apply, and a reason; above the limit in the pharmacy settings it needs pharmacy.discount.override (422 DISCOUNT_OVER_LIMIT, DISCOUNT_REASON_REQUIRED).' }
+        billDiscountMinor: { type: integer, nullable: true, minimum: 0 }
+        discountReason: { type: string, nullable: true, maxLength: 200 }
+        payments:
+          type: array
+          maxItems: 6
+          description: 'How a walk-in sale is paid; several rows for a split payment. They must add up to the amount payable (422 PAYMENT_MISMATCH). Left out, the whole amount is taken in cash. Not for a sale to a patient, which goes on their bill (422 PAYMENT_ON_BILL).'
+          items: { $ref: '#/components/schemas/PharmacySalePaymentInput' }
+        tenderedMinor: { type: integer, nullable: true, minimum: 0, description: Cash handed over; the change due is worked out from it }
         note: { type: string, nullable: true, maxLength: 300 }
         allergyOverrideReason: { type: string, nullable: true, maxLength: 300, description: "Required when a medicine matches the patient's recorded drug allergy; without it the API answers 422 ALLERGY_WARNING with details.allergyWarnings" }
+        safetyOverrideReason: { type: string, nullable: true, maxLength: 300, description: Required when the safety check finds a MAJOR or CONTRAINDICATED warning; without it the API answers 422 SAFETY_WARNING with details.safetyWarnings }
+        externalPrescriptionId: { type: string, format: uuid, nullable: true, description: The outside prescription this sale fills (404 when not found) }
         items:
           type: array
           minItems: 1
@@ -18513,7 +19722,7 @@ components:
 
     PharmacySaleLineDetail:
       type: object
-      required: [ id, medicineId, medicineName, batchId, batchNumber, expiryDate, quantity, returnedQuantity, unitPriceMinor, taxPercent, hsnCode, taxMinor, totalMinor ]
+      required: [ id, medicineId, medicineName, batchId, batchNumber, expiryDate, quantity, returnedQuantity, unitPriceMinor, taxPercent, hsnCode, taxMinor, discountMinor, mrpMinor, dosage, instructions, totalMinor ]
       properties:
         id: { type: string, format: uuid }
         medicineId: { type: string, format: uuid }
@@ -18529,6 +19738,13 @@ components:
         taxMinor: { type: integer }
         totalMinor: { type: integer }
         substitutionReason: { type: string, nullable: true }
+        batchOverrideReason: { type: string, nullable: true }
+        cgstMinor: { type: integer, description: Half the line tax }
+        sgstMinor: { type: integer, description: The other half; cgst plus sgst is taxMinor }
+        discountMinor: { type: integer, description: Taken off this line before GST, its own discount plus its share of the whole-bill one }
+        mrpMinor: { type: integer, description: The batch's maximum retail price when sold; 0 when not recorded }
+        dosage: { type: string, nullable: true, description: 'What the doctor wrote for a prescribed line: dose, how often, how long. Null on a counter sale.' }
+        instructions: { type: string, nullable: true, description: The doctor's advice for this medicine, for the label }
 
     PharmacySaleSummary:
       type: object
@@ -18556,9 +19772,140 @@ components:
           properties:
             note: { type: string, nullable: true }
             billNumber: { type: string, nullable: true }
+            payer: { allOf: [ { $ref: '#/components/schemas/PharmacySalePayer' } ], nullable: true, description: Null for a self-pay sale }
+            version: { type: integer }
+            cgstMinor: { type: integer }
+            sgstMinor: { type: integer }
+            pharmacistName: { type: string, nullable: true }
+            pharmacistRegistrationNumber: { type: string, nullable: true }
+            drugLicenceNumber: { type: string, nullable: true, description: The hospital's drug licence number(s) }
+            cancelReason: { type: string, nullable: true }
+            patientPhone: { type: string, nullable: true }
+            patientAddress: { type: string, nullable: true }
+            discountMinor: { type: integer, description: Everything taken off before GST, line discounts and the whole-bill one }
+            billDiscountMinor: { type: integer, description: The whole-bill part of discountMinor }
+            discountReason: { type: string, nullable: true }
+            roundOffMinor: { type: integer, description: Rounding to the whole rupee on a walk-in sale (can be negative); 0 on a sale put on a bill }
+            payableMinor: { type: integer, description: totalMinor plus roundOffMinor }
+            tenderedMinor: { type: integer, nullable: true, description: Cash handed over }
+            changeMinor: { type: integer, description: Cash given back }
+            payments:
+              type: array
+              description: How a walk-in sale was paid; empty for a sale put on a patient's bill
+              items: { $ref: '#/components/schemas/PharmacySalePaymentLine' }
+            prescriberName: { type: string, nullable: true }
+            prescriberRegistrationNumber: { type: string, nullable: true }
+            cashierName: { type: string, nullable: true }
+            terms: { type: string, nullable: true, description: The terms printed on the invoice }
             lines:
               type: array
               items: { $ref: '#/components/schemas/PharmacySaleLineDetail' }
+
+    PharmacySalePaymentLine:
+      type: object
+      required: [ mode, amountMinor, reference ]
+      properties:
+        mode: { type: string, enum: [ CASH, UPI, CARD, CHEQUE ] }
+        amountMinor: { type: integer }
+        reference: { type: string, nullable: true }
+
+    PharmacySalePaymentInput:
+      type: object
+      required: [ mode, amountMinor ]
+      properties:
+        mode: { type: string, enum: [ CASH, UPI, CARD, CHEQUE ] }
+        amountMinor: { type: integer, minimum: 1 }
+        reference: { type: string, nullable: true, maxLength: 60, description: Transaction, card slip or cheque number }
+
+    PharmacySettings:
+      type: object
+      required: [ maxDiscountPercent, invoiceTerms, version ]
+      properties:
+        maxDiscountPercent: { type: integer, minimum: 0, maximum: 100, description: The most a pharmacist may take off a sale without an override }
+        invoiceTerms: { type: string, nullable: true }
+        version: { type: integer, description: 0 when never saved }
+
+    PharmacySettingsInput:
+      type: object
+      required: [ maxDiscountPercent, version ]
+      properties:
+        maxDiscountPercent: { type: integer, minimum: 0, maximum: 100 }
+        invoiceTerms: { type: string, nullable: true, maxLength: 500 }
+        version: { type: integer, minimum: 1 }
+
+    PharmacyHeldSaleDraftItem:
+      type: object
+      required: [ medicineId, medicineName, quantity ]
+      properties:
+        medicineId: { type: string, format: uuid }
+        medicineName: { type: string, maxLength: 120 }
+        batchId: { type: string, format: uuid, nullable: true }
+        quantity: { type: integer, minimum: 1 }
+        discountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100 }
+        discountMinor: { type: integer, nullable: true, minimum: 0 }
+
+    PharmacyHeldSaleDraft:
+      type: object
+      required: [ items ]
+      properties:
+        note: { type: string, nullable: true, maxLength: 300 }
+        billDiscountPercent: { type: integer, nullable: true, minimum: 1, maximum: 100 }
+        billDiscountMinor: { type: integer, nullable: true, minimum: 0 }
+        discountReason: { type: string, nullable: true, maxLength: 200 }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/PharmacyHeldSaleDraftItem' }
+
+    HoldPharmacySaleInput:
+      type: object
+      required: [ label, draft ]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 60 }
+        patientId: { type: string, format: uuid, nullable: true }
+        draft: { $ref: '#/components/schemas/PharmacyHeldSaleDraft' }
+
+    PharmacyHeldSale:
+      type: object
+      required: [ id, label, expiresAt, createdAt, draft ]
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string }
+        patientId: { type: string, format: uuid, nullable: true }
+        patientName: { type: string, nullable: true }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        draft: { $ref: '#/components/schemas/PharmacyHeldSaleDraft' }
+
+    PharmacyReturnNote:
+      type: object
+      description: A return as printed on the credit note.
+      required: [ id, returnNumber, totalMinor, reason, refundTo, createdAt, lines ]
+      properties:
+        id: { type: string, format: uuid }
+        returnNumber: { type: string }
+        saleId: { type: string, format: uuid, nullable: true }
+        saleNumber: { type: string, nullable: true }
+        patientId: { type: string, format: uuid, nullable: true }
+        patientName: { type: string, nullable: true }
+        uhid: { type: string, nullable: true }
+        totalMinor: { type: integer }
+        reason: { type: string }
+        refundTo: { type: string, enum: [ CASHIER, RUNNING_BILL ] }
+        refundMode: { type: string, nullable: true, enum: [ CASH, UPI, CARD, CHEQUE ] }
+        createdByName: { type: string, nullable: true }
+        terms: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/PharmacyReturnLineDetail' }
+
+    CancelPharmacySaleInput:
+      type: object
+      required: [ reason, version ]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 300 }
+        version: { type: integer, minimum: 1 }
 
     CreatePharmacyReturnItemInput:
       type: object
@@ -18576,6 +19923,7 @@ components:
       properties:
         saleId: { type: string, format: uuid }
         reason: { type: string, minLength: 1, maxLength: 300 }
+        refundMode: { type: string, nullable: true, enum: [ CASH, UPI, CARD, CHEQUE ], description: How the refund is paid out at the counter; printed on the credit note }
         items:
           type: array
           minItems: 1
@@ -18736,6 +20084,7 @@ components:
         totalMinor: { type: integer }
         reason: { type: string }
         refundTo: { type: string, enum: [ CASHIER, RUNNING_BILL ], description: 'CASHIER: paid out through billing. RUNNING_BILL: taken off the admission''s draft running bill (ward return).' }
+        refundMode: { type: string, nullable: true, enum: [ CASH, UPI, CARD, CHEQUE ] }
         createdAt: { type: string, format: date-time }
         lines:
           type: array
@@ -20958,6 +22307,360 @@ components:
                 costValueMinor: { type: integer }
                 expiredCostValueMinor: { type: integer }
 
+    PharmacyReportKey:
+      type: string
+      enum: [ stock-valuation, movers, analysis, sales-register, purchase-register, margin, doctor-sales, patient-ledger, gst-hsn, gstr1, gstr3b, scheduled, day-end, expiry-list, stock-statement, price-list ]
+
+    PharmacyReportColumn:
+      type: object
+      required: [ key, label, kind ]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        kind: { type: string, enum: [ text, int, money, date, percent ], description: 'money is integer paise' }
+
+    PharmacyReportTable:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [ key, title, from, to, columns, data, totals, notes ]
+          properties:
+            key: { $ref: '#/components/schemas/PharmacyReportKey' }
+            title: { type: string }
+            from: { type: string, format: date }
+            to: { type: string, format: date }
+            columns: { type: array, items: { $ref: '#/components/schemas/PharmacyReportColumn' } }
+            data: { type: array, items: { type: object, additionalProperties: { nullable: true, oneOf: [ { type: string }, { type: number } ] } } }
+            totals: { type: object, nullable: true, additionalProperties: { nullable: true, oneOf: [ { type: string }, { type: number } ] } }
+            notes: { type: array, items: { type: string } }
+
+    PharmacyBatchHoldInput:
+      type: object
+      required: [ reason ]
+      properties: { reason: { type: string, minLength: 1, maxLength: 300 } }
+    PharmacyBatchReleaseInput:
+      type: object
+      properties: { note: { type: string, maxLength: 300, nullable: true } }
+    PharmacyBatchStatusResult:
+      type: object
+      required: [ id, status ]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [ ACTIVE, QUARANTINED, RECALLED ] }
+    PharmacyMarkdownInput:
+      type: object
+      required: [ percent ]
+      properties: { percent: { type: integer, minimum: 0, maximum: 90 } }
+    PharmacyMarkdownResult:
+      type: object
+      required: [ id, markdownPercent ]
+      properties:
+        id: { type: string, format: uuid }
+        markdownPercent: { type: integer }
+    CreatePharmacyRecallInput:
+      type: object
+      required: [ batchId, source, reason, recallDate ]
+      properties:
+        batchId: { type: string, format: uuid }
+        source: { type: string, enum: [ MANUFACTURER, REGULATOR, INTERNAL ] }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        recallDate: { type: string, format: date }
+        supplierName: { type: string, maxLength: 120, nullable: true }
+        noticeText: { type: string, maxLength: 2000, nullable: true }
+    PharmacyRecallSummary:
+      type: object
+      required: [ id, recallNumber, batchId, medicineName, batchNumber, source, reason, recallDate, quantityAtRecall ]
+      properties:
+        id: { type: string, format: uuid }
+        recallNumber: { type: string }
+        batchId: { type: string, format: uuid }
+        medicineName: { type: string }
+        batchNumber: { type: string }
+        source: { type: string, enum: [ MANUFACTURER, REGULATOR, INTERNAL ] }
+        reason: { type: string }
+        recallDate: { type: string, format: date }
+        quantityAtRecall: { type: integer }
+    PharmacyRecallTraceRow:
+      type: object
+      required: [ saleId, saleNumber, date, patientId, patientName, uhid, quantity, returnedQuantity ]
+      properties:
+        saleId: { type: string, format: uuid }
+        saleNumber: { type: string }
+        date: { type: string, format: date-time }
+        patientId: { type: string, format: uuid, nullable: true }
+        patientName: { type: string, nullable: true }
+        uhid: { type: string, nullable: true }
+        quantity: { type: integer }
+        returnedQuantity: { type: integer }
+    PharmacyRecallDetail:
+      type: object
+      required: [ id, recallNumber, batchId, medicineId, medicineName, batchNumber, expiryDate, source, reason, recallDate, supplierName, noticeText, quantityAtRecall, quantityInHospital, quantitySold, patientCount, trace ]
+      properties:
+        id: { type: string, format: uuid }
+        recallNumber: { type: string }
+        batchId: { type: string, format: uuid }
+        medicineId: { type: string, format: uuid }
+        medicineName: { type: string }
+        batchNumber: { type: string }
+        expiryDate: { type: string, format: date }
+        source: { type: string, enum: [ MANUFACTURER, REGULATOR, INTERNAL ] }
+        reason: { type: string }
+        recallDate: { type: string, format: date }
+        supplierName: { type: string, nullable: true }
+        noticeText: { type: string, nullable: true }
+        quantityAtRecall: { type: integer }
+        quantityInHospital: { type: integer }
+        quantitySold: { type: integer, description: Units sold or dispensed and not returned }
+        patientCount: { type: integer }
+        trace: { type: array, items: { $ref: '#/components/schemas/PharmacyRecallTraceRow' } }
+    PharmacyRecallPatient:
+      type: object
+      required: [ patientId, patientName, uhid, phone, quantity, lastSaleDate ]
+      properties:
+        patientId: { type: string, format: uuid }
+        patientName: { type: string, nullable: true }
+        uhid: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        quantity: { type: integer }
+        lastSaleDate: { type: string, format: date-time, nullable: true }
+    PharmacyStore:
+      type: object
+      required: [ id, code, name, kind, isActive, version, batchCount, unitCount, costValueMinor ]
+      properties:
+        id: { type: string, format: uuid, nullable: true, description: Null for the main store }
+        code: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [ MAIN, OPD_COUNTER, IPD_STORE, OTHER ] }
+        isActive: { type: boolean }
+        version: { type: integer }
+        batchCount: { type: integer }
+        unitCount: { type: integer }
+        costValueMinor: { type: integer }
+    CreatePharmacyStoreInput:
+      type: object
+      required: [ code, name ]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20 }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        kind: { type: string, enum: [ OPD_COUNTER, IPD_STORE, OTHER ], default: OTHER }
+    UpdatePharmacyStoreInput:
+      type: object
+      required: [ version ]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        kind: { type: string, enum: [ OPD_COUNTER, IPD_STORE, OTHER ] }
+        isActive: { type: boolean }
+        version: { type: integer, minimum: 1 }
+    CreatePharmacyStockCountInput:
+      type: object
+      properties:
+        storeId: { type: string, format: uuid, nullable: true, description: Null or absent for the main store }
+        note: { type: string, maxLength: 300, nullable: true }
+    PharmacyStockCountSummary:
+      type: object
+      required: [ id, countNumber, storeId, storeName, status, lineCount, createdAt, approvedAt ]
+      properties:
+        id: { type: string, format: uuid }
+        countNumber: { type: string }
+        storeId: { type: string, format: uuid, nullable: true }
+        storeName: { type: string, nullable: true }
+        status: { type: string, enum: [ DRAFT, COUNTING, SUBMITTED, APPROVED ] }
+        lineCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        approvedAt: { type: string, format: date-time, nullable: true }
+    PharmacyStockCountLine:
+      type: object
+      required: [ id, medicineId, medicineName, medicineCode, batchId, batchNumber, expiryDate, systemQuantity, countedQuantity, unitCostMinor, variance, varianceValueMinor ]
+      properties:
+        id: { type: string, format: uuid }
+        medicineId: { type: string, format: uuid }
+        medicineName: { type: string }
+        medicineCode: { type: string }
+        batchId: { type: string, format: uuid }
+        batchNumber: { type: string }
+        expiryDate: { type: string, format: date }
+        systemQuantity: { type: integer }
+        countedQuantity: { type: integer, nullable: true }
+        unitCostMinor: { type: integer }
+        variance: { type: integer, nullable: true }
+        varianceValueMinor: { type: integer, nullable: true }
+    PharmacyStockCountDetail:
+      type: object
+      required: [ id, countNumber, storeId, storeName, status, note, version, createdAt, submittedAt, submittedByName, approvedAt, approvedByName, summary, lines ]
+      properties:
+        id: { type: string, format: uuid }
+        countNumber: { type: string }
+        storeId: { type: string, format: uuid, nullable: true }
+        storeName: { type: string, nullable: true }
+        status: { type: string, enum: [ DRAFT, COUNTING, SUBMITTED, APPROVED ] }
+        note: { type: string, nullable: true }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        submittedAt: { type: string, format: date-time, nullable: true }
+        submittedByName: { type: string, nullable: true }
+        approvedAt: { type: string, format: date-time, nullable: true }
+        approvedByName: { type: string, nullable: true }
+        summary:
+          type: object
+          required: [ lineCount, countedLines, shortageValueMinor, surplusValueMinor, netVarianceValueMinor ]
+          properties:
+            lineCount: { type: integer }
+            countedLines: { type: integer }
+            shortageValueMinor: { type: integer }
+            surplusValueMinor: { type: integer }
+            netVarianceValueMinor: { type: integer }
+        lines: { type: array, items: { $ref: '#/components/schemas/PharmacyStockCountLine' } }
+    EnterPharmacyCountsInput:
+      type: object
+      required: [ version, lines ]
+      properties:
+        version: { type: integer, minimum: 1 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items:
+            type: object
+            required: [ lineId, countedQuantity ]
+            properties:
+              lineId: { type: string, format: uuid }
+              countedQuantity: { type: integer, minimum: 0, nullable: true }
+    CreatePharmacyTransferInput:
+      type: object
+      required: [ lines ]
+      properties:
+        fromStoreId: { type: string, format: uuid, nullable: true, description: Null or absent for the main store }
+        toStoreId: { type: string, format: uuid, nullable: true }
+        note: { type: string, maxLength: 300, nullable: true }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [ batchId, quantity ]
+            properties:
+              batchId: { type: string, format: uuid }
+              quantity: { type: integer, minimum: 1 }
+    PharmacyTransferSummary:
+      type: object
+      required: [ id, transferNumber, fromStoreName, toStoreName, status, lineCount, createdAt ]
+      properties:
+        id: { type: string, format: uuid }
+        transferNumber: { type: string }
+        fromStoreName: { type: string, nullable: true }
+        toStoreName: { type: string, nullable: true }
+        status: { type: string, enum: [ REQUESTED, IN_TRANSIT, RECEIVED, CANCELLED ] }
+        lineCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+    PharmacyTransferLine:
+      type: object
+      required: [ id, medicineId, medicineName, batchId, batchNumber, expiryDate, quantity ]
+      properties:
+        id: { type: string, format: uuid }
+        medicineId: { type: string, format: uuid }
+        medicineName: { type: string }
+        batchId: { type: string, format: uuid }
+        batchNumber: { type: string }
+        expiryDate: { type: string, format: date }
+        quantity: { type: integer }
+    PharmacyTransferDetail:
+      type: object
+      required: [ id, transferNumber, fromStoreId, fromStoreName, toStoreId, toStoreName, status, note, version, createdAt, createdByName, issuedAt, issuedByName, receivedAt, receivedByName, lines ]
+      properties:
+        id: { type: string, format: uuid }
+        transferNumber: { type: string }
+        fromStoreId: { type: string, format: uuid, nullable: true }
+        fromStoreName: { type: string, nullable: true }
+        toStoreId: { type: string, format: uuid, nullable: true }
+        toStoreName: { type: string, nullable: true }
+        status: { type: string, enum: [ REQUESTED, IN_TRANSIT, RECEIVED, CANCELLED ] }
+        note: { type: string, nullable: true }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }
+        createdByName: { type: string, nullable: true }
+        issuedAt: { type: string, format: date-time, nullable: true }
+        issuedByName: { type: string, nullable: true }
+        receivedAt: { type: string, format: date-time, nullable: true }
+        receivedByName: { type: string, nullable: true }
+        lines: { type: array, items: { $ref: '#/components/schemas/PharmacyTransferLine' } }
+    PharmacyNearExpiryRow:
+      type: object
+      required: [ id, medicineId, medicineName, medicineCode, category, schedule, batchNumber, expiryDate, daysToExpiry, quantity, unitCostMinor, costValueMinor, sellingPriceMinor, markdownPercent, markedDownPriceMinor, status, storeName, isExpired ]
+      properties:
+        id: { type: string, format: uuid }
+        medicineId: { type: string, format: uuid }
+        medicineName: { type: string }
+        medicineCode: { type: string }
+        category: { type: string, nullable: true }
+        schedule: { type: string, enum: [ H, H1, X, NDPS ], nullable: true }
+        batchNumber: { type: string }
+        expiryDate: { type: string, format: date }
+        daysToExpiry: { type: integer }
+        quantity: { type: integer }
+        unitCostMinor: { type: integer }
+        costValueMinor: { type: integer }
+        sellingPriceMinor: { type: integer }
+        markdownPercent: { type: integer }
+        markedDownPriceMinor: { type: integer }
+        status: { type: string, enum: [ ACTIVE, QUARANTINED, RECALLED ] }
+        storeName: { type: string, nullable: true }
+        isExpired: { type: boolean }
+    PharmacyNearExpiryList:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [ data, summary ]
+          properties:
+            data: { type: array, items: { $ref: '#/components/schemas/PharmacyNearExpiryRow' } }
+            summary:
+              type: object
+              required: [ view, defaultDays, costValueMinor ]
+              properties:
+                view: { type: string, enum: [ near, expired ] }
+                defaultDays: { type: integer }
+                costValueMinor: { type: integer }
+    PharmacyNearExpiryRules:
+      type: object
+      required: [ defaultDays, rules ]
+      properties:
+        defaultDays: { type: integer }
+        rules:
+          type: array
+          items:
+            type: object
+            required: [ category, days ]
+            properties:
+              category: { type: string, description: Empty for the default window }
+              days: { type: integer }
+    SavePharmacyNearExpiryRulesInput:
+      type: object
+      required: [ rules ]
+      properties:
+        rules:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [ category, days ]
+            properties:
+              category: { type: string, maxLength: 60 }
+              days: { type: integer, minimum: 7, maximum: 730 }
+    PharmacyWriteOffInput:
+      type: object
+      required: [ batchIds, reason ]
+      properties:
+        batchIds: { type: array, minItems: 1, maxItems: 100, items: { type: string, format: uuid } }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+        witnessId: { type: string, format: uuid, nullable: true, description: Required when any batch is a scheduled drug }
+    PharmacyWriteOffResult:
+      type: object
+      required: [ batchCount, unitCount, costValueMinor ]
+      properties:
+        batchCount: { type: integer }
+        unitCount: { type: integer }
+        costValueMinor: { type: integer }
+
     PharmacySubstitute:
       type: object
       required: [ id, code, name, genericName, strength, form, unit, priceMinor, taxPercent, schedule, availableStock, firstBatchId ]
@@ -20974,6 +22677,196 @@ components:
         schedule: { type: string, enum: [ H, H1, X, NDPS ], nullable: true }
         availableStock: { type: integer }
         firstBatchId: { type: string, format: uuid, nullable: true }
+
+    PharmacyInteraction:
+      type: object
+      required: [ id, genericA, genericB, severity, message, isActive, version ]
+      properties:
+        id: { type: string, format: uuid }
+        genericA: { type: string }
+        genericB: { type: string }
+        severity: { type: string, enum: [ MINOR, MODERATE, MAJOR, CONTRAINDICATED ] }
+        message: { type: string }
+        isActive: { type: boolean }
+        version: { type: integer }
+
+    CreatePharmacyInteractionInput:
+      type: object
+      required: [ genericA, genericB, severity, message ]
+      properties:
+        genericA: { type: string, maxLength: 120 }
+        genericB: { type: string, maxLength: 120 }
+        severity: { type: string, enum: [ MINOR, MODERATE, MAJOR, CONTRAINDICATED ] }
+        message: { type: string, maxLength: 300 }
+
+    UpdatePharmacyInteractionInput:
+      type: object
+      required: [ version ]
+      properties:
+        version: { type: integer }
+        severity: { type: string, enum: [ MINOR, MODERATE, MAJOR, CONTRAINDICATED ] }
+        message: { type: string, maxLength: 300 }
+        isActive: { type: boolean }
+
+    PharmacyMedicineSafety:
+      type: object
+      required: [ medicineId, medicineName, maxDailyDose, pregnancyCategory, minAgeYears, version ]
+      properties:
+        medicineId: { type: string, format: uuid }
+        medicineName: { type: string }
+        maxDailyDose: { type: [ integer, 'null' ], description: Most units (tablets, ml) one patient should take in a day }
+        pregnancyCategory: { type: [ string, 'null' ], enum: [ A, B, C, D, X, null ] }
+        minAgeYears: { type: [ integer, 'null' ] }
+        version: { type: [ integer, 'null' ], description: Null until first saved }
+
+    UpdatePharmacyMedicineSafetyInput:
+      type: object
+      required: [ version, maxDailyDose, pregnancyCategory, minAgeYears ]
+      properties:
+        version: { type: [ integer, 'null' ] }
+        maxDailyDose: { type: [ integer, 'null' ], minimum: 1 }
+        pregnancyCategory: { type: [ string, 'null' ], enum: [ A, B, C, D, X, null ] }
+        minAgeYears: { type: [ integer, 'null' ], minimum: 0, maximum: 120 }
+
+    PharmacySafetyWarning:
+      type: object
+      required: [ kind, severity, blocking, medicineId, medicine, otherMedicine, source, message ]
+      properties:
+        kind: { type: string, enum: [ INTERACTION, DUPLICATE_THERAPY, MAX_DAILY_DOSE, PREGNANCY, AGE ] }
+        severity: { type: string, enum: [ MINOR, MODERATE, MAJOR, CONTRAINDICATED ] }
+        blocking: { type: boolean, description: True for MAJOR and CONTRAINDICATED }
+        medicineId: { type: string, format: uuid }
+        medicine: { type: string }
+        otherMedicine: { type: [ string, 'null' ] }
+        source: { type: string, enum: [ BASKET, RECENT_PRESCRIPTION, RECENT_SALE ], description: Where the other medicine came from }
+        message: { type: string }
+
+    PharmacySafetyCheckItemInput:
+      type: object
+      required: [ medicineId, quantity ]
+      properties:
+        medicineId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        prescriptionItemId: { type: string, format: uuid, nullable: true, description: With visitId, the dose and frequency of that line give the daily dose }
+
+    PharmacySafetyCheckInput:
+      type: object
+      required: [ items ]
+      properties:
+        patientId: { type: string, format: uuid, nullable: true }
+        visitId: { type: string, format: uuid, nullable: true }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/PharmacySafetyCheckItemInput' }
+
+    PharmacyLineCounsellingInput:
+      type: object
+      description: What the patient was told about this medicine; printed on its label.
+      properties:
+        howToTake: { type: string, nullable: true, maxLength: 200 }
+        foodAdvice: { type: string, nullable: true, enum: [ BEFORE_FOOD, AFTER_FOOD, WITH_FOOD, EMPTY_STOMACH, ANY_TIME, null ] }
+        warnings: { type: string, nullable: true, maxLength: 300 }
+
+    PharmacyCounselling:
+      type: object
+      required: [ medicineId, medicineName, howToTake, foodAdvice, warnings ]
+      properties:
+        medicineId: { type: string, format: uuid }
+        medicineName: { type: string }
+        howToTake: { type: [ string, 'null' ] }
+        foodAdvice: { type: [ string, 'null' ], enum: [ BEFORE_FOOD, AFTER_FOOD, WITH_FOOD, EMPTY_STOMACH, ANY_TIME, null ] }
+        warnings: { type: [ string, 'null' ] }
+
+    PharmacyExternalPrescriptionSummary:
+      type: object
+      required: [ id, patientId, patientName, doctorName, doctorRegistrationNumber, clinic, prescribedOn, refillsAllowed, refillsUsed, retainUntil, hasDocument, createdAt ]
+      properties:
+        id: { type: string, format: uuid }
+        patientId: { type: [ string, 'null' ], format: uuid }
+        patientName: { type: string }
+        doctorName: { type: string }
+        doctorRegistrationNumber: { type: string }
+        clinic: { type: [ string, 'null' ] }
+        prescribedOn: { type: string, format: date }
+        refillsAllowed: { type: integer }
+        refillsUsed: { type: integer, description: Sales linked after the first fill }
+        retainUntil: { type: string, format: date }
+        hasDocument: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    PharmacyExternalPrescriptionSale:
+      type: object
+      required: [ saleId, saleNumber, createdAt ]
+      properties:
+        saleId: { type: string, format: uuid }
+        saleNumber: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    PharmacyExternalPrescriptionDetail:
+      type: object
+      required: [ id, patientId, patientName, doctorName, doctorRegistrationNumber, clinic, prescribedOn, refillsAllowed, refillsUsed, retainUntil, hasDocument, createdAt, notes, documentName, sales ]
+      properties:
+        id: { type: string, format: uuid }
+        patientId: { type: [ string, 'null' ], format: uuid }
+        patientName: { type: string }
+        doctorName: { type: string }
+        doctorRegistrationNumber: { type: string }
+        clinic: { type: [ string, 'null' ] }
+        prescribedOn: { type: string, format: date }
+        refillsAllowed: { type: integer }
+        refillsUsed: { type: integer }
+        retainUntil: { type: string, format: date }
+        hasDocument: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        notes: { type: [ string, 'null' ] }
+        documentName: { type: [ string, 'null' ] }
+        sales:
+          type: array
+          items: { $ref: '#/components/schemas/PharmacyExternalPrescriptionSale' }
+
+    CreatePharmacyExternalPrescriptionInput:
+      type: object
+      required: [ patientName, doctorName, doctorRegistrationNumber, prescribedOn ]
+      properties:
+        patientId: { type: string, format: uuid, nullable: true }
+        patientName: { type: string, maxLength: 120 }
+        doctorName: { type: string, maxLength: 120 }
+        doctorRegistrationNumber: { type: string, maxLength: 60 }
+        clinic: { type: string, nullable: true, maxLength: 160 }
+        prescribedOn: { type: string, format: date }
+        notes: { type: string, nullable: true, maxLength: 500 }
+        refillsAllowed: { type: integer, minimum: 0, maximum: 12 }
+
+    PharmacyPendingItem:
+      type: object
+      required: [ id, visitId, patientId, patientName, medicineName, prescribedQuantity, dispensedQuantity, balanceQuantity, status, createdAt, version ]
+      properties:
+        id: { type: string, format: uuid }
+        visitId: { type: string, format: uuid }
+        patientId: { type: string, format: uuid }
+        patientName: { type: string }
+        medicineName: { type: string }
+        prescribedQuantity: { type: integer }
+        dispensedQuantity: { type: integer }
+        balanceQuantity: { type: integer }
+        status: { type: string, enum: [ OPEN, CLOSED ] }
+        createdAt: { type: string, format: date-time }
+        version: { type: integer }
+
+    ClosePharmacyPendingItemInput:
+      type: object
+      required: [ version, reason ]
+      properties:
+        version: { type: integer }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+
+    PharmacyWorklistSummary:
+      type: object
+      required: [ waitingPrescriptions, openBalances ]
+      properties:
+        waitingPrescriptions: { type: integer }
+        openBalances: { type: integer }
 
     PharmacyWitness:
       type: object
@@ -21018,8 +22911,11 @@ components:
       allOf:
         - $ref: '#/components/schemas/PharmacySupplierReturnSummary'
         - type: object
-          required: [ note, creditNoteNumber, createdByName, sentByName, creditedByName, version, lines ]
+          required: [ note, creditNoteNumber, purchaseId, purchaseNumber, debitNoteNumber, createdByName, sentByName, creditedByName, version, lines ]
           properties:
+            purchaseId: { type: string, format: uuid, nullable: true, description: The GRN this return goes against }
+            purchaseNumber: { type: string, nullable: true }
+            debitNoteNumber: { type: string, nullable: true, description: Given when the return is sent }
             note: { type: string, nullable: true }
             creditNoteNumber: { type: string, nullable: true }
             createdByName: { type: string, nullable: true }
@@ -21028,11 +22924,237 @@ components:
             version: { type: integer }
             lines: { type: array, items: { $ref: '#/components/schemas/PharmacySupplierReturnLine' } }
 
+    PharmacyPurchaseOrderSummary:
+      type: object
+      required: [ id, orderNumber, supplierId, supplierName, status, expectedDate, totalMinor, lineCount, createdAt ]
+      properties:
+        id: { type: string, format: uuid }
+        orderNumber: { type: string }
+        supplierId: { type: string, format: uuid }
+        supplierName: { type: string }
+        status: { type: string, enum: [ DRAFT, APPROVED, SENT, PARTLY_RECEIVED, CLOSED, CANCELLED ] }
+        expectedDate: { type: string, format: date, nullable: true }
+        totalMinor: { type: integer, description: Quantity times expected rate, paise, before tax }
+        lineCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    PharmacyPurchaseOrderLine:
+      type: object
+      required: [ id, medicineId, medicineCode, medicineName, unit, quantity, receivedQuantity, expectedRateMinor, lineTotalMinor ]
+      properties:
+        id: { type: string, format: uuid }
+        medicineId: { type: string, format: uuid }
+        medicineCode: { type: string }
+        medicineName: { type: string }
+        unit: { type: string }
+        quantity: { type: integer }
+        receivedQuantity: { type: integer }
+        expectedRateMinor: { type: integer }
+        lineTotalMinor: { type: integer }
+
+    PharmacyPurchaseOrderDetail:
+      allOf:
+        - $ref: '#/components/schemas/PharmacyPurchaseOrderSummary'
+        - type: object
+          required: [ note, supplierGstin, supplierDrugLicenceNumber, createdByName, approvedAt, approvedByName, sentAt, cancelReason, version, lines ]
+          properties:
+            note: { type: string, nullable: true }
+            supplierGstin: { type: string, nullable: true }
+            supplierDrugLicenceNumber: { type: string, nullable: true }
+            createdByName: { type: string, nullable: true }
+            approvedAt: { type: string, format: date-time, nullable: true }
+            approvedByName: { type: string, nullable: true }
+            sentAt: { type: string, format: date-time, nullable: true }
+            cancelReason: { type: string, nullable: true }
+            version: { type: integer }
+            lines: { type: array, items: { $ref: '#/components/schemas/PharmacyPurchaseOrderLine' } }
+
+    CreatePharmacyPurchaseOrderInput:
+      type: object
+      required: [ supplierId, lines ]
+      properties:
+        supplierId: { type: string, format: uuid }
+        expectedDate: { type: string, format: date, nullable: true }
+        note: { type: string, nullable: true, maxLength: 300 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [ medicineId, quantity, expectedRateMinor ]
+            properties:
+              medicineId: { type: string, format: uuid }
+              quantity: { type: integer, minimum: 1 }
+              expectedRateMinor: { type: integer, minimum: 0 }
+
+    UpdatePharmacyPurchaseOrderInput:
+      allOf:
+        - $ref: '#/components/schemas/CreatePharmacyPurchaseOrderInput'
+        - type: object
+          required: [ version ]
+          properties:
+            version: { type: integer }
+
+    CancelPharmacyPurchaseOrderInput:
+      type: object
+      required: [ version, reason ]
+      properties:
+        version: { type: integer }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+
+    UpdatePharmacyPurchaseInput:
+      type: object
+      required: [ version ]
+      properties:
+        version: { type: integer }
+        supplierInvoiceNumber: { type: string, nullable: true, maxLength: 50 }
+        invoiceDate: { type: string, format: date, nullable: true }
+        invoiceTotalMinor: { type: integer, minimum: 0, nullable: true }
+        note: { type: string, nullable: true, maxLength: 300 }
+
+    ReversePharmacyPurchaseInput:
+      type: object
+      required: [ version, reason ]
+      properties:
+        version: { type: integer }
+        reason: { type: string, minLength: 1, maxLength: 300 }
+
+    PharmacySupplierSummary:
+      type: object
+      required: [ id, name, phone, gstin, drugLicenceNumber, paymentTermsDays, isActive ]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string, nullable: true }
+        gstin: { type: string, nullable: true }
+        drugLicenceNumber: { type: string, nullable: true }
+        paymentTermsDays: { type: integer, nullable: true, description: Days the hospital has to pay after the invoice }
+        isActive: { type: boolean }
+
+    PharmacyAgeing:
+      type: object
+      required: [ outstandingMinor, bucket0to30Minor, bucket31to60Minor, bucket61to90Minor, bucket90PlusMinor ]
+      properties:
+        outstandingMinor: { type: integer }
+        bucket0to30Minor: { type: integer }
+        bucket31to60Minor: { type: integer }
+        bucket61to90Minor: { type: integer }
+        bucket90PlusMinor: { type: integer }
+
+    PharmacySupplierDetail:
+      allOf:
+        - $ref: '#/components/schemas/PharmacySupplierSummary'
+        - $ref: '#/components/schemas/PharmacyAgeing'
+        - type: object
+          required: [ contactPerson, email, address, city, state, postalCode, lastPurchaseAt, version ]
+          properties:
+            contactPerson: { type: string, nullable: true }
+            email: { type: string, nullable: true }
+            address: { type: string, nullable: true }
+            city: { type: string, nullable: true }
+            state: { type: string, nullable: true }
+            postalCode: { type: string, nullable: true }
+            lastPurchaseAt: { type: string, format: date-time, nullable: true }
+            version: { type: integer }
+
+    UpdatePharmacySupplierInput:
+      type: object
+      required: [ version ]
+      properties:
+        version: { type: integer }
+        gstin: { type: string, nullable: true, description: 15 characters }
+        drugLicenceNumber: { type: string, nullable: true, maxLength: 200 }
+        paymentTermsDays: { type: integer, nullable: true, minimum: 0, maximum: 365 }
+
+    PharmacyPayableSummary:
+      allOf:
+        - $ref: '#/components/schemas/PharmacyAgeing'
+        - type: object
+          required: [ supplierId, supplierName, paymentTermsDays ]
+          properties:
+            supplierId: { type: string, format: uuid }
+            supplierName: { type: string }
+            paymentTermsDays: { type: integer, nullable: true }
+
+    PharmacySupplierPayment:
+      type: object
+      required: [ id, paymentNumber, supplierId, supplierName, purchaseId, purchaseNumber, amountMinor, mode, reference, paidOn, note, recordedByName ]
+      properties:
+        id: { type: string, format: uuid }
+        paymentNumber: { type: string }
+        supplierId: { type: string, format: uuid }
+        supplierName: { type: string }
+        purchaseId: { type: string, format: uuid, nullable: true }
+        purchaseNumber: { type: string, nullable: true }
+        amountMinor: { type: integer }
+        mode: { type: string, enum: [ CASH, BANK, UPI, CHEQUE ] }
+        reference: { type: string, nullable: true }
+        paidOn: { type: string, format: date }
+        note: { type: string, nullable: true }
+        recordedByName: { type: string, nullable: true }
+
+    CreatePharmacySupplierPaymentInput:
+      type: object
+      required: [ supplierId, amountMinor, mode, paidOn ]
+      properties:
+        supplierId: { type: string, format: uuid }
+        purchaseId: { type: string, format: uuid, nullable: true, description: Set against this GRN; otherwise it clears the oldest invoices }
+        amountMinor: { type: integer, minimum: 1 }
+        mode: { type: string, enum: [ CASH, BANK, UPI, CHEQUE ] }
+        reference: { type: string, nullable: true, maxLength: 60 }
+        paidOn: { type: string, format: date }
+        note: { type: string, nullable: true, maxLength: 300 }
+
+    PharmacyStatementEntry:
+      type: object
+      required: [ date, kind, reference, description, debitMinor, creditMinor, balanceMinor ]
+      properties:
+        date: { type: string, format: date }
+        kind: { type: string, enum: [ INVOICE, PAYMENT, RETURN ] }
+        reference: { type: string }
+        description: { type: string }
+        debitMinor: { type: integer, description: Owed more (an invoice) }
+        creditMinor: { type: integer, description: Owed less (a payment or credit) }
+        balanceMinor: { type: integer }
+
+    PharmacySupplierStatement:
+      type: object
+      required: [ supplierId, supplierName, gstin, drugLicenceNumber, address, from, to, openingMinor, closingMinor, entries ]
+      properties:
+        supplierId: { type: string, format: uuid }
+        supplierName: { type: string }
+        gstin: { type: string, nullable: true }
+        drugLicenceNumber: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        from: { type: string, format: date, nullable: true }
+        to: { type: string, format: date, nullable: true }
+        openingMinor: { type: integer }
+        closingMinor: { type: integer }
+        entries: { type: array, items: { $ref: '#/components/schemas/PharmacyStatementEntry' } }
+
+    PharmacyReorderSuggestion:
+      type: object
+      required: [ medicineId, code, name, unit, quantityOnHand, reorderLevel, maxLevel, onOrder, suggestedQuantity, lastCostMinor, leadTimeDays ]
+      properties:
+        medicineId: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        unit: { type: string }
+        quantityOnHand: { type: integer }
+        reorderLevel: { type: integer }
+        maxLevel: { type: integer, description: The medicine's maximum, or twice the reorder level when none is set }
+        onOrder: { type: integer }
+        suggestedQuantity: { type: integer }
+        lastCostMinor: { type: integer, nullable: true, description: Unit cost of the latest batch received }
+        leadTimeDays: { type: integer, nullable: true }
+
     CreatePharmacySupplierReturnInput:
       type: object
       required: [ supplierId, reason, lines ]
       properties:
         supplierId: { type: string, format: uuid }
+        purchaseId: { type: string, format: uuid, nullable: true, description: A GRN of this supplier; every batch must come from it (422 BATCH_NOT_IN_PURCHASE) and the near-expiry limit does not apply }
         reason: { type: string, minLength: 1, maxLength: 300 }
         note: { type: string, nullable: true, maxLength: 300 }
         lines:
@@ -21474,7 +23596,7 @@ components:
         narration: { type: string }
         totalMinor: { type: integer, description: Total of the debits (equal to the credits) }
         status: { type: string, enum: [ POSTED, REVERSED ] }
-        source: { type: string, enum: [ MANUAL, DAY_END, REVERSAL ] }
+        source: { type: string, enum: [ MANUAL, DAY_END, REVERSAL, DOCUMENT ], description: 'DOCUMENT: one pharmacy document posted by itself' }
         dayEndDate: { type: string, format: date, nullable: true, description: The billing day a day-end journal posts }
         reversalOf:
           type: object
@@ -21553,6 +23675,37 @@ components:
         debitMinor: { type: integer }
         creditMinor: { type: integer }
 
+    PharmacyPostingStatus:
+      type: object
+      required: [ from, to, postedCount, pendingCount, pendingMinor, rows ]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        postedCount: { type: integer }
+        pendingCount: { type: integer }
+        pendingMinor: { type: integer }
+        rows:
+          type: array
+          description: At most 500, newest first
+          items:
+            type: object
+            required: [ type, documentId, documentNumber, day, totalMinor, taxMinor, status, voucher ]
+            properties:
+              type: { type: string, enum: [ COUNTER_SALE, COUNTER_RETURN, PURCHASE, SUPPLIER_CREDIT, STOCK_WRITE_OFF ] }
+              documentId: { type: string, format: uuid }
+              documentNumber: { type: string }
+              day: { type: string, format: date }
+              totalMinor: { type: integer }
+              taxMinor: { type: integer, description: GST inside the total }
+              status: { type: string, enum: [ POSTED, PENDING ] }
+              voucher:
+                type: object
+                nullable: true
+                required: [ id, voucherNumber, source ]
+                properties:
+                  id: { type: string, format: uuid }
+                  voucherNumber: { type: string }
+                  source: { type: string, enum: [ MANUAL, DAY_END, REVERSAL, DOCUMENT ] }
     DayEndPreview:
       type: object
       required: [ date, posted, voucher, collectedMinor, billedMinor, creditedMinor, counterSalesMinor, purchasesMinor, lines ]

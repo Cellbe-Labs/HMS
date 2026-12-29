@@ -13,6 +13,7 @@ const hospital: Hospital = {
   name: "City Hospital",
   legalName: null,
   logoUrl: null,
+  drugLicenceNumber: null,
   addressLine1: "1 MG Road",
   addressLine2: null,
   city: "Pune",

@@ -19,6 +19,9 @@ r.post('/accounts/vouchers/:id/reverse', manage, c.reverseVoucher);
 r.get('/accounts/day-end', read, c.dayEndPreview);
 r.post('/accounts/day-end', { permission: 'accounts.post' }, c.postDayEnd);
 
+r.get('/accounts/pharmacy-postings', read, c.pharmacyPostings);
+r.post('/accounts/pharmacy-postings', { permission: 'accounts.post' }, c.postPharmacyPending);
+
 r.get('/accounts/trial-balance', read, c.trialBalance);
 r.get('/accounts/day-book', read, c.dayBook);
 r.get('/accounts/tally-export', read, c.tallyExport);

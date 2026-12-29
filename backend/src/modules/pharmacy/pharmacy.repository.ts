@@ -1,6 +1,6 @@
 import type { Prisma } from '../../database/generated/client.ts';
 import { prisma, type Db } from '../../database/client.ts';
-import { bumpVersion } from '../../common/optimistic-lock.ts';
+import { bumpVersion, versionWhere } from '../../common/optimistic-lock.ts';
 import { orderByFor, skipTake } from '../../common/pagination.ts';
 import type {
   ExpiryReportQuery,
@@ -192,6 +192,7 @@ export const pharmacyRepository = {
     const where: Prisma.PharmacyBatchWhereInput = {
       branchId,
       ...(query.medicineId ? { medicineId: query.medicineId } : {}),
+      ...(query.purchaseId ? { purchaseId: query.purchaseId } : {}),
       ...(query.inStock ? { quantity: { gt: 0 } } : {}),
       ...(query.search
         ? {
@@ -249,6 +250,7 @@ export const pharmacyRepository = {
         branchId,
         medicineId,
         quantity: { gt: 0 },
+        status: 'ACTIVE', // Never issue a held or recalled batch
         expiryDate: { gte: today }, // Never issue expired
       },
       orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
@@ -444,6 +446,15 @@ export const pharmacyRepository = {
         },
       },
     });
+  },
+
+  // Marks a completed sale cancelled, only at the version the caller loaded.
+  async cancelSale(id: string, data: { reason: string; userId: string }, version: number, db: Db) {
+    const { count } = await db.pharmacySale.updateMany({
+      where: { id, status: 'COMPLETED', ...versionWhere(version) },
+      data: { status: 'CANCELLED', cancelReason: data.reason, cancelledAt: new Date(), cancelledBy: data.userId, updatedBy: data.userId, ...bumpVersion },
+    });
+    return count === 1;
   },
 
   async createSale(

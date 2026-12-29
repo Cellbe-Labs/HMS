@@ -396,6 +396,16 @@ export const insuranceService = {
     return toPage(await presentPreauths(ctx, rows), total, query);
   },
 
+  // For Pharmacy: the facts of a pre-authorisation to carry onto a sale to an insured patient.
+  // Refused when it belongs to another patient or is not approved (in full or in part).
+  async preauthForSale(ctx: AuthedContext, id: string, patientId: string, db: Db = prisma) {
+    const row = await repo.findPreauth(ctx.user.branchId, id, db);
+    if (!row) throw notFound('Pre-authorisation');
+    if (row.patientId !== patientId) throw businessRule('WRONG_PATIENT', 'This pre-authorisation is of a different patient.');
+    if (row.status !== 'APPROVED' && row.status !== 'PARTIALLY_APPROVED') throw businessRule('PREAUTH_NOT_APPROVED', `Pre-authorisation ${row.preauthNumber} is not approved yet.`);
+    return { id: row.id, preauthNumber: row.preauthNumber, approvedMinor: row.approvedMinor ?? 0, payerReference: row.payerReference };
+  },
+
   async getPreauth(ctx: AuthedContext, id: string) {
     const row = await preauthOrThrow(ctx, id);
     await auditService.record(ctx, { action: 'read', entity: 'insurance_preauth', entityId: id, patientId: row.patientId, summary: `Viewed pre-authorisation ${row.preauthNumber}` });

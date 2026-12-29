@@ -17,6 +17,8 @@ model Hospital {
   website              String?
   taxNumber            String?  @map("tax_number")
   registrationNumber   String?  @map("registration_number")
+  // Retail drug licence number(s), e.g. Form 20 / 21, printed on pharmacy invoices.
+  drugLicenceNumber    String?  @map("drug_licence_number")
   // ABDM Health Facility Registry ID, e.g. IN2910000123. Optional.
   hfrId                String?  @map("hfr_id")
   timezone             String   @default("Asia/Kolkata")

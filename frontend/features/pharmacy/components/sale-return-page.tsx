@@ -9,7 +9,7 @@ import { PatientHeader } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
-import { Field, Input } from "@/shared/components/field";
+import { Field, Input, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { PageSkeleton } from "@/shared/components/skeleton";
 import { StatusPill } from "@/shared/components/status-pill";
@@ -20,7 +20,7 @@ import { toast } from "@/shared/lib/toast";
 import { saleErrorOf } from "../api/pharmacy-api";
 import { useCreateReturn, useSale } from "../hooks/use-pharmacy";
 import { refundPreviewMinor, returnFormSchema, returnFormToBody, type ReturnFormValues } from "../schemas/pharmacy-schemas";
-import type { PharmacySaleDetail, PharmacySaleLineDetail } from "../types";
+import { PAYMENT_MODES, type PaymentMode, type PharmacySaleDetail, type PharmacySaleLineDetail } from "../types";
 
 const noSubscribe = () => () => {};
 
@@ -78,6 +78,7 @@ export function ReturnForm({ sale, doneHref, ward = false }: { sale: PharmacySal
     resolver: zodResolver(returnFormSchema),
     defaultValues: {
       reason: "",
+      refundMode: sale.payments[0]?.mode ?? "CASH",
       items: sale.lines.map((l) => ({ saleLineId: l.id, medicineId: l.medicineId, batchId: l.batchId, returnable: returnableOf(l), quantity: "" })),
     },
   });
@@ -152,10 +153,12 @@ export function ReturnForm({ sale, doneHref, ward = false }: { sale: PharmacySal
 
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
-    createReturn.mutate(returnFormToBody(values, sale.id), {
+    const body = returnFormToBody(values, sale.id);
+    createReturn.mutate({ ...body, refundMode: ward || sale.billId ? null : body.refundMode }, {
       onSuccess: (res) => {
         toast(res.refundTo === "RUNNING_BILL" ? `${res.returnNumber}: ${money(res.totalMinor)} taken off the running bill` : `${res.returnNumber}: ${money(res.totalMinor)} to refund`);
-        router.push(doneHref ?? `/pharmacy/sales/${sale.id}`);
+        // A counter return goes on to its credit note; a ward return back to the indent.
+        router.push(doneHref ?? `/pharmacy/returns/${res.id}?print=1`);
       },
       onError: (error) => setFormError(saleErrorOf(error)),
     });
@@ -171,9 +174,22 @@ export function ReturnForm({ sale, doneHref, ward = false }: { sale: PharmacySal
       <DataTable caption={`Lines on ${sale.saleNumber}`} columns={columns} rows={sale.lines} rowKey={(l) => l.id} />
       {errors.items?.message && <p className="text-label font-medium text-critical">{errors.items.message}</p>}
 
-      <Field label="Reason for the return" htmlFor="return-reason" required error={errors.reason?.message}>
-        <Input id="return-reason" invalid={!!errors.reason} {...register("reason")} />
-      </Field>
+      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+        <Field label="Reason for the return" htmlFor="return-reason" required error={errors.reason?.message}>
+          <Input id="return-reason" invalid={!!errors.reason} {...register("reason")} />
+        </Field>
+        {!ward && !sale.billId && (
+          <Field label="Refund paid by" htmlFor="return-refund-mode">
+            <Select id="return-refund-mode" {...register("refundMode")}>
+              {PAYMENT_MODES.map((m: { value: PaymentMode; label: string }) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
         <p>

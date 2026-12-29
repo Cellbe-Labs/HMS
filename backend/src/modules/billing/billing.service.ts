@@ -411,6 +411,10 @@ export const billingService = {
     input: {
       patientId: string;
       note: string;
+      // Sold to a payer (insurer, TPA, company, scheme): the tariff whose payer share the bill carries
+      // (null: the one the patient's category gives). Medicine prices stay as sold (MRP); only the
+      // payer and its share are set.
+      payer?: { tariffId: string | null; reason: string };
       items: Array<{
         code: string;
         name: string;
@@ -447,11 +451,14 @@ export const billingService = {
     const discountMinor = lines.reduce((sum, l) => sum + l.discountMinor, 0);
     const taxMinor = lines.reduce((sum, l) => sum + l.taxMinor, 0);
     const totalMinor = subtotalMinor - discountMinor + taxMinor;
+    const tariff = input.payer ? await resolveTariff(ctx, await patientsService.brief(ctx, input.patientId, tx), input.payer.tariffId, input.payer.reason, tx) : null;
+    if (input.payer && (!tariff || tariff.payerKind === 'SELF')) throw businessRule('NO_PAYER_TARIFF', 'The patient has no insurance, company or scheme tariff to bill. Choose one, or sell as self-pay.');
 
     const bill = await repo.createBill(
       {
         ...scope(ctx),
         ...stamp(ctx),
+        ...(tariff ? payerColumns(tariff, totalMinor) : {}),
         source: 'PHARMACY',
         patientId: input.patientId,
         note: input.note,
@@ -1047,6 +1054,25 @@ export const billingService = {
       total,
       dueMinor,
     };
+  },
+
+  // For Pharmacy, inside its transaction: drops the draft bill of a cancelled sale. A bill that is
+  // already final (it may have been paid) is refused: it is cancelled and refunded from Billing.
+  async cancelSaleBill(ctx: AuthedContext, billId: string, reason: string, tx: Db) {
+    const bill = await billOrThrow(ctx, billId, tx);
+    if (bill.status === 'CANCELLED') return;
+    if (bill.status === 'FINAL') {
+      throw businessRule('SALE_BILL_FINAL', `Bill ${bill.billNumber ?? ''} is already final. Cancel it from Billing (refund first if paid), then cancel the sale.`);
+    }
+    await repo.updateBill(billId, { status: 'CANCELLED', cancelledAt: new Date(), cancelledBy: ctx.user.id, cancelReason: reason, updatedBy: ctx.user.id }, tx);
+    await auditService.record(ctx, { action: 'update', entity: 'bill', entityId: billId, patientId: bill.patientId, summary: `Cancelled a draft bill with its pharmacy sale: ${reason}`, changes: { status: { from: 'DRAFT', to: 'CANCELLED' } } }, tx);
+  },
+
+  // Who pays a bill and how it splits, for the pharmacy invoice: the covered share and the patient's.
+  async payerSummary(ctx: AuthedContext, billId: string, db: Db = prisma) {
+    const bill = await repo.findBill(ctx.user.branchId, billId, db);
+    if (!bill) return null;
+    return { kind: bill.payerKind, name: bill.payerName, tariffName: bill.tariffName, payerShareMinor: bill.payerShareMinor, patientShareMinor: bill.totalMinor - bill.payerShareMinor, note: bill.note };
   },
 
   async billNumber(ctx: AuthedContext, billId: string, db: Db = prisma) {

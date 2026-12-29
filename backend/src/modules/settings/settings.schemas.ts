@@ -49,6 +49,7 @@ export const updateHospitalBody = z.object({
   website: z.url().max(200).nullish().transform((value) => value || null),
   taxNumber: optionalText(30),
   registrationNumber: optionalText(60),
+  drugLicenceNumber: optionalText(200),
   // ABDM Health Facility Registry ID, e.g. IN2910000123.
   hfrId: z
     .string()

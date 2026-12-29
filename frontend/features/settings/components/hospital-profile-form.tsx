@@ -37,6 +37,7 @@ function toFormValues(h: Hospital): HospitalFormInput {
     website: h.website ?? "",
     taxNumber: h.taxNumber ?? "",
     registrationNumber: h.registrationNumber ?? "",
+    drugLicenceNumber: h.drugLicenceNumber ?? "",
     hfrId: h.hfrId ?? "",
     timezone: h.timezone,
     currency: h.currency,
@@ -105,6 +106,9 @@ function HospitalForm({ hospital, canEdit }: { hospital: Hospital; canEdit: bool
         </Field>
         <Field label="Registration number (optional)" htmlFor="registrationNumber" error={errors.registrationNumber?.message}>
           <Input className="font-mono" {...field("registrationNumber")} />
+        </Field>
+        <Field label="Drug licence number (optional)" htmlFor="drugLicenceNumber" hint="Retail licence, for example Form 20 and 21 numbers. Printed on pharmacy invoices." error={errors.drugLicenceNumber?.message} className="sm:col-span-2">
+          <Input className="font-mono" {...field("drugLicenceNumber")} />
         </Field>
         <Field label="ABDM facility ID, HFR (optional)" htmlFor="hfrId" hint="From the Health Facility Registry, for linking records with ABHA later." error={errors.hfrId?.message}>
           <Input className="max-w-56 font-mono uppercase" placeholder="IN2910000123" {...field("hfrId")} />
@@ -245,6 +249,7 @@ function HospitalDetails({ hospital: h }: { hospital: Hospital }) {
     ["Website", h.website && <a key="w" className="text-primary underline-offset-2 hover:underline" href={h.website} target="_blank" rel="noreferrer">{h.website}</a>],
     ["GSTIN", h.taxNumber && <span key="g" className="font-mono">{h.taxNumber}</span>],
     ["Registration no.", h.registrationNumber && <span key="r" className="font-mono">{h.registrationNumber}</span>],
+    ["Drug licence no.", h.drugLicenceNumber && <span key="d" className="font-mono">{h.drugLicenceNumber}</span>],
     ["ABDM facility ID (HFR)", h.hfrId && <span key="h" className="font-mono">{h.hfrId}</span>],
   ];
   return (

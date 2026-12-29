@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm, useWatch, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import { PatientHeader } from "@/features/patients";
@@ -29,6 +30,10 @@ import {
 } from "../schemas/pharmacy-schemas";
 import type { AllergyWarning, PharmacyMedicineDetail, PharmacyPrescriptionDetail, PharmacyPrescriptionItemDetail } from "../types";
 import { AllergyOverride, mergeWarnings } from "./allergy-override";
+import { safetyWarningsOf } from "../api/safety-api";
+import { counsellingToBody } from "../schemas/safety-schemas";
+import type { PharmacySafetyWarning } from "../safety-types";
+import { CounsellingFields, SafetyPanel, type LineCounselling } from "./safety-panel";
 import { MedicinePicker } from "./pickers";
 
 const DISPENSE_FIELDS = ["note", "allergyOverrideReason", "prescriberName", "prescriberRegistrationNumber"] as const;
@@ -87,15 +92,21 @@ function defaultsFor(prescription: PharmacyPrescriptionDetail): DispenseFormValu
       medicineId: item.medicineId ?? "",
       batchId: issuableBatches(item.availableBatches)[0]?.id ?? "",
       quantity: "1",
+      prescribedQuantity: "",
       substitutionReason: "",
     })),
   };
 }
 
 function DispenseForm({ prescription, onDone }: { prescription: PharmacyPrescriptionDetail; onDone: () => void }) {
+  const router = useRouter();
   const dispense = useDispense();
   const canReadPatients = usePermission("patients.read");
   const [apiWarnings, setApiWarnings] = useState<AllergyWarning[] | null>(null);
+  const [safetyFromApi, setSafetyFromApi] = useState<PharmacySafetyWarning[] | null>(null);
+  const [safetyReason, setSafetyReason] = useState("");
+  const [safetyError, setSafetyError] = useState<string | undefined>();
+  const [counselling, setCounselling] = useState<Record<string, LineCounselling>>({});
   const [formError, setFormError] = useState<{ title: string; message: string } | null>(null);
   const cachedBatches = useCachedBatches();
   const {
@@ -139,15 +150,28 @@ function DispenseForm({ prescription, onDone }: { prescription: PharmacyPrescrip
       setError("allergyOverrideReason", { message: "Give the reason to dispense anyway" });
       return;
     }
-    dispense.mutate(dispenseFormToBody(values, prescription), {
+    if (safetyFromApi?.some((w) => w.blocking) && !safetyReason.trim()) {
+      setSafetyError("Give the reason to dispense anyway");
+      return;
+    }
+    setSafetyError(undefined);
+    const body = dispenseFormToBody({ ...values, safetyOverrideReason: safetyReason.trim() }, prescription);
+    dispense.mutate({ ...body, items: body.items.map((i) => ({ ...i, counselling: counsellingToBody(counselling[i.medicineId]) })) }, {
       onSuccess: (res) => {
         toast(`${res.saleNumber}: medicines dispensed`);
         onDone();
+        // On to the invoice, with the print prompt (invoice, dispense slip, labels).
+        router.push(`/pharmacy/sales/${res.id}?print=1`);
       },
       onError: (error) => {
         const fromApi = allergyWarningsOf(error);
         if (fromApi) {
           setApiWarnings(fromApi);
+          return;
+        }
+        const unsafe = safetyWarningsOf(error);
+        if (unsafe) {
+          setSafetyFromApi(unsafe);
           return;
         }
         setFormError(formErrorOf(error, setError, DISPENSE_FIELDS));
@@ -216,6 +240,21 @@ function DispenseForm({ prescription, onDone }: { prescription: PharmacyPrescrip
           error={errors.allergyOverrideReason?.message}
         />
       )}
+
+      <SafetyPanel
+        patientId={prescription.patientId}
+        visitId={prescription.visitId}
+        items={included.filter((i) => i.medicineId && Number(i.quantity) > 0).map((i) => ({ medicineId: i.medicineId, quantity: Number(i.quantity), prescriptionItemId: i.prescriptionItemId }))}
+        apiWarnings={safetyFromApi}
+        reason={safetyReason}
+        onReasonChange={setSafetyReason}
+        error={safetyError}
+      />
+      <CounsellingFields
+        medicines={included.flatMap((i) => (details[i.medicineId] ? [{ id: i.medicineId, name: details[i.medicineId]!.name }] : []))}
+        value={counselling}
+        onChange={setCounselling}
+      />
 
       <Field label="Note" htmlFor="dispense-note" error={errors.note?.message}>
         <Input id="dispense-note" invalid={!!errors.note} {...register("note")} />
@@ -365,6 +404,10 @@ function DispenseLine({
 
           <Field label="Quantity" htmlFor={`${prefix}-qty`} required error={e?.quantity?.message}>
             <Input id={`${prefix}-qty`} inputMode="numeric" invalid={!!e?.quantity} className="font-mono" {...register(`items.${idx}.quantity`)} />
+          </Field>
+
+          <Field label="Total prescribed" htmlFor={`${prefix}-rx-qty`} error={e?.prescribedQuantity?.message} hint="Fill in when giving less. The balance stays on the worklist.">
+            <Input id={`${prefix}-rx-qty`} inputMode="numeric" invalid={!!e?.prescribedQuantity} className="font-mono" {...register(`items.${idx}.prescribedQuantity`)} />
           </Field>
 
           <div className="flex flex-col gap-1">

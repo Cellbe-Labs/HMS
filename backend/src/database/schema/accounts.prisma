@@ -38,6 +38,8 @@ enum AccountsVoucherSource {
   DAY_END
   // The contra entry that undoes another voucher.
   REVERSAL
+  // One pharmacy document (a supplier payment, a purchase received ...) posted by itself.
+  DOCUMENT
 
   @@map("accounts_voucher_source")
   @@schema("accounts")
@@ -121,7 +123,8 @@ model AccountsVoucher {
   // Never set: vouchers are reversed, not deleted. Kept for the financial-record rule.
   deletedAt     DateTime?             @map("deleted_at") @db.Timestamptz(3)
 
-  lines AccountsVoucherLine[]
+  lines    AccountsVoucherLine[]
+  postings AccountsPosting[]
 
   @@unique([branchId, voucherNumber])
   @@index([branchId, voucherDate])
@@ -152,5 +155,32 @@ model AccountsVoucherLine {
   @@index([voucherId])
   @@index([ledgerId])
   @@map("accounts_voucher_line")
+  @@schema("accounts")
+}
+
+// Which voucher a source document (a pharmacy sale, purchase, supplier payment ...) is posted in: its
+// own DOCUMENT voucher, or the day-end journal. One row per document, so posting is idempotent and
+// the day-end skips what is already posted. Reversing the voucher deletes its rows, which makes the
+// documents pending again.
+model AccountsPosting {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  hospitalId String           @map("hospital_id") @db.Uuid
+  branchId   String           @map("branch_id") @db.Uuid
+  // PHARMACY_COUNTER_SALE, PHARMACY_PURCHASE, PHARMACY_SUPPLIER_PAYMENT ...
+  refType    String           @map("ref_type")
+  refId      String           @map("ref_id") @db.Uuid
+  // The document's own number (SAL-2026-000012), for the posting status list.
+  refNumber  String           @map("ref_number")
+  voucherId  String           @map("voucher_id") @db.Uuid
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?          @map("created_by") @db.Uuid
+  updatedBy  String?          @map("updated_by") @db.Uuid
+
+  voucher AccountsVoucher @relation(fields: [voucherId], references: [id])
+
+  @@unique([branchId, refType, refId])
+  @@index([voucherId])
+  @@map("accounts_posting")
   @@schema("accounts")
 }

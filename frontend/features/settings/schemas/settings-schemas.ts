@@ -53,6 +53,7 @@ export const hospitalSchema = z.object({
   website: optionalUrl,
   taxNumber: optional(30),
   registrationNumber: optional(60),
+  drugLicenceNumber: optional(200),
   hfrId: z
     .string()
     .trim()

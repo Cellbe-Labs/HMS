@@ -77,6 +77,7 @@ export const supplierSchema = z.object({
     .toUpperCase()
     .refine((value) => value === "" || /^\d{2}[A-Z0-9]{13}$/.test(value), "A GSTIN has 15 characters, starting with 2 digits")
     .transform((value) => value || null),
+  drugLicenceNumber: optional(200),
   address: optional(300),
   city: optional(80),
   state: optional(80),

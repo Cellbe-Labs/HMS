@@ -82,3 +82,10 @@ export type RangeQuery = z.infer<typeof rangeQuery>;
 export const dateQuery = z.object({ date: isoDay });
 export const dayEndBody = z.object({ date: isoDay });
 export const trialBalanceQuery = z.object({ asOn: isoDay.optional() });
+
+export const PHARMACY_DOCUMENT_TYPES = ['COUNTER_SALE', 'COUNTER_RETURN', 'PURCHASE', 'SUPPLIER_CREDIT', 'STOCK_WRITE_OFF'] as const;
+export const pharmacyPostingsQuery = rangeQuery.extend({
+  type: z.enum(PHARMACY_DOCUMENT_TYPES).optional(),
+  status: z.enum(['POSTED', 'PENDING']).optional(),
+});
+export type PharmacyPostingsQuery = z.infer<typeof pharmacyPostingsQuery>;

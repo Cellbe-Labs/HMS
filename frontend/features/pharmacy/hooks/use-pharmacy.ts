@@ -15,16 +15,21 @@ import type {
   MedicinesQuery,
   MedicineUpdateBody,
   PharmacyMedicineDetail,
+  PharmacySettingsInput,
+  HoldPharmacySaleInput,
   PrescriptionsQuery,
   PurchaseBody,
   PurchasesQuery,
   ReturnBody,
+  CancelSaleBody,
   SaleBody,
   SalesQuery,
   CreateSupplierReturnBody,
   CreditSupplierReturnBody,
   RegisterQuery,
   SupplierReturnsQuery,
+  PharmacyReportKey,
+  PharmacyReportQuery,
 } from "../types";
 
 export const pharmacyKeys = {
@@ -40,6 +45,9 @@ export const pharmacyKeys = {
   prescription: (visitId: string) => ["pharmacy", "prescription", visitId] as const,
   sales: (query: SalesQuery) => ["pharmacy", "sales", query] as const,
   sale: (id: string) => ["pharmacy", "sale", id] as const,
+  returnNote: (id: string) => ["pharmacy", "return", id] as const,
+  settings: ["pharmacy", "settings"] as const,
+  held: ["pharmacy", "held-sales"] as const,
   indents: (query: IndentsQuery) => ["pharmacy", "indents", query] as const,
   indent: (id: string) => ["pharmacy", "indent", id] as const,
   indentMedicines: (search: string) => ["pharmacy", "indent-medicines", search] as const,
@@ -110,8 +118,8 @@ export function useUpdateMedicine() {
   });
 }
 
-export function useBatches(query: BatchesQuery) {
-  return useQuery({ queryKey: pharmacyKeys.batches(query), queryFn: () => pharmacyApi.listBatches(query), placeholderData: keepPreviousData });
+export function useBatches(query: BatchesQuery, enabled = true) {
+  return useQuery({ queryKey: pharmacyKeys.batches(query), queryFn: () => pharmacyApi.listBatches(query), placeholderData: keepPreviousData, enabled });
 }
 
 export function usePurchases(query: PurchasesQuery) {
@@ -183,6 +191,54 @@ export function useCreateSale() {
       idem.reset();
       invalidateStock(queryClient, true);
     },
+  });
+}
+
+export function useReturnNote(id: string) {
+  return useQuery({ queryKey: pharmacyKeys.returnNote(id), queryFn: () => pharmacyApi.getReturn(id) });
+}
+
+export function usePharmacySettings() {
+  return useQuery({ queryKey: pharmacyKeys.settings, queryFn: pharmacyApi.getSettings, staleTime: 5 * 60_000 });
+}
+
+export function useSavePharmacySettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PharmacySettingsInput) => pharmacyApi.saveSettings(body),
+    onSuccess: (data) => queryClient.setQueryData(pharmacyKeys.settings, data),
+  });
+}
+
+export function useHeldSales() {
+  return useQuery({ queryKey: pharmacyKeys.held, queryFn: pharmacyApi.listHeldSales });
+}
+
+export function useHoldSale() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (body: HoldPharmacySaleInput) => pharmacyApi.holdSale(body, idem.keyFor(body)),
+    onSuccess: () => {
+      idem.reset();
+      return queryClient.invalidateQueries({ queryKey: pharmacyKeys.held });
+    },
+  });
+}
+
+export function useDeleteHeldSale() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => pharmacyApi.deleteHeldSale(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: pharmacyKeys.held }),
+  });
+}
+
+export function useCancelSale(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CancelSaleBody) => pharmacyApi.cancelSale(id, body),
+    onSuccess: () => invalidateStock(queryClient, true),
   });
 }
 
@@ -258,10 +314,11 @@ export function useRegister(query: RegisterQuery, enabled = true) {
   return useQuery({ queryKey: pharmacyKeys.register(query), queryFn: () => pharmacyApi.listRegister(query), placeholderData: keepPreviousData, enabled });
 }
 
-export function useExpiryReport(days: 30 | 60 | 90, page: number, search?: string, pageSize?: number) {
+export function useExpiryReport(days: 30 | 60 | 90, page: number, search?: string, pageSize?: number, enabled = true) {
   return useQuery({
     queryKey: pharmacyKeys.expiry(days, page, search, pageSize),
     queryFn: () => pharmacyApi.expiryReport({ days, page, search, pageSize }),
+    enabled,
     placeholderData: keepPreviousData,
   });
 }
@@ -321,4 +378,13 @@ export function useCreditSupplierReturn(id: string) {
 export function useCachedBatches() {
   const queryClient = useQueryClient();
   return (medicineId: string) => queryClient.getQueryData<PharmacyMedicineDetail>(pharmacyKeys.medicine(medicineId))?.batches;
+}
+
+export function usePharmacyReport(key: PharmacyReportKey, query: PharmacyReportQuery, enabled = true) {
+  return useQuery({
+    queryKey: [...pharmacyKeys.all, "reports", key, query] as const,
+    queryFn: () => pharmacyApi.getReport(key, query),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
 }

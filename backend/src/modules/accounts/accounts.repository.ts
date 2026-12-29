@@ -99,6 +99,30 @@ export const accountsRepository = {
     return count === 1;
   },
 
+  // ---- Document postings (which voucher posts which source document) ----
+
+  // The "refType:refId" of every one of these documents already posted.
+  async postedRefs(branchId: string, ids: string[], db: Db = prisma) {
+    if (ids.length === 0) return new Set<string>();
+    const rows = await db.accountsPosting.findMany({ where: { branchId, refId: { in: ids } }, select: { refType: true, refId: true } });
+    return new Set(rows.map((r) => `${r.refType}:${r.refId}`));
+  },
+
+  async createPostings(data: Prisma.AccountsPostingUncheckedCreateInput[], db: Db) {
+    await db.accountsPosting.createMany({ data });
+  },
+
+  // A reversed voucher frees its documents to be posted again.
+  async deletePostings(voucherId: string, db: Db) {
+    await db.accountsPosting.deleteMany({ where: { voucherId } });
+  },
+
+  // Where each of these documents is posted, with the voucher.
+  async postingsFor(branchId: string, ids: string[], db: Db = prisma) {
+    if (ids.length === 0) return [];
+    return db.accountsPosting.findMany({ where: { branchId, refId: { in: ids } }, include: { voucher: { select: { id: true, voucherNumber: true, voucherDate: true, source: true } } } });
+  },
+
   // The unreversed day-end journal of a day, if any.
   async findDayEnd(branchId: string, day: Date, db: Db = prisma) {
     return db.accountsVoucher.findFirst({ where: { branchId, dayEndDate: day, source: 'DAY_END', status: 'POSTED', ...live }, include: voucherInclude });

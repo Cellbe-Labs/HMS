@@ -18,7 +18,7 @@ import { staffService } from '../staff/index.ts';
 import { notificationsRepository as repo, type NewNotification } from './notifications.repository.ts';
 import { CRITICAL_KINDS, type ListNotificationsQuery } from './notifications.schemas.ts';
 
-export const NOTIFICATION_KINDS = ['LAB_RESULT', 'LAB_CRITICAL', 'RADIOLOGY_CRITICAL', 'PHARMACY_STOCK_LOW', 'INVENTORY_STOCK_LOW', 'IPD_ADMISSION', 'CSSD_RECALL', 'BED_TO_CLEAN', 'BLOOD_ISSUED'] as const;
+export const NOTIFICATION_KINDS = ['LAB_RESULT', 'LAB_CRITICAL', 'RADIOLOGY_CRITICAL', 'PHARMACY_STOCK_LOW', 'PHARMACY_RX_READY', 'INVENTORY_STOCK_LOW', 'IPD_ADMISSION', 'CSSD_RECALL', 'BED_TO_CLEAN', 'BLOOD_ISSUED'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 interface Message {
@@ -200,6 +200,25 @@ export const notificationsService = {
           body: `${e.currentStock} left, reorder level ${e.reorderLevel}.`,
           link: '/pharmacy/medicines',
         }),
+      },
+      tx,
+    );
+  },
+
+  // A finished OPD visit has medicines waiting: everyone who can dispense is told. Primitive payload, no patient name.
+  async onPharmacyRxReady(ctx: AuthedContext, e: { visitId: string; patientId: string; medicineCount: number; branchId: string; hospitalId: string }, tx: Db) {
+    const pharmacists = await usersService.idsWithPermission(ctx, e.branchId, 'pharmacy.dispense', tx);
+    await deliver(
+      ctx,
+      {
+        kind: 'PHARMACY_RX_READY',
+        recipients: pharmacists,
+        entityId: e.visitId,
+        patientId: e.patientId,
+        branchId: e.branchId,
+        hospitalId: e.hospitalId,
+        skipActor: true,
+        message: () => ({ title: 'Prescription ready to dispense', body: `${e.medicineCount} medicine${e.medicineCount === 1 ? '' : 's'} waiting at the pharmacy.`, link: '/pharmacy/dispense' }),
       },
       tx,
     );

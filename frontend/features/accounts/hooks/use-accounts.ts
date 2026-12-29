@@ -33,6 +33,22 @@ export function useTrialBalance(asOn: string) {
   return useQuery({ queryKey: accountsKeys.trialBalance(asOn), queryFn: () => accountsApi.trialBalance(asOn), enabled: asOn !== "" });
 }
 
+export function usePharmacyPostings(from: string, to: string) {
+  return useQuery({ queryKey: ["accounts", "pharmacy-postings", from, to] as const, queryFn: () => accountsApi.pharmacyPostings({ from, to }), enabled: from !== "" && to !== "" && from <= to });
+}
+
+export function usePostPharmacyPending() {
+  const idem = useIdempotencyKey();
+  const refresh = useRefreshBooks();
+  return useMutation({
+    mutationFn: (range: { from: string; to: string }) => accountsApi.postPharmacyPending(range, idem.keyFor(range)),
+    onSuccess: () => {
+      idem.reset();
+      refresh();
+    },
+  });
+}
+
 export function useDayEnd(date: string) {
   return useQuery({ queryKey: accountsKeys.dayEnd(date), queryFn: () => accountsApi.dayEnd(date), enabled: date !== "" });
 }

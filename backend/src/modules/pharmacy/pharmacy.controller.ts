@@ -11,6 +11,9 @@ import {
   createMedicineBody,
   createPurchaseBody,
   createReturnBody,
+  cancelSaleBody,
+  holdSaleBody,
+  pharmacySettingsBody,
   createSaleBody,
   createSupplierReturnBody,
   creditSupplierReturnBody,
@@ -93,6 +96,35 @@ export const pharmacyController = {
 
   createSale: validate({ body: createSaleBody }, async (req, res) => {
     res.status(201).json({ data: await pharmacyService.createSale(authed(req.ctx), req.valid.body) });
+  }),
+
+  getSaleReturn: validate({ params: idParams }, async (req, res) => {
+    res.json({ data: await pharmacyService.getSaleReturn(authed(req.ctx), req.valid.params.id) });
+  }),
+
+  getCounterSettings: validate({}, async (req, res) => {
+    res.json({ data: await pharmacyService.getCounterSettings(authed(req.ctx)) });
+  }),
+
+  updateCounterSettings: validate({ body: pharmacySettingsBody }, async (req, res) => {
+    res.json({ data: await pharmacyService.updateCounterSettings(authed(req.ctx), req.valid.body) });
+  }),
+
+  listHeldSales: validate({}, async (req, res) => {
+    res.json({ data: await pharmacyService.listHeldSales(authed(req.ctx)) });
+  }),
+
+  holdSale: validate({ body: holdSaleBody }, async (req, res) => {
+    res.status(201).json({ data: await pharmacyService.holdSale(authed(req.ctx), req.valid.body) });
+  }),
+
+  deleteHeldSale: validate({ params: idParams }, async (req, res) => {
+    await pharmacyService.deleteHeldSale(authed(req.ctx), req.valid.params.id);
+    res.status(204).end();
+  }),
+
+  cancelSale: validate({ params: idParams, body: cancelSaleBody }, async (req, res) => {
+    res.json({ data: await pharmacyService.cancelSale(authed(req.ctx), req.valid.params.id, req.valid.body) });
   }),
 
   createReturn: validate({ body: createReturnBody }, async (req, res) => {

@@ -24,11 +24,13 @@ import { formErrorOf, saleErrorOf } from "../api/pharmacy-api";
 import {
   useCreateSupplierReturn,
   useCreditSupplierReturn,
+  useBatches,
   useExpiryReport,
   useSendSupplierReturn,
   useSupplierReturn,
   useSupplierReturns,
 } from "../hooks/use-pharmacy";
+import { usePurchase } from "../hooks/use-procurement";
 import {
   MAX_MINOR,
   supplierCreditSchema,
@@ -101,13 +103,18 @@ export function SupplierReturnsPage() {
 }
 
 // A new return: every batch in stock expiring within 90 days (expired ones first) is listed.
-export function NewSupplierReturnPage() {
+// With `purchaseId` the return goes against that GRN: its batches still in stock are listed, whatever
+// their expiry, and the supplier is the GRN's. Its debit note is numbered when it is sent.
+export function NewSupplierReturnPage({ purchaseId }: { purchaseId?: string }) {
   const router = useRouter();
   const { hospital } = useSessionInfo();
-  const batches = useExpiryReport(90, 1, undefined, RETURN_ROWS);
+  const expiring = useExpiryReport(90, 1, undefined, RETURN_ROWS, !purchaseId);
+  const grnBatches = useBatches({ page: 1, pageSize: RETURN_ROWS, purchaseId: purchaseId ?? "", inStock: true }, !!purchaseId);
+  const grn = usePurchase(purchaseId ?? "");
+  const batches = purchaseId ? grnBatches : expiring;
   const create = useCreateSupplierReturn();
   const [formError, setFormError] = useState<{ title: string; message: string } | null>(null);
-  const rows = batches.data?.data ?? [];
+  const rows = (purchaseId ? (grnBatches.data?.data ?? []).map((b) => ({ ...b, daysToExpiry: 0 })) : (expiring.data?.data ?? []));
 
   const {
     register,
@@ -117,13 +124,13 @@ export function NewSupplierReturnPage() {
     formState: { errors },
   } = useForm<SupplierReturnFormInput, unknown, SupplierReturnValues>({
     resolver: zodResolver(supplierReturnSchema),
-    values: { supplierId: "", reason: "Expired", note: "", lines: rows.map((r) => ({ batchId: r.id, available: r.quantity, quantity: "" })) },
+    values: { supplierId: grn.data?.supplierId ?? "", reason: purchaseId ? "Returned against GRN" : "Expired", note: "", lines: rows.map((r) => ({ batchId: r.id, available: r.quantity, quantity: "" })) },
     resetOptions: { keepDirtyValues: true },
   });
 
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
-    create.mutate(supplierReturnToBody(values), {
+    create.mutate({ ...supplierReturnToBody(values), purchaseId: purchaseId ?? null }, {
       onSuccess: (ret) => {
         toast(`${ret.returnNumber} drafted`);
         router.push(`/pharmacy/supplier-returns/${ret.id}`);
@@ -137,7 +144,7 @@ export function NewSupplierReturnPage() {
 
   return (
     <>
-      <PageHeader title="Return stock to supplier" description="Saved as a draft. Stock is taken when you mark it sent." />
+      <PageHeader title="Return stock to supplier" description={grn.data ? `Against GRN ${grn.data.purchaseNumber}. Saved as a draft; stock is taken when you mark it sent.` : "Saved as a draft. Stock is taken when you mark it sent."} />
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 sm:p-6">
         {formError && (
           <Alert tone="critical" title={formError.title}>
@@ -146,14 +153,14 @@ export function NewSupplierReturnPage() {
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Supplier" htmlFor="sr-supplier" required error={errors.supplierId?.message}>
-            <Controller control={control} name="supplierId" render={({ field }) => <SupplierPicker id="sr-supplier" invalid={!!errors.supplierId} {...field} />} />
+            <Controller control={control} name="supplierId" render={({ field }) => <SupplierPicker id="sr-supplier" invalid={!!errors.supplierId} selectedLabel={grn.data?.supplierName} disabled={!!purchaseId} {...field} />} />
           </Field>
           <Field label="Reason" htmlFor="sr-reason" required error={errors.reason?.message}>
             <Input id="sr-reason" invalid={!!errors.reason} {...register("reason")} />
           </Field>
         </div>
         <fieldset className="flex flex-col gap-2">
-          <legend className="text-section-title">Batches expiring within 90 days</legend>
+          <legend className="text-section-title">{purchaseId ? "Batches of this GRN in stock" : "Batches expiring within 90 days"}</legend>
           {errors.lines?.message && <p className="text-label font-medium text-critical">{errors.lines.message}</p>}
           {errors.lines?.root?.message && <p className="text-label font-medium text-critical">{errors.lines.root.message}</p>}
           {batches.isError && (
@@ -161,7 +168,7 @@ export function NewSupplierReturnPage() {
               {batches.error.message}
             </Alert>
           )}
-          {!batches.isError && rows.length === 0 && <p className="text-ink-muted">Nothing in stock is expired or expiring within 90 days.</p>}
+          {!batches.isError && rows.length === 0 && <p className="text-ink-muted">{purchaseId ? "None of this GRN is left in stock." : "Nothing in stock is expired or expiring within 90 days."}</p>}
           {total > rows.length && (
             <p className="text-label text-ink-muted">
               Showing the first {rows.length} of {total} batches, expired first. Save this return, then make another for the rest.
@@ -173,7 +180,7 @@ export function NewSupplierReturnPage() {
                 <p className="font-medium text-ink">{r.medicineName}</p>
                 <p className="text-label text-ink-muted">
                   Batch <span className="font-mono">{r.batchNumber}</span> · exp <span className="font-mono">{formatDate(r.expiryDate, "UTC")}</span>{" "}
-                  {r.isExpired ? <StatusPill tone="critical">Expired</StatusPill> : <StatusPill tone="warning">In {r.daysToExpiry} days</StatusPill>}
+                  {r.isExpired ? <StatusPill tone="critical">Expired</StatusPill> : purchaseId ? null : <StatusPill tone="warning">In {r.daysToExpiry} days</StatusPill>}
                 </p>
               </div>
               <p className="text-label text-ink-muted">{r.quantity} in stock</p>
@@ -244,9 +251,16 @@ export function SupplierReturnDetailPage({ returnId }: { returnId: string }) {
         title={`Return ${r.returnNumber}`}
         description={`To ${r.supplierName}`}
         actions={
-          <Link href="/pharmacy/supplier-returns" className={buttonClass("secondary")}>
-            Back to returns
-          </Link>
+          <>
+            <Link href="/pharmacy/supplier-returns" className={buttonClass("secondary")}>
+              Back to returns
+            </Link>
+            {r.debitNoteNumber && (
+              <Link href={`/pharmacy/supplier-returns/${r.id}/print`} className={buttonClass("secondary")}>
+                Print debit note
+              </Link>
+            )}
+          </>
         }
       />
       {error && (
@@ -260,6 +274,8 @@ export function SupplierReturnDetailPage({ returnId }: { returnId: string }) {
             <StatusPill tone={SUPPLIER_RETURN_STATUS[r.status].tone}>{SUPPLIER_RETURN_STATUS[r.status].label}</StatusPill>
           </DetailRow>
           <DetailRow label="Reason">{r.reason}</DetailRow>
+          <DetailRow label="Against GRN">{r.purchaseId ? <Link className="text-primary underline" href={`/pharmacy/purchases/${r.purchaseId}`}>{r.purchaseNumber}</Link> : null}</DetailRow>
+          <DetailRow label="Debit note">{r.debitNoteNumber ? <span className="font-mono">{r.debitNoteNumber}</span> : null}</DetailRow>
           <DetailRow label="Value at cost">{money(r.totalMinor)}</DetailRow>
           <DetailRow label="Made">{`${formatDateTime(r.createdAt, hospital.timezone)}${r.createdByName ? ` by ${r.createdByName}` : ""}`}</DetailRow>
           <DetailRow label="Sent">{r.sentAt ? `${formatDateTime(r.sentAt, hospital.timezone)}${r.sentByName ? ` by ${r.sentByName}` : ""}` : null}</DetailRow>

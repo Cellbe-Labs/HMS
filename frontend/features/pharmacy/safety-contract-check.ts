@@ -1,0 +1,41 @@
+// Fails `tsc` when the step 6 types drift from backend/openapi.yaml (see shared/api/contract.ts).
+import type { ApiSchema, SameFields } from "@/shared/api/contract";
+import type {
+  ClosePharmacyPendingItemInput,
+  CreatePharmacyExternalPrescriptionInput,
+  CreatePharmacyInteractionInput,
+  PharmacyCounselling,
+  PharmacyExternalPrescriptionDetail,
+  PharmacyExternalPrescriptionSale,
+  PharmacyExternalPrescriptionSummary,
+  PharmacyInteraction,
+  PharmacyLineCounsellingInput,
+  PharmacyMedicineSafety,
+  PharmacyPendingItem,
+  PharmacySafetyCheckInput,
+  PharmacySafetyCheckItemInput,
+  PharmacySafetyWarning,
+  PharmacyWorklistSummary,
+  UpdatePharmacyInteractionInput,
+  UpdatePharmacyMedicineSafetyInput,
+} from "./safety-types";
+
+export const safetyContract: [
+  SameFields<PharmacyInteraction, ApiSchema<"PharmacyInteraction">>,
+  SameFields<CreatePharmacyInteractionInput, ApiSchema<"CreatePharmacyInteractionInput">>,
+  SameFields<UpdatePharmacyInteractionInput, ApiSchema<"UpdatePharmacyInteractionInput">>,
+  SameFields<PharmacyMedicineSafety, ApiSchema<"PharmacyMedicineSafety">>,
+  SameFields<UpdatePharmacyMedicineSafetyInput, ApiSchema<"UpdatePharmacyMedicineSafetyInput">>,
+  SameFields<PharmacySafetyWarning, ApiSchema<"PharmacySafetyWarning">>,
+  SameFields<PharmacySafetyCheckItemInput, ApiSchema<"PharmacySafetyCheckItemInput">>,
+  SameFields<PharmacySafetyCheckInput, ApiSchema<"PharmacySafetyCheckInput">>,
+  SameFields<PharmacyLineCounsellingInput, ApiSchema<"PharmacyLineCounsellingInput">>,
+  SameFields<PharmacyCounselling, ApiSchema<"PharmacyCounselling">>,
+  SameFields<PharmacyExternalPrescriptionSummary, ApiSchema<"PharmacyExternalPrescriptionSummary">>,
+  SameFields<PharmacyExternalPrescriptionSale, ApiSchema<"PharmacyExternalPrescriptionSale">>,
+  SameFields<PharmacyExternalPrescriptionDetail, ApiSchema<"PharmacyExternalPrescriptionDetail">>,
+  SameFields<CreatePharmacyExternalPrescriptionInput, ApiSchema<"CreatePharmacyExternalPrescriptionInput">>,
+  SameFields<PharmacyPendingItem, ApiSchema<"PharmacyPendingItem">>,
+  SameFields<ClosePharmacyPendingItemInput, ApiSchema<"ClosePharmacyPendingItemInput">>,
+  SameFields<PharmacyWorklistSummary, ApiSchema<"PharmacyWorklistSummary">>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];

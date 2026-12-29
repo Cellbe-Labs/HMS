@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseMoneyToMinor } from "@/shared/lib/format";
-import type { CreateSupplierReturnBody, CreditSupplierReturnBody, DrugSchedule, CreateIndentBody, DispenseBody, DispenseIndentBody, MedicineBody, PurchaseBody, ReturnBody, SaleBody } from "../types";
+import type { CreatePaymentBody, CreatePurchaseOrderBody, CreateSupplierReturnBody, CreditSupplierReturnBody, DrugSchedule, CreateIndentBody, DispenseBody, DispenseIndentBody, MedicineBody, PurchaseBody, ReturnBody, SaleBody } from "../types";
 
 // Form schemas for pharmacy. Inputs arrive as strings from the form; each schema turns them into
 // the body the API expects (numbers, paise, nulls for empty fields).
@@ -66,6 +66,20 @@ export const medicineSchema = z.object({
     .default("")
     .transform((v) => v || null),
   reorderLevel: wholeNumber(0, 1_000_000, "Enter 0 or more"),
+  // Blank: the API plans to twice the reorder level / no lead time recorded.
+  maxLevel: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,7})?$/, "Enter a whole number")
+    .default("")
+    .transform((v) => (v === "" ? null : Number(v))),
+  leadTimeDays: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,3})?$/, "Enter a whole number")
+    .default("")
+    .transform((v) => (v === "" ? null : Number(v)))
+    .refine((v) => v === null || v <= 365, "Enter 0 to 365"),
   // "" for a medicine that is not a controlled drug.
   schedule: z.enum(["", "H", "H1", "X", "NDPS"]).default("").transform((v): DrugSchedule | null => (v === "" ? null : v)),
 });
@@ -84,8 +98,23 @@ const purchaseLineSchema = z.object({
   batchNumber: required(40, "Enter the batch number"),
   expiryDate: z.string().regex(DAY, "Enter the expiry date"),
   quantity: wholeNumber(1, MAX_QUANTITY, `Enter 1 to ${MAX_QUANTITY}`),
+  // Scheme units given free; they join the same batch.
+  freeQuantity: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,7})?$/, "Enter a whole number")
+    .default("")
+    .transform((v) => (v === "" ? 0 : Number(v))),
   unitCost: rupees(false),
   mrp: rupees(true),
+  discount: rupees(true).prefault(""),
+  taxPercent: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,3})?$/, "Enter 0 to 100")
+    .default("")
+    .transform((v) => (v === "" ? 0 : Number(v)))
+    .refine((v) => v <= 100, "Enter 0 to 100"),
 });
 
 export const purchaseSchema = z.object({
@@ -97,26 +126,119 @@ export const purchaseSchema = z.object({
     .refine((v) => v === "" || DAY.test(v), "Enter a valid date")
     .transform((v) => v || null),
   note: orNull(300),
+  purchaseOrderId: z.string().default("").transform((v) => v || null),
+  freight: rupees(true).prefault(""),
+  invoiceTotal: z
+    .string()
+    .trim()
+    .default("")
+    .transform((v, ctx) => {
+      if (v === "") return null;
+      const minor = parseMoneyToMinor(v);
+      if (minor === null) {
+        ctx.addIssue({ code: "custom", message: "Enter an amount like 4500 or 4500.50" });
+        return z.NEVER;
+      }
+      return minor;
+    }),
   lines: z.array(purchaseLineSchema).min(1, "Add at least one medicine"),
 });
 
 export type PurchaseFormInput = z.input<typeof purchaseSchema>;
 export type PurchaseValues = z.output<typeof purchaseSchema>;
 
-export function purchaseFormToBody(values: PurchaseValues): PurchaseBody {
+export function purchaseFormToBody(values: PurchaseValues, acceptMismatch = false): PurchaseBody {
+  const { freight, invoiceTotal, ...rest } = values;
   return {
-    ...values,
-    lines: values.lines.map(({ unitCost, mrp, ...line }) => ({ ...line, unitCostMinor: unitCost, mrpMinor: mrp })),
+    ...rest,
+    freightMinor: freight,
+    invoiceTotalMinor: invoiceTotal,
+    acceptMismatch,
+    lines: values.lines.map(({ unitCost, mrp, discount, ...line }) => ({ ...line, unitCostMinor: unitCost, mrpMinor: mrp, discountMinor: discount })),
   };
 }
 
-// What a purchase costs, from the lines as typed; half-typed lines count as nothing.
-export function purchaseTotalMinor(lines: readonly { quantity: string; unitCost: string }[]) {
-  return lines.reduce((sum, l) => {
-    const qty = WHOLE.test(l.quantity.trim()) ? Number(l.quantity) : 0;
-    return sum + qty * (parseMoneyToMinor(l.unitCost) ?? 0);
-  }, 0);
+// One line as the API prices it: discount off the paid amount, then tax on what is left.
+export function purchaseLinePrice(line: { quantity: string; unitCost: string; discount?: string; taxPercent?: string }) {
+  const qty = WHOLE.test(line.quantity.trim()) ? Number(line.quantity) : 0;
+  const gross = qty * (parseMoneyToMinor(line.unitCost) ?? 0);
+  const net = gross - Math.min(gross, parseMoneyToMinor(line.discount ?? "") ?? 0);
+  const taxPercent = WHOLE.test((line.taxPercent ?? "").trim()) ? Number(line.taxPercent) : 0;
+  return net + Math.round((net * taxPercent) / 100);
 }
+
+// What a purchase costs, from the lines as typed; half-typed lines count as nothing.
+export function purchaseTotalMinor(lines: readonly { quantity: string; unitCost: string; discount?: string; taxPercent?: string }[], freight = "") {
+  return lines.reduce((sum, l) => sum + purchaseLinePrice(l), 0) + (parseMoneyToMinor(freight) ?? 0);
+}
+
+// ---- Purchase orders, payments, supplier ------------------------------------
+
+export const purchaseOrderLineSchema = z.object({
+  medicineId: z.string().min(1, "Choose a medicine"),
+  quantity: wholeNumber(1, MAX_QUANTITY, `Enter 1 to ${MAX_QUANTITY}`),
+  rate: rupees(true),
+});
+
+export const purchaseOrderSchema = z.object({
+  supplierId: z.string().min(1, "Choose the supplier"),
+  expectedDate: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || DAY.test(v), "Enter a valid date")
+    .transform((v) => v || null),
+  note: orNull(300),
+  lines: z.array(purchaseOrderLineSchema).min(1, "Add at least one medicine"),
+});
+
+export type PurchaseOrderFormInput = z.input<typeof purchaseOrderSchema>;
+export type PurchaseOrderValues = z.output<typeof purchaseOrderSchema>;
+
+export function purchaseOrderToBody(values: PurchaseOrderValues): CreatePurchaseOrderBody {
+  return { ...values, lines: values.lines.map(({ rate, ...l }) => ({ ...l, expectedRateMinor: rate })) };
+}
+
+export function orderTotalMinor(lines: readonly { quantity: string; rate: string }[]) {
+  return lines.reduce((sum, l) => sum + (WHOLE.test(l.quantity.trim()) ? Number(l.quantity) : 0) * (parseMoneyToMinor(l.rate) ?? 0), 0);
+}
+
+export const paymentSchema = z
+  .object({
+    supplierId: z.string().min(1, "Choose the supplier"),
+    purchaseId: z.string().default("").transform((v) => v || null),
+    amount: rupees(false).refine((v) => v > 0, "Enter an amount above 0"),
+    mode: z.enum(["CASH", "BANK", "UPI", "CHEQUE"]),
+    reference: orNull(60),
+    paidOn: z.string().regex(DAY, "Enter the date paid"),
+    note: orNull(300),
+  })
+  .refine((v) => v.mode === "CASH" || v.reference !== null, { path: ["reference"], message: "Enter the cheque number, bank reference or UPI id" });
+
+export type PaymentFormInput = z.input<typeof paymentSchema>;
+export type PaymentValues = z.output<typeof paymentSchema>;
+
+export function paymentToBody({ amount, ...rest }: PaymentValues): CreatePaymentBody {
+  return { ...rest, amountMinor: amount };
+}
+
+export const supplierTermsSchema = z.object({
+  gstin: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^(\d{2}[A-Z0-9]{13})?$/, "A GSTIN has 15 characters, starting with 2 digits")
+    .transform((v) => v || null),
+  drugLicenceNumber: orNull(200),
+  paymentTermsDays: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,3})?$/, "Enter 0 to 365")
+    .transform((v) => (v === "" ? null : Number(v)))
+    .refine((v) => v === null || v <= 365, "Enter 0 to 365"),
+});
+
+export type SupplierTermsInput = z.input<typeof supplierTermsSchema>;
+export type SupplierTermsValues = z.output<typeof supplierTermsSchema>;
 
 // ---- Pricing and allergy rules, the same as the API's ----------------------
 
@@ -169,10 +291,15 @@ export const dispenseLineSchema = z
     medicineId: z.string(),
     batchId: z.string(),
     quantity: z.string().trim(),
+    // The total the doctor wrote, when more than is being given now (the balance is kept for later).
+    prescribedQuantity: z.string().trim().optional(),
     substitutionReason: text(200),
   })
   .superRefine((line, ctx) => {
     if (!line.include) return;
+    if (line.prescribedQuantity && !isQuantity(line.prescribedQuantity, MAX_QUANTITY)) {
+      ctx.addIssue({ code: "custom", path: ["prescribedQuantity"], message: "Enter a whole number or leave empty" });
+    }
     if (!line.medicineId) ctx.addIssue({ code: "custom", path: ["medicineId"], message: "Choose the medicine to give" });
     if (!line.batchId) ctx.addIssue({ code: "custom", path: ["batchId"], message: "Choose a batch" });
     if (!isQuantity(line.quantity, MAX_QUANTITY)) {
@@ -186,6 +313,7 @@ export const dispenseLineSchema = z
 export const dispenseFormSchema = z.object({
   note: text(300),
   allergyOverrideReason: overrideReason,
+  safetyOverrideReason: overrideReason.optional(),
   // Recorded in the controlled-drug register for scheduled medicines. Left empty, the API uses the
   // visit doctor's staff record.
   prescriberName: text(120),
@@ -212,29 +340,98 @@ export function dispenseFormToBody(values: DispenseFormValues, visit: { visitId:
         batchId: i.batchId,
         quantity: Number(i.quantity),
         substitutionReason: isSubstitution(i) ? i.substitutionReason : null,
+        prescribedQuantity: i.prescribedQuantity && Number(i.prescribedQuantity) > Number(i.quantity) ? Number(i.prescribedQuantity) : null,
       })),
+    safetyOverrideReason: values.safetyOverrideReason || null,
   };
 }
 
 // ---- Counter sale ----------------------------------------------------------
 
-export const saleLineSchema = z.object({
-  medicineId: z.string().min(1, "Choose a medicine"),
-  batchId: z.string().min(1, "Choose a batch"),
-  quantity: z
-    .string()
-    .trim()
-    .refine((v) => isQuantity(v, MAX_QUANTITY), `Enter a whole number, 1 to ${MAX_QUANTITY}`),
-});
+// A discount typed as a percentage or an amount; empty means none.
+export const discountMode = z.enum(["PERCENT", "AMOUNT"]);
+export type DiscountMode = z.infer<typeof discountMode>;
+
+const discountValue = z.string().trim().max(12).optional();
+
+function checkDiscount(v: { discountMode?: DiscountMode; discountValue?: string }, ctx: z.RefinementCtx, path: "discountValue" | "billDiscountValue") {
+  if (!v.discountValue) return;
+  const ok = v.discountMode === "AMOUNT" ? parseMoneyToMinor(v.discountValue) !== null : /^\d{1,3}$/.test(v.discountValue) && Number(v.discountValue) >= 1 && Number(v.discountValue) <= 100;
+  if (!ok) ctx.addIssue({ code: "custom", path: [path], message: v.discountMode === "AMOUNT" ? "Enter an amount like 5 or 5.50" : "Enter a whole percentage, 1 to 100" });
+}
+
+// The body fields for a typed discount; nothing when empty.
+export function discountBody(mode: DiscountMode | undefined, value: string | undefined): { discountPercent?: number; discountMinor?: number } {
+  if (!value) return {};
+  if (mode === "AMOUNT") return { discountMinor: parseMoneyToMinor(value) ?? 0 };
+  return { discountPercent: Number(value) };
+}
+
+// A line's discount in paise, as the API works it out (the percentage is rounded to the paisa).
+export function discountMinorOf(grossMinor: number, mode: DiscountMode | undefined, value: string | undefined) {
+  const d = discountBody(mode, value);
+  const wanted = d.discountPercent ? Math.round((grossMinor * d.discountPercent) / 100) : (d.discountMinor ?? 0);
+  return Math.min(Math.max(wanted, 0), grossMinor);
+}
+
+// Prices a whole sale like the API: line discounts, then the whole-bill discount shared over the
+// lines by value, then GST on what is left. All whole paise.
+export function priceSaleClient(lines: { grossMinor: number; lineDiscountMinor: number; taxPercent: number }[], billDiscountMinorWanted: number) {
+  const after = lines.map((l) => l.grossMinor - l.lineDiscountMinor);
+  const sum = after.reduce((a, b) => a + b, 0);
+  const billDiscountMinor = Math.min(Math.max(billDiscountMinorWanted, 0), sum);
+  const lastIndex = after.reduce((last, w, i) => (w > 0 ? i : last), 0);
+  let given = 0;
+  const shares = after.map((w, i) => {
+    if (sum === 0 || billDiscountMinor === 0) return 0;
+    if (i === lastIndex) return billDiscountMinor - given;
+    const part = Math.floor((billDiscountMinor * w) / sum);
+    given += part;
+    return part;
+  });
+  const priced = lines.map((l, i) => {
+    const taxable = after[i]! - shares[i]!;
+    const taxMinor = Math.round((taxable * l.taxPercent) / 100);
+    return { taxMinor, totalMinor: taxable + taxMinor };
+  });
+  const grossMinor = lines.reduce((a, l) => a + l.grossMinor, 0);
+  const lineDiscountMinor = lines.reduce((a, l) => a + l.lineDiscountMinor, 0);
+  const taxMinor = priced.reduce((a, l) => a + l.taxMinor, 0);
+  const totalMinor = priced.reduce((a, l) => a + l.totalMinor, 0);
+  return { grossMinor, discountMinor: lineDiscountMinor + billDiscountMinor, billDiscountMinor, taxMinor, totalMinor, roundedMinor: Math.round(totalMinor / 100) * 100, lines: priced };
+}
+
+export const saleLineSchema = z
+  .object({
+    medicineId: z.string().min(1, "Choose a medicine"),
+    // Empty: the API allocates by earliest expiry.
+    batchId: z.string(),
+    batchOverrideReason: text(300),
+    quantity: z
+      .string()
+      .trim()
+      .refine((v) => isQuantity(v, MAX_QUANTITY), `Enter a whole number, 1 to ${MAX_QUANTITY}`),
+    discountMode: discountMode.optional(),
+    discountValue,
+  })
+  .superRefine((v, ctx) => checkDiscount(v, ctx, "discountValue"));
 
 export const saleFormSchema = z.object({
   patientId: z.string(),
   note: text(300),
   allergyOverrideReason: overrideReason,
+  // A discount on the whole sale, and why (needed when there is a discount).
+  billDiscountMode: discountMode.optional(),
+  billDiscountValue: discountValue,
+  discountReason: text(200).optional(),
   // Needed when a scheduled (H, H1, X, NDPS) medicine is sold; the API refuses it otherwise.
   prescriberName: text(120).optional(),
   prescriberRegistrationNumber: text(60).optional(),
   items: z.array(saleLineSchema).min(1, "Add at least one medicine"),
+}).superRefine((v, ctx) => {
+  checkDiscount({ discountMode: v.billDiscountMode, discountValue: v.billDiscountValue }, ctx, "billDiscountValue");
+  const anyDiscount = Boolean(v.billDiscountValue) || v.items.some((i) => i.discountValue);
+  if (anyDiscount && !v.discountReason) ctx.addIssue({ code: "custom", path: ["discountReason"], message: "Give the reason for the discount" });
 });
 
 export type SaleFormValues = z.infer<typeof saleFormSchema>;
@@ -252,7 +449,21 @@ export function saleFormToBody(values: SaleFormValues): SaleBody {
     note: values.note || null,
     allergyOverrideReason: values.allergyOverrideReason || null,
     ...prescriber(values),
-    items: values.items.map((i) => ({ medicineId: i.medicineId, batchId: i.batchId, quantity: Number(i.quantity) })),
+    ...(values.billDiscountValue
+      ? (() => {
+          const d = discountBody(values.billDiscountMode, values.billDiscountValue);
+          return { billDiscountPercent: d.discountPercent, billDiscountMinor: d.discountMinor, discountReason: values.discountReason || null };
+        })()
+      : values.items.some((i) => i.discountValue)
+        ? { discountReason: values.discountReason || null }
+        : {}),
+    items: values.items.map((i) => ({
+      medicineId: i.medicineId,
+      batchId: i.batchId || null,
+      batchOverrideReason: i.batchId && i.batchOverrideReason ? i.batchOverrideReason : null,
+      quantity: Number(i.quantity),
+      ...discountBody(i.discountMode, i.discountValue),
+    })),
   };
 }
 
@@ -278,6 +489,8 @@ export const returnLineSchema = z
 
 export const returnFormSchema = z.object({
   reason: required(300, "Give the reason for the return"),
+  // How the cashier pays the refund out; the credit note shows it.
+  refundMode: z.enum(["CASH", "UPI", "CARD", "CHEQUE"]).optional(),
   items: z
     .array(returnLineSchema)
     .refine((items) => items.some((i) => Number(i.quantity) > 0), "Enter how many to return for at least one medicine"),
@@ -289,6 +502,7 @@ export function returnFormToBody(values: ReturnFormValues, saleId: string): Retu
   return {
     saleId,
     reason: values.reason,
+    refundMode: values.refundMode ?? null,
     items: values.items
       .filter((i) => Number(i.quantity) > 0)
       .map((i) => ({ saleLineId: i.saleLineId || null, medicineId: i.medicineId, batchId: i.batchId, quantity: Number(i.quantity) })),
@@ -443,3 +657,12 @@ export function hsnSummary(lines: readonly { hsnCode: string | null; taxPercent:
       return { ...r, cgstMinor, sgstMinor: r.taxMinor - cgstMinor };
     });
 }
+
+// ---- Counter settings -------------------------------------------------------
+
+export const pharmacySettingsSchema = z.object({
+  maxDiscountPercent: z.string().trim().refine((v) => /^\d{1,3}$/.test(v) && Number(v) <= 100, "Enter a whole percentage, 0 to 100"),
+  invoiceTerms: text(500),
+});
+
+export type PharmacySettingsValues = z.infer<typeof pharmacySettingsSchema>;

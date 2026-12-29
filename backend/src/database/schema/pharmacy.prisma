@@ -10,6 +10,8 @@ enum PharmacyMovementType {
   ADJUSTMENT
   // Expired or near-expiry stock sent back to the supplier.
   SUPPLIER_RETURN
+  // Stock moved between two stores of the branch (out when issued, in when received).
+  TRANSFER
 
   @@map("pharmacy_movement_type")
   @@schema("pharmacy")
@@ -62,11 +64,30 @@ model PharmacyMedicine {
   // HSN code printed on GST invoices; copied onto each sale line when sold.
   hsnCode        String?               @map("hsn_code")
   reorderLevel   Int                   @default(0) @map("reorder_level")
+  // Reorder planning: the most to hold (null: twice the reorder level) and days a delivery takes.
+  maxLevel       Int?                  @map("max_level")
+  leadTimeDays   Int?                  @map("lead_time_days")
   quantityOnHand Int                   @default(0) @map("quantity_on_hand")
   isActive       Boolean               @default(true) @map("is_active")
   // Drugs and Cosmetics Rules schedule (or NDPS). Null: not controlled. Every stock change of a
   // flagged medicine is written to pharmacy_controlled_register.
   schedule       PharmacyDrugSchedule?
+  // VED class for stock analysis: V vital, E essential, D desirable. Null: not classified.
+  vedClass       String?               @map("ved_class")
+  // Drug master (step 3). All optional.
+  manufacturer     String?
+  brandName        String?                    @map("brand_name")
+  // Salts and strengths as written on the pack, free text; used to find like-for-like substitutes.
+  composition      String?
+  // Units in one pack (a strip of 10 = 10) and how the pack is described.
+  unitsPerPack     Int?                       @map("units_per_pack")
+  packLabel        String?                    @map("pack_label")
+  // EAN or any code printed on the pack; unique in the hospital when set. Scanned at the counter.
+  barcode          String?
+  rackLocation     String?                    @map("rack_location")
+  storageCondition PharmacyStorageCondition?  @map("storage_condition")
+  drugClass        String?                    @map("drug_class")
+  inFormulary      Boolean                    @default(true) @map("in_formulary")
   deletedAt      DateTime?             @map("deleted_at") @db.Timestamptz(3)
   createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -83,10 +104,13 @@ model PharmacyMedicine {
   indentLines         PharmacyIndentLine[]
   registerRows        PharmacyControlledRegister[]
   supplierReturnLines PharmacySupplierReturnLine[]
+  purchaseOrderLines  PharmacyPurchaseOrderLine[]
 
   @@unique([branchId, code])
+  @@unique([hospitalId, barcode])
   @@index([branchId, isActive])
   @@index([hospitalId])
+  @@index([branchId, barcode])
   @@map("pharmacy_medicine")
   @@schema("pharmacy")
 }
@@ -102,6 +126,13 @@ model PharmacyBatch {
   unitCostMinor Int      @default(0) @map("unit_cost_minor")
   mrpMinor      Int      @default(0) @map("mrp_minor")
   purchaseId    String?  @map("purchase_id") @db.Uuid
+  // ACTIVE can be sold; QUARANTINED (held) and RECALLED batches never are.
+  status          PharmacyBatchStatus @default(ACTIVE)
+  statusReason    String?  @map("status_reason")
+  // The store holding the batch. Null means the branch's main store.
+  storeId         String?  @map("store_id") @db.Uuid
+  // Percent off the selling price while the batch is near expiry. The sale flow reads it.
+  markdownPercent Int      @default(0) @map("markdown_percent")
   receivedAt    DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -130,7 +161,19 @@ model PharmacyPurchase {
   supplierInvoiceNumber String?   @map("supplier_invoice_number")
   invoiceDate           DateTime? @map("invoice_date") @db.Date
   receivedAt            DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  // Lines (after discount, with tax) plus freight: what is owed to the supplier.
   totalMinor            Int       @map("total_minor")
+  freightMinor          Int       @default(0) @map("freight_minor")
+  // GST on the lines (already inside totalMinor).
+  taxMinor              Int       @default(0) @map("tax_minor")
+  // The total printed on the supplier's invoice, to check against totalMinor.
+  invoiceTotalMinor     Int?      @map("invoice_total_minor")
+  purchaseOrderId       String?   @map("purchase_order_id") @db.Uuid
+  status                PharmacyPurchaseStatus @default(ACTIVE)
+  reversedAt            DateTime? @map("reversed_at") @db.Timestamptz(3)
+  reversedBy            String?   @map("reversed_by") @db.Uuid
+  reverseReason         String?   @map("reverse_reason")
+  version               Int       @default(1)
   note                  String?
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -156,6 +199,11 @@ model PharmacyPurchaseLine {
   quantity       Int
   unitCostMinor  Int      @map("unit_cost_minor")
   mrpMinor       Int      @default(0) @map("mrp_minor")
+  // Scheme: units given free, received into the same batch. Discount is the line's amount off.
+  freeQuantity   Int      @default(0) @map("free_quantity")
+  discountMinor  Int      @default(0) @map("discount_minor")
+  taxPercent     Int      @default(0) @map("tax_percent")
+  taxMinor       Int      @default(0) @map("tax_minor")
   lineTotalMinor Int      @map("line_total_minor")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -180,6 +228,29 @@ model PharmacySale {
   taxMinor       Int                @map("tax_minor")
   totalMinor     Int                @map("total_minor")
   note           String?
+  // Discount: the whole amount taken off (lines plus the whole-bill part), the whole-bill part
+  // alone, and why. Taken off before GST.
+  discountMinor     Int     @default(0) @map("discount_minor")
+  billDiscountMinor Int     @default(0) @map("bill_discount_minor")
+  discountReason    String? @map("discount_reason")
+  // Rounding to the whole rupee on a counter sale paid at the till (a sale on a bill is not rounded).
+  roundOffMinor     Int     @default(0) @map("round_off_minor")
+  // Cash handed over and change given back, for cash taken at the till.
+  tenderedMinor     Int?    @map("tendered_minor")
+  changeMinor       Int     @default(0) @map("change_minor")
+  // Who prescribed it, as typed or as the visit's doctor had it at the time.
+  prescriberName               String? @map("prescriber_name")
+  prescriberRegistrationNumber String? @map("prescriber_registration_number")
+  // The pharmacist who made the sale, as their staff record had them at the time.
+  pharmacistName               String?   @map("pharmacist_name")
+  pharmacistRegistrationNumber String?   @map("pharmacist_registration_number")
+  // The price list the sale was priced from (null: the general price) and its name at the time.
+  priceListId    String?            @map("price_list_id") @db.Uuid
+  priceListName  String?            @map("price_list_name")
+  cancelReason   String?            @map("cancel_reason")
+  cancelledAt    DateTime?          @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy    String?            @map("cancelled_by") @db.Uuid
+  version        Int                @default(1)
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy      String?            @map("created_by") @db.Uuid
@@ -187,6 +258,7 @@ model PharmacySale {
 
   lines   PharmacySaleLine[]
   returns PharmacyReturn[]
+  payments PharmacySalePayment[]
 
   @@unique([branchId, saleNumber])
   @@index([branchId, createdAt])
@@ -209,8 +281,23 @@ model PharmacySaleLine {
   // Copied from the medicine at sale time, so later edits never change an old invoice.
   hsnCode            String?  @map("hsn_code")
   taxMinor           Int      @default(0) @map("tax_minor")
+  // Taken off this line's value before GST: its own discount, and its share of the whole-bill one.
+  discountMinor          Int  @default(0) @map("discount_minor")
+  billDiscountShareMinor Int  @default(0) @map("bill_discount_share_minor")
+  // The batch's maximum retail price when sold, for the invoice (0: not recorded).
+  mrpMinor           Int      @default(0) @map("mrp_minor")
+  // Where the unit price came from: MEDICINE_PRICE, BATCH_MRP (GST added on top) or BATCH_MRP_INCL_GST
+  // (the MRP already holds GST). Kept so old invoices stay readable if the setting changes.
+  priceSource        String   @default("MEDICINE_PRICE") @map("price_source")
+  // Percent taken off for a near-expiry batch, before discounts.
+  markdownPercent    Int      @default(0) @map("markdown_percent")
+  // A free unit given under a scheme: priced at zero, from the same batch.
+  isScheme           Boolean  @default(false) @map("is_scheme")
+  schemeLabel        String?  @map("scheme_label")
   totalMinor         Int      @map("total_minor")
   substitutionReason String?  @map("substitution_reason")
+  // Why a batch other than the earliest-expiring one was chosen.
+  batchOverrideReason String? @map("batch_override_reason")
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   sale     PharmacySale     @relation(fields: [saleId], references: [id])
@@ -231,6 +318,8 @@ model PharmacyReturn {
   patientId    String?  @map("patient_id") @db.Uuid
   totalMinor   Int      @map("total_minor")
   reason       String
+  // How the refund is paid out at the counter (null: taken off a running bill).
+  refundMode   PharmacyPaymentMode? @map("refund_mode")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy    String?  @map("created_by") @db.Uuid
@@ -460,6 +549,9 @@ model PharmacySupplierReturn {
   creditNoteNumber  String?                      @map("credit_note_number")
   creditedAt        DateTime?                    @map("credited_at") @db.Timestamptz(3)
   creditedBy        String?                      @map("credited_by") @db.Uuid
+  // A purchase return names the GRN it goes against; the debit note is numbered when it is sent.
+  purchaseId        String?                      @map("purchase_id") @db.Uuid
+  debitNoteNumber   String?                      @map("debit_note_number")
   version           Int                          @default(1)
   deletedAt         DateTime?                    @map("deleted_at") @db.Timestamptz(3)
   createdAt         DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -494,5 +586,713 @@ model PharmacySupplierReturnLine {
   @@index([returnId])
   @@index([batchId])
   @@map("pharmacy_supplier_return_line")
+  @@schema("pharmacy")
+}
+
+// ---- Stock control: batch holds and recalls, stores, counts, transfers, near expiry -------------
+
+enum PharmacyBatchStatus {
+  ACTIVE
+  QUARANTINED
+  RECALLED
+
+  @@map("pharmacy_batch_status")
+  @@schema("pharmacy")
+}
+
+enum PharmacyStoreKind {
+  MAIN
+  OPD_COUNTER
+  IPD_STORE
+  OTHER
+
+  @@map("pharmacy_store_kind")
+  @@schema("pharmacy")
+}
+
+enum PharmacyRecallSource {
+  MANUFACTURER
+  REGULATOR
+  INTERNAL
+
+  @@map("pharmacy_recall_source")
+  @@schema("pharmacy")
+}
+
+enum PharmacyStockCountStatus {
+  DRAFT
+  COUNTING
+  SUBMITTED
+  APPROVED
+
+  @@map("pharmacy_stock_count_status")
+  @@schema("pharmacy")
+}
+
+enum PharmacyTransferStatus {
+  REQUESTED
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+
+  @@map("pharmacy_transfer_status")
+  @@schema("pharmacy")
+}
+
+// A place stock is kept: the main store, an OPD counter, a ward store. Batches with no store are in
+// the main store, so a branch works before any store is made.
+model PharmacyStore {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  hospitalId String            @map("hospital_id") @db.Uuid
+  branchId   String            @map("branch_id") @db.Uuid
+  code       String
+  name       String
+  kind       PharmacyStoreKind @default(OTHER)
+  isActive   Boolean           @default(true) @map("is_active")
+  version    Int               @default(1)
+  deletedAt  DateTime?         @map("deleted_at") @db.Timestamptz(3)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?           @map("created_by") @db.Uuid
+  updatedBy  String?           @map("updated_by") @db.Uuid
+
+  @@unique([branchId, code])
+  @@map("pharmacy_store")
+  @@schema("pharmacy")
+}
+
+// A recall of one batch. Medicine and batch are copied so the notice reads the same later.
+model PharmacyRecall {
+  id               String               @id @default(uuid(7)) @db.Uuid
+  hospitalId       String               @map("hospital_id") @db.Uuid
+  branchId         String               @map("branch_id") @db.Uuid
+  recallNumber     String               @map("recall_number")
+  batchId          String               @map("batch_id") @db.Uuid
+  medicineId       String               @map("medicine_id") @db.Uuid
+  medicineName     String               @map("medicine_name")
+  batchNumber      String               @map("batch_number")
+  expiryDate       DateTime             @map("expiry_date") @db.Date
+  source           PharmacyRecallSource
+  reason           String
+  recallDate       DateTime             @map("recall_date") @db.Date
+  noticeText       String?              @map("notice_text")
+  supplierName     String?              @map("supplier_name")
+  quantityAtRecall Int                  @map("quantity_at_recall")
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?              @map("created_by") @db.Uuid
+  updatedBy        String?              @map("updated_by") @db.Uuid
+
+  @@unique([branchId, recallNumber])
+  @@index([batchId])
+  @@map("pharmacy_recall")
+  @@schema("pharmacy")
+}
+
+model PharmacyStockCount {
+  id          String                   @id @default(uuid(7)) @db.Uuid
+  hospitalId  String                   @map("hospital_id") @db.Uuid
+  branchId    String                   @map("branch_id") @db.Uuid
+  countNumber String                   @map("count_number")
+  // Null: the main store.
+  storeId     String?                  @map("store_id") @db.Uuid
+  status      PharmacyStockCountStatus @default(DRAFT)
+  note        String?
+  submittedAt DateTime?                @map("submitted_at") @db.Timestamptz(3)
+  submittedBy String?                  @map("submitted_by") @db.Uuid
+  approvedAt  DateTime?                @map("approved_at") @db.Timestamptz(3)
+  approvedBy  String?                  @map("approved_by") @db.Uuid
+  version     Int                      @default(1)
+  createdAt   DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy   String?                  @map("created_by") @db.Uuid
+  updatedBy   String?                  @map("updated_by") @db.Uuid
+
+  lines PharmacyStockCountLine[]
+
+  @@unique([branchId, countNumber])
+  @@index([branchId, status, createdAt])
+  @@map("pharmacy_stock_count")
+  @@schema("pharmacy")
+}
+
+// One batch on the count sheet, as it stood when the sheet was made.
+model PharmacyStockCountLine {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  hospitalId      String   @map("hospital_id") @db.Uuid
+  branchId        String   @map("branch_id") @db.Uuid
+  countId         String   @map("count_id") @db.Uuid
+  medicineId      String   @map("medicine_id") @db.Uuid
+  batchId         String   @map("batch_id") @db.Uuid
+  medicineName    String   @map("medicine_name")
+  medicineCode    String   @map("medicine_code")
+  batchNumber     String   @map("batch_number")
+  expiryDate      DateTime @map("expiry_date") @db.Date
+  systemQuantity  Int      @map("system_quantity")
+  countedQuantity Int?     @map("counted_quantity")
+  unitCostMinor   Int      @map("unit_cost_minor")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  count PharmacyStockCount @relation(fields: [countId], references: [id])
+
+  @@index([countId])
+  @@map("pharmacy_stock_count_line")
+  @@schema("pharmacy")
+}
+
+model PharmacyTransfer {
+  id             String                 @id @default(uuid(7)) @db.Uuid
+  hospitalId     String                 @map("hospital_id") @db.Uuid
+  branchId       String                 @map("branch_id") @db.Uuid
+  transferNumber String                 @map("transfer_number")
+  // Null: the main store.
+  fromStoreId    String?                @map("from_store_id") @db.Uuid
+  toStoreId      String?                @map("to_store_id") @db.Uuid
+  status         PharmacyTransferStatus @default(REQUESTED)
+  note           String?
+  issuedAt       DateTime?              @map("issued_at") @db.Timestamptz(3)
+  issuedBy       String?                @map("issued_by") @db.Uuid
+  receivedAt     DateTime?              @map("received_at") @db.Timestamptz(3)
+  receivedBy     String?                @map("received_by") @db.Uuid
+  version        Int                    @default(1)
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?                @map("created_by") @db.Uuid
+  updatedBy      String?                @map("updated_by") @db.Uuid
+
+  lines PharmacyTransferLine[]
+
+  @@unique([branchId, transferNumber])
+  @@index([branchId, status, createdAt])
+  @@map("pharmacy_transfer")
+  @@schema("pharmacy")
+}
+
+model PharmacyTransferLine {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  hospitalId   String   @map("hospital_id") @db.Uuid
+  branchId     String   @map("branch_id") @db.Uuid
+  transferId   String   @map("transfer_id") @db.Uuid
+  medicineId   String   @map("medicine_id") @db.Uuid
+  batchId      String   @map("batch_id") @db.Uuid
+  medicineName String   @map("medicine_name")
+  batchNumber  String   @map("batch_number")
+  expiryDate   DateTime @map("expiry_date") @db.Date
+  quantity     Int
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  transfer PharmacyTransfer @relation(fields: [transferId], references: [id])
+
+  @@index([transferId])
+  @@map("pharmacy_transfer_line")
+  @@schema("pharmacy")
+}
+
+// Days before expiry that count as "near expiry", per medicine category. The empty category is the
+// default for any category without its own rule.
+model PharmacyNearExpiryRule {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  hospitalId String   @map("hospital_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  category   String
+  days       Int
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?  @map("created_by") @db.Uuid
+  updatedBy  String?  @map("updated_by") @db.Uuid
+
+  @@unique([branchId, category])
+  @@map("pharmacy_near_expiry_rule")
+  @@schema("pharmacy")
+}
+
+// One row per batch per day it was announced, so the near-expiry alert goes out once a day.
+model PharmacyNearExpiryNotice {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  hospitalId String   @map("hospital_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  batchId    String   @map("batch_id") @db.Uuid
+  day        DateTime @db.Date
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([batchId, day])
+  @@map("pharmacy_near_expiry_notice")
+  @@schema("pharmacy")
+}
+
+// ---- Step 2: counter billing ---------------------------------------------------
+
+enum PharmacyPaymentMode {
+  CASH
+  UPI
+  CARD
+  CHEQUE
+
+  @@map("pharmacy_payment_mode")
+  @@schema("pharmacy")
+}
+
+// One way a counter sale was paid; a split payment has several rows adding up to what was paid.
+model PharmacySalePayment {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  hospitalId  String              @map("hospital_id") @db.Uuid
+  branchId    String              @map("branch_id") @db.Uuid
+  saleId      String              @map("sale_id") @db.Uuid
+  mode        PharmacyPaymentMode
+  amountMinor Int                 @map("amount_minor")
+  // Transaction, card slip or cheque number.
+  reference   String?
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdBy   String?             @map("created_by") @db.Uuid
+
+  sale PharmacySale @relation(fields: [saleId], references: [id])
+
+  @@index([saleId])
+  @@map("pharmacy_sale_payment")
+  @@schema("pharmacy")
+}
+
+// A counter sale set aside to serve the next customer; one user's, gone after a day.
+model PharmacyHeldSale {
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  hospitalId          String   @map("hospital_id") @db.Uuid
+  branchId            String   @map("branch_id") @db.Uuid
+  userId              String   @map("user_id") @db.Uuid
+  label               String
+  patientId           String?  @map("patient_id") @db.Uuid
+  // The sale as keyed in (patient, note, lines with batch, quantity and discount, bill discount).
+  draft               Json
+  expiresAt           DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([branchId, userId, expiresAt])
+  @@map("pharmacy_held_sale")
+  @@schema("pharmacy")
+}
+
+// Counter settings for the hospital: the discount a pharmacist may give without an override, and
+// the terms printed on invoices.
+model PharmacySetting {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  hospitalId         String   @unique @map("hospital_id") @db.Uuid
+  maxDiscountPercent Int      @default(10) @map("max_discount_percent")
+  invoiceTerms       String?  @map("invoice_terms")
+  // Step 3: where the counter takes the price from, whether a batch MRP already holds GST, and the
+  // margin (percent over cost) below which the sale screen warns. 0 switches the warning off.
+  priceSource        PharmacyPriceSource @default(MEDICINE_PRICE) @map("price_source")
+  mrpIncludesGst     Boolean  @default(true) @map("mrp_includes_gst")
+  marginFloorPercent Int      @default(0) @map("margin_floor_percent")
+  version            Int      @default(1)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedBy          String?  @map("updated_by") @db.Uuid
+
+  @@map("pharmacy_setting")
+  @@schema("pharmacy")
+}
+
+// ---- Procurement (step 4) ---------------------------------------------------------------------
+
+enum PharmacyPurchaseStatus {
+  ACTIVE
+  REVERSED
+
+  @@map("pharmacy_purchase_status")
+  @@schema("pharmacy")
+}
+
+enum PharmacyPurchaseOrderStatus {
+  DRAFT
+  APPROVED
+  SENT
+  PARTLY_RECEIVED
+  CLOSED
+  CANCELLED
+
+  @@map("pharmacy_purchase_order_status")
+  @@schema("pharmacy")
+}
+
+enum PharmacySupplierPaymentMode {
+  CASH
+  BANK
+  UPI
+  CHEQUE
+
+  @@map("pharmacy_supplier_payment_mode")
+  @@schema("pharmacy")
+}
+
+// An order to a supplier. Goods received notes link to it and fill receivedQuantity on its lines.
+model PharmacyPurchaseOrder {
+  id           String                      @id @default(uuid(7)) @db.Uuid
+  hospitalId   String                      @map("hospital_id") @db.Uuid
+  branchId     String                      @map("branch_id") @db.Uuid
+  orderNumber  String                      @map("order_number")
+  supplierId   String                      @map("supplier_id") @db.Uuid
+  status       PharmacyPurchaseOrderStatus @default(DRAFT)
+  expectedDate DateTime?                   @map("expected_date") @db.Date
+  note         String?
+  totalMinor   Int                         @map("total_minor")
+  approvedAt   DateTime?                   @map("approved_at") @db.Timestamptz(3)
+  approvedBy   String?                     @map("approved_by") @db.Uuid
+  sentAt       DateTime?                   @map("sent_at") @db.Timestamptz(3)
+  cancelledAt  DateTime?                   @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason String?                     @map("cancel_reason")
+  version      Int                         @default(1)
+  deletedAt    DateTime?                   @map("deleted_at") @db.Timestamptz(3)
+  createdAt    DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?                     @map("created_by") @db.Uuid
+  updatedBy    String?                     @map("updated_by") @db.Uuid
+
+  lines PharmacyPurchaseOrderLine[]
+
+  @@unique([branchId, orderNumber])
+  @@index([branchId, status, createdAt])
+  @@index([supplierId])
+  @@map("pharmacy_purchase_order")
+  @@schema("pharmacy")
+}
+
+model PharmacyPurchaseOrderLine {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  hospitalId        String   @map("hospital_id") @db.Uuid
+  branchId          String   @map("branch_id") @db.Uuid
+  orderId           String   @map("order_id") @db.Uuid
+  medicineId        String   @map("medicine_id") @db.Uuid
+  quantity          Int
+  receivedQuantity  Int      @default(0) @map("received_quantity")
+  expectedRateMinor Int      @map("expected_rate_minor")
+  lineTotalMinor    Int      @map("line_total_minor")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order    PharmacyPurchaseOrder @relation(fields: [orderId], references: [id])
+  medicine PharmacyMedicine      @relation(fields: [medicineId], references: [id])
+
+  @@index([orderId])
+  @@index([medicineId])
+  @@map("pharmacy_purchase_order_line")
+  @@schema("pharmacy")
+}
+
+// A payment to a supplier. Outstanding is what the GRNs add up to, less payments and credited
+// supplier returns; it clears the oldest invoices first (ageing is computed that way).
+model PharmacySupplierPayment {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  hospitalId    String              @map("hospital_id") @db.Uuid
+  branchId      String              @map("branch_id") @db.Uuid
+  paymentNumber String              @map("payment_number")
+  supplierId    String              @map("supplier_id") @db.Uuid
+  purchaseId    String?             @map("purchase_id") @db.Uuid
+  amountMinor   Int                 @map("amount_minor")
+  mode          PharmacySupplierPaymentMode
+  // Cheque number, bank or UPI reference.
+  reference     String?
+  paidOn        DateTime            @map("paid_on") @db.Date
+  note          String?
+  deletedAt     DateTime?           @map("deleted_at") @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?             @map("created_by") @db.Uuid
+  updatedBy     String?             @map("updated_by") @db.Uuid
+
+  @@unique([branchId, paymentNumber])
+  @@index([supplierId, paidOn])
+  @@map("pharmacy_supplier_payment")
+  @@schema("pharmacy")
+}
+
+// ---- Clinical safety: interactions, dose and age limits, counselling, outside prescriptions, balances ----
+
+enum PharmacyInteractionSeverity {
+  MINOR
+  MODERATE
+  MAJOR
+  CONTRAINDICATED
+
+  @@map("pharmacy_interaction_severity")
+  @@schema("pharmacy")
+}
+
+// Two generic names that should not be given together. Edited by the pharmacist; the starter list is
+// only a first draft (see seedStarterInteractions). The pair is stored lower-case and in sorted order.
+model PharmacyInteraction {
+  id         String                      @id @default(uuid(7)) @db.Uuid
+  hospitalId String                      @map("hospital_id") @db.Uuid
+  branchId   String                      @map("branch_id") @db.Uuid
+  genericA   String                      @map("generic_a")
+  genericB   String                      @map("generic_b")
+  severity   PharmacyInteractionSeverity
+  message    String
+  isActive   Boolean                     @default(true) @map("is_active")
+  version    Int                         @default(1)
+  createdAt  DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?                     @map("created_by") @db.Uuid
+  updatedBy  String?                     @map("updated_by") @db.Uuid
+
+  @@unique([branchId, genericA, genericB])
+  @@index([branchId, isActive])
+  @@map("pharmacy_interaction")
+  @@schema("pharmacy")
+}
+
+// Optional safety limits of one medicine, kept apart from the medicine row.
+model PharmacyMedicineSafety {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  hospitalId        String   @map("hospital_id") @db.Uuid
+  branchId          String   @map("branch_id") @db.Uuid
+  medicineId        String   @unique @map("medicine_id") @db.Uuid
+  // Most units (tablets, ml) one patient should take in a day.
+  maxDailyDose      Int?     @map("max_daily_dose")
+  // Pregnancy category A, B, C, D or X.
+  pregnancyCategory String?  @map("pregnancy_category")
+  minAgeYears       Int?     @map("min_age_years")
+  version           Int      @default(1)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?  @map("created_by") @db.Uuid
+  updatedBy         String?  @map("updated_by") @db.Uuid
+
+  @@map("pharmacy_medicine_safety")
+  @@schema("pharmacy")
+}
+
+// What the patient was told about one medicine of a sale; the label prints it.
+model PharmacyCounselling {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  hospitalId String   @map("hospital_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  saleId     String   @map("sale_id") @db.Uuid
+  medicineId String   @map("medicine_id") @db.Uuid
+  howToTake  String?  @map("how_to_take")
+  // BEFORE_FOOD, AFTER_FOOD, WITH_FOOD, EMPTY_STOMACH or ANY_TIME.
+  foodAdvice String?  @map("food_advice")
+  warnings   String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdBy  String?  @map("created_by") @db.Uuid
+
+  @@unique([saleId, medicineId])
+  @@map("pharmacy_counselling")
+  @@schema("pharmacy")
+}
+
+// A prescription written outside the hospital. Kept at least two years (Schedule H): there is no way
+// to delete or change one, and retainUntil says how long.
+model PharmacyExternalPrescription {
+  id                       String   @id @default(uuid(7)) @db.Uuid
+  hospitalId               String   @map("hospital_id") @db.Uuid
+  branchId                 String   @map("branch_id") @db.Uuid
+  patientId                String?  @map("patient_id") @db.Uuid
+  patientName              String   @map("patient_name")
+  doctorName               String   @map("doctor_name")
+  doctorRegistrationNumber String   @map("doctor_registration_number")
+  clinic                   String?
+  prescribedOn             DateTime @map("prescribed_on") @db.Date
+  notes                    String?
+  // Extra fills allowed after the first (the doctor wrote "refill 2 times").
+  refillsAllowed           Int      @default(0) @map("refills_allowed")
+  retainUntil              DateTime @map("retain_until") @db.Date
+  documentKey              String?  @map("document_key")
+  documentName             String?  @map("document_name")
+  documentMimeType         String?  @map("document_mime_type")
+  documentSize             Int?     @map("document_size")
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                String?  @map("created_by") @db.Uuid
+  updatedBy                String?  @map("updated_by") @db.Uuid
+
+  sales PharmacyExternalPrescriptionSale[]
+
+  @@index([branchId, prescribedOn])
+  @@index([patientId])
+  @@map("pharmacy_external_prescription")
+  @@schema("pharmacy")
+}
+
+model PharmacyExternalPrescriptionSale {
+  id                     String   @id @default(uuid(7)) @db.Uuid
+  hospitalId             String   @map("hospital_id") @db.Uuid
+  branchId               String   @map("branch_id") @db.Uuid
+  externalPrescriptionId String   @map("external_prescription_id") @db.Uuid
+  saleId                 String   @unique @map("sale_id") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdBy              String?  @map("created_by") @db.Uuid
+
+  externalPrescription PharmacyExternalPrescription @relation(fields: [externalPrescriptionId], references: [id])
+
+  @@index([externalPrescriptionId])
+  @@map("pharmacy_external_prescription_sale")
+  @@schema("pharmacy")
+}
+
+enum PharmacyPendingItemStatus {
+  OPEN
+  CLOSED
+
+  @@map("pharmacy_pending_item_status")
+  @@schema("pharmacy")
+}
+
+// The balance of a prescription line the pharmacy could only part-fill; the worklist keeps showing it.
+model PharmacyPendingItem {
+  id                 String                    @id @default(uuid(7)) @db.Uuid
+  hospitalId         String                    @map("hospital_id") @db.Uuid
+  branchId           String                    @map("branch_id") @db.Uuid
+  visitId            String                    @map("visit_id") @db.Uuid
+  prescriptionItemId String                    @unique @map("prescription_item_id") @db.Uuid
+  patientId          String                    @map("patient_id") @db.Uuid
+  medicineId         String?                   @map("medicine_id") @db.Uuid
+  medicineName       String                    @map("medicine_name")
+  prescribedQuantity Int                       @map("prescribed_quantity")
+  dispensedQuantity  Int                       @map("dispensed_quantity")
+  status             PharmacyPendingItemStatus @default(OPEN)
+  closedReason       String?                   @map("closed_reason")
+  closedAt           DateTime?                 @map("closed_at") @db.Timestamptz(3)
+  closedBy           String?                   @map("closed_by") @db.Uuid
+  version            Int                       @default(1)
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy          String?                   @map("created_by") @db.Uuid
+  updatedBy          String?                   @map("updated_by") @db.Uuid
+
+  @@index([branchId, status, createdAt])
+  @@index([visitId])
+  @@map("pharmacy_pending_item")
+  @@schema("pharmacy")
+}
+
+// A completed OPD prescription reaching the pharmacy; waiting until its first dispense.
+model PharmacyRxArrival {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  hospitalId    String    @map("hospital_id") @db.Uuid
+  branchId      String    @map("branch_id") @db.Uuid
+  visitId       String    @unique @map("visit_id") @db.Uuid
+  patientId     String    @map("patient_id") @db.Uuid
+  doctorId      String    @map("doctor_id") @db.Uuid
+  medicineCount Int       @map("medicine_count")
+  arrivedAt     DateTime  @default(now()) @map("arrived_at") @db.Timestamptz(3)
+  dispensedAt   DateTime? @map("dispensed_at") @db.Timestamptz(3)
+
+  @@index([branchId, dispensedAt])
+  @@map("pharmacy_rx_arrival")
+  @@schema("pharmacy")
+}
+
+// ---- Drug master and pricing (step 3) ---------------------------------------------------------
+
+enum PharmacyStorageCondition {
+  ROOM
+  COLD_CHAIN_2_8C
+  FREEZER
+  PROTECT_FROM_LIGHT
+
+  @@map("pharmacy_storage_condition")
+  @@schema("pharmacy")
+}
+
+enum PharmacyPriceSource {
+  MEDICINE_PRICE
+  BATCH_MRP
+
+  @@map("pharmacy_price_source")
+  @@schema("pharmacy")
+}
+
+enum PharmacyPriceListKind {
+  GENERAL
+  STAFF
+  INSURANCE
+  CORPORATE
+
+  @@map("pharmacy_price_list_kind")
+  @@schema("pharmacy")
+}
+
+// One change to a medicine's price, GST rate or HSN code: what it was, what it became, who and why.
+model PharmacyPriceChange {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  hospitalId String   @map("hospital_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  medicineId String   @map("medicine_id") @db.Uuid
+  // priceMinor, taxPercent or hsnCode.
+  field      String
+  oldValue   String?  @map("old_value")
+  newValue   String?  @map("new_value")
+  reason     String?
+  changedBy  String?  @map("changed_by") @db.Uuid
+  changedAt  DateTime @default(now()) @map("changed_at") @db.Timestamptz(3)
+
+  @@index([medicineId, changedAt])
+  @@map("pharmacy_price_change")
+  @@schema("pharmacy")
+}
+
+// A named way of pricing a sale: a percentage off the general price, with per-medicine overrides.
+model PharmacyPriceList {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  hospitalId      String                @map("hospital_id") @db.Uuid
+  branchId        String                @map("branch_id") @db.Uuid
+  name            String
+  kind            PharmacyPriceListKind @default(GENERAL)
+  discountPercent Int                   @default(0) @map("discount_percent")
+  isActive        Boolean               @default(true) @map("is_active")
+  deletedAt       DateTime?             @map("deleted_at") @db.Timestamptz(3)
+  version         Int                   @default(1)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy       String?               @map("created_by") @db.Uuid
+  updatedBy       String?               @map("updated_by") @db.Uuid
+
+  items PharmacyPriceListItem[]
+
+  @@unique([branchId, name])
+  @@map("pharmacy_price_list")
+  @@schema("pharmacy")
+}
+
+// A medicine's own price (before GST) or percentage off on a price list; it beats the list's percentage.
+model PharmacyPriceListItem {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  hospitalId      String   @map("hospital_id") @db.Uuid
+  branchId        String   @map("branch_id") @db.Uuid
+  priceListId     String   @map("price_list_id") @db.Uuid
+  medicineId      String   @map("medicine_id") @db.Uuid
+  priceMinor      Int?     @map("price_minor")
+  discountPercent Int?     @map("discount_percent")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy       String?  @map("created_by") @db.Uuid
+  updatedBy       String?  @map("updated_by") @db.Uuid
+
+  priceList PharmacyPriceList @relation(fields: [priceListId], references: [id])
+
+  @@unique([priceListId, medicineId])
+  @@index([medicineId])
+  @@map("pharmacy_price_list_item")
+  @@schema("pharmacy")
+}
+
+// Free goods on the counter: buy `buyQty`, get `freeQty` of the same medicine free, between two dates.
+model PharmacyScheme {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  hospitalId String    @map("hospital_id") @db.Uuid
+  branchId   String    @map("branch_id") @db.Uuid
+  medicineId String    @map("medicine_id") @db.Uuid
+  buyQty     Int       @map("buy_qty")
+  freeQty    Int       @map("free_qty")
+  fromDate   DateTime  @map("from_date") @db.Date
+  toDate     DateTime? @map("to_date") @db.Date
+  isActive   Boolean   @default(true) @map("is_active")
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
+  version    Int       @default(1)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedBy  String?   @map("updated_by") @db.Uuid
+
+  @@index([branchId, medicineId, isActive])
+  @@map("pharmacy_scheme")
   @@schema("pharmacy")
 }

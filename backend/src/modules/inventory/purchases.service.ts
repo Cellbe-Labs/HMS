@@ -13,11 +13,11 @@ import { purchaseOrdersService } from './purchase-orders.service.ts';
 import type { PurchaseResponse, PurchaseSummaryResponse } from './inventory.responses.ts';
 import type { CreatePurchaseInput, CreateSupplierInput, ListPurchasesQuery, ListSuppliersQuery, UpdateSupplierInput } from './inventory.schemas.ts';
 
-const SUPPLIER_FIELDS = ['name', 'contactPerson', 'phone', 'email', 'gstin', 'address', 'city', 'state', 'postalCode', 'paymentTermsDays', 'leadTimeDays', 'notes', 'isActive'] as const;
+const SUPPLIER_FIELDS = ['name', 'contactPerson', 'phone', 'email', 'gstin', 'drugLicenceNumber', 'address', 'city', 'state', 'postalCode', 'paymentTermsDays', 'leadTimeDays', 'notes', 'isActive'] as const;
 
 // Response type Supplier (openapi.yaml).
 export interface SupplierResponse {
-  id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; gstin: string | null;
+  id: string; name: string; contactPerson: string | null; phone: string | null; email: string | null; gstin: string | null; drugLicenceNumber: string | null;
   address: string | null; city: string | null; state: string | null; postalCode: string | null;
   paymentTermsDays: number | null; leadTimeDays: number | null; notes: string | null; isActive: boolean;
   version: number; createdAt: Date; updatedAt: Date;
@@ -30,6 +30,7 @@ const toSupplier = (s: InventorySupplier): SupplierResponse => ({
   phone: s.phone,
   email: s.email,
   gstin: s.gstin,
+  drugLicenceNumber: s.drugLicenceNumber,
   address: s.address,
   city: s.city,
   state: s.state,

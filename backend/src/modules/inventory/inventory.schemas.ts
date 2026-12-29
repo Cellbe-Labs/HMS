@@ -123,6 +123,7 @@ export const createSupplierBody = z.object({
   contactPerson: optionalText(120),
   phone: optionalText(20),
   email: z.email().max(160).nullish().transform((value) => value || null),
+  drugLicenceNumber: z.string().trim().max(200).nullish().transform((value) => value || null),
   gstin: z
     .string()
     .trim()

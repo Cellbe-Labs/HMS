@@ -23,7 +23,7 @@ import { useCreateMedicine, useMedicine, useMedicines, useUpdateMedicine } from 
 import { medicineFormToBody, medicineSchema, type MedicineFormInput, type MedicineValues } from "../schemas/pharmacy-schemas";
 import type { PharmacyMedicineDetail, PharmacyMedicineSummary } from "../types";
 
-const FIELDS = ["code", "name", "genericName", "category", "form", "strength", "unit", "priceMinor", "taxPercent", "hsnCode", "reorderLevel", "schedule"] as const;
+const FIELDS = ["code", "name", "genericName", "category", "form", "strength", "unit", "priceMinor", "taxPercent", "hsnCode", "reorderLevel", "maxLevel", "leadTimeDays", "schedule"] as const;
 
 function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail | null; onClose: () => void }) {
   const create = useCreateMedicine();
@@ -49,6 +49,8 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
       taxPercent: String(medicine?.taxPercent ?? 5),
       hsnCode: medicine?.hsnCode ?? "",
       reorderLevel: String(medicine?.reorderLevel ?? 0),
+      maxLevel: medicine?.maxLevel == null ? "" : String(medicine.maxLevel),
+      leadTimeDays: medicine?.leadTimeDays == null ? "" : String(medicine.leadTimeDays),
       schedule: medicine?.schedule ?? "",
     },
   });
@@ -69,8 +71,8 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
     };
     if (medicine) {
       // The code is fixed once added; everything else can change.
-      const { name, genericName, category, form, strength, unit, priceMinor, taxPercent, hsnCode, reorderLevel, schedule } = body;
-      update.mutate({ id: medicine.id, body: { name, genericName, category, form, strength, unit, priceMinor, taxPercent, hsnCode, reorderLevel, schedule, version: medicine.version } }, done);
+      const { name, genericName, category, form, strength, unit, priceMinor, taxPercent, hsnCode, reorderLevel, maxLevel, leadTimeDays, schedule } = body;
+      update.mutate({ id: medicine.id, body: { name, genericName, category, form, strength, unit, priceMinor, taxPercent, hsnCode, reorderLevel, maxLevel, leadTimeDays, schedule, version: medicine.version } }, done);
     } else {
       create.mutate(body, done);
     }
@@ -117,6 +119,12 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
       </Field>
       <Field label="Reorder at" htmlFor="med-reorder" required hint="Flagged as low stock at or below this." error={errors.reorderLevel?.message}>
         <Input id="med-reorder" inputMode="numeric" className="font-mono" invalid={!!errors.reorderLevel} {...register("reorderLevel")} />
+      </Field>
+      <Field label="Fill up to" htmlFor="med-max" hint="Reorder suggestions order up to this. Blank: twice the reorder level." error={errors.maxLevel?.message}>
+        <Input id="med-max" inputMode="numeric" className="font-mono" invalid={!!errors.maxLevel} {...register("maxLevel")} />
+      </Field>
+      <Field label="Delivery takes (days)" htmlFor="med-lead" error={errors.leadTimeDays?.message}>
+        <Input id="med-lead" inputMode="numeric" className="font-mono" invalid={!!errors.leadTimeDays} {...register("leadTimeDays")} />
       </Field>
       <Field label="Controlled drug schedule" htmlFor="med-schedule" hint="Scheduled medicines are written to the controlled-drug register." error={errors.schedule?.message}>
         <Select id="med-schedule" invalid={!!errors.schedule} {...register("schedule")}>

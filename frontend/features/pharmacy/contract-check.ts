@@ -30,6 +30,15 @@ import type {
   ReturnItemBody,
   SaleBody,
   SaleItemBody,
+  PharmacyPurchaseOrderSummary,
+  PharmacyPurchaseOrderDetail,
+  PharmacyPurchaseOrderLine,
+  PharmacySupplierDetail,
+  PharmacySupplierSummary,
+  PharmacyPayableSummary,
+  PharmacySupplierPayment,
+  PharmacySupplierStatement,
+  PharmacyReorderSuggestion,
 } from "./types";
 
 export const contract: [
@@ -62,5 +71,39 @@ export const contract: [
   SameFields<PharmacyRegisterEntry, ApiSchema<"PharmacyRegisterEntry">>,
   SameFields<PharmacySupplierReturnDetail, ApiSchema<"PharmacySupplierReturnDetail">>,
   SameFields<PharmacySubstitute, ApiSchema<"PharmacySubstitute">>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+  SameFields<PharmacyPurchaseOrderSummary, ApiSchema<"PharmacyPurchaseOrderSummary">>,
+  SameFields<PharmacyPurchaseOrderDetail, ApiSchema<"PharmacyPurchaseOrderDetail">>,
+  SameFields<PharmacyPurchaseOrderLine, ApiSchema<"PharmacyPurchaseOrderLine">>,
+  SameFields<PharmacySupplierDetail, ApiSchema<"PharmacySupplierDetail">>,
+  SameFields<PharmacySupplierSummary, ApiSchema<"PharmacySupplierSummary">>,
+  SameFields<PharmacyPayableSummary, ApiSchema<"PharmacyPayableSummary">>,
+  SameFields<PharmacySupplierPayment, ApiSchema<"PharmacySupplierPayment">>,
+  SameFields<PharmacySupplierStatement, ApiSchema<"PharmacySupplierStatement">>,
+  SameFields<PharmacyReorderSuggestion, ApiSchema<"PharmacyReorderSuggestion">>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
 
+
+// Step 2 (counter billing): kept apart from the list above.
+import type {
+  HoldPharmacySaleInput,
+  PharmacyHeldSale,
+  PharmacyHeldSaleDraft,
+  PharmacyHeldSaleDraftItem,
+  PharmacyReturnNote,
+  PharmacySalePaymentInput,
+  PharmacySalePaymentLine,
+  PharmacySettings,
+  PharmacySettingsInput,
+} from "./types";
+
+export const counterContract: [
+  SameFields<PharmacySalePaymentLine, ApiSchema<"PharmacySalePaymentLine">>,
+  SameFields<PharmacySalePaymentInput, ApiSchema<"PharmacySalePaymentInput">>,
+  SameFields<PharmacySettings, ApiSchema<"PharmacySettings">>,
+  SameFields<PharmacySettingsInput, ApiSchema<"PharmacySettingsInput">>,
+  SameFields<PharmacyHeldSale, ApiSchema<"PharmacyHeldSale">>,
+  SameFields<PharmacyHeldSaleDraft, ApiSchema<"PharmacyHeldSaleDraft">>,
+  SameFields<PharmacyHeldSaleDraftItem, ApiSchema<"PharmacyHeldSaleDraftItem">>,
+  SameFields<HoldPharmacySaleInput, ApiSchema<"HoldPharmacySaleInput">>,
+  SameFields<PharmacyReturnNote, ApiSchema<"PharmacyReturnNote">>,
+] = [true, true, true, true, true, true, true, true, true];

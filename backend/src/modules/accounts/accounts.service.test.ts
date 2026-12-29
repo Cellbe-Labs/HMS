@@ -11,8 +11,7 @@ vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => ne
 vi.mock('../billing/index.ts', () => ({ billingService: { collections: vi.fn(), revenueLines: vi.fn(), creditNoteTotals: vi.fn(async () => []) } }));
 vi.mock('../pharmacy/index.ts', () => ({
   pharmacyService: {
-    counterSalesTotals: vi.fn(async () => ({ salesMinor: 0, salesTaxMinor: 0, returnsMinor: 0, returnsTaxMinor: 0 })),
-    supplierTotals: vi.fn(async () => ({ purchasesMinor: 0, creditsMinor: 0 })),
+    postingDocuments: vi.fn(async () => []),
   },
 }));
 vi.mock('../inventory/index.ts', () => ({ inventoryService: { supplierTotals: vi.fn(async () => ({ purchasesMinor: 0, returnsMinor: 0 })) } }));
@@ -35,6 +34,9 @@ vi.mock('./accounts.repository.ts', () => ({
     findVoucher: vi.fn(),
     markReversed: vi.fn(async () => true),
     findDayEnd: vi.fn(),
+    postedRefs: vi.fn(async () => new Set<string>()),
+    createPostings: vi.fn(),
+    deletePostings: vi.fn(),
   },
 }));
 
@@ -43,6 +45,7 @@ const { billingService } = await import('../billing/index.ts');
 const { auditService } = await import('../../audit/index.ts');
 const { pharmacyService } = await import('../pharmacy/index.ts');
 const { inventoryService } = await import('../inventory/index.ts');
+const { documentEntries } = await import('./accounts.documents.ts');
 const { accountsService, assertBalanced, dayEndEntries, incomeLedgerFor, tallyXml, DEFAULT_GROUPS, SYSTEM_LEDGERS } = await import('./accounts.service.ts');
 
 const ctx = makeCtx(['accounts.read', 'accounts.vouchers.manage', 'accounts.post']);
@@ -205,6 +208,23 @@ describe('day-end posting', () => {
     expect(assertBalanced(lines)).toBe(65000);
   });
 
+  it('posts each pharmacy document against the right ledgers, balanced', () => {
+    const by = (d: Parameters<typeof documentEntries>[1]) => Object.fromEntries(documentEntries(ledgerIds, d).map((l) => [l.ledgerId, l.debitMinor - l.creditMinor]));
+    const base = { id: 'x', number: 'N-1', day: '2026-12-05', taxMinor: 0 };
+    expect(by({ ...base, type: 'PURCHASE', totalMinor: 11800, taxMinor: 1800 })).toEqual({ [ledgerIds.PHARMACY_PURCHASES]: 10000, [ledgerIds.GST_INPUT]: 1800, [ledgerIds.SUPPLIERS_PAYABLE]: -11800 });
+    expect(by({ ...base, type: 'SUPPLIER_CREDIT', totalMinor: 5000 })).toEqual({ [ledgerIds.SUPPLIERS_PAYABLE]: 5000, [ledgerIds.PHARMACY_PURCHASES]: -5000 });
+    expect(by({ ...base, type: 'STOCK_WRITE_OFF', totalMinor: 700 })).toEqual({ [ledgerIds.STOCK_LOSS]: 700, [ledgerIds.PHARMACY_PURCHASES]: -700 });
+    expect(by({ ...base, type: 'SUPPLIER_PAYMENT', totalMinor: 9000, mode: 'UPI' })).toEqual({ [ledgerIds.SUPPLIERS_PAYABLE]: 9000, [ledgerIds.BANK]: -9000 });
+    expect(by({ ...base, type: 'SUPPLIER_PAYMENT', totalMinor: 9000, mode: 'CASH' })).toEqual({ [ledgerIds.SUPPLIERS_PAYABLE]: 9000, [ledgerIds.CASH]: -9000 });
+    expect(by({ ...base, type: 'COUNTER_SALE', totalMinor: 1180, taxMinor: 180 })).toEqual({ [ledgerIds.CASH]: 1180, [ledgerIds.PHARMACY_INCOME]: -1000, [ledgerIds.GST_OUTPUT]: -180 });
+    expect(by({ ...base, type: 'COUNTER_RETURN', totalMinor: 1180, taxMinor: 180 })).toEqual({ [ledgerIds.CASH]: -1180, [ledgerIds.PHARMACY_INCOME]: 1000, [ledgerIds.GST_OUTPUT]: 180 });
+  });
+
+  it('keeps the day-end balanced with input GST and stock loss', () => {
+    const lines = dayEndEntries(ledgerIds, { revenue: [], byMode: [], purchases: { pharmacyMinor: 11800, pharmacyCreditsMinor: 0, pharmacyTaxMinor: 1800, stockLossMinor: 300, storeMinor: 0, storeReturnsMinor: 0 } });
+    expect(assertBalanced(lines)).toBe(11800);
+  });
+
   it('maps the bill heads to income ledgers', () => {
     expect(['PHARMACY', 'INJECTION_IV', 'CONSUMABLE', 'IMPLANT', 'BLOOD', 'DIET', 'ICU', 'LAB_TEST', 'CONSULTATION', 'MISC'].map(incomeLedgerFor)).toEqual([
       'PHARMACY_INCOME',
@@ -222,7 +242,7 @@ describe('day-end posting', () => {
   });
 
   it('adds system ledgers missing from an older chart, renaming a clashing code', async () => {
-    const old = Object.entries(ledgerIds).filter(([k]) => !['CONSUMABLES_INCOME', 'IMPLANTS_INCOME', 'BLOOD_INCOME', 'DIET_INCOME', 'PHARMACY_PURCHASES', 'STORE_PURCHASES'].includes(k));
+    const old = Object.entries(ledgerIds).filter(([k]) => !['CONSUMABLES_INCOME', 'IMPLANTS_INCOME', 'BLOOD_INCOME', 'DIET_INCOME', 'PHARMACY_PURCHASES', 'STORE_PURCHASES', 'GST_INPUT', 'STOCK_LOSS'].includes(k));
     vi.mocked(repo.systemLedgers).mockResolvedValue(old.map(([systemKey, id]) => ({ id, systemKey })) as never);
     vi.mocked(repo.groups).mockResolvedValue(DEFAULT_GROUPS.filter((g) => g.code !== 'PURCHASES').map((g) => ({ id: `g-${g.code}`, code: g.code })));
     vi.mocked(repo.findLedgerByCode).mockImplementation(async (_b, code) => (code === 'DIET-INC' ? ({ id: 'own' } as never) : null));
@@ -237,13 +257,15 @@ describe('day-end posting', () => {
       ['DIET_INCOME', 'DIET-INC-SYS', 'g-INCOME'],
       ['PHARMACY_PURCHASES', 'PHARM-PUR', 'g-new'],
       ['STORE_PURCHASES', 'STORE-PUR', 'g-new'],
+      ['GST_INPUT', 'GST-IN', 'g-DUTIES'],
+      ['STOCK_LOSS', 'STOCK-LOSS', 'g-EXPENSES'],
     ]);
   });
 
   it('day-end reads credit notes, counter sales and goods received for the day', async () => {
     vi.mocked(billingService.collections).mockResolvedValue({ date: '2026-12-05', byMode: [], receivedMinor: 0, refundedMinor: 0, netMinor: 0 });
     vi.mocked(billingService.revenueLines).mockResolvedValue([]);
-    vi.mocked(pharmacyService.counterSalesTotals).mockResolvedValueOnce({ salesMinor: 5000, salesTaxMinor: 0, returnsMinor: 0, returnsTaxMinor: 0 });
+    vi.mocked(pharmacyService.postingDocuments).mockResolvedValueOnce([{ type: 'COUNTER_SALE', id: 'd1', number: 'SAL-1', day: '2026-12-05', at: '', totalMinor: 5000, taxMinor: 0 }]);
     vi.mocked(inventoryService.supplierTotals).mockResolvedValueOnce({ purchasesMinor: 30000, returnsMinor: 0 });
     vi.mocked(repo.findDayEnd).mockResolvedValue(null);
     vi.mocked(repo.ledgersByIds).mockResolvedValue([]);
@@ -251,6 +273,23 @@ describe('day-end posting', () => {
     expect(p).toMatchObject({ counterSalesMinor: 5000, purchasesMinor: 30000, creditedMinor: 0 });
     expect(p.lines).toHaveLength(4);
     expect(inventoryService.supplierTotals).toHaveBeenCalledWith(ctx, { start: new Date('2026-12-04T18:30:00Z'), end: new Date('2026-12-05T18:30:00Z') });
+  });
+
+  it('leaves out pharmacy documents already posted one by one', async () => {
+    vi.mocked(billingService.collections).mockResolvedValue({ date: '2026-12-05', byMode: [], receivedMinor: 0, refundedMinor: 0, netMinor: 0 });
+    vi.mocked(billingService.revenueLines).mockResolvedValue([]);
+    vi.mocked(pharmacyService.postingDocuments).mockResolvedValueOnce([
+      { type: 'COUNTER_SALE', id: 'd1', number: 'SAL-1', day: '2026-12-05', at: '', totalMinor: 5000, taxMinor: 0 },
+      { type: 'PURCHASE', id: 'd2', number: 'GRN-1', day: '2026-12-05', at: '', totalMinor: 11800, taxMinor: 1800 },
+    ]);
+    vi.mocked(repo.postedRefs).mockResolvedValueOnce(new Set(['PHARMACY_COUNTER_SALE:d1']));
+    vi.mocked(repo.findDayEnd).mockResolvedValue(null);
+    vi.mocked(repo.ledgersByIds).mockResolvedValue([]);
+    const p = await accountsService.dayEndPreview(ctx, '2026-12-05');
+    expect(p.counterSalesMinor).toBe(0);
+    expect(p.purchasesMinor).toBe(11800);
+    // purchases 10000 + GST input 1800 against suppliers payable 11800
+    expect(p.lines).toHaveLength(3);
   });
 
   it('posts the day once', async () => {

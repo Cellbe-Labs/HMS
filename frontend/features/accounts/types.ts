@@ -58,7 +58,7 @@ export interface AccountVoucher {
   narration: string;
   totalMinor: number;
   status: "POSTED" | "REVERSED";
-  source: "MANUAL" | "DAY_END" | "REVERSAL";
+  source: "MANUAL" | "DAY_END" | "REVERSAL" | "DOCUMENT";
   dayEndDate: string | null;
   reversalOf: VoucherRef | null;
   reversedBy: VoucherRef | null;
@@ -125,3 +125,39 @@ export interface VouchersQuery {
   from?: string;
   to?: string;
 }
+
+export type PharmacyDocumentType = "COUNTER_SALE" | "COUNTER_RETURN" | "PURCHASE" | "SUPPLIER_CREDIT" | "STOCK_WRITE_OFF";
+
+export interface PharmacyPostingRow {
+  type: PharmacyDocumentType;
+  documentId: string;
+  documentNumber: string;
+  day: string;
+  totalMinor: number;
+  taxMinor: number;
+  status: "POSTED" | "PENDING";
+  voucher: { id: string; voucherNumber: string; source: "MANUAL" | "DAY_END" | "REVERSAL" | "DOCUMENT" } | null;
+}
+
+export interface PharmacyPostingStatus {
+  from: string;
+  to: string;
+  postedCount: number;
+  pendingCount: number;
+  pendingMinor: number;
+  rows: PharmacyPostingRow[];
+}
+
+export interface PostPendingResult {
+  postedCount: number;
+  postedMinor: number;
+  remainingCount: number;
+}
+
+export const DOCUMENT_LABELS: Record<PharmacyDocumentType, string> = {
+  COUNTER_SALE: "Counter sale",
+  COUNTER_RETURN: "Counter sale return",
+  PURCHASE: "Medicines received",
+  SUPPLIER_CREDIT: "Supplier credit",
+  STOCK_WRITE_OFF: "Stock written off",
+};

@@ -382,6 +382,7 @@ export const opdService = {
           hospitalId: ctx.user.hospitalId,
           // Service ids, not opd_order ids: Lab matches them against lab_test.service_id.
           serviceIds: before.orders.map((o) => o.serviceId),
+          medicineCount: before.medicines.length,
         },
         tx,
       );
@@ -458,6 +459,13 @@ export const opdService = {
     );
   },
 
+  // visitId -> the visit's doctor, for pharmacy reports.
+  async doctorsForVisits(ctx: AuthedContext, visitIds: string[]) {
+    const unique = [...new Set(visitIds)];
+    const rows = unique.length > 0 ? await repo.doctorsForVisits(ctx.user.branchId, unique) : [];
+    return new Map(rows.map((r) => [r.id, r.doctorId] as const));
+  },
+
   // billId -> the visit's doctor, for bills made from OPD visits.
   async doctorsForBills(ctx: AuthedContext, billIds: string[]) {
     const unique = [...new Set(billIds)];
@@ -471,6 +479,11 @@ export const opdService = {
     query: { doctorId?: string; date?: string; search?: string; page: number; pageSize: number },
   ) {
     return repo.listCompletedVisitsWithPrescriptions(ctx.user.branchId, query);
+  },
+
+  // For pharmacy safety checks: the medicines a patient was prescribed since a date, by completed visits.
+  async recentPrescribedMedicines(ctx: AuthedContext, patientId: string, since: Date) {
+    return repo.recentPrescribedMedicines(ctx.user.branchId, patientId, since);
   },
 
   async findCompletedVisit(ctx: AuthedContext, visitId: string) {
