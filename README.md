@@ -6,6 +6,7 @@ It is built in phases. Each phase ends with something staff can use. See [Build 
 
 ## How it is built
 
+
 | Part | Technology |
 | --- | --- |
 | Web app (`frontend/`) | Next.js 16 (App Router), React 19, Tailwind CSS 4 (Sass only for animated components), Framer Motion and GSAP, TanStack Query, React Hook Form + Zod |
