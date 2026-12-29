@@ -35,7 +35,7 @@ describe("FrontdeskHomePage", () => {
     expect(screen.getByText("Waiting").parentElement?.parentElement).toHaveTextContent("2");
     expect(screen.getByRole("link", { name: /Today's queue/ })).toHaveAttribute("href", "/appointments");
     expect(screen.queryByRole("link", { name: /Find patient/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/^Doctors on \d{4}-\d{2}-\d{2}$/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Doctors on /)).not.toBeInTheDocument();
   });
 
   it("hides quick actions the role cannot use", () => {

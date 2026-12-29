@@ -3,7 +3,7 @@
 import { AlertTriangle, BedDouble, BadgeCheck, CalendarPlus, ConciergeBell, ListOrdered, PhoneCall, UserPlus, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { DoctorsTodayList, useAppointments, useAppointmentSummary } from "@/features/appointments";
+import { useAppointments, useAppointmentSummary } from "@/features/appointments";
 import { FindPatientButton } from "@/features/patients";
 import { buttonClass } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
@@ -67,7 +67,6 @@ export function FrontdeskHomePage() {
             <StatCard label="Seen" loading={counts.isPending} value={counts.data?.completed ?? 0} meta="Visit completed" />
             <StatCard label="Did not come" loading={counts.isPending} value={counts.data?.noShow ?? 0} meta="Marked no-show" />
           </section>
-          {today && <DoctorsTodayList date={today} />}
           <Card title="Needs action" description="Booked today and not yet checked in">
             {all.isError ? (
               <p className="text-ink-muted">Appointments could not load. {all.error.message}</p>

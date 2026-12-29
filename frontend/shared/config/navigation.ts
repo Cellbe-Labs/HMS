@@ -135,6 +135,7 @@ export const NAVIGATION: NavGroup[] = [
     label: "Front desk",
     items: [
       { href: "/frontdesk", label: "Desk home", icon: Home, description: "Today's counts and the jobs reception does most", permission: "appointments.read" },
+      { href: "/frontdesk/doctors", label: "Doctors available", icon: Stethoscope, description: "Which doctors are in now, their OPD hours and how many are booked", permission: "appointments.read" },
       { href: "/frontdesk/enquiry", label: "Enquiry desk", icon: ConciergeBell, description: "Free beds, doctors on duty and where an admitted patient is", permission: "frontdesk.enquiry.read" },
       { href: "/crm", label: "Caller enquiries", icon: PhoneCall, description: "Log walk-in and phone enquiries and see where each one stands", permission: "crm.enquiries.manage" },
       { href: "/crm/tasks", label: "Call-backs", icon: ListTodo, description: "Call-backs due today and overdue", permission: "crm.enquiries.manage" },
