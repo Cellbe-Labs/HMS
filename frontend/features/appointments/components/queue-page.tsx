@@ -3,6 +3,7 @@
 import { CalendarPlus, Megaphone, MonitorPlay } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { useOwnDoctor } from "@/features/staff";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { Combobox } from "@/shared/components/combobox";
@@ -22,6 +23,9 @@ import { DOCTOR_PRESENCE } from "./doctor-presence-pill";
 import { MyOpdCard } from "./opd-session-controls";
 import { OPD_SESSION } from "./opd-session-pill";
 
+// The filter value for "All doctors": an empty value means "not chosen yet", which a doctor reads as "mine".
+const ALL_DOCTORS = "all";
+
 const noSubscribe = () => () => {};
 const dayFromUrl = () => new URLSearchParams(window.location.search).get("date") ?? "";
 
@@ -34,21 +38,37 @@ export function QueuePage() {
   const canDisplay = usePermission("appointments.queue.display");
   const callNext = useCallNext();
   // Today and ?date= are only known in the browser (Cache Components keep render free of them).
-  const today = useSyncExternalStore(noSubscribe, () => todayIn(hospital.timezone), () => "");
+  const today = useSyncExternalStore(
+    noSubscribe,
+    () => todayIn(hospital.timezone),
+    () => "",
+  );
   const linked = useSyncExternalStore(noSubscribe, dayFromUrl, () => "");
   const queue = useListState({ pageSize: 50, filters: { date: "", doctorId: "", status: "" } });
-  const { doctorId, status } = queue.filters;
+  const { status } = queue.filters;
+  // A doctor's login opens on their own queue; they pick "All doctors" or a colleague to see more.
+  // The front desk (which can book) keeps seeing everyone.
+  const own = useOwnDoctor(canConsult && !canBook);
+  const chosen = queue.filters.doctorId || own.doctorId || "";
+  const doctorId = chosen === ALL_DOCTORS ? "" : chosen;
   const date = queue.filters.date || linked || today;
   const isToday = date === today;
   const doctors = useDoctorDays(date, undefined, { live: isToday });
   const canRunOwn = usePermission("appointments.session.run");
   const list = useAppointments(
     { page: queue.page, pageSize: 50, date, doctorId: doctorId || undefined, status: (status || undefined) as AppointmentStatus | undefined },
-    { live: isToday, enabled: date !== "" },
+    { live: isToday, enabled: date !== "" && !own.isPending },
   );
-  const summary = useAppointmentSummary({ date, doctorId: doctorId || undefined }, { live: isToday, enabled: date !== "" });
+  const summary = useAppointmentSummary({ date, doctorId: doctorId || undefined }, { live: isToday, enabled: date !== "" && !own.isPending });
   const counts: Record<string, number> = summary.data
-    ? { BOOKED: summary.data.booked, CHECKED_IN: summary.data.checkedIn, IN_CONSULTATION: summary.data.inConsultation, COMPLETED: summary.data.completed, NO_SHOW: summary.data.noShow, CANCELLED: summary.data.cancelled }
+    ? {
+        BOOKED: summary.data.booked,
+        CHECKED_IN: summary.data.checkedIn,
+        IN_CONSULTATION: summary.data.inConsultation,
+        COMPLETED: summary.data.completed,
+        NO_SHOW: summary.data.noShow,
+        CANCELLED: summary.data.cancelled,
+      }
     : {};
   const count = (s: AppointmentStatus) => counts[s] ?? 0;
 
@@ -104,24 +124,19 @@ export function QueuePage() {
         toolbar={
           <>
             <Field label="Day" htmlFor="queue-date">
-              <DatePicker
-                id="queue-date"
-                className="max-w-48"
-                value={date}
-                onChange={(e) => queue.setFilter("date", e.target.value)}
-              />
+              <DatePicker id="queue-date" className="max-w-48" value={date} onChange={(e) => queue.setFilter("date", e.target.value)} />
             </Field>
             <Field label="Doctor" htmlFor="queue-doctor">
               <Combobox
                 id="queue-doctor"
                 className="max-w-64"
-                value={doctorId}
+                value={chosen}
                 onChange={(v) => queue.setFilter("doctorId", v)}
                 loading={doctors.isPending}
                 placeholder="All doctors"
                 emptyMessage="No doctor matches."
                 options={[
-                  { value: "", label: "All doctors" },
+                  { value: ALL_DOCTORS, label: "All doctors" },
                   ...(doctors.data ?? []).map((d) => ({
                     value: d.id,
                     label: d.fullName,
@@ -138,12 +153,7 @@ export function QueuePage() {
               />
             </Field>
             <Field label="Status" htmlFor="queue-status">
-              <Select
-                id="queue-status"
-                className="max-w-44"
-                value={status}
-                onChange={(e) => queue.setFilter("status", e.target.value)}
-              >
+              <Select id="queue-status" className="max-w-44" value={status} onChange={(e) => queue.setFilter("status", e.target.value)}>
                 <option value="">Any status</option>
                 {APPOINTMENT_STATUSES.map((s) => (
                   <option key={s} value={s}>

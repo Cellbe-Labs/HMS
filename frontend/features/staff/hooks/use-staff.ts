@@ -3,6 +3,7 @@
 import { ApiError } from "@/shared/lib/api-client";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
+import { useSessionInfo } from "@/shared/lib/session-context";
 import { staffApi } from "../api/staff-api";
 import type { StaffValues } from "../schemas/staff-schemas";
 import type { ScheduleSession, StaffProfile, StaffQuery, VisitType } from "../types";
@@ -16,7 +17,12 @@ export const staffKeys = {
 };
 
 export function useStaffList(query: StaffQuery, options: { enabled?: boolean } = {}) {
-  return useQuery({ queryKey: staffKeys.list(query), queryFn: () => staffApi.list(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
+  return useQuery({
+    queryKey: staffKeys.list(query),
+    queryFn: () => staffApi.list(query),
+    placeholderData: keepPreviousData,
+    enabled: options.enabled ?? true,
+  });
 }
 
 // The staff member who uses a login; a 404 means the login is not linked (no retry, no error screen).
@@ -85,4 +91,12 @@ export function useAddLeave(id: string) {
 
 export function useCancelLeave(id: string) {
   return useStaffMutation((leaveId: string) => staffApi.cancelLeave(id, leaveId));
+}
+
+// The logged-in doctor's own staff id, so doctor screens can open on "my" queue or visits and let
+// the doctor choose others. Undefined when the login is not a doctor or is not linked to a staff record.
+export function useOwnDoctor(enabled: boolean) {
+  const { userId } = useSessionInfo();
+  const staff = useStaffByUser(userId, enabled);
+  return { doctorId: enabled ? staff.data?.id : undefined, isPending: enabled && staff.isPending };
 }
