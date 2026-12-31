@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { Button } from "@/shared/components/button";
+import { Button, buttonClass } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
@@ -14,6 +15,7 @@ import { useBatches } from "../hooks/use-pharmacy";
 import type { BatchesQuery, PharmacyBatchSummary } from "../types";
 import { AdjustStockDialog } from "./adjust-stock-dialog";
 import { BatchStatus } from "./batch-status";
+import { StoreSelect } from "./store-select";
 
 const SHOW: Record<string, Pick<BatchesQuery, "inStock" | "expired" | "expiringDays">> = {
   stock: { inStock: true },
@@ -27,12 +29,13 @@ export function BatchesPage() {
   const { hospital } = useSessionInfo();
   const canAdjust = usePermission("pharmacy.stock.adjust");
   const [adjusting, setAdjusting] = useState<PharmacyBatchSummary | null>(null);
-  const list = useListState({ filters: { show: "stock" } });
+  const list = useListState({ filters: { show: "stock", store: "" } });
   const batches = useBatches({
     page: list.query.page,
     pageSize: list.query.pageSize,
     search: list.query.search,
     ...SHOW[list.filters.show],
+    storeId: list.filters.store || undefined,
   });
 
   const columns: Column<PharmacyBatchSummary>[] = [
@@ -78,19 +81,22 @@ export function BatchesPage() {
       ),
     },
     { key: "status", header: "Status", cell: (b) => <BatchStatus batch={b} /> },
-    ...(canAdjust
-      ? [
-          {
-            key: "actions",
-            header: "",
-            cell: (b: PharmacyBatchSummary) => (
-              <Button variant="ghost" size="sm" onClick={() => setAdjusting(b)}>
-                Adjust
-              </Button>
-            ),
-          } satisfies Column<PharmacyBatchSummary>,
-        ]
-      : []),
+    {
+      key: "actions",
+      header: "",
+      cell: (b: PharmacyBatchSummary) => (
+        <div className="flex justify-end gap-1">
+          <Link href={`/pharmacy/batches/${b.id}/label`} className={buttonClass("ghost", "sm")}>
+            Print label
+          </Link>
+          {canAdjust && (
+            <Button variant="ghost" size="sm" onClick={() => setAdjusting(b)}>
+              Adjust
+            </Button>
+          )}
+        </div>
+      ),
+    } satisfies Column<PharmacyBatchSummary>,
   ];
 
   return (
@@ -132,6 +138,7 @@ export function BatchesPage() {
               <option value="expired">Expired</option>
               <option value="all">All batches</option>
             </Select>
+            <StoreSelect id="batch-store" label="Which store" className="max-w-56" value={list.filters.store} onChange={(v) => list.setFilter("store", v)} emptyLabel="All stores" />
           </>
         }
       />

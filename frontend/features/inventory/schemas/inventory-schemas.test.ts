@@ -22,6 +22,7 @@ const emptySupplier = {
   phone: "",
   email: "",
   gstin: "",
+  drugLicenceNumber: "",
   address: "",
   city: "",
   state: "",

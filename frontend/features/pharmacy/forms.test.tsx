@@ -20,6 +20,9 @@ const sentReturn: PharmacySupplierReturnDetail = {
   supplierId: "sup-1",
   supplierName: "MedSupply Traders",
   status: "SENT",
+  purchaseId: null,
+  purchaseNumber: null,
+  debitNoteNumber: null,
   reason: "Expired",
   totalMinor: 5000,
   creditAmountMinor: null,
@@ -118,7 +121,7 @@ describe("NewSalePage", () => {
     await user.click(await screen.findByRole("option", { name: /Paracetamol 500mg/ }));
     await screen.findByRole("option", { name: /B-2026-02/ });
     await user.selectOptions(screen.getByLabelText(/^Batch/), "batch-2");
-    await user.click(screen.getByRole("button", { name: "Record sale" }));
+    await user.click(screen.getByRole("button", { name: /Record sale|Take payment/ }));
     expect(await screen.findByText("Too many for one sale")).toBeInTheDocument();
     expect(screen.queryByText("Check the form")).not.toBeInTheDocument();
   });

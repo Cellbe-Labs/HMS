@@ -22,7 +22,12 @@ export function PurchasesPage() {
   const columns: Column<PharmacyPurchaseSummary>[] = [
     { key: "grn", header: "GRN", cell: (p) => <span className="font-mono">{p.purchaseNumber}</span> },
     { key: "at", header: "Received", cell: (p) => <span className="font-mono text-label whitespace-nowrap">{formatDateTime(p.receivedAt, hospital.timezone)}</span> },
-    { key: "supplier", header: "Supplier", cell: (p) => p.supplierName },
+    { key: "supplier", header: "Supplier", cell: (p) => (
+      <span>
+        {p.supplierName}
+        {p.supplierDrugLicenceNumber && <span className="block font-mono text-label text-ink-muted">DL {p.supplierDrugLicenceNumber}</span>}
+      </span>
+    ) },
     {
       key: "invoice",
       header: "Supplier invoice",
@@ -58,6 +63,7 @@ export function PurchasesPage() {
         columns={columns}
         rows={purchases.data?.data}
         rowKey={(p) => p.id}
+        rowHref={(p) => `/pharmacy/purchases/${p.id}`}
         loading={purchases.isPending}
         busy={purchases.isPlaceholderData}
         error={purchases.error?.message}

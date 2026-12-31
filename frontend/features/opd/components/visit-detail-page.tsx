@@ -18,7 +18,7 @@ import { DatePicker } from "@/shared/components/date-picker";
 import { PageSkeleton } from "@/shared/components/skeleton";
 import { StatusPill } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
-import { formatDay, formatDateTime } from "@/shared/lib/format";
+import { addDaysTo, daysBetween, formatDay, formatDateTime, todayIn, weekdayOf } from "@/shared/lib/format";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
@@ -231,6 +231,8 @@ function CompletedVisitView({
   );
 }
 
+const FOLLOW_UP_DAYS = [3, 7, 10, 15, 30];
+
 // Active consultation editor form
 export function VisitDetailPage({ visitId }: { visitId: string }) {
   const router = useRouter();
@@ -297,6 +299,12 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
       : undefined,
   });
 
+  // "Visit after 10 days": the follow-up date is that many days from today in the hospital's time zone.
+  const setFollowUpIn = (days: number) => {
+    if (!Number.isInteger(days) || days < 1) return;
+    setValue("followUpDate", addDaysTo(todayIn(hospital.timezone), days), { shouldDirty: true });
+  };
+
   const medicinesField = useFieldArray({ control, name: "medicines" });
   const ordersField = useFieldArray({ control, name: "orders" });
 
@@ -304,6 +312,8 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
   const watchedDiagnosis = useWatch({ control, name: "diagnosis" }) ?? "";
   const watchedIcd10 = useWatch({ control, name: "icd10Code" }) ?? "";
   const watchedAdvice = useWatch({ control, name: "advice" }) ?? "";
+  const watchedFollowUp = useWatch({ control, name: "followUpDate" }) ?? "";
+  const daysUntilFollowUp = watchedFollowUp ? daysBetween(todayIn(hospital.timezone), watchedFollowUp) : null;
   const watchedOrders = useWatch({ control, name: "orders" }) ?? [];
   const watchedMedicines = useWatch({ control, name: "medicines" }) ?? [];
   const existingServiceIds = new Set(watchedOrders.map((o) => o.serviceId));
@@ -849,10 +859,34 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
               <Field label="Follow-up date (optional)" htmlFor="opd-follow-up">
                 <DatePicker
                   id="opd-follow-up"
-                  className="w-48 font-mono"
+                  className="max-w-xs font-mono"
+                  min={todayIn(hospital.timezone)}
                   {...register("followUpDate")}
                 />
               </Field>
+              <div role="group" aria-label="Follow-up after" className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  {FOLLOW_UP_DAYS.map((n) => {
+                    const on = daysUntilFollowUp === n;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setFollowUpIn(n)}
+                        className={`h-9 rounded-pill border px-3.5 text-body font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-focus ${on ? "border-primary bg-primary text-on-primary" : "border-border-strong bg-surface text-ink hover:border-primary hover:bg-primary-soft"}`}
+                      >
+                        {n} days
+                      </button>
+                    );
+                  })}
+                </div>
+                <p aria-live="polite" className="min-h-5 text-label font-medium text-ink">
+                  {watchedFollowUp
+                    ? `Come back on ${weekdayOf(watchedFollowUp)}, ${formatDay(watchedFollowUp)}${daysUntilFollowUp !== null && daysUntilFollowUp > 0 ? `, in ${daysUntilFollowUp} ${daysUntilFollowUp === 1 ? "day" : "days"}` : ""}.`
+                    : "Pick a date, or choose how many days from today."}
+                </p>
+              </div>
             </div>
           </Card>
 
@@ -924,6 +958,7 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
                           <DoctorPicker
                             id="opd-ref-doc"
                             excludeId={visit.doctor.id}
+                            includeInactive
                             selectedLabel={visit.referredToDoctor?.name ?? undefined}
                             placeholder="None. Type a doctor to refer"
                             {...field}

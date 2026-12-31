@@ -36,6 +36,8 @@ export const mockMedicineSummary: PharmacyMedicineSummary = {
   taxPercent: 5,
   hsnCode: "3004",
   reorderLevel: 20,
+  maxLevel: null,
+  leadTimeDays: null,
   quantityOnHand: 150,
   isActive: true,
   batchesCount: 2,
@@ -81,6 +83,8 @@ export const mockBatchSummary: PharmacyBatchSummary = {
   unitCostMinor: 1200,
   mrpMinor: 2500,
   receivedAt: "2026-09-01T04:30:00.000Z",
+  status: "ACTIVE",
+  markdownPercent: 0,
   isExpired: false,
   isNearExpiry: false,
 };
@@ -94,6 +98,7 @@ export const mockPurchaseSummary: PharmacyPurchaseSummary = {
   invoiceDate: "2026-10-15",
   receivedAt: "2026-10-16T05:00:00.000Z",
   totalMinor: 1500000,
+  status: "ACTIVE",
   lineCount: 3,
 };
 
@@ -123,6 +128,8 @@ export const mockPrescriptionDetail: PharmacyPrescriptionDetail = {
   doctorName: "Dr Meera Iyer",
   completedAt: "2026-10-21T09:30:00.000Z",
   diagnosis: "Viral Upper Respiratory Infection",
+  refillsUsed: 0,
+  refillsAllowed: 2,
   items: [
     {
       id: "item-1",
@@ -169,6 +176,23 @@ export const mockSaleDetail: PharmacySaleDetail = {
   ...mockSaleSummary,
   note: "Dispensed against OPD-000042",
   billNumber: "BILL-26-27-00042",
+  patientPhone: null,
+  patientAddress: null,
+  version: 1,
+  cgstMinor: 313,
+  sgstMinor: 312,
+  discountMinor: 0,
+  billDiscountMinor: 0,
+  discountReason: null,
+  roundOffMinor: 0,
+  payableMinor: 13125,
+  tenderedMinor: null,
+  changeMinor: 0,
+  payments: [],
+  prescriberName: null,
+  prescriberRegistrationNumber: null,
+  cashierName: null,
+  terms: null,
   lines: [
     {
       id: "sl-1",
@@ -183,8 +207,14 @@ export const mockSaleDetail: PharmacySaleDetail = {
       taxPercent: 5,
       hsnCode: "3004",
       taxMinor: 625,
+      cgstMinor: 313,
+      sgstMinor: 312,
       totalMinor: 13125,
       substitutionReason: null,
+      discountMinor: 0,
+      mrpMinor: 2500,
+      dosage: null,
+      instructions: null,
     },
   ],
 };
@@ -294,3 +324,43 @@ export const mockIndentMedicines: PharmacyIndentMedicine[] = [
   { id: "med-1", code: "PCM500", name: "Paracetamol 500mg", genericName: "Paracetamol", form: "Tablet", strength: "500 mg", unit: "tab", quantityOnHand: 120 },
   { id: "med-3", code: "AMOX250", name: "Amoxicillin 250mg", genericName: "Amoxicillin (Penicillin)", form: "Capsule", strength: "250 mg", unit: "cap", quantityOnHand: 40 },
 ];
+
+// ---- Step 3: medicine master and pricing ----
+import type { PharmacyBarcodeLookup, PharmacyMedicineImportResult, PharmacyPriceList, PharmacyScheme } from "./types";
+
+export const mockPriceList: PharmacyPriceList = { id: "pl-1", name: "Staff rate", kind: "STAFF", discountPercent: 10, isActive: true, itemCount: 2, version: 1 };
+
+export const mockScheme: PharmacyScheme = {
+  id: "sch-1",
+  medicineId: "med-1",
+  medicineCode: "PARACET500",
+  medicineName: "Paracetamol 500mg",
+  buyQty: 10,
+  freeQty: 1,
+  fromDate: "2026-12-01",
+  toDate: null,
+  isActive: true,
+  version: 1,
+};
+
+export const mockBarcodeLookup: PharmacyBarcodeLookup = {
+  matches: [
+    {
+      matchedBy: "BARCODE",
+      medicine: { ...mockMedicineSummary, barcode: "8901234567890", inFormulary: true },
+      batches: [{ id: "batch-1", batchNumber: "B-2026-01", expiryDate: "2027-08-31", quantity: 100, mrpMinor: 2500, status: "ACTIVE", markdownPercent: 0, isExpired: false, isNearExpiry: false }],
+    },
+  ],
+};
+
+export const mockImportResult: PharmacyMedicineImportResult = {
+  dryRun: true,
+  total: 2,
+  valid: 1,
+  created: 0,
+  failed: 1,
+  rows: [
+    { row: 2, code: "AMOX250", name: "Amoxicillin 250mg", status: "OK", errors: [] },
+    { row: 3, code: "PARACET500", name: "Paracetamol 500mg", status: "ERROR", errors: ["Code PARACET500 is already used"] },
+  ],
+};

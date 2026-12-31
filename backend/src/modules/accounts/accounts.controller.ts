@@ -8,14 +8,24 @@ import {
   dayEndBody,
   idParams,
   listVouchersQuery,
+  pharmacyPostingsQuery,
   rangeQuery,
   reverseBody,
   trialBalanceQuery,
   updateLedgerBody,
 } from './accounts.schemas.ts';
+import { accountsPharmacyService as pharmacy } from './accounts.pharmacy.service.ts';
 import { accountsService as s } from './accounts.service.ts';
 
 export const accountsController = {
+  pharmacyPostings: validate({ query: pharmacyPostingsQuery }, async (req, res) => {
+    res.json({ data: await pharmacy.postingStatus(authed(req.ctx), req.valid.query) });
+  }),
+
+  postPharmacyPending: validate({ body: rangeQuery }, async (req, res) => {
+    res.status(201).json({ data: await pharmacy.postPending(authed(req.ctx), req.valid.body) });
+  }),
+
   chart: validate({}, async (req, res) => {
     res.json({ data: await s.chart(authed(req.ctx)) });
   }),

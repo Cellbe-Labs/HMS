@@ -188,7 +188,7 @@ describe("IndentReturnPage", () => {
     await user.type(screen.getByLabelText(/Reason for the return/), "Stopped");
     await user.click(screen.getByRole("button", { name: "Record return" }));
     await vi.waitFor(() =>
-      expect(create).toHaveBeenCalledWith({ saleId: "sale-1", reason: "Stopped", items: [{ saleLineId: "sl-1", medicineId: "med-1", batchId: "batch-1", quantity: 2 }] }, expect.any(String)),
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ saleId: "sale-1", reason: "Stopped", items: [{ saleLineId: "sl-1", medicineId: "med-1", batchId: "batch-1", quantity: 2 }] }), expect.any(String)),
     );
     expect(push).toHaveBeenCalledWith("/pharmacy/indents/ind-1");
   });

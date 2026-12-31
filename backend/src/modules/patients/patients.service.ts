@@ -251,6 +251,8 @@ export const patientsService = {
       firstName: row.firstName,
       gender: row.gender,
       phone: row.phone,
+      // For printed invoices.
+      address: [row.addressLine1, row.addressLine2, row.city, row.state, row.postalCode].filter(Boolean).join(', ') || null,
       dateOfBirth: isoDate(row.dateOfBirth),
       // Billing picks the tariff from these.
       category: row.category,

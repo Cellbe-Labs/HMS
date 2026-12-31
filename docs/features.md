@@ -22,7 +22,7 @@ Same name on both sides: `frontend/features/<module>` and `backend/src/modules/<
 | OPD | `opd` | visits, prescriptions | 3 |
 | Billing | `billing` | bills, bill items, payments, deposits | 3 |
 | Lab | `lab` | tests, orders, samples, results | 4 |
-| Pharmacy | `pharmacy` | medicines, batches, sales, purchases | 4 |
+| Pharmacy | `pharmacy` | medicines, batches, sales (self-pay or billed to an insurer, TPA, company or scheme), purchases, posted to accounts | 4 |
 | Wards and beds | `beds` | wards, rooms, beds | 5 |
 | IPD | `ipd` | admissions, notes, med charts, discharges | 5 |
 | Emergency and nursing | `emergency` | emergency cases, triage, nurse tasks | 5 |
@@ -39,7 +39,7 @@ Same name on both sides: `frontend/features/<module>` and `backend/src/modules/<
 | EMR | `emr` | longitudinal clinical summary, problem list | + |
 | Specialty clinics | `specialty` | antenatal care, dialysis sessions, physiotherapy plans | + |
 | Insurance & TPA | `insurance` | payers, patient policies, pre-authorisations, claims | + |
-| Accounts | `accounts` | chart of accounts, ledgers, vouchers, trial balance, day-end posting | + |
+| Accounts | `accounts` | chart of accounts, ledgers, vouchers, trial balance, day-end posting, pharmacy documents posted one by one (posting status, post pending) | + |
 | HR & payroll | `hr` | shifts, duty roster, attendance (self check-in and check-out need GPS inside the hospital radius set on the hospital profile; position, distance, IP and device kept on the day, decision 0026), leave, credentials, payroll | + |
 | Housekeeping | `housekeeping` | checklists, cleaning requests, discharge bed release | + |
 | Diet & kitchen | `diet` | diet types, inpatient diet orders, ward meal list, pantry orders to the bed (menu, queue, charged to the running bill on delivery; NBM and diet-tag checks) | + |
@@ -187,7 +187,7 @@ A basic emergency flow belongs in v1; full OT and ICU tooling can come later.
 | Medicine master (name, generic, form, strength, price, tax) | v1 (built) | Pharmacist |
 | Stock with batch number and expiry date | v1 (built) | Pharmacist |
 | Dispense against doctor's prescription (OPD) and ward indent (IPD) | v1 (built: OPD prescriptions and ward indents raised from the admission, both with the drug-allergy check) | Pharmacist |
-| Walk-in counter sale with bill | v1 (built) | Pharmacist |
+| Walk-in counter sale with bill | v1 (built: first-expiry-first-out allocation unless a batch is chosen with a reason, CGST and SGST per line, drug licence and pharmacist registration on the invoice, cancel a completed sale) | Pharmacist |
 | Low-stock and near-expiry alerts | v1 (built) | Pharmacist |
 | Returns from patients and wards | v1 (built for patient returns against a sale, capped at what is left to return; and ward returns against a dispensed indent) | Pharmacist |
 | Purchase from suppliers (goods received note) | v1 (built) | Pharmacist |

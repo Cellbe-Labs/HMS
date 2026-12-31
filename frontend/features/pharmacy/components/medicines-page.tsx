@@ -1,14 +1,15 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus } from "lucide-react";
+import { History, Plus } from "lucide-react";
 import { useState } from "react";
 import { useForm, type UseFormSetError } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
-import { Button } from "@/shared/components/button";
+import Link from "next/link";
+import { Button, buttonClass } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Dialog } from "@/shared/components/dialog";
-import { Field, Input, Select } from "@/shared/components/field";
+import { Checkbox, Field, Input, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
 import { SkeletonList } from "@/shared/components/skeleton";
@@ -16,14 +17,71 @@ import { StatusPill } from "@/shared/components/status-pill";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { applyApiErrors } from "@/shared/lib/forms";
-import { formatMoney, minorToInput } from "@/shared/lib/format";
+import { formatDateTime, formatMoney, minorToInput, parseMoneyToMinor } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useCreateMedicine, useMedicine, useMedicines, useUpdateMedicine } from "../hooks/use-pharmacy";
-import { medicineFormToBody, medicineSchema, type MedicineFormInput, type MedicineValues } from "../schemas/pharmacy-schemas";
+import { isBarcodeInUse } from "../api/pricing-api";
+import { usePriceHistory } from "../hooks/use-pricing";
+import { medicineFormToBody, medicineSchema, priceChangeNeedsReason, type MedicineFormInput, type MedicineValues } from "../schemas/pharmacy-schemas";
 import type { PharmacyMedicineDetail, PharmacyMedicineSummary } from "../types";
 
-const FIELDS = ["code", "name", "genericName", "category", "form", "strength", "unit", "priceMinor", "taxPercent", "hsnCode", "reorderLevel", "schedule"] as const;
+const FIELDS = ["code", "name", "genericName", "category", "form", "strength", "unit", "priceMinor", "taxPercent", "hsnCode", "reorderLevel", "maxLevel", "leadTimeDays", "schedule", "manufacturer", "brandName", "composition", "unitsPerPack", "packLabel", "barcode", "rackLocation", "storageCondition", "drugClass", "vedClass", "changeReason"] as const;
+
+const STORAGE_LABELS: Record<string, string> = { ROOM: "Room temperature", COLD_CHAIN_2_8C: "Cold chain, 2 to 8 °C", FREEZER: "Freezer", PROTECT_FROM_LIGHT: "Protect from light" };
+const FIELD_NAMES: Record<string, string> = { priceMinor: "Price", taxPercent: "GST rate", hsnCode: "HSN code" };
+
+// The medicine's price, GST and HSN changes, newest first. Nothing is fetched until it is opened.
+function PriceHistory({ medicineId }: { medicineId: string }) {
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const history = usePriceHistory(medicineId, { page, pageSize: 5 }, open);
+  const { hospital } = useSessionInfo();
+  const show = (field: string, v: string | null) => (v === null ? "none" : field === "priceMinor" ? formatMoney(Number(v), hospital.currency) : field === "taxPercent" ? `${v}%` : v);
+  return (
+    <div className="sm:col-span-2">
+      <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <History size={16} aria-hidden /> {open ? "Hide price history" : "Show price history"}
+      </Button>
+      {open &&
+        (history.isError ? (
+          <Alert tone="critical" title="History could not load">
+            {history.error.message}
+          </Alert>
+        ) : history.isPending ? (
+          <SkeletonList rows={3} label="Loading the price history" />
+        ) : history.data.data.length === 0 ? (
+          <p className="mt-2 text-caption text-ink-muted">No price, GST or HSN change recorded yet.</p>
+        ) : (
+          <div className="mt-2">
+            <ul className="divide-y divide-border rounded-md border border-border text-caption" aria-label="Price history">
+              {history.data.data.map((c) => (
+                <li key={c.id} className="flex flex-col gap-0.5 p-2">
+                  <span>
+                    <span className="font-semibold">{FIELD_NAMES[c.field] ?? c.field}</span>:{" "}
+                    <span className="font-mono">{show(c.field, c.oldValue)}</span> to <span className="font-mono">{show(c.field, c.newValue)}</span>
+                  </span>
+                  <span className="text-ink-muted">
+                    {formatDateTime(c.changedAt, hospital.timezone)}
+                    {c.changedByName && ` · ${c.changedByName}`}
+                    {c.reason && ` · ${c.reason}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 flex items-center justify-end gap-2">
+              <Button variant="ghost" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                Newer changes
+              </Button>
+              <Button variant="ghost" size="sm" disabled={page * 5 >= history.data.meta.total} onClick={() => setPage((p) => p + 1)}>
+                Older changes
+              </Button>
+            </div>
+          </div>
+        ))}
+    </div>
+  );
+}
 
 function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail | null; onClose: () => void }) {
   const create = useCreateMedicine();
@@ -34,6 +92,7 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
     register,
     handleSubmit,
     setError,
+    watch,
     formState: { errors },
   } = useForm<MedicineFormInput, unknown, MedicineValues>({
     resolver: zodResolver(medicineSchema),
@@ -49,9 +108,36 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
       taxPercent: String(medicine?.taxPercent ?? 5),
       hsnCode: medicine?.hsnCode ?? "",
       reorderLevel: String(medicine?.reorderLevel ?? 0),
+      maxLevel: medicine?.maxLevel == null ? "" : String(medicine.maxLevel),
+      leadTimeDays: medicine?.leadTimeDays == null ? "" : String(medicine.leadTimeDays),
       schedule: medicine?.schedule ?? "",
+      manufacturer: medicine?.manufacturer ?? "",
+      brandName: medicine?.brandName ?? "",
+      composition: medicine?.composition ?? "",
+      unitsPerPack: medicine?.unitsPerPack == null ? "" : String(medicine.unitsPerPack),
+      packLabel: medicine?.packLabel ?? "",
+      barcode: medicine?.barcode ?? "",
+      rackLocation: medicine?.rackLocation ?? "",
+      storageCondition: medicine?.storageCondition ?? "",
+      drugClass: medicine?.drugClass ?? "",
+      inFormulary: medicine?.inFormulary ?? true,
+      vedClass: medicine?.vedClass ?? "",
+      changeReason: "",
     },
   });
+
+  // Changing the price, GST rate or HSN code asks why, for the price history.
+  const [priceText, taxText, hsnText] = watch(["price", "taxPercent", "hsnCode"]);
+  const priceNow = parseMoneyToMinor(priceText ?? "");
+  const taxNow = /^\d+$/.test((taxText ?? "").trim()) ? Number(taxText) : null;
+  const needsReason =
+    medicine !== null &&
+    priceNow !== null &&
+    taxNow !== null &&
+    priceChangeNeedsReason(
+      { priceMinor: medicine.priceMinor, taxPercent: medicine.taxPercent, hsnCode: medicine.hsnCode },
+      { priceMinor: priceNow, taxPercent: taxNow, hsnCode: (hsnText ?? "").trim() || null },
+    );
 
   // The API names the price priceMinor; the form calls it price.
   const setApiError: UseFormSetError<MedicineFormInput & { priceMinor?: string }> = (name, error, options) =>
@@ -59,18 +145,28 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
 
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
-    const body = medicineFormToBody(values);
+    const { changeReason, ...body } = medicineFormToBody(values);
+    if (medicine && priceChangeNeedsReason({ priceMinor: medicine.priceMinor, taxPercent: medicine.taxPercent, hsnCode: medicine.hsnCode }, body) && !changeReason) {
+      setError("changeReason", { message: "Say why the price, GST rate or HSN code changes" });
+      return;
+    }
     const done = {
       onSuccess: () => {
         toast(medicine ? "Medicine saved" : "Medicine added");
         onClose();
       },
-      onError: (error: unknown) => setFormError(applyApiErrors(error, setApiError, FIELDS)),
+      onError: (error: unknown) => {
+        if (isBarcodeInUse(error)) {
+          setError("barcode", { message: "Another medicine already has this barcode." });
+          return;
+        }
+        setFormError(applyApiErrors(error, setApiError, FIELDS));
+      },
     };
     if (medicine) {
       // The code is fixed once added; everything else can change.
-      const { name, genericName, category, form, strength, unit, priceMinor, taxPercent, hsnCode, reorderLevel, schedule } = body;
-      update.mutate({ id: medicine.id, body: { name, genericName, category, form, strength, unit, priceMinor, taxPercent, hsnCode, reorderLevel, schedule, version: medicine.version } }, done);
+      const { code: _code, ...rest } = body;
+      update.mutate({ id: medicine.id, body: { ...rest, changeReason: changeReason ?? null, version: medicine.version } }, done);
     } else {
       create.mutate(body, done);
     }
@@ -118,6 +214,12 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
       <Field label="Reorder at" htmlFor="med-reorder" required hint="Flagged as low stock at or below this." error={errors.reorderLevel?.message}>
         <Input id="med-reorder" inputMode="numeric" className="font-mono" invalid={!!errors.reorderLevel} {...register("reorderLevel")} />
       </Field>
+      <Field label="Fill up to" htmlFor="med-max" hint="Reorder suggestions order up to this. Blank: twice the reorder level." error={errors.maxLevel?.message}>
+        <Input id="med-max" inputMode="numeric" className="font-mono" invalid={!!errors.maxLevel} {...register("maxLevel")} />
+      </Field>
+      <Field label="Delivery takes (days)" htmlFor="med-lead" error={errors.leadTimeDays?.message}>
+        <Input id="med-lead" inputMode="numeric" className="font-mono" invalid={!!errors.leadTimeDays} {...register("leadTimeDays")} />
+      </Field>
       <Field label="Controlled drug schedule" htmlFor="med-schedule" hint="Scheduled medicines are written to the controlled-drug register." error={errors.schedule?.message}>
         <Select id="med-schedule" invalid={!!errors.schedule} {...register("schedule")}>
           <option value="">Not controlled</option>
@@ -127,6 +229,60 @@ function MedicineForm({ medicine, onClose }: { medicine: PharmacyMedicineDetail 
           <option value="NDPS">NDPS</option>
         </Select>
       </Field>
+      {needsReason && (
+        <Field label="Why is it changing?" htmlFor="med-reason" required hint="Kept in the price history." error={errors.changeReason?.message} className="sm:col-span-2">
+          <Input id="med-reason" invalid={!!errors.changeReason} placeholder="New supplier rate" {...register("changeReason")} />
+        </Field>
+      )}
+      <fieldset className="grid gap-4 border-t border-border pt-4 sm:col-span-2 sm:grid-cols-2">
+        <legend className="pr-2 text-caption font-semibold text-ink-muted">Drug master</legend>
+        <Field label="Manufacturer" htmlFor="med-maker" error={errors.manufacturer?.message}>
+          <Input id="med-maker" invalid={!!errors.manufacturer} {...register("manufacturer")} />
+        </Field>
+        <Field label="Brand name" htmlFor="med-brand" error={errors.brandName?.message}>
+          <Input id="med-brand" invalid={!!errors.brandName} {...register("brandName")} />
+        </Field>
+        <Field label="Composition" htmlFor="med-composition" hint="Salts and strengths as on the pack." error={errors.composition?.message} className="sm:col-span-2">
+          <Input id="med-composition" invalid={!!errors.composition} {...register("composition")} />
+        </Field>
+        <Field label="Units in a pack" htmlFor="med-units" hint="A strip of 10 is 10." error={errors.unitsPerPack?.message}>
+          <Input id="med-units" inputMode="numeric" className="font-mono" invalid={!!errors.unitsPerPack} {...register("unitsPerPack")} />
+        </Field>
+        <Field label="Pack label" htmlFor="med-pack" error={errors.packLabel?.message}>
+          <Input id="med-pack" placeholder="Strip of 10" invalid={!!errors.packLabel} {...register("packLabel")} />
+        </Field>
+        <Field label="Barcode" htmlFor="med-barcode" hint="EAN or the code on the pack. Scanned at the counter." error={errors.barcode?.message}>
+          <Input id="med-barcode" className="font-mono" autoComplete="off" invalid={!!errors.barcode} {...register("barcode")} />
+        </Field>
+        <Field label="Rack" htmlFor="med-rack" error={errors.rackLocation?.message}>
+          <Input id="med-rack" className="font-mono" invalid={!!errors.rackLocation} {...register("rackLocation")} />
+        </Field>
+        <Field label="Storage" htmlFor="med-storage" error={errors.storageCondition?.message}>
+          <Select id="med-storage" invalid={!!errors.storageCondition} {...register("storageCondition")}>
+            <option value="">Not set</option>
+            {Object.entries(STORAGE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Drug class" htmlFor="med-class" error={errors.drugClass?.message}>
+          <Input id="med-class" placeholder="Antibiotic" invalid={!!errors.drugClass} {...register("drugClass")} />
+        </Field>
+        <Field label="VED class" htmlFor="med-ved" hint="Vital, essential or desirable." error={errors.vedClass?.message}>
+          <Select id="med-ved" invalid={!!errors.vedClass} {...register("vedClass")}>
+            <option value="">Not set</option>
+            <option value="V">Vital</option>
+            <option value="E">Essential</option>
+            <option value="D">Desirable</option>
+          </Select>
+        </Field>
+        <div className="self-end">
+          <Checkbox id="med-formulary" label="In the hospital formulary" {...register("inFormulary")} />
+        </div>
+      </fieldset>
+      {medicine && <PriceHistory medicineId={medicine.id} />}
       <div className="flex justify-end gap-2 sm:col-span-2">
         <Button variant="secondary" onClick={onClose}>
           Cancel
@@ -224,9 +380,14 @@ export function MedicinesPage() {
         description="The medicine list: what pharmacy sells, its price and GST"
         actions={
           canManage && (
-            <Button onClick={() => setEditing(null)}>
-              <Plus size={18} aria-hidden /> Add medicine
-            </Button>
+            <div className="flex gap-2">
+              <Link href="/pharmacy/medicines/import" className={buttonClass("secondary")}>
+                Import medicines
+              </Link>
+              <Button onClick={() => setEditing(null)}>
+                <Plus size={18} aria-hidden /> Add medicine
+              </Button>
+            </div>
           )
         }
       />

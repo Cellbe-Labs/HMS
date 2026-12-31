@@ -21,7 +21,7 @@ import { useSaveSupplier, useSuppliers } from "../hooks/use-inventory";
 import { supplierSchema, type SupplierBody, type SupplierFormInput } from "../schemas/inventory-schemas";
 import type { Supplier } from "../types";
 
-const FIELDS = ["name", "contactPerson", "phone", "email", "gstin", "address", "city", "state", "postalCode", "paymentTermsDays", "leadTimeDays", "notes"];
+const FIELDS = ["name", "contactPerson", "phone", "email", "gstin", "drugLicenceNumber", "address", "city", "state", "postalCode", "paymentTermsDays", "leadTimeDays", "notes"];
 
 function SupplierDialog({ supplier, open, onClose }: { supplier: Supplier | null; open: boolean; onClose: () => void }) {
   const save = useSaveSupplier();
@@ -39,6 +39,7 @@ function SupplierDialog({ supplier, open, onClose }: { supplier: Supplier | null
       phone: supplier?.phone ?? "",
       email: supplier?.email ?? "",
       gstin: supplier?.gstin ?? "",
+      drugLicenceNumber: supplier?.drugLicenceNumber ?? "",
       address: supplier?.address ?? "",
       city: supplier?.city ?? "",
       state: supplier?.state ?? "",
@@ -101,6 +102,9 @@ function SupplierDialog({ supplier, open, onClose }: { supplier: Supplier | null
         </Field>
         <Field label="GSTIN" htmlFor="sup-gstin" hint="15 characters, if registered for GST." error={errors.gstin?.message}>
           <Input id="sup-gstin" className="max-w-56 font-mono uppercase" invalid={!!errors.gstin} {...register("gstin")} />
+        </Field>
+        <Field label="Drug licence number" htmlFor="sup-dl" hint="Wholesale licence, for medicine suppliers." error={errors.drugLicenceNumber?.message}>
+          <Input id="sup-dl" className="font-mono" invalid={!!errors.drugLicenceNumber} {...register("drugLicenceNumber")} />
         </Field>
         <Field label="Address" htmlFor="sup-address" error={errors.address?.message} className="sm:col-span-2">
           <Input id="sup-address" invalid={!!errors.address} {...register("address")} />

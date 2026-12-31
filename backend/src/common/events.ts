@@ -10,6 +10,8 @@ export interface OpdVisitCompletedEvent {
   hospitalId: string;
   // settings_service ids of the services ordered on the visit (lab tests and imaging).
   serviceIds: string[];
+  // How many prescription lines the visit has; the pharmacy worklist shows it as waiting when above 0.
+  medicineCount?: number;
 }
 
 export interface LabResultVerifiedEvent {
@@ -58,12 +60,70 @@ export interface IpdPatientAdmittedEvent {
   hospitalId: string;
 }
 
+// A walk-in sale on account (credit) was made: accounts books it against a receivable instead of cash.
+// totalMinor is what the client owes (with round-off); taxMinor the GST inside it.
+export interface PharmacyCreditSaleMadeEvent {
+  name: 'PharmacyCreditSaleMade';
+  saleId: string;
+  saleNumber: string;
+  totalMinor: number;
+  taxMinor: number;
+  // The hospital's date of the sale, YYYY-MM-DD.
+  day: string;
+  branchId: string;
+  hospitalId: string;
+}
+
+// Money received on a sale on account. paymentId is the stable reference (one per payment row).
+export interface PharmacyCreditReceivedEvent {
+  name: 'PharmacyCreditReceived';
+  paymentId: string;
+  saleNumber: string;
+  amountMinor: number;
+  // CASH, else it is treated as a bank receipt (UPI, CARD, CHEQUE).
+  mode: string;
+  receivedOn: string;
+  branchId: string;
+  hospitalId: string;
+}
+
 export interface PharmacyStockLowEvent {
   name: 'PharmacyStockLow';
   medicineId: string;
   medicineName: string;
   currentStock: number;
   reorderLevel: number;
+  branchId: string;
+  hospitalId: string;
+}
+
+// A batch is inside its near-expiry window; sent once per batch per day.
+export interface PharmacyNearExpiryEvent {
+  name: 'PharmacyNearExpiry';
+  batchId: string;
+  medicineId: string;
+  medicineName: string;
+  batchNumber: string;
+  expiryDate: string;
+  quantity: number;
+  // How many batches this scan reported in all, so one notification can say so.
+  runBatchCount?: number;
+  branchId: string;
+  hospitalId: string;
+}
+
+// Pharmacy paid a supplier (published inside the transaction that records the payment). Accounts
+// posts it: payables debited, cash or bank credited. paymentId is the stable reference.
+export interface PharmacySupplierPaymentMadeEvent {
+  name: 'PharmacySupplierPaymentMade';
+  paymentId: string;
+  paymentNumber: string;
+  supplierId: string;
+  amountMinor: number;
+  // CASH, else it is treated as a bank payment (UPI, CARD, BANK_TRANSFER, CHEQUE ...).
+  mode: string;
+  // The hospital's date of the payment, YYYY-MM-DD.
+  paidOn: string;
   branchId: string;
   hospitalId: string;
 }
@@ -183,6 +243,10 @@ export type DomainEvent =
   | RadiologyCriticalFindingEvent
   | IpdPatientAdmittedEvent
   | PharmacyStockLowEvent
+  | PharmacySupplierPaymentMadeEvent
+  | PharmacyCreditSaleMadeEvent
+  | PharmacyCreditReceivedEvent
+  | PharmacyNearExpiryEvent
   | InventoryStockLowEvent
   | BillingBillCancelledEvent
   | BloodbankUnitIssuedEvent

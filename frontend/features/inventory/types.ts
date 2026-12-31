@@ -91,6 +91,7 @@ export interface Supplier {
   phone: string | null;
   email: string | null;
   gstin: string | null;
+  drugLicenceNumber: string | null;
   address: string | null;
   city: string | null;
   state: string | null;

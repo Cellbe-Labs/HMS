@@ -27,7 +27,7 @@ import { frontdeskRoutes } from './modules/frontdesk/frontdesk.routes.ts';
 import { opdRoutes } from './modules/opd/opd.routes.ts';
 import { registerBillCancelledHandler } from './modules/opd/index.ts';
 import { labRoutes, registerOpdVisitCompletedHandler } from './modules/lab/index.ts';
-import { pharmacyRoutes } from './modules/pharmacy/index.ts';
+import { pharmacyRoutes, registerPharmacyOpdVisitCompleted } from './modules/pharmacy/index.ts';
 import { bedsRoutes } from './modules/beds/beds.routes.ts';
 import { ipdRoutes } from './modules/ipd/index.ts';
 import { emergencyRoutes } from './modules/emergency/index.ts';
@@ -48,6 +48,7 @@ import { misRoutes } from './modules/mis/mis.routes.ts';
 import { aiRoutes } from './modules/ai/ai.routes.ts';
 import { specialtyRoutes } from './modules/specialty/specialty.routes.ts';
 import { accountsRoutes } from './modules/accounts/accounts.routes.ts';
+import { registerAccountsPharmacyCredit, registerAccountsSupplierPayments } from './modules/accounts/index.ts';
 import { insuranceRoutes } from './modules/insurance/insurance.routes.ts';
 import { dietRoutes } from './modules/diet/diet.routes.ts';
 import { housekeepingRoutes } from './modules/housekeeping/housekeeping.routes.ts';
@@ -188,6 +189,7 @@ export function createApp(): Express {
   app.use('/api/v1', v1);
 
   registerOpdVisitCompletedHandler();
+  registerPharmacyOpdVisitCompleted();
   registerNotificationHandlers();
   registerBillCancelledHandler();
   registerRadiologyOpdVisitCompleted();
@@ -205,6 +207,10 @@ export function createApp(): Express {
   registerHousekeepingBedReleased();
   // Billing records the insurer's settlement as a payment on the claimed bill.
   registerBillingClaimSettled();
+  // Accounts posts each supplier payment pharmacy records.
+  registerAccountsSupplierPayments();
+  // Accounts posts each sale on account and each payment received on one.
+  registerAccountsPharmacyCredit();
   // Insurance refuses to let a bill under a live claim be cancelled.
   registerInsuranceBillCancelled();
 

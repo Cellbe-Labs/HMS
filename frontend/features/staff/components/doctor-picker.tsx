@@ -20,6 +20,7 @@ export function DoctorPicker({
   ref,
   valueKind = "staff",
   excludeId,
+  includeInactive = false,
   selectedLabel,
   placeholder = "Type a doctor's name",
   "aria-label": ariaLabel,
@@ -35,6 +36,8 @@ export function DoctorPicker({
   valueKind?: "staff" | "user";
   // A staff id to leave out (the referring doctor).
   excludeId?: string;
+  // Also offer doctors marked inactive, shown with "Inactive" (a referral may name one).
+  includeInactive?: boolean;
   selectedLabel?: string;
   placeholder?: string;
   "aria-label"?: string;
@@ -42,12 +45,16 @@ export function DoctorPicker({
   const picker = useAsyncPicker();
   const [labels, setLabels] = useState<Record<string, string>>({});
   const doctors = useStaffList(
-    { page: 1, pageSize: PICKER_PAGE_SIZE, staffType: "DOCTOR", isActive: true, sort: "fullName", search: picker.term || undefined },
+    { page: 1, pageSize: PICKER_PAGE_SIZE, staffType: "DOCTOR", isActive: includeInactive ? undefined : true, sort: "fullName", search: picker.term || undefined },
     { enabled: picker.opened },
   );
   const options: ComboboxOption[] = (doctors.data?.data ?? [])
     .filter((d) => d.id !== excludeId && (valueKind === "staff" || d.userId))
-    .map((d) => ({ value: valueKind === "user" ? d.userId! : d.id, label: d.fullName, caption: d.specialty ?? undefined }));
+    .map((d) => ({
+      value: valueKind === "user" ? d.userId! : d.id,
+      label: d.fullName,
+      caption: [d.specialty, d.isActive ? null : "Inactive"].filter(Boolean).join(" · ") || undefined,
+    }));
   return (
     <Combobox
       id={id}

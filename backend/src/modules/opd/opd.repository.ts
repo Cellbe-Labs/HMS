@@ -105,6 +105,10 @@ export const opdRepository = {
     });
   },
 
+  async doctorsForVisits(branchId: string, ids: string[]) {
+    return prisma.opdVisit.findMany({ where: { branchId, id: { in: ids } }, select: { id: true, doctorId: true } });
+  },
+
   async doctorsForBills(branchId: string, billIds: string[]) {
     return prisma.opdVisit.findMany({
       where: { branchId, billId: { in: billIds } },
@@ -146,6 +150,14 @@ export const opdRepository = {
     ]);
 
     return { rows, total };
+  },
+
+  async recentPrescribedMedicines(branchId: string, patientId: string, since: Date, db: Db = prisma) {
+    return db.opdPrescriptionItem.findMany({
+      where: { branchId, deletedAt: null, visit: { patientId, status: 'COMPLETED', completedAt: { gte: since } } },
+      select: { medicineId: true, medicine: true },
+      take: 100,
+    });
   },
 
   async findCompletedVisit(branchId: string, visitId: string, db: Db = prisma) {

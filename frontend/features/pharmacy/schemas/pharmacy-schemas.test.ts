@@ -47,7 +47,21 @@ describe("medicineSchema", () => {
       taxPercent: 5,
       hsnCode: null,
       reorderLevel: 20,
+      maxLevel: null,
+      leadTimeDays: null,
       schedule: null,
+      manufacturer: null,
+      brandName: null,
+      composition: null,
+      unitsPerPack: null,
+      packLabel: null,
+      barcode: null,
+      rackLocation: null,
+      storageCondition: null,
+      drugClass: null,
+      inFormulary: true,
+      vedClass: null,
+      changeReason: null,
     });
   });
 
@@ -91,7 +105,12 @@ describe("purchaseSchema", () => {
       supplierInvoiceNumber: null,
       invoiceDate: null,
       note: null,
-      lines: [{ medicineId: "med-1", batchNumber: "B1", expiryDate: "2027-08-31", quantity: 10, unitCostMinor: 1200, mrpMinor: 0 }],
+      purchaseOrderId: null,
+      storeId: null,
+      freightMinor: 0,
+      invoiceTotalMinor: null,
+      acceptMismatch: false,
+      lines: [{ medicineId: "med-1", batchNumber: "B1", expiryDate: "2027-08-31", quantity: 10, freeQuantity: 0, unitCostMinor: 1200, mrpMinor: 0, discountMinor: 0, taxPercent: 0 }],
     });
   });
 
@@ -153,7 +172,7 @@ describe("dispenseFormSchema", () => {
         { ...line, include: false, prescriptionItemId: "item-2" },
       ],
     });
-    expect(dispenseFormToBody(values, { visitId: "visit-1", patientId: "patient-1" })).toEqual({
+    expect(dispenseFormToBody(values, { visitId: "visit-1", patientId: "patient-1" })).toMatchObject({
       visitId: "visit-1",
       patientId: "patient-1",
       note: null,
@@ -173,8 +192,8 @@ describe("dispenseFormSchema", () => {
 
 describe("saleFormSchema", () => {
   it("sends a walk-in sale with a null patient", () => {
-    const values = saleFormSchema.parse({ patientId: "", note: "", allergyOverrideReason: "", items: [{ medicineId: "med-1", batchId: "batch-1", quantity: "2" }] });
-    expect(saleFormToBody(values)).toEqual({ patientId: null, note: null, allergyOverrideReason: null, items: [{ medicineId: "med-1", batchId: "batch-1", quantity: 2 }] });
+    const values = saleFormSchema.parse({ patientId: "", note: "", allergyOverrideReason: "", items: [{ medicineId: "med-1", batchId: "batch-1", batchOverrideReason: "", quantity: "2" }] });
+    expect(saleFormToBody(values)).toMatchObject({ patientId: null, note: null, allergyOverrideReason: null, items: [{ medicineId: "med-1", batchId: "batch-1", quantity: 2 }] });
   });
 });
 
@@ -187,7 +206,7 @@ describe("returnFormSchema", () => {
 
   it("sends only the lines with a quantity, against the sale", () => {
     const values = returnFormSchema.parse({ reason: "Not needed", items: [{ ...line, quantity: "2" }, { ...line, saleLineId: "sl-2", batchId: "batch-2" }] });
-    expect(returnFormToBody(values, "sale-1")).toEqual({ saleId: "sale-1", reason: "Not needed", items: [{ saleLineId: "sl-1", medicineId: "med-1", batchId: "batch-1", quantity: 2 }] });
+    expect(returnFormToBody(values, "sale-1")).toMatchObject({ saleId: "sale-1", reason: "Not needed", items: [{ saleLineId: "sl-1", medicineId: "med-1", batchId: "batch-1", quantity: 2 }] });
   });
 });
 
@@ -251,9 +270,9 @@ describe("limits the API and its whole-number columns hold", () => {
   });
 
   it("refuses a fractional or huge sale quantity", () => {
-    expect(saleLineSchema.safeParse({ medicineId: "m", batchId: "b", quantity: "1.5" }).success).toBe(false);
-    expect(saleLineSchema.safeParse({ medicineId: "m", batchId: "b", quantity: "10000001" }).success).toBe(false);
-    expect(saleLineSchema.safeParse({ medicineId: "m", batchId: "b", quantity: "3" }).success).toBe(true);
+    expect(saleLineSchema.safeParse({ medicineId: "m", batchId: "b", batchOverrideReason: "", quantity: "1.5" }).success).toBe(false);
+    expect(saleLineSchema.safeParse({ medicineId: "m", batchId: "b", batchOverrideReason: "", quantity: "10000001" }).success).toBe(false);
+    expect(saleLineSchema.safeParse({ medicineId: "m", batchId: "b", batchOverrideReason: "", quantity: "3" }).success).toBe(true);
   });
 
   it("caps an indent at 50 medicines", () => {

@@ -1,6 +1,6 @@
 import type { Prisma } from '../../database/generated/client.ts';
 import { prisma, type Db } from '../../database/client.ts';
-import { bumpVersion } from '../../common/optimistic-lock.ts';
+import { bumpVersion, versionWhere } from '../../common/optimistic-lock.ts';
 import { orderByFor, skipTake } from '../../common/pagination.ts';
 import type {
   ExpiryReportQuery,
@@ -103,12 +103,18 @@ export const pharmacyRepository = {
       branchId,
       ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
       ...(query.category ? { category: query.category } : {}),
+      ...(query.formulary !== undefined ? { inFormulary: query.formulary } : {}),
+      ...(query.storage ? { storageCondition: query.storage } : {}),
+      ...(query.drugClass ? { drugClass: { equals: query.drugClass, mode: 'insensitive' } } : {}),
+      ...(query.vedClass ? { vedClass: query.vedClass } : {}),
       ...(query.search
         ? {
             OR: [
               { name: { contains: query.search, mode: 'insensitive' } },
               { code: { contains: query.search, mode: 'insensitive' } },
               { genericName: { contains: query.search, mode: 'insensitive' } },
+              { brandName: { contains: query.search, mode: 'insensitive' } },
+              { barcode: { equals: query.search } },
             ],
           }
         : {}),
@@ -192,7 +198,9 @@ export const pharmacyRepository = {
     const where: Prisma.PharmacyBatchWhereInput = {
       branchId,
       ...(query.medicineId ? { medicineId: query.medicineId } : {}),
+      ...(query.purchaseId ? { purchaseId: query.purchaseId } : {}),
       ...(query.inStock ? { quantity: { gt: 0 } } : {}),
+      ...(query.storeId !== undefined ? { storeId: query.storeId === 'main' ? null : query.storeId } : {}),
       ...(query.search
         ? {
             OR: [
@@ -243,12 +251,16 @@ export const pharmacyRepository = {
     medicineId: string,
     today: Date,
     db: Db = prisma,
+    // undefined: any store; null: the main store; an id: that store.
+    storeId?: string | null,
   ) {
     return db.pharmacyBatch.findMany({
       where: {
         branchId,
         medicineId,
+        ...(storeId !== undefined ? { storeId } : {}),
         quantity: { gt: 0 },
+        status: 'ACTIVE', // Never issue a held or recalled batch
         expiryDate: { gte: today }, // Never issue expired
       },
       orderBy: [{ expiryDate: 'asc' }, { receivedAt: 'asc' }],
@@ -393,6 +405,20 @@ export const pharmacyRepository = {
     });
   },
 
+  // The latest completed sale of a prescription with what it gave, for a refill.
+  async findLastSaleOfPrescription(branchId: string, prescriptionId: string, db: Db = prisma) {
+    return db.pharmacySale.findFirst({
+      where: { branchId, prescriptionId, status: 'COMPLETED' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, saleNumber: true, lines: { select: { prescriptionItemId: true, medicineId: true, quantity: true, isScheme: true } } },
+    });
+  },
+
+  // Completed sales of a prescription: the first fill and its refills.
+  async countCompletedSalesOfPrescription(branchId: string, prescriptionId: string, db: Db = prisma) {
+    return db.pharmacySale.count({ where: { branchId, prescriptionId, status: 'COMPLETED' } });
+  },
+
   // ---- Sales ----------------------------------------------------------------
 
   async listSales(branchId: string, query: ListSalesQuery, db: Db = prisma) {
@@ -444,6 +470,15 @@ export const pharmacyRepository = {
         },
       },
     });
+  },
+
+  // Marks a completed sale cancelled, only at the version the caller loaded.
+  async cancelSale(id: string, data: { reason: string; userId: string }, version: number, db: Db) {
+    const { count } = await db.pharmacySale.updateMany({
+      where: { id, status: 'COMPLETED', ...versionWhere(version) },
+      data: { status: 'CANCELLED', cancelReason: data.reason, cancelledAt: new Date(), cancelledBy: data.userId, updatedBy: data.userId, ...bumpVersion },
+    });
+    return count === 1;
   },
 
   async createSale(

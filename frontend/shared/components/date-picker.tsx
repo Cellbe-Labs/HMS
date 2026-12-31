@@ -67,6 +67,8 @@ function Picker({ kind, invalid = false, className = "", ref, disabled, readOnly
   // The popover floats (fixed) so a Dialog's scrolling body cannot clip it.
   const [floatStyle, setFloatStyle] = useState<CSSProperties>({});
   const [reduced, setReduced] = useState(false);
+  // Which way the popover opened, so it can grow out of the icon in that direction.
+  const [side, setSide] = useState<"down" | "up">("down");
 
   const minS = typeof min === "string" ? min : min != null ? String(min) : "";
   const maxS = typeof max === "string" ? max : max != null ? String(max) : "";
@@ -94,7 +96,10 @@ function Picker({ kind, invalid = false, className = "", ref, disabled, readOnly
   useEffect(() => {
     if (!open) return;
     const place = () => {
-      if (wrapRef.current) setFloatStyle(placeBelowOrAbove(wrapRef.current, { wanted: 380, matchWidth: false }).style);
+      if (!wrapRef.current) return;
+      const placed = placeBelowOrAbove(wrapRef.current, { wanted: 380, matchWidth: false, align: "end", width: 288 });
+      setFloatStyle(placed.style);
+      setSide(placed.side);
     };
     place();
     return followAnchor(place);
@@ -339,9 +344,10 @@ function Picker({ kind, invalid = false, className = "", ref, disabled, readOnly
         <motion.div
           role="dialog"
           aria-label={label}
-          initial={reduced ? false : { opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={reduced ? false : { opacity: 0, y: side === "up" ? 6 : -6, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.16, ease: EASE_OUT }}
+          style={{ ...floatStyle, transformOrigin: side === "up" ? "bottom right" : "top right" }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();
@@ -349,8 +355,7 @@ function Picker({ kind, invalid = false, className = "", ref, disabled, readOnly
               close(true);
             }
           }}
-          style={floatStyle}
-          className="absolute top-full left-0 z-50 mt-1 w-72 overflow-y-auto rounded-md border border-border bg-surface p-3 text-ink shadow-overlay"
+          className="absolute z-50 w-72 overflow-y-auto rounded-md border border-border bg-surface p-3 text-ink shadow-overlay"
         >
           <div className="mb-2 flex items-center justify-between">
             <button type="button" aria-label={view === "years" ? "Previous years" : view === "months" ? "Previous year" : "Previous month"} onClick={() => shift(-1)} className={navBtn}>

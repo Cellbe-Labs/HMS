@@ -108,6 +108,13 @@ export const staffService = {
     return Boolean(staff && staff.isActive && staff.staffType === 'DOCTOR');
   },
 
+  // The pharmacist behind this login with their council registration, or null when the login is not a pharmacist with one: printed on pharmacy invoices.
+  async pharmacistFor(ctx: AuthedContext, userId: string, db: Db = prisma) {
+    const staff = await repo.findByUserId(ctx.user.hospitalId, userId, db);
+    if (!staff || !staff.isActive || staff.staffType !== 'PHARMACIST' || !staff.registrationNumber) return null;
+    return { fullName: staff.fullName, registrationNumber: staff.registrationNumber };
+  },
+
   // The active staff member behind this login, or null: who "my OPD" belongs to.
   async staffIdForUser(ctx: AuthedContext, userId: string, db: Db = prisma) {
     const staff = await repo.findByUserId(ctx.user.hospitalId, userId, db);

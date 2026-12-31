@@ -10,10 +10,11 @@ describe("orderNavigation", () => {
 
   it("merges several roles in role order without duplicates, then the rest in the usual order", () => {
     const order = labels(["pharmacist", "billing", "insurance_desk"]);
-    expect(order.slice(0, 3)).toEqual([undefined, "Pharmacy", "Billing"]);
+    expect(order.slice(0, 5)).toEqual([undefined, "Pharmacy", "Pharmacy stock", "Pharmacy buying", "Patients"]);
     expect(order).toHaveLength(NAVIGATION.length);
-    const rest = NAVIGATION.map((g) => g.label).filter((l) => l && l !== "Pharmacy" && l !== "Billing");
-    expect(order.slice(3)).toEqual(rest);
+    const placed = new Set(["pharmacist", "billing", "insurance_desk"].flatMap((r) => ROLE_HOME_GROUPS[r]));
+    const rest = NAVIGATION.map((g) => g.label).filter((l) => l && !placed.has(l));
+    expect(order.slice(1 + placed.size)).toEqual(rest);
   });
 
   it("keeps the usual order for admin and unknown roles", () => {

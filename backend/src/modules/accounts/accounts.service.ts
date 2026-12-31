@@ -10,6 +10,7 @@ import { billingService } from '../billing/index.ts';
 import { inventoryService } from '../inventory/index.ts';
 import { pharmacyService } from '../pharmacy/index.ts';
 import { settingsService } from '../settings/index.ts';
+import { pharmacyDayEnd, refTypeOf } from './accounts.documents.ts';
 import { accountsRepository as repo, type LedgerWithGroup, type VoucherWithLines } from './accounts.repository.ts';
 import {
   MAX_RANGE_DAYS,
@@ -46,6 +47,7 @@ export const DEFAULT_GROUPS: { code: string; name: string; nature: Nature }[] = 
 export const SYSTEM_LEDGERS = {
   CASH: { group: 'CUR-ASSETS', code: 'CASH', name: 'Cash', cashOrBank: true },
   BANK: { group: 'CUR-ASSETS', code: 'BANK', name: 'Bank', cashOrBank: true },
+  PHARMACY_RECEIVABLES: { group: 'CUR-ASSETS', code: 'PHARM-RECV', name: 'Pharmacy credit receivables', cashOrBank: false },
   PATIENT_RECEIVABLES: { group: 'CUR-ASSETS', code: 'PAT-RECV', name: 'Patient receivables', cashOrBank: false },
   OPD_INCOME: { group: 'INCOME', code: 'OPD-INC', name: 'OPD income', cashOrBank: false },
   IPD_INCOME: { group: 'INCOME', code: 'IPD-INC', name: 'IPD income', cashOrBank: false },
@@ -58,6 +60,8 @@ export const SYSTEM_LEDGERS = {
   PHARMACY_PURCHASES: { group: 'PURCHASES', code: 'PHARM-PUR', name: 'Pharmacy purchases', cashOrBank: false },
   STORE_PURCHASES: { group: 'PURCHASES', code: 'STORE-PUR', name: 'Store purchases', cashOrBank: false },
   GST_OUTPUT: { group: 'DUTIES', code: 'GST-OUT', name: 'GST output', cashOrBank: false },
+  GST_INPUT: { group: 'DUTIES', code: 'GST-IN', name: 'GST input', cashOrBank: false },
+  STOCK_LOSS: { group: 'EXPENSES', code: 'STOCK-LOSS', name: 'Stock loss and write-offs', cashOrBank: false },
   SUPPLIERS_PAYABLE: { group: 'CUR-LIAB', code: 'SUPP-PAY', name: 'Suppliers payable', cashOrBank: false },
 } as const;
 export type SystemKey = keyof typeof SYSTEM_LEDGERS;
@@ -128,7 +132,8 @@ export interface DayEndInput {
   // Walk-in pharmacy counter sales (no bill), paid at the counter, and their returns.
   counter?: { salesMinor: number; salesTaxMinor: number; returnsMinor: number; returnsTaxMinor: number };
   // Goods received from suppliers at cost, less what went back (store returns, pharmacy supplier credits).
-  purchases?: { pharmacyMinor: number; pharmacyCreditsMinor: number; storeMinor: number; storeReturnsMinor: number };
+  // pharmacyTaxMinor is the input GST inside pharmacyMinor; stockLossMinor is pharmacy stock written off.
+  purchases?: { pharmacyMinor: number; pharmacyCreditsMinor: number; storeMinor: number; storeReturnsMinor: number; pharmacyTaxMinor?: number; stockLossMinor?: number };
 }
 
 // The day-end journal from a day's billing, pharmacy counter and goods received: bills raise
@@ -163,8 +168,10 @@ export function dayEndEntries(ledgers: Record<SystemKey, string>, billing: DayEn
     push('GST_OUTPUT', -(salesTaxMinor - returnsTaxMinor));
   }
   if (billing.purchases) {
-    const { pharmacyMinor, pharmacyCreditsMinor, storeMinor, storeReturnsMinor } = billing.purchases;
-    push('PHARMACY_PURCHASES', pharmacyMinor - pharmacyCreditsMinor);
+    const { pharmacyMinor, pharmacyCreditsMinor, storeMinor, storeReturnsMinor, pharmacyTaxMinor = 0, stockLossMinor = 0 } = billing.purchases;
+    push('PHARMACY_PURCHASES', pharmacyMinor - pharmacyCreditsMinor - pharmacyTaxMinor - stockLossMinor);
+    push('GST_INPUT', pharmacyTaxMinor);
+    push('STOCK_LOSS', stockLossMinor);
     push('STORE_PURCHASES', storeMinor - storeReturnsMinor);
     push('SUPPLIERS_PAYABLE', -(pharmacyMinor - pharmacyCreditsMinor + storeMinor - storeReturnsMinor));
   }
@@ -227,7 +234,7 @@ export function tallyXml(vouchers: Pick<VoucherWithLines, 'voucherNumber' | 'typ
 
 // ---- Shapes ---------------------------------------------------------------------------------------
 
-async function today(ctx: AuthedContext) {
+export async function today(ctx: AuthedContext) {
   const { timezone } = await settingsService.getHospitalSummary(ctx.user.hospitalId);
   return todayIn(timezone);
 }
@@ -274,7 +281,7 @@ async function toVouchers(ctx: AuthedContext, vouchers: VoucherWithLines[], db: 
   }));
 }
 
-async function toVoucher(ctx: AuthedContext, v: VoucherWithLines, db: Db = prisma) {
+export async function toVoucher(ctx: AuthedContext, v: VoucherWithLines, db: Db = prisma) {
   return (await toVouchers(ctx, [v], db))[0]!;
 }
 
@@ -283,7 +290,7 @@ async function toVoucher(ctx: AuthedContext, v: VoucherWithLines, db: Db = prism
 // Creates the default groups and ledgers the first time a branch uses accounts, and later adds any
 // system group or ledger the chart gained since (a branch set up before they existed). A ledger
 // code the branch already uses for its own ledger gets a "-SYS" suffix on the system one.
-async function ensureChart(ctx: AuthedContext, db: Db) {
+export async function ensureChart(ctx: AuthedContext, db: Db) {
   const systemKeys = Object.keys(SYSTEM_LEDGERS) as SystemKey[];
   if ((await repo.systemLedgers(ctx.user.branchId, db)).length >= systemKeys.length) return;
   await repo.lock(`chart:${ctx.user.branchId}`, db);
@@ -306,7 +313,7 @@ async function ensureChart(ctx: AuthedContext, db: Db) {
   await auditService.record(ctx, { action: 'create', entity: 'account_chart', summary }, db);
 }
 
-async function systemLedgers(ctx: AuthedContext, db: Db) {
+export async function systemLedgers(ctx: AuthedContext, db: Db) {
   const rows = await repo.systemLedgers(ctx.user.branchId, db);
   const byKey = Object.fromEntries(rows.map((r) => [r.systemKey!, r.id])) as Record<SystemKey, string>;
   for (const key of Object.keys(SYSTEM_LEDGERS) as SystemKey[]) {
@@ -321,17 +328,19 @@ async function voucherOrThrow(ctx: AuthedContext, id: string, db: Db = prisma) {
   return v;
 }
 
-interface PostInput {
+export interface PostInput {
   type: VoucherType;
   voucherDate: string;
   narration: string;
   lines: (PostingLine & { note?: string | null })[];
-  source: 'MANUAL' | 'DAY_END' | 'REVERSAL';
+  source: 'MANUAL' | 'DAY_END' | 'REVERSAL' | 'DOCUMENT';
   dayEndDate?: string;
   reversalOfId?: string;
+  // The source documents this voucher posts; each is recorded so it is never posted twice.
+  postings?: { refType: string; refId: string; refNumber: string }[];
 }
 
-async function postVoucher(ctx: AuthedContext, input: PostInput, tx: Db) {
+export async function postVoucher(ctx: AuthedContext, input: PostInput, tx: Db) {
   const totalMinor = assertBalanced(input.lines);
   const voucherNumber = await settingsService.nextId(ctx, 'accounts_voucher', tx);
   const voucher = await repo.createVoucher(
@@ -350,6 +359,7 @@ async function postVoucher(ctx: AuthedContext, input: PostInput, tx: Db) {
     input.lines.map((l, position) => ({ ...scope(ctx), ...stamp(ctx), ledgerId: l.ledgerId, debitMinor: l.debitMinor, creditMinor: l.creditMinor, note: l.note ?? null, position })),
     tx,
   );
+  if (input.postings?.length) await repo.createPostings(input.postings.map((x) => ({ ...scope(ctx), ...stamp(ctx), ...x, voucherId: voucher.id })), tx);
   await auditService.record(
     ctx,
     { action: 'create', entity: 'account_voucher', entityId: voucher.id, summary: `Posted ${input.type.toLowerCase()} voucher ${voucherNumber} for ${rupees(totalMinor)} dated ${input.voucherDate}` },
@@ -363,18 +373,30 @@ async function postVoucher(ctx: AuthedContext, input: PostInput, tx: Db) {
 async function dayEndDraft(ctx: AuthedContext, date: string, db: Db) {
   const { timezone } = await settingsService.getHospitalSummary(ctx.user.hospitalId);
   const range = dayRangeIn(timezone, date);
-  const [collections, revenue, creditNotes, counter, pharmacySupply, storeSupply] = await Promise.all([
+  const [collections, revenue, creditNotes, allDocuments, storeSupply] = await Promise.all([
     billingService.collections(ctx, date),
     billingService.revenueLines(ctx, range),
     billingService.creditNoteTotals(ctx, range),
-    pharmacyService.counterSalesTotals(ctx, range),
-    pharmacyService.supplierTotals(ctx, range),
+    pharmacyService.postingDocuments(ctx, range),
     inventoryService.supplierTotals(ctx, range),
   ]);
+  // Pharmacy documents already posted one by one (or in an earlier journal) are not counted again.
+  const done = await repo.postedRefs(ctx.user.branchId, allDocuments.map((d) => d.id), db);
+  const documents = allDocuments.filter((d) => !done.has(`${refTypeOf(d)}:${d.id}`));
+  const pharmacy = pharmacyDayEnd(documents);
+  const counter = pharmacy.counter;
   const ledgers = await systemLedgers(ctx, db);
-  const purchases = { pharmacyMinor: pharmacySupply.purchasesMinor, pharmacyCreditsMinor: pharmacySupply.creditsMinor, storeMinor: storeSupply.purchasesMinor, storeReturnsMinor: storeSupply.returnsMinor };
+  const purchases = {
+    pharmacyMinor: pharmacy.pharmacyPurchasesMinor,
+    pharmacyCreditsMinor: pharmacy.pharmacyCreditsMinor,
+    pharmacyTaxMinor: pharmacy.pharmacyPurchaseTaxMinor,
+    stockLossMinor: pharmacy.stockLossMinor,
+    storeMinor: storeSupply.purchasesMinor,
+    storeReturnsMinor: storeSupply.returnsMinor,
+  };
   const lines = dayEndEntries(ledgers, { byMode: collections.byMode, revenue, creditNotes, counter, purchases });
   return {
+    documents,
     lines,
     collectedMinor: collections.netMinor,
     billedMinor: revenue.reduce((s, r) => s + r.totalMinor, 0),
@@ -485,6 +507,7 @@ export const accountsService = {
         },
         tx,
       );
+      await repo.deletePostings(original.id, tx);
       const marked = await repo.markReversed(original.id, input.version, { reversedById: reversal.id, reversedAt: new Date(), reverseReason: input.reason, updatedBy: ctx.user.id }, tx);
       if (!marked) throw staleRecord('voucher');
       await auditService.record(ctx, { action: 'update', entity: 'account_voucher', entityId: original.id, summary: `Reversed ${original.voucherNumber} by ${reversal.voucherNumber}: ${input.reason}` }, tx);
@@ -524,7 +547,8 @@ export const accountsService = {
       if (existing) throw businessRule('DAY_END_POSTED', `${date} is already posted as ${existing.voucherNumber}. Reverse it first to post again.`);
       const draft = await dayEndDraft(ctx, date, tx);
       if (draft.lines.length === 0) throw businessRule('NOTHING_TO_POST', `There are no bills, collections, counter sales or goods received on ${date}.`);
-      return postVoucher(ctx, { type: 'JOURNAL', voucherDate: date, narration: `Day-end summary for ${date}: billing, pharmacy counter and goods received`, lines: draft.lines, source: 'DAY_END', dayEndDate: date }, tx);
+      const postings = draft.documents.map((d) => ({ refType: refTypeOf(d), refId: d.id, refNumber: d.number }));
+      return postVoucher(ctx, { type: 'JOURNAL', voucherDate: date, narration: `Day-end summary for ${date}: billing, pharmacy counter and goods received`, lines: draft.lines, source: 'DAY_END', dayEndDate: date, postings }, tx);
     });
     return toVoucher(ctx, voucher);
   },

@@ -35,7 +35,7 @@ describe("serviceSchema", () => {
 describe("hospitalSchema location", () => {
   const hospital = {
     name: "City Hospital", legalName: "", addressLine1: "1 MG Road", addressLine2: "", city: "Pune", state: "MH", postalCode: "411001",
-    country: "in", phone: "9876543210", email: "", website: "", taxNumber: "", registrationNumber: "", hfrId: "",
+    country: "in", phone: "9876543210", email: "", website: "", taxNumber: "", registrationNumber: "", hfrId: "", drugLicenceNumber: "",
     timezone: "Asia/Kolkata", currency: "inr", sessionIdleMinutes: "15", latitude: "", longitude: "", geofenceRadiusMeters: "300",
   };
 

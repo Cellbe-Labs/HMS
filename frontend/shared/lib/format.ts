@@ -86,6 +86,13 @@ export function todayIn(timeZone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
+// A day ("YYYY-MM-DD") plus a number of days, as a day. Calendar arithmetic, so no time zone or
+// daylight saving shift.
+export function addDaysTo(day: string, days: number) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);
+}
+
 // A date-only value ("YYYY-MM-DD") shown as "14 Mar 1984", without time zone shifts.
 export function formatDay(day: string | null | undefined) {
   if (!day) return "—";
@@ -120,4 +127,19 @@ export function describeDevice(userAgent: string | null | undefined) {
             : null;
   if (browser && os) return `${browser} on ${os}`;
   return browser ?? os ?? ua.slice(0, 40);
+}
+
+// Whole days from one day ("YYYY-MM-DD") to another; negative when `to` is earlier.
+export function daysBetween(from: string, to: string) {
+  const at = (d: string) => {
+    const [y, m, day] = d.split("-").map(Number);
+    return Date.UTC(y!, m! - 1, day!);
+  };
+  return Math.round((at(to) - at(from)) / 86_400_000);
+}
+
+// "Friday" for a day ("YYYY-MM-DD").
+export function weekdayOf(day: string) {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d!)).toLocaleDateString("en-IN", { weekday: "long", timeZone: "UTC" });
 }

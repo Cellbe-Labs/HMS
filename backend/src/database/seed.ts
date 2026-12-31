@@ -130,12 +130,67 @@ async function seedAdmin(hospitalId: string, branchId: string) {
   console.log(`Created Admin user ${email}. You will be asked to change the password at first login.`);
 }
 
+// STARTER LIST, REVIEWED BY A PHARMACIST BEFORE USE. A first draft of well-known drug pairs so the
+// interaction check has something to show; it is not a complete or authoritative reference. The
+// pharmacist edits it in Pharmacy > Interactions (add, change severity or message, switch off). Rows
+// that already exist are never touched, so the pharmacist's edits survive a re-run.
+const STARTER_INTERACTIONS: [string, string, 'MINOR' | 'MODERATE' | 'MAJOR' | 'CONTRAINDICATED', string][] = [
+  ['aspirin', 'warfarin', 'MAJOR', 'Aspirin with warfarin raises the risk of serious bleeding.'],
+  ['clopidogrel', 'omeprazole', 'MODERATE', 'Omeprazole can weaken the effect of clopidogrel.'],
+  ['diclofenac', 'warfarin', 'MAJOR', 'An NSAID with warfarin raises the risk of bleeding.'],
+  ['ibuprofen', 'warfarin', 'MAJOR', 'An NSAID with warfarin raises the risk of bleeding.'],
+  ['aspirin', 'ibuprofen', 'MODERATE', 'Ibuprofen can blunt the heart-protective effect of aspirin, and both irritate the stomach.'],
+  ['enalapril', 'spironolactone', 'MAJOR', 'An ACE inhibitor with spironolactone can raise potassium to a dangerous level.'],
+  ['ramipril', 'spironolactone', 'MAJOR', 'An ACE inhibitor with spironolactone can raise potassium to a dangerous level.'],
+  ['losartan', 'spironolactone', 'MAJOR', 'Losartan with spironolactone can raise potassium to a dangerous level.'],
+  ['digoxin', 'furosemide', 'MODERATE', 'Furosemide can lower potassium, which makes digoxin toxicity more likely.'],
+  ['amiodarone', 'digoxin', 'MAJOR', 'Amiodarone raises the digoxin level; the dose usually needs to be cut.'],
+  ['sildenafil', 'isosorbide mononitrate', 'CONTRAINDICATED', 'Sildenafil with a nitrate can cause a sudden, severe fall in blood pressure.'],
+  ['glyceryl trinitrate', 'sildenafil', 'CONTRAINDICATED', 'Sildenafil with a nitrate can cause a sudden, severe fall in blood pressure.'],
+  ['ciprofloxacin', 'theophylline', 'MAJOR', 'Ciprofloxacin raises the theophylline level and can cause toxicity.'],
+  ['ciprofloxacin', 'tizanidine', 'CONTRAINDICATED', 'Ciprofloxacin greatly raises the tizanidine level.'],
+  ['clarithromycin', 'simvastatin', 'CONTRAINDICATED', 'Clarithromycin raises the simvastatin level and the risk of muscle damage.'],
+  ['atorvastatin', 'clarithromycin', 'MAJOR', 'Clarithromycin raises the atorvastatin level and the risk of muscle damage.'],
+  ['linezolid', 'sertraline', 'MAJOR', 'Linezolid with an SSRI can cause serotonin syndrome.'],
+  ['sertraline', 'tramadol', 'MAJOR', 'An SSRI with tramadol raises the risk of serotonin syndrome and seizures.'],
+  ['fluoxetine', 'tramadol', 'MAJOR', 'An SSRI with tramadol raises the risk of serotonin syndrome and seizures.'],
+  ['alprazolam', 'tramadol', 'MAJOR', 'A benzodiazepine with an opioid can slow breathing dangerously.'],
+  ['diazepam', 'morphine', 'MAJOR', 'A benzodiazepine with an opioid can slow breathing dangerously.'],
+  ['methotrexate', 'trimethoprim', 'MAJOR', 'Trimethoprim with methotrexate can seriously lower blood counts.'],
+  ['allopurinol', 'azathioprine', 'MAJOR', 'Allopurinol raises azathioprine levels; the dose must be reduced.'],
+  ['lithium', 'ibuprofen', 'MAJOR', 'An NSAID raises the lithium level and can cause toxicity.'],
+  ['lithium', 'enalapril', 'MODERATE', 'An ACE inhibitor can raise the lithium level.'],
+  ['metformin', 'contrast media', 'MODERATE', 'Metformin may need to be paused around iodine contrast.'],
+  ['potassium chloride', 'spironolactone', 'MAJOR', 'Both raise potassium; together the level can become dangerous.'],
+  ['calcium carbonate', 'levothyroxine', 'MINOR', 'Calcium reduces levothyroxine absorption; give them four hours apart.'],
+  ['ciprofloxacin', 'iron', 'MINOR', 'Iron reduces ciprofloxacin absorption; give them two hours apart.'],
+  ['rifampicin', 'warfarin', 'MAJOR', 'Rifampicin weakens warfarin; the dose needs close monitoring.'],
+  ['metronidazole', 'warfarin', 'MAJOR', 'Metronidazole raises the warfarin effect and the risk of bleeding.'],
+  ['ketorolac', 'ibuprofen', 'CONTRAINDICATED', 'Two NSAIDs together add risk of bleeding and kidney injury without added benefit.'],
+];
+
+async function seedStarterInteractions(hospitalId: string, branchId: string) {
+  let added = 0;
+  for (const [a, b, severity, message] of STARTER_INTERACTIONS) {
+    const [genericA, genericB] = a <= b ? [a, b] : [b, a];
+    const made = await prisma.pharmacyInteraction.upsert({
+      where: { branchId_genericA_genericB: { branchId, genericA, genericB } },
+      create: { hospitalId, branchId, genericA, genericB, severity, message },
+      update: {},
+      select: { createdAt: true, updatedAt: true },
+    });
+    if (made.createdAt.getTime() === made.updatedAt.getTime()) added += 1;
+  }
+  if (added > 0) console.log(`Added ${added} starter drug interactions (a first draft: a pharmacist must review them in Pharmacy > Interactions)`);
+}
+
 async function main() {
   const { hospital, branch } = await seedHospital();
   const newPermissions = await seedPermissions();
   await seedRoles(hospital.id, newPermissions);
   await seedIdSequences(hospital.id, branch.id);
   await seedAdmin(hospital.id, branch.id);
+  await seedStarterInteractions(hospital.id, branch.id);
   console.log('Seed complete.');
 }
 

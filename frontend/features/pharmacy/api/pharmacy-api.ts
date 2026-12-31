@@ -1,5 +1,5 @@
 import type { FieldValues, UseFormSetError } from "react-hook-form";
-import { ApiError, apiRequest, type Page } from "@/shared/lib/api-client";
+import { ApiError, apiRequest, apiUrl, ensureSession, type Page } from "@/shared/lib/api-client";
 import { applyApiErrors } from "@/shared/lib/forms";
 import type {
   AdjustmentBody,
@@ -27,12 +27,19 @@ import type {
   PharmacyPurchaseDetail,
   PharmacyPurchaseSummary,
   PharmacyReturnDetail,
+  PharmacyReturnNote,
+  PharmacySettings,
+  PharmacySettingsInput,
+  PharmacyHeldSale,
+  SettleCreditBody,
+  HoldPharmacySaleInput,
   PharmacySaleDetail,
   PharmacySaleSummary,
   PrescriptionsQuery,
   PurchaseBody,
   PurchasesQuery,
   ReturnBody,
+  CancelSaleBody,
   SaleBody,
   SalesQuery,
   SupplierOption,
@@ -46,11 +53,23 @@ import type {
   RegisterQuery,
   SupplierReturnsQuery,
   WitnessOption,
+  PharmacyReportKey,
+  PharmacyReportQuery,
+  PharmacyReportTable,
 } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 
 export const pharmacyApi = {
+  getReport: (key: PharmacyReportKey, query: PharmacyReportQuery) => apiRequest<PharmacyReportTable>(`/pharmacy/reports/${key}`, { query: { ...query } }),
+  // The browser downloads the CSV itself, so make sure the session is fresh first.
+  async downloadReport(key: PharmacyReportKey, query: PharmacyReportQuery) {
+    await ensureSession().catch(() => undefined);
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "" && k !== "page" && k !== "pageSize") params.set(k, String(v));
+    const qs = params.toString();
+    window.location.assign(apiUrl(`/pharmacy/reports/${key}/export${qs ? `?${qs}` : ""}`));
+  },
   getOverview: () => apiRequest<{ data: PharmacyOverview }>("/pharmacy/overview").then(unwrap),
 
   listMedicines: (query: MedicinesQuery) => apiRequest<Page<PharmacyMedicineSummary>>("/pharmacy/medicines", { query: { ...query } }),
@@ -82,8 +101,20 @@ export const pharmacyApi = {
 
   listSales: (query: SalesQuery) => apiRequest<Page<PharmacySaleSummary>>("/pharmacy/sales", { query: { ...query } }),
   getSale: (id: string) => apiRequest<{ data: PharmacySaleDetail }>(`/pharmacy/sales/${id}`).then(unwrap),
+  cancelSale: (id: string, body: CancelSaleBody) =>
+    apiRequest<{ data: PharmacySaleDetail }>(`/pharmacy/sales/${id}/cancel`, { method: "POST", body }).then(unwrap),
+  settleCredit: (id: string, body: SettleCreditBody) =>
+    apiRequest<{ data: PharmacySaleDetail }>(`/pharmacy/sales/${id}/settle-credit`, { method: "POST", body }).then(unwrap),
   createSale: (body: SaleBody, idempotencyKey?: string) =>
     apiRequest<{ data: PharmacySaleDetail }>("/pharmacy/sales", { method: "POST", body, idempotencyKey }).then(unwrap),
+
+  getReturn: (id: string) => apiRequest<{ data: PharmacyReturnNote }>(`/pharmacy/returns/${id}`).then(unwrap),
+  getSettings: () => apiRequest<{ data: PharmacySettings }>("/pharmacy/settings").then(unwrap),
+  saveSettings: (body: PharmacySettingsInput) => apiRequest<{ data: PharmacySettings }>("/pharmacy/settings", { method: "PUT", body }).then(unwrap),
+  listHeldSales: () => apiRequest<{ data: PharmacyHeldSale[] }>("/pharmacy/held-sales").then(unwrap),
+  holdSale: (body: HoldPharmacySaleInput, idempotencyKey?: string) =>
+    apiRequest<{ data: PharmacyHeldSale }>("/pharmacy/held-sales", { method: "POST", body, idempotencyKey }).then(unwrap),
+  deleteHeldSale: (id: string) => apiRequest<void>(`/pharmacy/held-sales/${id}`, { method: "DELETE" }),
 
   createReturn: (body: ReturnBody, idempotencyKey?: string) =>
     apiRequest<{ data: PharmacyReturnDetail }>("/pharmacy/returns", { method: "POST", body, idempotencyKey }).then(unwrap),
@@ -157,6 +188,16 @@ const STOCK_ERROR_TITLES: Record<string, string> = {
   WITNESS_SELF: "Witness must be someone else",
   INVALID_WITNESS: "Witness not valid",
   BATCH_REQUIRED: "Choose the batch",
+  BATCH_OVERRIDE_REASON_REQUIRED: "Reason needed to skip the earliest batch",
+  SALE_HAS_RETURNS: "Sale has returns",
+  SALE_BILL_FINAL: "Bill already final",
+  SALE_CANCELLED: "Sale already cancelled",
+  SALE_ON_INDENT: "Given on a ward indent",
+  DISCOUNT_OVER_LIMIT: "Discount above the limit",
+  DISCOUNT_REASON_REQUIRED: "Reason needed for a discount",
+  PAYMENT_MISMATCH: "Payments do not match the total",
+  PAYMENT_ON_BILL: "Paid at billing",
+  TENDERED_TOO_LOW: "Cash handed over is too low",
   NOT_NEAR_EXPIRY: "Not near expiry",
   RETURN_NOT_DRAFT: "Return already sent",
   RETURN_NOT_SENT: "Return not sent yet",

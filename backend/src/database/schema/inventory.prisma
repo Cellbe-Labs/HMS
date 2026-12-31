@@ -201,6 +201,7 @@ model InventorySupplier {
   email            String?
   // GST identification number, 15 characters.
   gstin            String?
+  drugLicenceNumber String? @map("drug_licence_number")
   address          String?
   city             String?
   state            String?

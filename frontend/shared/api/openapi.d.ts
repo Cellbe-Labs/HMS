@@ -8361,6 +8361,11 @@ export interface paths {
                     category?: string;
                     isActive?: boolean;
                     lowStock?: boolean;
+                    /** @description Only medicines in (true) or out of (false) the formulary */
+                    formulary?: boolean;
+                    storage?: "ROOM" | "COLD_CHAIN_2_8C" | "FREEZER" | "PROTECT_FROM_LIGHT";
+                    drugClass?: string;
+                    vedClass?: "V" | "E" | "D";
                 };
                 header?: never;
                 path?: never;
@@ -8515,9 +8520,13 @@ export interface paths {
                     pageSize?: components["parameters"]["pageSize"];
                     search?: components["parameters"]["search"];
                     medicineId?: string;
+                    /** @description Only the batches that came in on this GRN */
+                    purchaseId?: string;
                     expiringDays?: number;
                     expired?: boolean;
                     inStock?: boolean;
+                    /** @description One store's batches, by store id, or 'main' for the main store. Left out, all stores. */
+                    storeId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -8984,6 +8993,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pharmacy/sales/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a completed sale
+         * @description Permission: pharmacy.sales.cancel. Only a COMPLETED sale with no returns and a bill that is still a draft (or none). Stock goes back to its batches and the draft bill is cancelled. 422 SALE_HAS_RETURNS, SALE_BILL_FINAL.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CancelPharmacySaleInput"];
+                };
+            };
+            responses: {
+                /** @description Sale cancelled */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacySaleDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/sales/{id}/settle-credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive money on a sale on account
+         * @description Permission: pharmacy.dispense. Payments up to what is outstanding. Optimistic locking: 409 STALE_RECORD. 422 NOT_A_CREDIT_SALE, OVER_PAYMENT, SALE_CANCELLED.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SettlePharmacyCreditInput"];
+                };
+            };
+            responses: {
+                /** @description Payment recorded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacySaleDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pharmacy/returns": {
         parameters: {
             query?: never;
@@ -9030,6 +9141,929 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/returns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a medicine return, for the credit note
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Return with its lines */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyReturnNote"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Counter settings (discount limit, invoice terms)
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Settings; the defaults until saved (version 0) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacySettings"];
+                        };
+                    };
+                };
+            };
+        };
+        /**
+         * Save the counter settings
+         * @description Permission: pharmacy.settings.manage (changing priceSource, mrpIncludesGst or marginFloorPercent also needs pharmacy.pricing.manage). Send the version you loaded (0 when never saved); 409 STALE_RECORD when someone saved since.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PharmacySettingsInput"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacySettings"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                409: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/medicines/{id}/price-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Price, GST and HSN changes of one medicine, newest first
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyPriceChange"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/barcode/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Find a medicine by its barcode, else batches by batch number
+         * @description Permission: pharmacy.read. A medicine barcode answers with that medicine and its batches in stock; otherwise batches of that number (one match per medicine). 404 when nothing matches.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The matches */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyBarcodeLookup"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/batches/{id}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What to print on a batch label (Code 128)
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Label data */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyBatchLabel"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/medicine-import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the medicine import CSV template
+         * @description Permission: pharmacy.medicines.manage. One header line and one sample row; prices are in rupees.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/medicine-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import medicines from CSV text or rows
+         * @description Permission: pharmacy.medicines.manage. Send csv (first line names the columns; price in rupees) or rows, up to 1000. Each row is checked on its own (shape, duplicate code or barcode in the file or the pharmacy); good rows are added, bad ones come back with their errors. dryRun checks without saving.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PharmacyMedicineImportInput"];
+                };
+            };
+            responses: {
+                /** @description Result per row */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyMedicineImportResult"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/price-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List price lists
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    isActive?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated price lists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyPriceList"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a price list
+         * @description Permission: pharmacy.pricing.manage. 409 when the name is taken.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacyPriceListInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyPriceList"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/price-lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a price list
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyPriceList"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Remove a price list (old sales keep its name)
+         * @description Permission: pharmacy.pricing.manage.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Change a price list
+         * @description Permission: pharmacy.pricing.manage. Send the version you loaded; 409 STALE_RECORD when someone saved since.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePharmacyPriceListInput"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyPriceList"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/pharmacy/price-lists/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A price list's own prices and percentages per medicine
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated items */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyPriceListItem"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/price-lists/{id}/items/{medicineId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+                medicineId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a medicine's own price or percentage off on a price list
+         * @description Permission: pharmacy.pricing.manage. Give priceMinor (before GST), discountPercent, or both; the price beats the percentage.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                    medicineId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PharmacyPriceListItemInput"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyPriceListItem"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        /**
+         * Take a medicine off a price list's own prices
+         * @description Permission: pharmacy.pricing.manage.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                    medicineId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/schemes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List free-goods schemes (buy X get Y free)
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    medicineId?: string;
+                    isActive?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated schemes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyScheme"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a scheme
+         * @description Permission: pharmacy.pricing.manage.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacySchemeInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyScheme"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/schemes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a scheme
+         * @description Permission: pharmacy.pricing.manage.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Change a scheme
+         * @description Permission: pharmacy.pricing.manage. Send the version you loaded; 409 STALE_RECORD when someone saved since.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePharmacySchemeInput"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyScheme"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/pharmacy/held-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in user's held counter sales
+         * @description Permission: pharmacy.dispense. Only the caller's own, not yet expired (24 hours).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Held sales, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyHeldSale"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Hold the sale being keyed in, to resume later
+         * @description Permission: pharmacy.dispense. Nothing is sold and no stock moves; the server prices the sale again when it is finally recorded.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["HoldPharmacySaleInput"];
+                };
+            };
+            responses: {
+                /** @description Held */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PharmacyHeldSale"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/held-sales/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a held sale (after resuming it, or to drop it)
+         * @description Permission: pharmacy.dispense. Only the caller's own.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -17379,6 +18413,1272 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pharmacy/reports/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A pharmacy report as a table (stock valuation, registers, margin, GST sheets, scheduled drugs, day-end, price list)
+         * @description Permission: pharmacy.reports.read. Aggregated on the server; the response names its own columns, so one shape serves every report. Dates are the hospital days (from defaults to 30 days before to; to defaults to today). Totals cover the whole report, not only the page. Reports that name patients are audited as reads of each patient. The patient-ledger report needs patientId.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: number;
+                    search?: components["parameters"]["search"];
+                    from?: string;
+                    to?: string;
+                    by?: "medicine" | "batch" | "day" | "month" | "abc" | "ved";
+                    mode?: "fast" | "slow" | "dead";
+                    days?: number;
+                    patientId?: string;
+                    schedule?: "H" | "H1" | "X" | "NDPS";
+                };
+                header?: never;
+                path: {
+                    report: components["schemas"]["PharmacyReportKey"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PharmacyReportTable"];
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/reports/{report}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A pharmacy report as a CSV file
+         * @description Permission: pharmacy.reports.read. The whole report (page and pageSize ignored) as UTF-8 CSV with money in rupees; same filters as the table.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: number;
+                    search?: components["parameters"]["search"];
+                    from?: string;
+                    to?: string;
+                    by?: "medicine" | "batch" | "day" | "month" | "abc" | "ved";
+                    mode?: "fast" | "slow" | "dead";
+                    days?: number;
+                    patientId?: string;
+                    schedule?: "H" | "H1" | "X" | "NDPS";
+                };
+                header?: never;
+                path: {
+                    report: components["schemas"]["PharmacyReportKey"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/batches/{id}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a batch on hold (quarantine)
+         * @description Permission: pharmacy.recall.manage. A held batch cannot be sold, dispensed or transferred (422 BATCH_QUARANTINED). Only an ACTIVE batch can be held.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PharmacyBatchHoldInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyBatchStatusResult"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/batches/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a held batch
+         * @description Permission: pharmacy.recall.manage. A recalled batch cannot be released (422 BATCH_RECALLED).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PharmacyBatchReleaseInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyBatchStatusResult"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/batches/{id}/markdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the near-expiry markdown on a batch
+         * @description Permission: pharmacy.stores.manage. Percent off the selling price (0 clears it). Stored on the batch; the sale flow reads it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PharmacyMarkdownInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyMarkdownResult"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/recalls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Batch recalls
+         * @description Permission: pharmacy.recall.manage. Newest first.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyRecallSummary"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Recall a batch
+         * @description Permission: pharmacy.recall.manage. Marks the batch RECALLED (never sold or dispensed again) and records the recall. 422 BATCH_RECALLED when already recalled.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacyRecallInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyRecallDetail"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/recalls/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One recall with the trace of where the batch went
+         * @description Permission: pharmacy.recall.manage. Every sale or dispense of the batch with patient, date and quantity (less returns), and what is still in the hospital.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyRecallDetail"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/recalls/{id}/patients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Patients to contact for a recall
+         * @description Permission: pharmacy.recall.manage. Patients who still hold units of the batch, with phone numbers. Each patient is audited as a read of their record.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyRecallPatient"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pharmacy stores with their stock
+         * @description Permission: pharmacy.read. The main store comes first with a null id; batches with no store are in it.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyStore"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a store
+         * @description Permission: pharmacy.stores.manage. 422 STORE_CODE_TAKEN when the code is used. Returns the whole list.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacyStoreInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyStore"][];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/stores/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a store
+         * @description Permission: pharmacy.stores.manage. Optimistic locking: 409 STALE_RECORD. Returns the whole list.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePharmacyStoreInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyStore"][];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/pharmacy/stock-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Physical stock counts
+         * @description Permission: pharmacy.stock.count.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    status?: "DRAFT" | "COUNTING" | "SUBMITTED" | "APPROVED";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyStockCountSummary"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Start a count of one store
+         * @description Permission: pharmacy.stock.count. Takes a snapshot sheet of every batch in stock in the store (up to 2000). 422 NOTHING_TO_COUNT.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacyStockCountInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyStockCountDetail"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/stock-counts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One count sheet with its variance
+         * @description Permission: pharmacy.stock.count. Variance is counted minus system quantity; value is at cost.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyStockCountDetail"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/stock-counts/{id}/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter counted quantities
+         * @description Permission: pharmacy.stock.count. Moves DRAFT to COUNTING. 422 COUNT_LOCKED once submitted. Optimistic locking: 409 STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EnterPharmacyCountsInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyStockCountDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/stock-counts/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a count for approval
+         * @description Permission: pharmacy.stock.count. 422 NOTHING_COUNTED when no quantity was entered.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyStockCountDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/stock-counts/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a count and correct the stock
+         * @description Permission: pharmacy.stock.count.approve. Every counted line that differs gets a COUNT adjustment and a movement (and a controlled-drug register row), all or none. Lines not counted are left alone.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyStockCountDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stock transfers between stores
+         * @description Permission: pharmacy.transfers.manage.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    status?: "REQUESTED" | "IN_TRANSIT" | "RECEIVED" | "CANCELLED";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyTransferSummary"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Request a transfer
+         * @description Permission: pharmacy.transfers.manage. Batches must be in the sending store, in stock and not held or recalled. No stock moves until it is issued.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacyTransferInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyTransferDetail"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/transfers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One transfer (the transfer note)
+         * @description Permission: pharmacy.transfers.manage.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyTransferDetail"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/transfers/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a transfer
+         * @description Permission: pharmacy.transfers.manage. REQUESTED to IN_TRANSIT. The units leave the sending store with a TRANSFER movement. 422 INSUFFICIENT_BATCH_STOCK.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyTransferDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/transfers/{id}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive a transfer
+         * @description Permission: pharmacy.transfers.manage. IN_TRANSIT to RECEIVED. The units go into the receiving store with a TRANSFER movement.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyTransferDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/transfers/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a transfer not yet issued
+         * @description Permission: pharmacy.transfers.manage.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyTransferDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/near-expiry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Near-expiry or expired stock
+         * @description Permission: pharmacy.read. view=near lists batches inside their medicine class window (default 30 days); view=expired lists expired batches still in stock. Opening the first page of the near view publishes PharmacyNearExpiry once per batch per day.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    view?: "near" | "expired";
+                    markedDown?: "true" | "false";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PharmacyNearExpiryList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/near-expiry/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Near-expiry windows per medicine class
+         * @description Permission: pharmacy.read. The row with an empty category is the default window.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyNearExpiryRules"];
+                        };
+                    };
+                };
+            };
+        };
+        /**
+         * Save near-expiry windows
+         * @description Permission: pharmacy.stores.manage. Replaces all rules.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SavePharmacyNearExpiryRulesInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyNearExpiryRules"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/near-expiry/write-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write off expired batches in bulk
+         * @description Permission: pharmacy.stores.manage. Each expired batch gets a WRITE_OFF_EXPIRED adjustment, a movement and, for scheduled drugs, a register row with the witness (required, 422 WITNESS_REQUIRED). All or none. 422 NOT_EXPIRED.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PharmacyWriteOffInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyWriteOffResult"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pharmacy/medicines/{id}/substitutes": {
         parameters: {
             query?: never;
@@ -17415,6 +19715,653 @@ export interface paths {
                     };
                 };
                 404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/interactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Drug interaction table
+         * @description Permission: pharmacy.read. The editable list of generic-name pairs that should not be given together. Searched by either generic name.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    severity?: "MINOR" | "MODERATE" | "MAJOR" | "CONTRAINDICATED";
+                    isActive?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyInteraction"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add an interaction pair
+         * @description Permission: pharmacy.medicines.manage. 409 when the pair already exists (the order of the two names does not matter).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacyInteractionInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyInteraction"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/interactions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit an interaction pair
+         * @description Permission: pharmacy.medicines.manage. The two names are fixed; change the severity, the message, or switch it off. 409 STALE_RECORD when it changed meanwhile.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePharmacyInteractionInput"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyInteraction"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/pharmacy/medicines/{id}/safety": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Dose and age limits of a medicine
+         * @description Permission: pharmacy.read. All limits are null (and version null) until first saved.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyMedicineSafety"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        /**
+         * Save the dose and age limits of a medicine
+         * @description Permission: pharmacy.medicines.manage. Send version null the first time. 409 STALE_RECORD when it changed meanwhile.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePharmacyMedicineSafetyInput"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyMedicineSafety"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/safety-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the medicines in a basket
+         * @description Permission: pharmacy.dispense. Read-only (nothing is saved). Interactions, duplicate therapy, daily dose, pregnancy and age warnings for the basket and the patient's recent prescriptions and sales (last 14 days). blocking is true for MAJOR and CONTRAINDICATED: a sale or dispense then needs safetyOverrideReason, else 422 SAFETY_WARNING with details.safetyWarnings.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PharmacySafetyCheckInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacySafetyWarning"][];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/sales/{id}/counselling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Counselling given with a sale
+         * @description Permission: pharmacy.read. One entry per medicine that had counselling; the label print reads it.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyCounselling"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/external-prescriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prescriptions from outside the hospital
+         * @description Permission: pharmacy.read. Newest first. Searched by patient, doctor, clinic or registration number.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    patientId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyExternalPrescriptionSummary"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Record an outside prescription
+         * @description Permission: pharmacy.external_rx.manage. Kept for at least two years (Schedule H): it can never be deleted or changed. Upload the image next, with PUT .../document.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacyExternalPrescriptionInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyExternalPrescriptionDetail"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/external-prescriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One outside prescription
+         * @description Permission: pharmacy.read. Audited as a read of the patient when one is linked.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyExternalPrescriptionDetail"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/external-prescriptions/{id}/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the prescription image
+         * @description Permission: pharmacy.read. Audited as a read of the patient when one is linked.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                        "image/png": string;
+                        "image/jpeg": string;
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        /**
+         * Upload the prescription image (PDF, JPEG or PNG)
+         * @description Permission: pharmacy.external_rx.manage. Once only; the type is checked from the contents. 409 DOCUMENT_EXISTS; 413 FILE_TOO_LARGE; 422 FILE_REQUIRED, UNSUPPORTED_FILE_TYPE.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Uploaded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyExternalPrescriptionDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/pending-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Part-filled prescription lines with a balance to give
+         * @description Permission: pharmacy.dispense. Open balances, oldest first.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyPendingItem"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/pending-items/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a pending balance without giving it
+         * @description Permission: pharmacy.dispense. For a balance the patient no longer needs. The reason is kept.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClosePharmacyPendingItemInput"];
+                };
+            };
+            responses: {
+                /** @description Closed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPendingItem"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/worklist-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Counts for the dispense worklist badge
+         * @description Permission: pharmacy.dispense. Prescriptions that reached the pharmacy and are not yet dispensed, and the open balances. Polled by the worklist.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyWorklistSummary"];
+                        };
+                    };
+                };
             };
         };
         put?: never;
@@ -17698,6 +20645,777 @@ export interface paths {
                 422: components["responses"]["Error"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/purchase-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Purchase orders to suppliers
+         * @description Permission: pharmacy.read. Newest first; sort by createdAt or orderNumber.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    status?: "DRAFT" | "APPROVED" | "SENT" | "PARTLY_RECEIVED" | "CLOSED" | "CANCELLED";
+                    supplierId?: string;
+                    sort?: "createdAt" | "-createdAt" | "orderNumber" | "-orderNumber";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyPurchaseOrderSummary"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Draft a purchase order
+         * @description Permission: pharmacy.purchase_orders.manage. Saved as DRAFT. Needs approval before it can be sent. Each medicine once (422 INVALID_MEDICINE).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacyPurchaseOrderInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPurchaseOrderDetail"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/purchase-orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One purchase order
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPurchaseOrderDetail"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a draft purchase order
+         * @description Permission: pharmacy.purchase_orders.manage. Only a DRAFT can change (422 ORDER_NOT_DRAFT); the lines are replaced. Optimistic locking: 409 STALE_RECORD.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePharmacyPurchaseOrderInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPurchaseOrderDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/pharmacy/purchase-orders/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a purchase order
+         * @description Permission: pharmacy.purchase_orders.approve. DRAFT to APPROVED (422 ORDER_NOT_DRAFT). Optimistic locking: 409 STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPurchaseOrderDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/purchase-orders/{id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a purchase order sent to the supplier
+         * @description Permission: pharmacy.purchase_orders.manage. APPROVED to SENT (422 ORDER_NOT_APPROVED). Optimistic locking: 409 STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPurchaseOrderDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/purchase-orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a purchase order
+         * @description Permission: pharmacy.purchase_orders.manage. A DRAFT, APPROVED or SENT order with nothing received yet (422 ORDER_NOT_CANCELLABLE). Optimistic locking: 409 STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CancelPharmacyPurchaseOrderInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPurchaseOrderDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/purchases/{id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct the header of a goods received note
+         * @description Permission: pharmacy.purchases.create. Supplier invoice number, date, invoice total and note only; stock and lines are changed by reversing the GRN and receiving again. A reversed GRN gives 422 PURCHASE_REVERSED. Optimistic locking: 409 STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePharmacyPurchaseInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPurchaseDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/purchases/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reverse a goods received note
+         * @description Permission: pharmacy.purchases.create. Writes opposite stock movements, only while every batch of the GRN is untouched (422 STOCK_USED), no return to the supplier is open against it (422 HAS_RETURNS) and it is not already reversed (422 PURCHASE_REVERSED). Quantities received on its purchase order are taken back. Optimistic locking: 409 STALE_RECORD.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReversePharmacyPurchaseInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPurchaseDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suppliers, as pharmacy sees them
+         * @description Permission: pharmacy.read. The store's supplier list (one list for the hospital), searched by name.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacySupplierSummary"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/suppliers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One supplier with what is owed to it
+         * @description Permission: pharmacy.read.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacySupplierDetail"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit a supplier's GSTIN, drug licence and credit terms
+         * @description Permission: pharmacy.suppliers.manage. Saved on the store's supplier record. Optimistic locking: 409 STALE_RECORD.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePharmacySupplierInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacySupplierDetail"];
+                        };
+                    };
+                };
+                409: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/pharmacy/suppliers/{id}/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Supplier statement
+         * @description Permission: pharmacy.read. Invoices (GRNs), payments and credited returns in date order with a running balance, from the opening balance on the first day (default: all time).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacySupplierStatement"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/payables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is owed to suppliers, with ageing
+         * @description Permission: pharmacy.read. Suppliers with an outstanding balance, largest first. Outstanding is the GRNs less payments and credited returns; payments clear the oldest invoices first. Ageing is by days since the invoice date (0-30, 31-60, 61-90, 90+). The summary is the totals over all suppliers.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyPayableSummary"][];
+                            summary: components["schemas"]["PharmacyAgeing"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/supplier-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payments made to suppliers
+         * @description Permission: pharmacy.read. Newest first.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                    supplierId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacySupplierPayment"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Record a payment to a supplier
+         * @description Permission: pharmacy.payments.manage. Cash, bank, UPI or cheque; all but cash need a reference (cheque number, UTR or UPI id). It cannot be more than what is owed (422 OVERPAYMENT), or than what is owed on the chosen GRN. A GRN of another supplier or a reversed one gives 422 INVALID_PURCHASE.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePharmacySupplierPaymentInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacySupplierPayment"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pharmacy/reorder-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Medicines to reorder
+         * @description Permission: pharmacy.read. Active medicines whose stock on hand plus stock on order is at or below the reorder level. Quantity to order is the maximum level (default: twice the reorder level) less on hand less on order. On order is what open purchase orders (approved, sent, partly received) still expect.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    search?: components["parameters"]["search"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data?: components["schemas"]["PharmacyReorderSuggestion"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -19729,6 +23447,95 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: components["schemas"]["AccountVoucher"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/pharmacy-postings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pharmacy documents and whether each is posted to the books
+         * @description Permission: accounts.read. Walk-in counter sales and returns, medicines received, supplier credits and stock written off in the date range (at most 366 days), each POSTED (its own voucher or the day-end journal) or PENDING. Sales to patients are on a bill and billing posts them.
+         */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                    type?: "COUNTER_SALE" | "COUNTER_RETURN" | "PURCHASE" | "SUPPLIER_CREDIT" | "STOCK_WRITE_OFF";
+                    status?: "POSTED" | "PENDING";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PharmacyPostingStatus"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Post the pending pharmacy documents of a date range
+         * @description Permission: accounts.post. Posts each pending document as its own voucher, at most 300 a call (run again while remainingCount is above 0). Safe to repeat: a posted document is skipped. 422 DATE_IN_FUTURE, INVALID_RANGE.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        from: string;
+                        /** Format: date */
+                        to: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Posted */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                postedCount: number;
+                                postedMinor: number;
+                                remainingCount: number;
+                            };
                         };
                     };
                 };
@@ -30033,7 +33840,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        NotificationKind: "LAB_RESULT" | "LAB_CRITICAL" | "RADIOLOGY_CRITICAL" | "PHARMACY_STOCK_LOW" | "INVENTORY_STOCK_LOW" | "IPD_ADMISSION" | "CSSD_RECALL" | "BED_TO_CLEAN" | "BLOOD_ISSUED";
+        NotificationKind: "LAB_RESULT" | "LAB_CRITICAL" | "RADIOLOGY_CRITICAL" | "PHARMACY_STOCK_LOW" | "PHARMACY_RX_READY" | "PHARMACY_NEAR_EXPIRY" | "INVENTORY_STOCK_LOW" | "IPD_ADMISSION" | "CSSD_RECALL" | "BED_TO_CLEAN" | "BLOOD_ISSUED";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -30304,6 +34111,8 @@ export interface components {
             /** @description e.g. GSTIN */
             taxNumber?: string | null;
             registrationNumber?: string | null;
+            /** @description Retail drug licence number(s) */
+            drugLicenceNumber?: string | null;
             /** @example Asia/Kolkata */
             timezone: string;
             /** @example INR */
@@ -31041,6 +34850,8 @@ export interface components {
             email?: string | null;
             /** @example 27AAPFU0939F1ZV */
             gstin?: string | null;
+            /** @description The supplier's wholesale drug licence number */
+            drugLicenceNumber?: string | null;
             address?: string | null;
             city?: string | null;
             state?: string | null;
@@ -31059,6 +34870,7 @@ export interface components {
             phone?: string | null;
             email?: string | null;
             gstin?: string | null;
+            drugLicenceNumber?: string | null;
             address?: string | null;
             city?: string | null;
             state?: string | null;
@@ -32714,11 +36526,36 @@ export interface components {
             /** @description HSN code printed on GST invoices (4 to 8 digits) */
             hsnCode: string | null;
             reorderLevel: number;
+            /** @description Most to hold; reorder suggestions fill up to it (default twice the reorder level) */
+            maxLevel?: number | null;
+            /** @description Days a delivery usually takes */
+            leadTimeDays?: number | null;
             quantityOnHand: number;
             isActive: boolean;
             batchesCount: number;
+            manufacturer?: string | null;
+            brandName?: string | null;
+            /** @description Units in one pack (a strip of 10 is 10) */
+            unitsPerPack?: number | null;
+            packLabel?: string | null;
+            /** @description EAN or any code on the pack; unique in the hospital (409 when taken) */
+            barcode?: string | null;
+            rackLocation?: string | null;
+            /** @enum {string|null} */
+            storageCondition?: "ROOM" | "COLD_CHAIN_2_8C" | "FREEZER" | "PROTECT_FROM_LIGHT" | null;
+            drugClass?: string | null;
+            inFormulary?: boolean;
+            /**
+             * @description Vital
+             * @enum {string|null}
+             */
+            vedClass?: "V" | "E" | "D" | null;
         };
         PharmacyBatchSummary: {
+            /** @enum {string} */
+            status: "ACTIVE" | "QUARANTINED" | "RECALLED";
+            /** @description Percent off the selling price set on a near-expiry batch */
+            markdownPercent: number;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -32752,6 +36589,8 @@ export interface components {
         };
         PharmacyMedicineDetail: components["schemas"]["PharmacyMedicineSummary"] & {
             version: number;
+            /** @description Salts and strengths as on the pack */
+            composition?: string | null;
             batches: components["schemas"]["PharmacyBatchDetail"][];
         };
         CreatePharmacyMedicineInput: {
@@ -32772,6 +36611,22 @@ export interface components {
             hsnCode?: string | null;
             /** @default 0 */
             reorderLevel: number;
+            maxLevel?: number | null;
+            leadTimeDays?: number | null;
+            manufacturer?: string | null;
+            brandName?: string | null;
+            composition?: string | null;
+            unitsPerPack?: number | null;
+            packLabel?: string | null;
+            /** @description Unique in the hospital; 409 when another medicine has it */
+            barcode?: string | null;
+            rackLocation?: string | null;
+            /** @enum {string|null} */
+            storageCondition?: "ROOM" | "COLD_CHAIN_2_8C" | "FREEZER" | "PROTECT_FROM_LIGHT" | null;
+            drugClass?: string | null;
+            inFormulary?: boolean;
+            /** @enum {string|null} */
+            vedClass?: "V" | "E" | "D" | null;
         };
         UpdatePharmacyMedicineInput: {
             /** @enum {string|null} */
@@ -32788,7 +36643,25 @@ export interface components {
             /** @description HSN code, 4 to 8 digits; null clears it */
             hsnCode?: string | null;
             reorderLevel?: number;
+            maxLevel?: number | null;
+            leadTimeDays?: number | null;
             isActive?: boolean;
+            manufacturer?: string | null;
+            brandName?: string | null;
+            composition?: string | null;
+            unitsPerPack?: number | null;
+            packLabel?: string | null;
+            /** @description Unique in the hospital; 409 when another medicine has it */
+            barcode?: string | null;
+            rackLocation?: string | null;
+            /** @enum {string|null} */
+            storageCondition?: "ROOM" | "COLD_CHAIN_2_8C" | "FREEZER" | "PROTECT_FROM_LIGHT" | null;
+            drugClass?: string | null;
+            inFormulary?: boolean;
+            /** @enum {string|null} */
+            vedClass?: "V" | "E" | "D" | null;
+            /** @description Why the price */
+            changeReason?: string | null;
         };
         PharmacyPurchaseSummary: {
             /** Format: uuid */
@@ -32797,12 +36670,19 @@ export interface components {
             /** Format: uuid */
             supplierId: string;
             supplierName: string;
+            /** @description The supplier's drug licence number */
+            supplierDrugLicenceNumber?: string | null;
             supplierInvoiceNumber?: string | null;
             /** Format: date */
             invoiceDate?: string | null;
             /** Format: date-time */
             receivedAt: string;
+            /** @description Lines after discount with tax */
             totalMinor: number;
+            /** @description The total on the supplier's invoice */
+            invoiceTotalMinor?: number | null;
+            /** @enum {string} */
+            status?: "ACTIVE" | "REVERSED";
             lineCount: number;
         };
         PharmacyPurchaseLineDetail: {
@@ -32812,15 +36692,40 @@ export interface components {
             medicineId: string;
             medicineName: string;
             batchNumber: string;
+            /**
+             * Format: uuid
+             * @description The stock batch this line created (for /pharmacy/batches/{id}/label); null when it cannot be found
+             */
+            batchId: string | null;
             /** Format: date */
             expiryDate: string;
+            /** @description Paid units */
             quantity: number;
+            /** @description Scheme units given free */
+            freeQuantity: number;
             unitCostMinor: number;
             mrpMinor: number;
+            /** @description Amount off the line */
+            discountMinor: number;
+            taxPercent: number;
+            taxMinor: number;
+            /** @description After discount */
             lineTotalMinor: number;
         };
         PharmacyPurchaseDetail: components["schemas"]["PharmacyPurchaseSummary"] & {
             note?: string | null;
+            freightMinor: number;
+            taxMinor: number;
+            discountMinor: number;
+            /** @description Invoice total less the computed total; null without an invoice total */
+            mismatchMinor: number | null;
+            /** Format: uuid */
+            purchaseOrderId: string | null;
+            purchaseOrderNumber: string | null;
+            /** Format: date-time */
+            reversedAt: string | null;
+            reverseReason: string | null;
+            version: number;
             lines: components["schemas"]["PharmacyPurchaseLineDetail"][];
         };
         CreatePharmacyPurchaseLineInput: {
@@ -32830,9 +36735,21 @@ export interface components {
             /** Format: date */
             expiryDate: string;
             quantity: number;
+            /**
+             * @description Scheme units given free; they join the same batch
+             * @default 0
+             */
+            freeQuantity: number;
             unitCostMinor: number;
             /** @default 0 */
             mrpMinor: number;
+            /**
+             * @description Amount off the line before tax
+             * @default 0
+             */
+            discountMinor: number;
+            /** @default 0 */
+            taxPercent: number;
         };
         CreatePharmacyPurchaseInput: {
             /** Format: uuid */
@@ -32841,6 +36758,22 @@ export interface components {
             /** Format: date */
             invoiceDate?: string | null;
             note?: string | null;
+            /**
+             * Format: uuid
+             * @description An APPROVED
+             */
+            purchaseOrderId?: string | null;
+            /**
+             * Format: uuid
+             * @description The store the stock is received into (422 INVALID_STORE); left out
+             */
+            storeId?: string | null;
+            /** @default 0 */
+            freightMinor: number;
+            /** @description The total on the supplier's invoice; a difference above ₹1 from the computed total gives 422 INVOICE_MISMATCH unless acceptMismatch */
+            invoiceTotalMinor?: number | null;
+            /** @default false */
+            acceptMismatch: boolean;
             lines: components["schemas"]["CreatePharmacyPurchaseLineInput"][];
         };
         CreatePharmacyAdjustmentInput: {
@@ -32924,6 +36857,23 @@ export interface components {
             /** Format: date-time */
             completedAt: string;
             diagnosis?: string | null;
+            /** @description Refills already given (completed dispenses of this prescription less the first fill) */
+            refillsUsed: number;
+            /** @description The pharmacy setting maxRefills; a dispense with refillOfSaleId beyond it answers 422 REFILL_LIMIT_REACHED */
+            refillsAllowed: number;
+            /** @description The latest completed dispense of this prescription, for a refill; null when none */
+            lastSale?: {
+                /** Format: uuid */
+                id: string;
+                saleNumber: string;
+                lines: {
+                    /** Format: uuid */
+                    prescriptionItemId: string;
+                    /** Format: uuid */
+                    medicineId: string;
+                    quantity: number;
+                }[];
+            } | null;
             items: components["schemas"]["PharmacyPrescriptionItemDetail"][];
         };
         /** @description Priced by the API from the medicine master; the line keeps that price and tax. */
@@ -32933,31 +36883,94 @@ export interface components {
             /** Format: uuid */
             medicineId: string;
             /** Format: uuid */
-            batchId: string;
+            batchId?: string | null;
+            batchOverrideReason?: string | null;
             quantity: number;
             /** @description Required when the medicine differs from the prescribed one */
             substitutionReason?: string | null;
+            discountPercent?: number | null;
+            discountMinor?: number | null;
+            /** @description With prescriptionItemId. When quantity is less */
+            prescribedQuantity?: number | null;
+            counselling?: components["schemas"]["PharmacyLineCounsellingInput"] | null;
+        };
+        /** @description The sale goes on a bill whose payer pays its share of the total (the tariff's share); the patient pays the rest. Medicine prices stay as sold. */
+        PharmacySalePayerInput: {
+            /**
+             * Format: uuid
+             * @description The insurance
+             */
+            tariffId?: string | null;
+            /** @description Required when the tariff is not the patient's category default */
+            reason?: string | null;
+            /**
+             * Format: uuid
+             * @description An approved pre-authorisation of this patient; its number goes on the bill's note
+             */
+            preauthId?: string | null;
+        };
+        PharmacySalePayer: {
+            /** @enum {string} */
+            kind: "CORPORATE" | "INSURANCE" | "SCHEME";
+            name: string | null;
+            tariffName: string | null;
+            /** @description What the payer covers of the total */
+            coveredMinor: number;
+            /** @description What the patient pays */
+            patientShareMinor: number;
+            preauthNumber: string | null;
         };
         DispensePrescriptionInput: {
             /** @description Required for a scheduled medicine; written to the controlled-drug register */
             prescriberName?: string | null;
             prescriberRegistrationNumber?: string | null;
+            /**
+             * Format: uuid
+             * @description Price the dispense from this price list; left out
+             */
+            priceListId?: string | null;
+            /** @description Needed when a line sells below the margin floor; without it the API answers 422 MARGIN_BELOW_FLOOR */
+            marginOverrideReason?: string | null;
+            billDiscountPercent?: number | null;
+            billDiscountMinor?: number | null;
+            discountReason?: string | null;
             /** Format: uuid */
             visitId: string;
             /** Format: uuid */
             patientId: string;
+            /** @description The counter store stock is taken from: a store id or 'main'. Left out, any of the branch's stock (422 INVALID_STORE, BATCH_NOT_IN_STORE). */
+            storeId?: string | null;
+            /**
+             * Format: uuid
+             * @description A refill: repeats this earlier sale of the same prescription for the same patient. The usual safety, scheduled-drug and stock checks apply; Schedule X and NDPS medicines are refused (422 REFILL_NOT_ALLOWED, INVALID_REFILL). Refills are capped per prescription by the pharmacy setting maxRefills: 422 REFILL_LIMIT_REACHED with details { refillsUsed, refillsAllowed }.
+             */
+            refillOfSaleId?: string | null;
+            /** @description Dispense to an insurer, TPA, company or scheme (see CreatePharmacySaleInput). */
+            payer?: components["schemas"]["PharmacySalePayerInput"] | null;
             note?: string | null;
             /** @description Required when a medicine matches the patient's recorded drug allergy; without it the API answers 422 ALLERGY_WARNING with details.allergyWarnings */
             allergyOverrideReason?: string | null;
+            /** @description Required when the safety check finds a MAJOR or CONTRAINDICATED warning; without it the API answers 422 SAFETY_WARNING with details.safetyWarnings */
+            safetyOverrideReason?: string | null;
             items: components["schemas"]["DispenseItemInput"][];
         };
         /** @description Priced by the API from the medicine master; the line keeps that price and tax. */
         CreatePharmacySaleItemInput: {
             /** Format: uuid */
             medicineId: string;
-            /** Format: uuid */
-            batchId: string;
+            /**
+             * Format: uuid
+             * @description Left out
+             */
+            batchId?: string | null;
+            /** @description Required when the chosen batch is not the earliest-expiring in-date batch (422 BATCH_OVERRIDE_REASON_REQUIRED) */
+            batchOverrideReason?: string | null;
             quantity: number;
+            /** @description Discount on this line, as a percentage. Not with discountMinor. Needs pharmacy.discount.apply. */
+            discountPercent?: number | null;
+            /** @description Discount on this line, as an amount. */
+            discountMinor?: number | null;
+            counselling?: components["schemas"]["PharmacyLineCounsellingInput"] | null;
         };
         CreatePharmacySaleInput: {
             /** @description Required for a scheduled medicine; written to the controlled-drug register */
@@ -32965,9 +36978,37 @@ export interface components {
             prescriberRegistrationNumber?: string | null;
             /** Format: uuid */
             patientId?: string | null;
+            /**
+             * Format: uuid
+             * @description Price the sale from this price list; left out, the general price. 422 INVALID_PRICE_LIST when it is missing or inactive.
+             */
+            priceListId?: string | null;
+            /** @description Needed when a line sells below the margin floor in the pharmacy settings; without it the API answers 422 MARGIN_BELOW_FLOOR with details.marginWarnings */
+            marginOverrideReason?: string | null;
+            /** @description The counter store stock is taken from: a store id or 'main'. Left out, any of the branch's stock (422 INVALID_STORE, BATCH_NOT_IN_STORE). */
+            storeId?: string | null;
+            /** @description A walk-in sale on account to a corporate client, billed later: nothing is paid at the counter. Not with a patient or payments (422 CREDIT_SALE_NOT_PAID_NOW). */
+            credit?: components["schemas"]["PharmacySaleCreditInput"] | null;
+            /** @description Sell to an insurer, TPA, company or scheme. Needs a patientId. 422 NO_PAYER_TARIFF, PAYER_NEEDS_PATIENT, PREAUTH_NOT_APPROVED. */
+            payer?: components["schemas"]["PharmacySalePayerInput"] | null;
+            /** @description Discount on the whole sale, as a percentage. Not with billDiscountMinor. Needs pharmacy.discount.apply, and a reason; above the limit in the pharmacy settings it needs pharmacy.discount.override (422 DISCOUNT_OVER_LIMIT, DISCOUNT_REASON_REQUIRED). */
+            billDiscountPercent?: number | null;
+            billDiscountMinor?: number | null;
+            discountReason?: string | null;
+            /** @description How a walk-in sale is paid; several rows for a split payment. They must add up to the amount payable (422 PAYMENT_MISMATCH). Left out, the whole amount is taken in cash. Not for a sale to a patient, which goes on their bill (422 PAYMENT_ON_BILL). */
+            payments?: components["schemas"]["PharmacySalePaymentInput"][];
+            /** @description Cash handed over; the change due is worked out from it */
+            tenderedMinor?: number | null;
             note?: string | null;
             /** @description Required when a medicine matches the patient's recorded drug allergy; without it the API answers 422 ALLERGY_WARNING with details.allergyWarnings */
             allergyOverrideReason?: string | null;
+            /** @description Required when the safety check finds a MAJOR or CONTRAINDICATED warning; without it the API answers 422 SAFETY_WARNING with details.safetyWarnings */
+            safetyOverrideReason?: string | null;
+            /**
+             * Format: uuid
+             * @description The outside prescription this sale fills (404 when not found)
+             */
+            externalPrescriptionId?: string | null;
             items: components["schemas"]["CreatePharmacySaleItemInput"][];
         };
         PharmacySaleLineDetail: {
@@ -32991,6 +37032,30 @@ export interface components {
             taxMinor: number;
             totalMinor: number;
             substitutionReason?: string | null;
+            batchOverrideReason?: string | null;
+            /** @description Half the line tax */
+            cgstMinor?: number;
+            /** @description The other half; cgst plus sgst is taxMinor */
+            sgstMinor?: number;
+            /** @description Taken off this line before GST */
+            discountMinor: number;
+            /** @description The batch's maximum retail price when sold; 0 when not recorded */
+            mrpMinor: number;
+            /**
+             * @description Where the unit price came from when sold
+             * @enum {string}
+             */
+            priceSource?: "MEDICINE_PRICE" | "BATCH_MRP" | "BATCH_MRP_INCL_GST";
+            /** @description Near-expiry markdown taken off the unit price */
+            markdownPercent?: number;
+            /** @description A free unit given under a scheme (priced at zero) */
+            isScheme?: boolean;
+            /** @description e.g. Buy 10 get 1 free */
+            schemeLabel?: string | null;
+            /** @description What the doctor wrote for a prescribed line: dose, how often, how long. Null on a counter sale. */
+            dosage: string | null;
+            /** @description The doctor's advice for this medicine */
+            instructions: string | null;
         };
         PharmacySaleSummary: {
             /** Format: uuid */
@@ -33015,7 +37080,370 @@ export interface components {
         PharmacySaleDetail: components["schemas"]["PharmacySaleSummary"] & {
             note?: string | null;
             billNumber?: string | null;
+            /** @description Null for a self-pay sale */
+            payer?: components["schemas"]["PharmacySalePayer"] | null;
+            version?: number;
+            cgstMinor?: number;
+            sgstMinor?: number;
+            pharmacistName?: string | null;
+            pharmacistRegistrationNumber?: string | null;
+            /** @description The hospital's drug licence number(s) */
+            drugLicenceNumber?: string | null;
+            cancelReason?: string | null;
+            patientPhone?: string | null;
+            patientAddress?: string | null;
+            /** @description Everything taken off before GST */
+            discountMinor?: number;
+            /** @description The whole-bill part of discountMinor */
+            billDiscountMinor?: number;
+            discountReason?: string | null;
+            /** Format: uuid */
+            priceListId?: string | null;
+            /** @description The price list's name when sold */
+            priceListName?: string | null;
+            /** @description Rounding to the whole rupee on a walk-in sale (can be negative); 0 on a sale put on a bill */
+            roundOffMinor?: number;
+            /** @description totalMinor plus roundOffMinor */
+            payableMinor?: number;
+            /** @description Cash handed over */
+            tenderedMinor?: number | null;
+            /** @description Cash given back */
+            changeMinor?: number;
+            /** @description A sale on account: the client, due date and what is still unpaid; null otherwise */
+            credit?: components["schemas"]["PharmacySaleCredit"] | null;
+            /** @description How a walk-in sale was paid; empty for a sale put on a patient's bill */
+            payments?: components["schemas"]["PharmacySalePaymentLine"][];
+            prescriberName?: string | null;
+            prescriberRegistrationNumber?: string | null;
+            cashierName?: string | null;
+            /** @description The terms printed on the invoice */
+            terms?: string | null;
             lines: components["schemas"]["PharmacySaleLineDetail"][];
+        };
+        PharmacySaleCreditInput: {
+            clientName: string;
+            /** Format: date */
+            dueDate?: string | null;
+            /** @description The client's purchase order or reference */
+            reference?: string | null;
+        };
+        PharmacySaleCredit: {
+            clientName: string;
+            /** Format: date */
+            dueDate: string | null;
+            reference: string | null;
+            paidMinor: number;
+            outstandingMinor: number;
+        };
+        SettlePharmacyCreditInput: {
+            version: number;
+            payments: components["schemas"]["PharmacySalePaymentInput"][];
+        };
+        PharmacySalePaymentLine: {
+            /** @enum {string} */
+            mode: "CASH" | "UPI" | "CARD" | "CHEQUE";
+            amountMinor: number;
+            reference: string | null;
+        };
+        PharmacySalePaymentInput: {
+            /** @enum {string} */
+            mode: "CASH" | "UPI" | "CARD" | "CHEQUE";
+            amountMinor: number;
+            /** @description Transaction */
+            reference?: string | null;
+        };
+        PharmacyPriceChange: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            field: "priceMinor" | "taxPercent" | "hsnCode";
+            oldValue: string | null;
+            newValue: string | null;
+            reason: string | null;
+            changedByName: string | null;
+            /** Format: date-time */
+            changedAt: string;
+        };
+        PharmacyBarcodeBatch: {
+            /** Format: uuid */
+            id: string;
+            batchNumber: string;
+            /** Format: date */
+            expiryDate: string;
+            quantity: number;
+            mrpMinor: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "QUARANTINED" | "RECALLED";
+            markdownPercent: number;
+            isExpired: boolean;
+            isNearExpiry: boolean;
+        };
+        PharmacyBarcodeLookup: {
+            matches: {
+                /** @enum {string} */
+                matchedBy: "BARCODE" | "BATCH_NUMBER";
+                medicine: {
+                    /** Format: uuid */
+                    id: string;
+                    code: string;
+                    name: string;
+                    genericName?: string | null;
+                    form: string;
+                    strength?: string | null;
+                    unit: string;
+                    priceMinor: number;
+                    taxPercent: number;
+                    isActive: boolean;
+                    quantityOnHand: number;
+                    manufacturer?: string | null;
+                    brandName?: string | null;
+                    unitsPerPack?: number | null;
+                    packLabel?: string | null;
+                    barcode: string | null;
+                    rackLocation?: string | null;
+                    /** @enum {string|null} */
+                    storageCondition?: "ROOM" | "COLD_CHAIN_2_8C" | "FREEZER" | "PROTECT_FROM_LIGHT" | null;
+                    drugClass?: string | null;
+                    inFormulary: boolean;
+                    /** @enum {string|null} */
+                    vedClass?: "V" | "E" | "D" | null;
+                };
+                batches: components["schemas"]["PharmacyBarcodeBatch"][];
+            }[];
+        };
+        PharmacyBatchLabel: {
+            /** Format: uuid */
+            batchId: string;
+            medicineName: string;
+            strength?: string | null;
+            form: string;
+            batchNumber: string;
+            /** Format: date */
+            expiryDate: string;
+            mrpMinor: number;
+            /** @description The medicine's barcode when it has one */
+            barcodeValue: string;
+            barcodeFromMedicine: boolean;
+        };
+        /** @description Send csv or rows, not both */
+        PharmacyMedicineImportInput: {
+            /** @description CSV text; first line names the columns (code, name, form, price ... see the template) */
+            csv?: string;
+            rows?: {
+                [key: string]: unknown;
+            }[];
+            /** @default false */
+            dryRun: boolean;
+        };
+        PharmacyMedicineImportResult: {
+            dryRun: boolean;
+            total: number;
+            valid: number;
+            created: number;
+            failed: number;
+            rows: {
+                /** @description Line number in the file (the header is line 1) */
+                row: number;
+                code: string;
+                name: string;
+                /** @enum {string} */
+                status: "OK" | "ERROR";
+                errors: string[];
+            }[];
+        };
+        PharmacyPriceList: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "GENERAL" | "STAFF" | "INSURANCE" | "CORPORATE";
+            /** @description Percent off the general price for medicines with no own price or percentage */
+            discountPercent: number;
+            isActive: boolean;
+            itemCount: number;
+            version: number;
+        };
+        CreatePharmacyPriceListInput: {
+            name: string;
+            /**
+             * @default GENERAL
+             * @enum {string}
+             */
+            kind: "GENERAL" | "STAFF" | "INSURANCE" | "CORPORATE";
+            /** @default 0 */
+            discountPercent: number;
+            /** @default true */
+            isActive: boolean;
+        };
+        UpdatePharmacyPriceListInput: {
+            version: number;
+            name?: string;
+            /** @enum {string} */
+            kind?: "GENERAL" | "STAFF" | "INSURANCE" | "CORPORATE";
+            discountPercent?: number;
+            isActive?: boolean;
+        };
+        PharmacyPriceListItem: {
+            /** Format: uuid */
+            medicineId: string;
+            medicineCode: string;
+            medicineName: string;
+            generalPriceMinor: number;
+            /** @description Own price before GST */
+            priceMinor: number | null;
+            /** @description Own percentage off */
+            discountPercent: number | null;
+        };
+        PharmacyPriceListItemInput: {
+            priceMinor?: number | null;
+            discountPercent?: number | null;
+        };
+        PharmacyScheme: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            medicineId: string;
+            medicineCode?: string | null;
+            medicineName?: string | null;
+            buyQty: number;
+            freeQty: number;
+            /** Format: date */
+            fromDate: string;
+            /** Format: date */
+            toDate: string | null;
+            isActive: boolean;
+            version: number;
+        };
+        CreatePharmacySchemeInput: {
+            /** Format: uuid */
+            medicineId: string;
+            buyQty: number;
+            freeQty: number;
+            /** Format: date */
+            fromDate: string;
+            /** Format: date */
+            toDate?: string | null;
+            /** @default true */
+            isActive: boolean;
+        };
+        UpdatePharmacySchemeInput: {
+            version: number;
+            buyQty?: number;
+            freeQty?: number;
+            /** Format: date */
+            fromDate?: string;
+            /** Format: date */
+            toDate?: string | null;
+            isActive?: boolean;
+        };
+        PharmacySettings: {
+            /** @description The most a pharmacist may take off a sale without an override */
+            maxDiscountPercent: number;
+            invoiceTerms: string | null;
+            /**
+             * @description Where a sale takes the unit price from: the medicine price, or the batch MRP
+             * @enum {string}
+             */
+            priceSource: "MEDICINE_PRICE" | "BATCH_MRP";
+            /** @description The batch MRP already holds GST, so tax is backed out of it and the customer pays the MRP */
+            mrpIncludesGst: boolean;
+            /** @description Margin over selling price below which a sale needs a reason (MARGIN_BELOW_FLOOR); 0 switches the check off */
+            marginFloorPercent: number;
+            /** @description Refills allowed on one prescription after its first fill (default 2; 0 = no refills). One more is refused with 422 REFILL_LIMIT_REACHED */
+            maxRefills: number;
+            /** @description 0 when never saved */
+            version: number;
+        };
+        PharmacySettingsInput: {
+            maxDiscountPercent: number;
+            invoiceTerms?: string | null;
+            /**
+             * @description Changing it (or the next two) also needs pharmacy.pricing.manage
+             * @default MEDICINE_PRICE
+             * @enum {string}
+             */
+            priceSource: "MEDICINE_PRICE" | "BATCH_MRP";
+            /** @default true */
+            mrpIncludesGst: boolean;
+            /** @default 0 */
+            marginFloorPercent: number;
+            /** @default 2 */
+            maxRefills: number;
+            version: number;
+        };
+        PharmacyHeldSaleDraftItem: {
+            /** Format: uuid */
+            medicineId: string;
+            medicineName: string;
+            /**
+             * Format: uuid
+             * @description The prescription line this was for
+             */
+            prescriptionItemId?: string | null;
+            /** Format: uuid */
+            batchId?: string | null;
+            quantity: number;
+            discountPercent?: number | null;
+            discountMinor?: number | null;
+        };
+        PharmacyHeldSaleDraft: {
+            /**
+             * Format: uuid
+             * @description Set when the draft is a prescription being dispensed
+             */
+            visitId?: string | null;
+            note?: string | null;
+            billDiscountPercent?: number | null;
+            billDiscountMinor?: number | null;
+            discountReason?: string | null;
+            items: components["schemas"]["PharmacyHeldSaleDraftItem"][];
+        };
+        HoldPharmacySaleInput: {
+            label: string;
+            /** Format: uuid */
+            patientId?: string | null;
+            draft: components["schemas"]["PharmacyHeldSaleDraft"];
+        };
+        PharmacyHeldSale: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** Format: uuid */
+            patientId?: string | null;
+            patientName?: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            draft: components["schemas"]["PharmacyHeldSaleDraft"];
+        };
+        /** @description A return as printed on the credit note. */
+        PharmacyReturnNote: {
+            /** Format: uuid */
+            id: string;
+            returnNumber: string;
+            /** Format: uuid */
+            saleId?: string | null;
+            saleNumber?: string | null;
+            /** Format: uuid */
+            patientId?: string | null;
+            patientName?: string | null;
+            uhid?: string | null;
+            totalMinor: number;
+            reason: string;
+            /** @enum {string} */
+            refundTo: "CASHIER" | "RUNNING_BILL";
+            /** @enum {string|null} */
+            refundMode?: "CASH" | "UPI" | "CARD" | "CHEQUE" | null;
+            createdByName?: string | null;
+            terms?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            lines: components["schemas"]["PharmacyReturnLineDetail"][];
+        };
+        CancelPharmacySaleInput: {
+            reason: string;
+            version: number;
         };
         CreatePharmacyReturnItemInput: {
             /**
@@ -33035,6 +37463,11 @@ export interface components {
             /** Format: uuid */
             saleId: string;
             reason: string;
+            /**
+             * @description How the refund is paid out at the counter; printed on the credit note
+             * @enum {string|null}
+             */
+            refundMode?: "CASH" | "UPI" | "CARD" | "CHEQUE" | null;
             items: components["schemas"]["CreatePharmacyReturnItemInput"][];
         };
         PharmacyReturnLineDetail: {
@@ -33186,6 +37619,8 @@ export interface components {
              * @enum {string}
              */
             refundTo: "CASHIER" | "RUNNING_BILL";
+            /** @enum {string|null} */
+            refundMode?: "CASH" | "UPI" | "CARD" | "CHEQUE" | null;
             /** Format: date-time */
             createdAt: string;
             lines: components["schemas"]["PharmacyReturnLineDetail"][];
@@ -35360,6 +39795,364 @@ export interface components {
                 expiredCostValueMinor: number;
             };
         };
+        /** @enum {string} */
+        PharmacyReportKey: "stock-valuation" | "movers" | "analysis" | "sales-register" | "purchase-register" | "margin" | "doctor-sales" | "patient-ledger" | "gst-hsn" | "gstr1" | "gstr3b" | "scheduled" | "day-end" | "expiry-list" | "stock-statement" | "price-list";
+        PharmacyReportColumn: {
+            key: string;
+            label: string;
+            /**
+             * @description money is integer paise
+             * @enum {string}
+             */
+            kind: "text" | "int" | "money" | "date" | "percent";
+        };
+        PharmacyReportTable: components["schemas"]["PageMeta"] & {
+            key: components["schemas"]["PharmacyReportKey"];
+            title: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            columns: components["schemas"]["PharmacyReportColumn"][];
+            data: {
+                [key: string]: (string | number) | null;
+            }[];
+            totals: {
+                [key: string]: (string | number) | null;
+            } | null;
+            notes: string[];
+        };
+        PharmacyBatchHoldInput: {
+            reason: string;
+        };
+        PharmacyBatchReleaseInput: {
+            note?: string | null;
+        };
+        PharmacyBatchStatusResult: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "QUARANTINED" | "RECALLED";
+        };
+        PharmacyMarkdownInput: {
+            percent: number;
+        };
+        PharmacyMarkdownResult: {
+            /** Format: uuid */
+            id: string;
+            markdownPercent: number;
+        };
+        CreatePharmacyRecallInput: {
+            /** Format: uuid */
+            batchId: string;
+            /** @enum {string} */
+            source: "MANUFACTURER" | "REGULATOR" | "INTERNAL";
+            reason: string;
+            /** Format: date */
+            recallDate: string;
+            supplierName?: string | null;
+            noticeText?: string | null;
+        };
+        PharmacyRecallSummary: {
+            /** Format: uuid */
+            id: string;
+            recallNumber: string;
+            /** Format: uuid */
+            batchId: string;
+            medicineName: string;
+            batchNumber: string;
+            /** @enum {string} */
+            source: "MANUFACTURER" | "REGULATOR" | "INTERNAL";
+            reason: string;
+            /** Format: date */
+            recallDate: string;
+            quantityAtRecall: number;
+        };
+        PharmacyRecallTraceRow: {
+            /** Format: uuid */
+            saleId: string;
+            saleNumber: string;
+            /** Format: date-time */
+            date: string;
+            /** Format: uuid */
+            patientId: string | null;
+            patientName: string | null;
+            uhid: string | null;
+            quantity: number;
+            returnedQuantity: number;
+        };
+        PharmacyRecallDetail: {
+            /** Format: uuid */
+            id: string;
+            recallNumber: string;
+            /** Format: uuid */
+            batchId: string;
+            /** Format: uuid */
+            medicineId: string;
+            medicineName: string;
+            batchNumber: string;
+            /** Format: date */
+            expiryDate: string;
+            /** @enum {string} */
+            source: "MANUFACTURER" | "REGULATOR" | "INTERNAL";
+            reason: string;
+            /** Format: date */
+            recallDate: string;
+            supplierName: string | null;
+            noticeText: string | null;
+            quantityAtRecall: number;
+            quantityInHospital: number;
+            /** @description Units sold or dispensed and not returned */
+            quantitySold: number;
+            patientCount: number;
+            trace: components["schemas"]["PharmacyRecallTraceRow"][];
+        };
+        PharmacyRecallPatient: {
+            /** Format: uuid */
+            patientId: string;
+            patientName: string | null;
+            uhid: string | null;
+            phone: string | null;
+            quantity: number;
+            /** Format: date-time */
+            lastSaleDate: string | null;
+        };
+        PharmacyStore: {
+            /**
+             * Format: uuid
+             * @description Null for the main store
+             */
+            id: string | null;
+            code: string;
+            name: string;
+            /** @enum {string} */
+            kind: "MAIN" | "OPD_COUNTER" | "IPD_STORE" | "OTHER";
+            isActive: boolean;
+            version: number;
+            batchCount: number;
+            unitCount: number;
+            costValueMinor: number;
+        };
+        CreatePharmacyStoreInput: {
+            code: string;
+            name: string;
+            /**
+             * @default OTHER
+             * @enum {string}
+             */
+            kind: "OPD_COUNTER" | "IPD_STORE" | "OTHER";
+        };
+        UpdatePharmacyStoreInput: {
+            name?: string;
+            /** @enum {string} */
+            kind?: "OPD_COUNTER" | "IPD_STORE" | "OTHER";
+            isActive?: boolean;
+            version: number;
+        };
+        CreatePharmacyStockCountInput: {
+            /**
+             * Format: uuid
+             * @description Null or absent for the main store
+             */
+            storeId?: string | null;
+            note?: string | null;
+        };
+        PharmacyStockCountSummary: {
+            /** Format: uuid */
+            id: string;
+            countNumber: string;
+            /** Format: uuid */
+            storeId: string | null;
+            storeName: string | null;
+            /** @enum {string} */
+            status: "DRAFT" | "COUNTING" | "SUBMITTED" | "APPROVED";
+            lineCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            approvedAt: string | null;
+        };
+        PharmacyStockCountLine: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            medicineId: string;
+            medicineName: string;
+            medicineCode: string;
+            /** Format: uuid */
+            batchId: string;
+            batchNumber: string;
+            /** Format: date */
+            expiryDate: string;
+            systemQuantity: number;
+            countedQuantity: number | null;
+            unitCostMinor: number;
+            variance: number | null;
+            varianceValueMinor: number | null;
+        };
+        PharmacyStockCountDetail: {
+            /** Format: uuid */
+            id: string;
+            countNumber: string;
+            /** Format: uuid */
+            storeId: string | null;
+            storeName: string | null;
+            /** @enum {string} */
+            status: "DRAFT" | "COUNTING" | "SUBMITTED" | "APPROVED";
+            note: string | null;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            submittedAt: string | null;
+            submittedByName: string | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            approvedByName: string | null;
+            summary: {
+                lineCount: number;
+                countedLines: number;
+                shortageValueMinor: number;
+                surplusValueMinor: number;
+                netVarianceValueMinor: number;
+            };
+            lines: components["schemas"]["PharmacyStockCountLine"][];
+        };
+        EnterPharmacyCountsInput: {
+            version: number;
+            lines: {
+                /** Format: uuid */
+                lineId: string;
+                countedQuantity: number | null;
+            }[];
+        };
+        CreatePharmacyTransferInput: {
+            /**
+             * Format: uuid
+             * @description Null or absent for the main store
+             */
+            fromStoreId?: string | null;
+            /** Format: uuid */
+            toStoreId?: string | null;
+            note?: string | null;
+            lines: {
+                /** Format: uuid */
+                batchId: string;
+                quantity: number;
+            }[];
+        };
+        PharmacyTransferSummary: {
+            /** Format: uuid */
+            id: string;
+            transferNumber: string;
+            fromStoreName: string | null;
+            toStoreName: string | null;
+            /** @enum {string} */
+            status: "REQUESTED" | "IN_TRANSIT" | "RECEIVED" | "CANCELLED";
+            lineCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PharmacyTransferLine: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            medicineId: string;
+            medicineName: string;
+            /** Format: uuid */
+            batchId: string;
+            batchNumber: string;
+            /** Format: date */
+            expiryDate: string;
+            quantity: number;
+        };
+        PharmacyTransferDetail: {
+            /** Format: uuid */
+            id: string;
+            transferNumber: string;
+            /** Format: uuid */
+            fromStoreId: string | null;
+            fromStoreName: string | null;
+            /** Format: uuid */
+            toStoreId: string | null;
+            toStoreName: string | null;
+            /** @enum {string} */
+            status: "REQUESTED" | "IN_TRANSIT" | "RECEIVED" | "CANCELLED";
+            note: string | null;
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string | null;
+            /** Format: date-time */
+            issuedAt: string | null;
+            issuedByName: string | null;
+            /** Format: date-time */
+            receivedAt: string | null;
+            receivedByName: string | null;
+            lines: components["schemas"]["PharmacyTransferLine"][];
+        };
+        PharmacyNearExpiryRow: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            medicineId: string;
+            medicineName: string;
+            medicineCode: string;
+            category: string | null;
+            /** @enum {string|null} */
+            schedule: "H" | "H1" | "X" | "NDPS" | null;
+            batchNumber: string;
+            /** Format: date */
+            expiryDate: string;
+            daysToExpiry: number;
+            quantity: number;
+            unitCostMinor: number;
+            costValueMinor: number;
+            sellingPriceMinor: number;
+            markdownPercent: number;
+            markedDownPriceMinor: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "QUARANTINED" | "RECALLED";
+            storeName: string | null;
+            isExpired: boolean;
+        };
+        PharmacyNearExpiryList: components["schemas"]["PageMeta"] & {
+            data: components["schemas"]["PharmacyNearExpiryRow"][];
+            summary: {
+                /** @enum {string} */
+                view: "near" | "expired";
+                defaultDays: number;
+                costValueMinor: number;
+            };
+        };
+        PharmacyNearExpiryRules: {
+            defaultDays: number;
+            rules: {
+                /** @description Empty for the default window */
+                category: string;
+                days: number;
+            }[];
+        };
+        SavePharmacyNearExpiryRulesInput: {
+            rules: {
+                category: string;
+                days: number;
+            }[];
+        };
+        PharmacyWriteOffInput: {
+            batchIds: string[];
+            reason: string;
+            /**
+             * Format: uuid
+             * @description Required when any batch is a scheduled drug
+             */
+            witnessId?: string | null;
+        };
+        PharmacyWriteOffResult: {
+            batchCount: number;
+            unitCount: number;
+            costValueMinor: number;
+        };
         PharmacySubstitute: {
             /** Format: uuid */
             id: string;
@@ -35376,6 +40169,188 @@ export interface components {
             availableStock: number;
             /** Format: uuid */
             firstBatchId: string | null;
+        };
+        PharmacyInteraction: {
+            /** Format: uuid */
+            id: string;
+            genericA: string;
+            genericB: string;
+            /** @enum {string} */
+            severity: "MINOR" | "MODERATE" | "MAJOR" | "CONTRAINDICATED";
+            message: string;
+            isActive: boolean;
+            version: number;
+        };
+        CreatePharmacyInteractionInput: {
+            genericA: string;
+            genericB: string;
+            /** @enum {string} */
+            severity: "MINOR" | "MODERATE" | "MAJOR" | "CONTRAINDICATED";
+            message: string;
+        };
+        UpdatePharmacyInteractionInput: {
+            version: number;
+            /** @enum {string} */
+            severity?: "MINOR" | "MODERATE" | "MAJOR" | "CONTRAINDICATED";
+            message?: string;
+            isActive?: boolean;
+        };
+        PharmacyMedicineSafety: {
+            /** Format: uuid */
+            medicineId: string;
+            medicineName: string;
+            /** @description Most units (tablets */
+            maxDailyDose: number | null;
+            /** @enum {string|null} */
+            pregnancyCategory: "A" | "B" | "C" | "D" | "X" | null;
+            minAgeYears: number | null;
+            /** @description Null until first saved */
+            version: number | null;
+        };
+        UpdatePharmacyMedicineSafetyInput: {
+            version: number | null;
+            maxDailyDose: number | null;
+            /** @enum {string|null} */
+            pregnancyCategory: "A" | "B" | "C" | "D" | "X" | null;
+            minAgeYears: number | null;
+        };
+        PharmacySafetyWarning: {
+            /** @enum {string} */
+            kind: "INTERACTION" | "DUPLICATE_THERAPY" | "MAX_DAILY_DOSE" | "PREGNANCY" | "AGE";
+            /** @enum {string} */
+            severity: "MINOR" | "MODERATE" | "MAJOR" | "CONTRAINDICATED";
+            /** @description True for MAJOR and CONTRAINDICATED */
+            blocking: boolean;
+            /** Format: uuid */
+            medicineId: string;
+            medicine: string;
+            otherMedicine: string | null;
+            /**
+             * @description Where the other medicine came from
+             * @enum {string}
+             */
+            source: "BASKET" | "RECENT_PRESCRIPTION" | "RECENT_SALE";
+            message: string;
+        };
+        PharmacySafetyCheckItemInput: {
+            /** Format: uuid */
+            medicineId: string;
+            quantity: number;
+            /**
+             * Format: uuid
+             * @description With visitId
+             */
+            prescriptionItemId?: string | null;
+        };
+        PharmacySafetyCheckInput: {
+            /** Format: uuid */
+            patientId?: string | null;
+            /** Format: uuid */
+            visitId?: string | null;
+            items: components["schemas"]["PharmacySafetyCheckItemInput"][];
+        };
+        /** @description What the patient was told about this medicine; printed on its label. */
+        PharmacyLineCounsellingInput: {
+            howToTake?: string | null;
+            /** @enum {string|null} */
+            foodAdvice?: "BEFORE_FOOD" | "AFTER_FOOD" | "WITH_FOOD" | "EMPTY_STOMACH" | "ANY_TIME" | null;
+            warnings?: string | null;
+        };
+        PharmacyCounselling: {
+            /** Format: uuid */
+            medicineId: string;
+            medicineName: string;
+            howToTake: string | null;
+            /** @enum {string|null} */
+            foodAdvice: "BEFORE_FOOD" | "AFTER_FOOD" | "WITH_FOOD" | "EMPTY_STOMACH" | "ANY_TIME" | null;
+            warnings: string | null;
+        };
+        PharmacyExternalPrescriptionSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            patientId: string | null;
+            patientName: string;
+            doctorName: string;
+            doctorRegistrationNumber: string;
+            clinic: string | null;
+            /** Format: date */
+            prescribedOn: string;
+            refillsAllowed: number;
+            /** @description Sales linked after the first fill */
+            refillsUsed: number;
+            /** Format: date */
+            retainUntil: string;
+            hasDocument: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PharmacyExternalPrescriptionSale: {
+            /** Format: uuid */
+            saleId: string;
+            saleNumber: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PharmacyExternalPrescriptionDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            patientId: string | null;
+            patientName: string;
+            doctorName: string;
+            doctorRegistrationNumber: string;
+            clinic: string | null;
+            /** Format: date */
+            prescribedOn: string;
+            refillsAllowed: number;
+            refillsUsed: number;
+            /** Format: date */
+            retainUntil: string;
+            hasDocument: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            notes: string | null;
+            documentName: string | null;
+            sales: components["schemas"]["PharmacyExternalPrescriptionSale"][];
+        };
+        CreatePharmacyExternalPrescriptionInput: {
+            /** Format: uuid */
+            patientId?: string | null;
+            patientName: string;
+            doctorName: string;
+            doctorRegistrationNumber: string;
+            clinic?: string | null;
+            /** Format: date */
+            prescribedOn: string;
+            notes?: string | null;
+            refillsAllowed?: number;
+        };
+        PharmacyPendingItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            visitId: string;
+            /** Format: uuid */
+            patientId: string;
+            patientName: string;
+            medicineName: string;
+            prescribedQuantity: number;
+            dispensedQuantity: number;
+            balanceQuantity: number;
+            /** @enum {string} */
+            status: "OPEN" | "CLOSED";
+            /** Format: date-time */
+            createdAt: string;
+            version: number;
+        };
+        ClosePharmacyPendingItemInput: {
+            version: number;
+            reason: string;
+        };
+        PharmacyWorklistSummary: {
+            waitingPrescriptions: number;
+            openBalances: number;
         };
         PharmacyWitness: {
             /** Format: uuid */
@@ -35420,6 +40395,14 @@ export interface components {
             lineTotalMinor: number;
         };
         PharmacySupplierReturnDetail: components["schemas"]["PharmacySupplierReturnSummary"] & {
+            /**
+             * Format: uuid
+             * @description The GRN this return goes against
+             */
+            purchaseId: string | null;
+            purchaseNumber: string | null;
+            /** @description Given when the return is sent */
+            debitNoteNumber: string | null;
             note: string | null;
             creditNoteNumber: string | null;
             createdByName: string | null;
@@ -35428,9 +40411,211 @@ export interface components {
             version: number;
             lines: components["schemas"]["PharmacySupplierReturnLine"][];
         };
+        PharmacyPurchaseOrderSummary: {
+            /** Format: uuid */
+            id: string;
+            orderNumber: string;
+            /** Format: uuid */
+            supplierId: string;
+            supplierName: string;
+            /** @enum {string} */
+            status: "DRAFT" | "APPROVED" | "SENT" | "PARTLY_RECEIVED" | "CLOSED" | "CANCELLED";
+            /** Format: date */
+            expectedDate: string | null;
+            /** @description Quantity times expected rate */
+            totalMinor: number;
+            lineCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PharmacyPurchaseOrderLine: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            medicineId: string;
+            medicineCode: string;
+            medicineName: string;
+            unit: string;
+            quantity: number;
+            receivedQuantity: number;
+            expectedRateMinor: number;
+            lineTotalMinor: number;
+        };
+        PharmacyPurchaseOrderDetail: components["schemas"]["PharmacyPurchaseOrderSummary"] & {
+            note: string | null;
+            supplierGstin: string | null;
+            supplierDrugLicenceNumber: string | null;
+            createdByName: string | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            approvedByName: string | null;
+            /** Format: date-time */
+            sentAt: string | null;
+            cancelReason: string | null;
+            version: number;
+            lines: components["schemas"]["PharmacyPurchaseOrderLine"][];
+        };
+        CreatePharmacyPurchaseOrderInput: {
+            /** Format: uuid */
+            supplierId: string;
+            /** Format: date */
+            expectedDate?: string | null;
+            note?: string | null;
+            lines: {
+                /** Format: uuid */
+                medicineId: string;
+                quantity: number;
+                expectedRateMinor: number;
+            }[];
+        };
+        UpdatePharmacyPurchaseOrderInput: components["schemas"]["CreatePharmacyPurchaseOrderInput"] & {
+            version: number;
+        };
+        CancelPharmacyPurchaseOrderInput: {
+            version: number;
+            reason: string;
+        };
+        UpdatePharmacyPurchaseInput: {
+            version: number;
+            supplierInvoiceNumber?: string | null;
+            /** Format: date */
+            invoiceDate?: string | null;
+            invoiceTotalMinor?: number | null;
+            note?: string | null;
+        };
+        ReversePharmacyPurchaseInput: {
+            version: number;
+            reason: string;
+        };
+        PharmacySupplierSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            phone: string | null;
+            gstin: string | null;
+            drugLicenceNumber: string | null;
+            /** @description Days the hospital has to pay after the invoice */
+            paymentTermsDays: number | null;
+            isActive: boolean;
+        };
+        PharmacyAgeing: {
+            outstandingMinor: number;
+            bucket0to30Minor: number;
+            bucket31to60Minor: number;
+            bucket61to90Minor: number;
+            bucket90PlusMinor: number;
+        };
+        PharmacySupplierDetail: components["schemas"]["PharmacySupplierSummary"] & components["schemas"]["PharmacyAgeing"] & {
+            contactPerson: string | null;
+            email: string | null;
+            address: string | null;
+            city: string | null;
+            state: string | null;
+            postalCode: string | null;
+            /** Format: date-time */
+            lastPurchaseAt: string | null;
+            version: number;
+        };
+        UpdatePharmacySupplierInput: {
+            version: number;
+            /** @description 15 characters */
+            gstin?: string | null;
+            drugLicenceNumber?: string | null;
+            paymentTermsDays?: number | null;
+        };
+        PharmacyPayableSummary: components["schemas"]["PharmacyAgeing"] & {
+            /** Format: uuid */
+            supplierId: string;
+            supplierName: string;
+            paymentTermsDays: number | null;
+        };
+        PharmacySupplierPayment: {
+            /** Format: uuid */
+            id: string;
+            paymentNumber: string;
+            /** Format: uuid */
+            supplierId: string;
+            supplierName: string;
+            /** Format: uuid */
+            purchaseId: string | null;
+            purchaseNumber: string | null;
+            amountMinor: number;
+            /** @enum {string} */
+            mode: "CASH" | "BANK" | "UPI" | "CHEQUE";
+            reference: string | null;
+            /** Format: date */
+            paidOn: string;
+            note: string | null;
+            recordedByName: string | null;
+        };
+        CreatePharmacySupplierPaymentInput: {
+            /** Format: uuid */
+            supplierId: string;
+            /**
+             * Format: uuid
+             * @description Set against this GRN; otherwise it clears the oldest invoices
+             */
+            purchaseId?: string | null;
+            amountMinor: number;
+            /** @enum {string} */
+            mode: "CASH" | "BANK" | "UPI" | "CHEQUE";
+            reference?: string | null;
+            /** Format: date */
+            paidOn: string;
+            note?: string | null;
+        };
+        PharmacyStatementEntry: {
+            /** Format: date */
+            date: string;
+            /** @enum {string} */
+            kind: "INVOICE" | "PAYMENT" | "RETURN";
+            reference: string;
+            description: string;
+            /** @description Owed more (an invoice) */
+            debitMinor: number;
+            /** @description Owed less (a payment or credit) */
+            creditMinor: number;
+            balanceMinor: number;
+        };
+        PharmacySupplierStatement: {
+            /** Format: uuid */
+            supplierId: string;
+            supplierName: string;
+            gstin: string | null;
+            drugLicenceNumber: string | null;
+            address: string | null;
+            /** Format: date */
+            from: string | null;
+            /** Format: date */
+            to: string | null;
+            openingMinor: number;
+            closingMinor: number;
+            entries: components["schemas"]["PharmacyStatementEntry"][];
+        };
+        PharmacyReorderSuggestion: {
+            /** Format: uuid */
+            medicineId: string;
+            code: string;
+            name: string;
+            unit: string;
+            quantityOnHand: number;
+            reorderLevel: number;
+            /** @description The medicine's maximum */
+            maxLevel: number;
+            onOrder: number;
+            suggestedQuantity: number;
+            /** @description Unit cost of the latest batch received */
+            lastCostMinor: number | null;
+            leadTimeDays: number | null;
+        };
         CreatePharmacySupplierReturnInput: {
             /** Format: uuid */
             supplierId: string;
+            /**
+             * Format: uuid
+             * @description A GRN of this supplier; every batch must come from it (422 BATCH_NOT_IN_PURCHASE) and the near-expiry limit does not apply
+             */
+            purchaseId?: string | null;
             reason: string;
             note?: string | null;
             /** @description Each batch once */
@@ -35863,8 +41048,11 @@ export interface components {
             totalMinor: number;
             /** @enum {string} */
             status: "POSTED" | "REVERSED";
-            /** @enum {string} */
-            source: "MANUAL" | "DAY_END" | "REVERSAL";
+            /**
+             * @description DOCUMENT: one pharmacy document posted by itself
+             * @enum {string}
+             */
+            source: "MANUAL" | "DAY_END" | "REVERSAL" | "DOCUMENT";
             /**
              * Format: date
              * @description The billing day a day-end journal posts
@@ -35937,6 +41125,37 @@ export interface components {
             vouchers: components["schemas"]["AccountVoucher"][];
             debitMinor: number;
             creditMinor: number;
+        };
+        PharmacyPostingStatus: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            postedCount: number;
+            pendingCount: number;
+            pendingMinor: number;
+            /** @description At most 500, newest first */
+            rows: {
+                /** @enum {string} */
+                type: "COUNTER_SALE" | "COUNTER_RETURN" | "PURCHASE" | "SUPPLIER_CREDIT" | "STOCK_WRITE_OFF";
+                /** Format: uuid */
+                documentId: string;
+                documentNumber: string;
+                /** Format: date */
+                day: string;
+                totalMinor: number;
+                /** @description GST inside the total */
+                taxMinor: number;
+                /** @enum {string} */
+                status: "POSTED" | "PENDING";
+                voucher: {
+                    /** Format: uuid */
+                    id: string;
+                    voucherNumber: string;
+                    /** @enum {string} */
+                    source: "MANUAL" | "DAY_END" | "REVERSAL" | "DOCUMENT";
+                } | null;
+            }[];
         };
         DayEndPreview: {
             /** Format: date */

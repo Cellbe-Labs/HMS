@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { PackageCheck, Undo2, XCircle } from "lucide-react";
+import { PackageCheck, Printer, Undo2, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -105,6 +105,16 @@ export function IndentDetailPage({ indentId }: { indentId: string }) {
               <Button variant="secondary" onClick={() => setWithdrawing(true)}>
                 <XCircle size={18} aria-hidden /> Withdraw indent
               </Button>
+            )}
+            {i.status === "DISPENSED" && (
+              <Link href={`/pharmacy/indents/${i.id}/slip?kind=issue`} className={buttonClass("secondary")}>
+                <Printer size={18} aria-hidden /> Print issue slip
+              </Link>
+            )}
+            {i.lines.some((l) => l.returnedQuantity > 0) && (
+              <Link href={`/pharmacy/indents/${i.id}/slip?kind=return`} className={buttonClass("secondary")}>
+                <Printer size={18} aria-hidden /> Print return slip
+              </Link>
             )}
             {returnable && canReturn && (
               <Link href={`/pharmacy/indents/${i.id}/return`} className={buttonClass("secondary")}>
