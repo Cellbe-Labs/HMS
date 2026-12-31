@@ -65,6 +65,7 @@ vi.mock('./pharmacy.counter.service.ts', async (orig) => ({
   counterService: { getCounterSettings: vi.fn(async () => ({ maxDiscountPercent: 10, invoiceTerms: null })) },
 }));
 
+vi.mock('./pharmacy.procurement.repository.ts', () => ({ procurementRepository: { batchesOfPurchase: vi.fn(async () => [{ id: 'batch-1', medicineId: 'med-1', batchNumber: 'B1' }]) } }));
 vi.mock('./pharmacy.pricing.repository.ts', () => ({
   pricingRepository: {
     activeSchemesFor: vi.fn(async () => []),
@@ -107,6 +108,7 @@ vi.mock('./pharmacy.repository.ts', () => ({
     createAdjustment: vi.fn(),
     findCompletedSalesForPrescriptions: vi.fn(async () => []),
     findLastSaleOfPrescription: vi.fn(async () => null),
+    countCompletedSalesOfPrescription: vi.fn(async () => 1),
     listSales: vi.fn(),
     findSaleById: vi.fn(),
     createSale: vi.fn(),
@@ -315,6 +317,7 @@ describe('pharmacyService', () => {
         lines: [{ medicineId: 'med-1', batchNumber: 'B1', expiryDate: '2027-12-31', quantity: 10, freeQuantity: 0, unitCostMinor: 1000, mrpMinor: 1500, discountMinor: 0, taxPercent: 0 }],
       });
       expect(purchase).toMatchObject({ id: 'pur-1', supplierName: 'Med Corp', lineCount: 1 });
+      expect(purchase.lines[0]).toMatchObject({ batchNumber: 'B1', batchId: 'batch-1' });
     });
   });
 
@@ -464,6 +467,31 @@ describe('pharmacyService', () => {
       expect(vi.mocked(auditService.record).mock.calls.at(-1)![1].summary).toMatch(/^Refilled prescription/);
     });
 
+    it('refuses a refill once the prescription has had its refills (default 2)', async () => {
+      vi.mocked(repo.findSaleById).mockResolvedValueOnce({ id: 'sale-0', status: 'COMPLETED', prescriptionId: 'visit-1', patientId: 'patient-1', lines: [] } as never);
+      vi.mocked(repo.findMedicinesByIds).mockResolvedValue([{ ...medicine, schedule: null }] as never);
+      vi.mocked(repo.countCompletedSalesOfPrescription).mockResolvedValueOnce(3);
+      await expect(pharmacyService.dispense(pharmacist, dispenseBody([line], { refillOfSaleId: 'sale-0' }))).rejects.toMatchObject({ code: 'REFILL_LIMIT_REACHED', details: { refillsUsed: 2, refillsAllowed: 2 } });
+      expect(repo.changeStock).not.toHaveBeenCalled();
+    });
+
+    it('allows no refills when the setting is 0', async () => {
+      vi.mocked(repo.findSaleById).mockResolvedValueOnce({ id: 'sale-0', status: 'COMPLETED', prescriptionId: 'visit-1', patientId: 'patient-1', lines: [] } as never);
+      vi.mocked(repo.findMedicinesByIds).mockResolvedValue([{ ...medicine, schedule: null }] as never);
+      vi.mocked(repo.countCompletedSalesOfPrescription).mockResolvedValueOnce(1);
+      vi.mocked(counterRepo.findSettings).mockResolvedValueOnce({ maxRefills: 0 } as never);
+      await expect(pharmacyService.dispense(pharmacist, dispenseBody([line], { refillOfSaleId: 'sale-0' }))).rejects.toMatchObject({ code: 'REFILL_LIMIT_REACHED' });
+    });
+
+    it('takes the batch markdown off a dispensed line and stops one below the margin floor without a reason', async () => {
+      vi.mocked(repo.findBatchById).mockResolvedValue({ ...batch, mrpMinor: 0, unitCostMinor: 1900, markdownPercent: 20 } as never);
+      vi.mocked(counterRepo.findSettings).mockResolvedValue({ marginFloorPercent: 40 } as never);
+      await expect(pharmacyService.dispense(pharmacist, dispenseBody([line], { marginOverrideReason: null }))).rejects.toMatchObject({ code: 'MARGIN_BELOW_FLOOR' });
+      await pharmacyService.dispense(pharmacist, dispenseBody([line], { marginOverrideReason: 'Clearing stock' }));
+      expect(vi.mocked(repo.createSale).mock.calls.at(-1)![1][0]).toMatchObject({ unitPriceMinor: 1600, markdownPercent: 20 });
+      vi.mocked(counterRepo.findSettings).mockResolvedValue(null as never);
+    });
+
     it('refuses a refill of another prescription or patient', async () => {
       vi.mocked(repo.findSaleById).mockResolvedValueOnce({ id: 'sale-0', status: 'COMPLETED', prescriptionId: 'visit-2', patientId: 'patient-1', lines: [] } as never);
       await expect(pharmacyService.dispense(pharmacist, dispenseBody([line], { refillOfSaleId: 'sale-0' }))).rejects.toMatchObject({ code: 'INVALID_REFILL' });
@@ -486,6 +514,15 @@ describe('pharmacyService', () => {
         const { counterRepository } = await import('./pharmacy.counter.repository.ts');
         expect(counterRepository.createPayments).toHaveBeenCalledWith([expect.objectContaining({ saleId: 'sale-1', amountMinor: 4_000 })], expect.anything());
         expect(vi.mocked(auditService.record).mock.calls.at(-1)![1].summary).toMatch(/Received ₹40.00 from Acme Ltd/);
+      });
+
+      it('tells accounts about each payment received, once per payment row', async () => {
+        const { publish } = await import('../../common/events.ts');
+        vi.mocked(publish).mockClear();
+        vi.mocked(repo.findSaleById).mockResolvedValue(credited as never);
+        await pharmacyService.settleCredit(pharmacist, 'sale-1', pay(4_000));
+        expect(publish).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(publish).mock.calls[0]![1]).toMatchObject({ name: 'PharmacyCreditReceived', saleNumber: 'S-1', amountMinor: 4_000 });
       });
 
       it('refuses more than is outstanding', async () => {

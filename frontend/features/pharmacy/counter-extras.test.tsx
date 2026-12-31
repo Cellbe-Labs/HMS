@@ -1,12 +1,15 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/shared/lib/api-client";
 import { renderWithApp } from "@/shared/test/render";
 import { pharmacyApi } from "./api/pharmacy-api";
 import { DispenseFormDialog } from "./components/dispense-form-dialog";
 import { SaleDetailPage } from "./components/sale-detail-page";
 import { settleCreditSchema, settleCreditToBody } from "./schemas/pharmacy-schemas";
 import { mockBatchSummary, mockCetirizine, mockMedicineDetail, mockPrescriptionDetail, mockSaleDetail } from "./test-fixtures";
+import { pricingApi } from "./api/pricing-api";
+import { mockPriceList } from "./test-fixtures";
 import { stockControlApi } from "./api/stock-control-api";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -130,6 +133,37 @@ describe("DispenseFormDialog refill, hold and insurer", () => {
     await vi.waitFor(() => expect(dispense).toHaveBeenCalledWith(expect.objectContaining({ payer: {} }), expect.any(String)));
   });
 
+  it("asks for a reason when a line sells below the margin floor, then resends with it", async () => {
+    const user = setup();
+    const dispense = vi
+      .spyOn(pharmacyApi, "dispense")
+      .mockRejectedValueOnce(new ApiError(409, { code: "MARGIN_BELOW_FLOOR", message: "Below margin", details: { marginWarnings: [{ medicine: "Paracetamol 500mg", marginPercent: 2 }] } }))
+      .mockResolvedValueOnce(mockSaleDetail);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByLabelText("Dispense Cetirizine 10mg"));
+    await user.click(within(dialog).getByRole("button", { name: "Dispense medicines" }));
+    expect(await within(dialog).findByText(/Paracetamol 500mg \(2% margin\)/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Dispense medicines" }));
+    expect(await within(dialog).findByText("Give the reason to sell below the margin floor")).toBeInTheDocument();
+    expect(dispense).toHaveBeenCalledTimes(1);
+    await user.type(within(dialog).getByLabelText(/Why sell below the margin floor/), "Expiring stock");
+    await user.click(within(dialog).getByRole("button", { name: "Dispense medicines" }));
+    await vi.waitFor(() => expect(dispense).toHaveBeenCalledTimes(2));
+    expect(dispense.mock.calls[1]![0]).toMatchObject({ marginOverrideReason: "Expiring stock" });
+  });
+
+  it("sends the chosen price list", async () => {
+    const user = setup();
+    vi.spyOn(pricingApi, "listPriceLists").mockResolvedValue({ data: [mockPriceList], meta: { page: 1, pageSize: 25, total: 1 } });
+    const dispense = vi.spyOn(pharmacyApi, "dispense").mockResolvedValue(mockSaleDetail);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByLabelText("Dispense Cetirizine 10mg"));
+    await user.click(within(dialog).getByRole("combobox", { name: /Price list/ }));
+    await user.click(await screen.findByRole("option", { name: /Staff rate/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Dispense medicines" }));
+    await vi.waitFor(() => expect(dispense).toHaveBeenCalledWith(expect.objectContaining({ priceListId: "pl-1" }), expect.any(String)));
+  });
+
   it("holds the dispense for later", async () => {
     const user = setup();
     const hold = vi.spyOn(pharmacyApi, "holdSale").mockResolvedValue({ id: "h-1", label: "x", expiresAt: "2027-01-01T00:00:00Z", createdAt: "2027-01-01T00:00:00Z", draft: { items: [] } });
@@ -155,5 +189,23 @@ describe("DispenseFormDialog refill, hold and insurer", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByLabelText("Dispense Paracetamol 500mg");
     expect(within(dialog).queryByRole("combobox", { name: "Dispense from store" })).not.toBeInTheDocument();
+  });
+});
+
+describe("PurchaseDetailPage", () => {
+  it("links each received line to its batch label", async () => {
+    const { PurchaseDetailPage } = await import("./components/purchase-detail-page");
+    const { mockPurchaseSummary } = await import("./test-fixtures");
+    vi.spyOn(pharmacyApi, "getPurchase").mockResolvedValue({
+      ...mockPurchaseSummary,
+      freightMinor: 0, taxMinor: 0, discountMinor: 0, mismatchMinor: null, purchaseOrderId: null, purchaseOrderNumber: null,
+      reversedAt: null, reverseReason: null, version: 1,
+      lines: [
+        { id: "pl-1", medicineId: "med-1", medicineName: "Paracetamol 500mg", batchId: "batch-9", batchNumber: "B-9", expiryDate: "2027-08-31", quantity: 10, freeQuantity: 0, unitCostMinor: 100, mrpMinor: 200, discountMinor: 0, taxPercent: 5, taxMinor: 50, lineTotalMinor: 1050 },
+      ],
+    });
+    renderWithApp(<PurchaseDetailPage purchaseId="pur-1" />, { permissions: ["pharmacy.read", "pharmacy.purchases.read"] });
+    const link = await screen.findByRole("link", { name: "Print label" });
+    expect(link).toHaveAttribute("href", "/pharmacy/batches/batch-9/label");
   });
 });

@@ -282,6 +282,7 @@ function SettingsForm({ initial }: { initial: PharmacySettings }) {
       priceSource: initial.priceSource,
       mrpIncludesGst: initial.mrpIncludesGst,
       marginFloorPercent: String(initial.marginFloorPercent),
+      maxRefills: String(initial.maxRefills),
     },
   });
   const onSubmit = handleSubmit((values) => {
@@ -291,6 +292,7 @@ function SettingsForm({ initial }: { initial: PharmacySettings }) {
       {
         maxDiscountPercent: Number(values.maxDiscountPercent),
         invoiceTerms: values.invoiceTerms || null,
+        maxRefills: Number(values.maxRefills),
         ...(canPrice ? { priceSource: values.priceSource, mrpIncludesGst: values.mrpIncludesGst, marginFloorPercent: Number(values.marginFloorPercent) } : {}),
         version: initial.version || 1,
       },
@@ -326,6 +328,9 @@ function SettingsForm({ initial }: { initial: PharmacySettings }) {
           <Input id="settings-margin" inputMode="numeric" className="w-28 font-mono" invalid={!!errors.marginFloorPercent} {...register("marginFloorPercent")} />
         </Field>
       </fieldset>
+      <Field label="Refills allowed per prescription" htmlFor="settings-refills" hint="How many times a prescription can be filled again after the first fill. 0 switches refills off." error={errors.maxRefills?.message}>
+        <Input id="settings-refills" inputMode="numeric" className="w-28 font-mono" invalid={!!errors.maxRefills} {...register("maxRefills")} />
+      </Field>
       <Field label="Terms printed on invoices" htmlFor="settings-terms" error={errors.invoiceTerms?.message}>
         <Textarea id="settings-terms" rows={3} invalid={!!errors.invoiceTerms} {...register("invoiceTerms")} />
       </Field>

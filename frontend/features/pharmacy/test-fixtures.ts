@@ -128,6 +128,8 @@ export const mockPrescriptionDetail: PharmacyPrescriptionDetail = {
   doctorName: "Dr Meera Iyer",
   completedAt: "2026-10-21T09:30:00.000Z",
   diagnosis: "Viral Upper Respiratory Infection",
+  refillsUsed: 0,
+  refillsAllowed: 2,
   items: [
     {
       id: "item-1",

@@ -36692,6 +36692,11 @@ export interface components {
             medicineId: string;
             medicineName: string;
             batchNumber: string;
+            /**
+             * Format: uuid
+             * @description The stock batch this line created (for /pharmacy/batches/{id}/label); null when it cannot be found
+             */
+            batchId: string | null;
             /** Format: date */
             expiryDate: string;
             /** @description Paid units */
@@ -36852,6 +36857,10 @@ export interface components {
             /** Format: date-time */
             completedAt: string;
             diagnosis?: string | null;
+            /** @description Refills already given (completed dispenses of this prescription less the first fill) */
+            refillsUsed: number;
+            /** @description The pharmacy setting maxRefills; a dispense with refillOfSaleId beyond it answers 422 REFILL_LIMIT_REACHED */
+            refillsAllowed: number;
             /** @description The latest completed dispense of this prescription, for a refill; null when none */
             lastSale?: {
                 /** Format: uuid */
@@ -36933,7 +36942,7 @@ export interface components {
             storeId?: string | null;
             /**
              * Format: uuid
-             * @description A refill: repeats this earlier sale of the same prescription for the same patient. The usual safety, scheduled-drug and stock checks apply; Schedule X and NDPS medicines are refused (422 REFILL_NOT_ALLOWED, INVALID_REFILL).
+             * @description A refill: repeats this earlier sale of the same prescription for the same patient. The usual safety, scheduled-drug and stock checks apply; Schedule X and NDPS medicines are refused (422 REFILL_NOT_ALLOWED, INVALID_REFILL). Refills are capped per prescription by the pharmacy setting maxRefills: 422 REFILL_LIMIT_REACHED with details { refillsUsed, refillsAllowed }.
              */
             refillOfSaleId?: string | null;
             /** @description Dispense to an insurer, TPA, company or scheme (see CreatePharmacySaleInput). */
@@ -37340,6 +37349,8 @@ export interface components {
             mrpIncludesGst: boolean;
             /** @description Margin over selling price below which a sale needs a reason (MARGIN_BELOW_FLOOR); 0 switches the check off */
             marginFloorPercent: number;
+            /** @description Refills allowed on one prescription after its first fill (default 2; 0 = no refills). One more is refused with 422 REFILL_LIMIT_REACHED */
+            maxRefills: number;
             /** @description 0 when never saved */
             version: number;
         };
@@ -37356,6 +37367,8 @@ export interface components {
             mrpIncludesGst: boolean;
             /** @default 0 */
             marginFloorPercent: number;
+            /** @default 2 */
+            maxRefills: number;
             version: number;
         };
         PharmacyHeldSaleDraftItem: {

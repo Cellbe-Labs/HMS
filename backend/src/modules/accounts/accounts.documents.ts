@@ -3,13 +3,13 @@ import type { PostingLine, SystemKey } from './accounts.service.ts';
 // One pharmacy document as the books see it. `type` is the document kind, `taxMinor` the GST inside
 // totalMinor (output GST on a sale, input GST on a purchase).
 export interface PostableDocument {
-  type: 'COUNTER_SALE' | 'COUNTER_RETURN' | 'PURCHASE' | 'SUPPLIER_CREDIT' | 'STOCK_WRITE_OFF' | 'SUPPLIER_PAYMENT';
+  type: 'COUNTER_SALE' | 'COUNTER_RETURN' | 'PURCHASE' | 'SUPPLIER_CREDIT' | 'STOCK_WRITE_OFF' | 'SUPPLIER_PAYMENT' | 'CREDIT_SALE' | 'CREDIT_RECEIPT';
   id: string;
   number: string;
   day: string;
   totalMinor: number;
   taxMinor: number;
-  // SUPPLIER_PAYMENT only: how it was paid (CASH, else bank).
+  // SUPPLIER_PAYMENT and CREDIT_RECEIPT: how it was paid (CASH, else bank).
   mode?: string;
 }
 
@@ -20,6 +20,8 @@ export const REF_TYPES: Record<PostableDocument['type'], string> = {
   SUPPLIER_CREDIT: 'PHARMACY_SUPPLIER_CREDIT',
   STOCK_WRITE_OFF: 'PHARMACY_STOCK_WRITE_OFF',
   SUPPLIER_PAYMENT: 'PHARMACY_SUPPLIER_PAYMENT',
+  CREDIT_SALE: 'PHARMACY_CREDIT_SALE',
+  CREDIT_RECEIPT: 'PHARMACY_CREDIT_RECEIPT',
 };
 
 export const refTypeOf = (d: Pick<PostableDocument, 'type'>) => REF_TYPES[d.type];
@@ -31,6 +33,8 @@ const LABELS: Record<PostableDocument['type'], string> = {
   SUPPLIER_CREDIT: 'Supplier credit',
   STOCK_WRITE_OFF: 'Stock written off',
   SUPPLIER_PAYMENT: 'Supplier payment',
+  CREDIT_SALE: 'Sale on account',
+  CREDIT_RECEIPT: 'Payment received on account sale',
 };
 
 export const documentNarration = (d: Pick<PostableDocument, 'type' | 'number'>) => `${LABELS[d.type]} ${d.number}`;
@@ -72,13 +76,22 @@ export function documentEntries(ledgers: Record<SystemKey, string>, d: PostableD
       push('SUPPLIERS_PAYABLE', d.totalMinor);
       push(d.mode === 'CASH' ? 'CASH' : 'BANK', -d.totalMinor);
       break;
+    case 'CREDIT_SALE':
+      push('PHARMACY_RECEIVABLES', d.totalMinor);
+      push('PHARMACY_INCOME', -net);
+      push('GST_OUTPUT', -d.taxMinor);
+      break;
+    case 'CREDIT_RECEIPT':
+      push(d.mode === 'CASH' ? 'CASH' : 'BANK', d.totalMinor);
+      push('PHARMACY_RECEIVABLES', -d.totalMinor);
+      break;
   }
   return out;
 }
 
 // RECEIPT debits cash or bank, PAYMENT credits it, the rest are journals.
 export const voucherTypeOf = (d: Pick<PostableDocument, 'type'>) =>
-  d.type === 'COUNTER_SALE' ? ('RECEIPT' as const) : d.type === 'COUNTER_RETURN' || d.type === 'SUPPLIER_PAYMENT' ? ('PAYMENT' as const) : ('JOURNAL' as const);
+  d.type === 'COUNTER_SALE' || d.type === 'CREDIT_RECEIPT' ? ('RECEIPT' as const) : d.type === 'COUNTER_RETURN' || d.type === 'SUPPLIER_PAYMENT' ? ('PAYMENT' as const) : ('JOURNAL' as const);
 
 // The pharmacy part of the day-end journal, from the documents not yet posted one by one.
 export function pharmacyDayEnd(docs: PostableDocument[]) {

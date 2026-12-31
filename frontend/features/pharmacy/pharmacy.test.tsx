@@ -129,7 +129,7 @@ describe("DispenseFormDialog", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("Allergy: Penicillin")).toBeInTheDocument();
     expect(await within(dialog).findByText("₹25.00 + 5% GST")).toBeInTheDocument();
-    expect(within(dialog).queryByLabelText(/Price/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/^Price$/)).not.toBeInTheDocument();
   });
 
   it("needs a reason for a different medicine and for an allergy, then sends both", async () => {

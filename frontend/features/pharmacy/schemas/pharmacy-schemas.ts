@@ -716,6 +716,7 @@ export const pharmacySettingsSchema = z.object({
   priceSource: z.enum(["MEDICINE_PRICE", "BATCH_MRP"]),
   mrpIncludesGst: z.boolean(),
   marginFloorPercent: z.string().trim().refine((v) => /^\d{1,3}$/.test(v) && Number(v) <= 100, "Enter a whole percentage, 0 to 100"),
+  maxRefills: z.string().trim().refine((v) => /^\d{1,2}$/.test(v) && Number(v) <= 12, "Enter a whole number, 0 to 12"),
 });
 
 export type PharmacySettingsValues = z.infer<typeof pharmacySettingsSchema>;

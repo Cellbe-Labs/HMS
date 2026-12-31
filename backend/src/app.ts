@@ -48,7 +48,7 @@ import { misRoutes } from './modules/mis/mis.routes.ts';
 import { aiRoutes } from './modules/ai/ai.routes.ts';
 import { specialtyRoutes } from './modules/specialty/specialty.routes.ts';
 import { accountsRoutes } from './modules/accounts/accounts.routes.ts';
-import { registerAccountsSupplierPayments } from './modules/accounts/index.ts';
+import { registerAccountsPharmacyCredit, registerAccountsSupplierPayments } from './modules/accounts/index.ts';
 import { insuranceRoutes } from './modules/insurance/insurance.routes.ts';
 import { dietRoutes } from './modules/diet/diet.routes.ts';
 import { housekeepingRoutes } from './modules/housekeeping/housekeeping.routes.ts';
@@ -209,6 +209,8 @@ export function createApp(): Express {
   registerBillingClaimSettled();
   // Accounts posts each supplier payment pharmacy records.
   registerAccountsSupplierPayments();
+  // Accounts posts each sale on account and each payment received on one.
+  registerAccountsPharmacyCredit();
   // Insurance refuses to let a bill under a live claim be cancelled.
   registerInsuranceBillCancelled();
 

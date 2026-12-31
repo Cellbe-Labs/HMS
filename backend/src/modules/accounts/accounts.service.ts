@@ -47,6 +47,7 @@ export const DEFAULT_GROUPS: { code: string; name: string; nature: Nature }[] = 
 export const SYSTEM_LEDGERS = {
   CASH: { group: 'CUR-ASSETS', code: 'CASH', name: 'Cash', cashOrBank: true },
   BANK: { group: 'CUR-ASSETS', code: 'BANK', name: 'Bank', cashOrBank: true },
+  PHARMACY_RECEIVABLES: { group: 'CUR-ASSETS', code: 'PHARM-RECV', name: 'Pharmacy credit receivables', cashOrBank: false },
   PATIENT_RECEIVABLES: { group: 'CUR-ASSETS', code: 'PAT-RECV', name: 'Patient receivables', cashOrBank: false },
   OPD_INCOME: { group: 'INCOME', code: 'OPD-INC', name: 'OPD income', cashOrBank: false },
   IPD_INCOME: { group: 'INCOME', code: 'IPD-INC', name: 'IPD income', cashOrBank: false },

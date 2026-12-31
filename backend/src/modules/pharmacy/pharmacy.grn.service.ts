@@ -64,6 +64,14 @@ export const grnService = {
       inventoryService.findSupplier(ctx.user.hospitalId, p.supplierId, db),
       p.purchaseOrderId ? db.pharmacyPurchaseOrder.findUnique({ where: { id: p.purchaseOrderId }, select: { orderNumber: true } }) : null,
     ]);
+    // The batch each line created, matched by medicine and batch number (the same way a reversal finds them), so a screen can link to its label.
+    const batches = await proc.batchesOfPurchase(p.id, db);
+    const taken = new Set<string>();
+    const batchIdOf = (l: { medicineId: string; batchNumber: string }) => {
+      const b = batches.find((x) => !taken.has(x.id) && x.medicineId === l.medicineId && x.batchNumber === l.batchNumber);
+      if (b) taken.add(b.id);
+      return b?.id ?? null;
+    };
     const taxMinor = p.taxMinor;
     const discountMinor = p.lines.reduce((s, l) => s + l.discountMinor, 0);
     return {
@@ -94,6 +102,7 @@ export const grnService = {
         medicineId: l.medicineId,
         medicineName: l.medicine.name,
         batchNumber: l.batchNumber,
+        batchId: batchIdOf(l),
         expiryDate: dayOf(l.expiryDate),
         quantity: l.quantity,
         freeQuantity: l.freeQuantity,

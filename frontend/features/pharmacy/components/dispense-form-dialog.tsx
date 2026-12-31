@@ -37,6 +37,8 @@ import { CounsellingFields, SafetyPanel, type LineCounselling } from "./safety-p
 import { MedicinePicker } from "./pickers";
 import { HeldSalesPanel } from "./new-sale-page";
 import { PayerToggle } from "./payer-toggle";
+import { PriceListPicker } from "./price-list-picker";
+import { marginWarningsOf } from "../api/pricing-api";
 import { StoreSelect } from "./store-select";
 
 const DISPENSE_FIELDS = ["note", "allergyOverrideReason", "prescriberName", "prescriberRegistrationNumber"] as const;
@@ -140,6 +142,10 @@ function DispenseForm({ prescription, onDone, startAsRefill }: { prescription: P
   const [safetyError, setSafetyError] = useState<string | undefined>();
   const [counselling, setCounselling] = useState<Record<string, LineCounselling>>({});
   const [formError, setFormError] = useState<{ title: string; message: string } | null>(null);
+  const [priceListId, setPriceListId] = useState("");
+  const [marginWarn, setMarginWarn] = useState<string[] | null>(null);
+  const [marginReason, setMarginReason] = useState("");
+  const [marginError, setMarginError] = useState<string | undefined>();
   const cachedBatches = useCachedBatches();
   const {
     register,
@@ -189,12 +195,19 @@ function DispenseForm({ prescription, onDone, startAsRefill }: { prescription: P
       return;
     }
     setSafetyError(undefined);
+    if (marginWarn && !marginReason.trim()) {
+      setMarginError("Give the reason to sell below the margin floor");
+      return;
+    }
+    setMarginError(undefined);
     const body = dispenseFormToBody({ ...values, safetyOverrideReason: safetyReason.trim() }, prescription);
     dispense.mutate({
       ...body,
       payer: billPayer ? {} : null,
       refillOfSaleId: refillOf,
       storeId: storeId || null,
+      priceListId: priceListId || null,
+      marginOverrideReason: marginReason.trim() || null,
       // From a chosen store the API picks the batch itself (first to expire there).
       items: body.items.map((i) => ({ ...i, ...(storeId ? { batchId: null } : {}), counselling: counsellingToBody(counselling[i.medicineId]) })),
     }, {
@@ -213,6 +226,11 @@ function DispenseForm({ prescription, onDone, startAsRefill }: { prescription: P
         const unsafe = safetyWarningsOf(error);
         if (unsafe) {
           setSafetyFromApi(unsafe);
+          return;
+        }
+        const lowMargin = marginWarningsOf(error);
+        if (lowMargin) {
+          setMarginWarn(lowMargin.map((w) => (w.medicine ? `${w.medicine}${w.marginPercent === undefined ? "" : ` (${w.marginPercent}% margin)`}` : "A line")));
           return;
         }
         setFormError(formErrorOf(error, setError, DISPENSE_FIELDS));
@@ -276,7 +294,7 @@ function DispenseForm({ prescription, onDone, startAsRefill }: { prescription: P
 
       {refillOf && prescription.lastSale && (
         <Alert tone="info" title="Refill">
-          Filled in from {prescription.lastSale.saleNumber}. Stock, allergy, interaction and scheduled-drug checks are made again when you dispense.
+          Refill {prescription.refillsUsed + 1} of {prescription.refillsAllowed}. Filled in from {prescription.lastSale.saleNumber}. Stock, allergy, interaction and scheduled-drug checks are made again when you dispense.
         </Alert>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -346,6 +364,19 @@ function DispenseForm({ prescription, onDone, startAsRefill }: { prescription: P
         value={counselling}
         onChange={setCounselling}
       />
+
+      <Field label="Price list" htmlFor="dispense-price-list" hint="Leave as the general price unless this customer has a rate.">
+        <PriceListPicker id="dispense-price-list" value={priceListId} onChange={setPriceListId} />
+      </Field>
+      {marginWarn && (
+        <Alert tone="warning" title="Sold below the margin floor">
+          <p>{marginWarn.join("; ")}.</p>
+          <Field label="Why sell below the margin floor?" htmlFor="dispense-margin-reason" required error={marginError} className="mt-2">
+            <Input id="dispense-margin-reason" maxLength={200} value={marginReason} invalid={!!marginError} onChange={(e) => setMarginReason(e.target.value)} />
+          </Field>
+          <p className="mt-1 text-caption">Give the reason and dispense again to go ahead.</p>
+        </Alert>
+      )}
 
       <PayerToggle id="dispense-payer" checked={billPayer} onChange={setBillPayer} />
 

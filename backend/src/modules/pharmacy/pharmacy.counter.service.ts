@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { auditService, diffChanges } from '../../audit/index.ts';
 import { businessRule, forbidden, notFound } from '../../common/errors.ts';
 import { staleRecord } from '../../common/optimistic-lock.ts';
@@ -12,12 +13,13 @@ import type { HoldSaleBody, PharmacySettingsBody } from './pharmacy.schemas.ts';
 
 export const HELD_SALE_HOURS = 24;
 export const DEFAULT_MAX_DISCOUNT_PERCENT = 10;
+export const DEFAULT_MAX_REFILLS = 2;
 
 type PaymentMode = 'CASH' | 'UPI' | 'CARD' | 'CHEQUE';
 type PaymentInput = { mode: PaymentMode; amountMinor: number; reference: string | null };
 
 // The maximum discount and the invoice terms; the defaults apply until someone saves them.
-async function settingsOf(ctx: AuthedContext, db: Db = prisma) {
+export async function settingsOf(ctx: AuthedContext, db: Db = prisma) {
   const row = await counter.findSettings(ctx.user.hospitalId, db);
   return {
     maxDiscountPercent: row?.maxDiscountPercent ?? DEFAULT_MAX_DISCOUNT_PERCENT,
@@ -25,6 +27,7 @@ async function settingsOf(ctx: AuthedContext, db: Db = prisma) {
     priceSource: row?.priceSource ?? ('MEDICINE_PRICE' as const),
     mrpIncludesGst: row?.mrpIncludesGst ?? true,
     marginFloorPercent: row?.marginFloorPercent ?? 0,
+    maxRefills: row?.maxRefills ?? DEFAULT_MAX_REFILLS,
     version: row?.version ?? 0,
   };
 }
@@ -61,8 +64,11 @@ export function settlePayments(payableMinor: number, payments: PaymentInput[], t
   return { rows, tenderedMinor: tendered, changeMinor: tendered === null ? 0 : tendered - cashMinor };
 }
 
+// Saves the payment rows and returns them with their ids (the stable reference accounts posts on).
 export async function savePayments(ctx: AuthedContext, saleId: string, rows: PaymentInput[], tx: Db) {
-  await counter.createPayments(rows.map((p) => ({ ...scope(ctx), saleId, mode: p.mode, amountMinor: p.amountMinor, reference: p.reference, createdBy: ctx.user.id })), tx);
+  const saved = rows.map((p) => ({ ...scope(ctx), id: randomUUID(), saleId, mode: p.mode, amountMinor: p.amountMinor, reference: p.reference, createdBy: ctx.user.id }));
+  await counter.createPayments(saved, tx);
+  return saved;
 }
 
 export const counterService = {
@@ -75,7 +81,7 @@ export const counterService = {
   async updateCounterSettings(ctx: AuthedContext, input: PharmacySettingsBody) {
     return prisma.$transaction(async (tx) => {
       const before = await settingsOf(ctx, tx);
-      const values = { maxDiscountPercent: input.maxDiscountPercent, invoiceTerms: input.invoiceTerms, priceSource: input.priceSource, mrpIncludesGst: input.mrpIncludesGst, marginFloorPercent: input.marginFloorPercent };
+      const values = { maxDiscountPercent: input.maxDiscountPercent, invoiceTerms: input.invoiceTerms, priceSource: input.priceSource, mrpIncludesGst: input.mrpIncludesGst, marginFloorPercent: input.marginFloorPercent, maxRefills: input.maxRefills };
       // Price source, GST and margin are pricing rules: they need the pricing permission as well.
       const pricingChanged = input.priceSource !== before.priceSource || input.mrpIncludesGst !== before.mrpIncludesGst || input.marginFloorPercent !== before.marginFloorPercent;
       if (pricingChanged && !ctx.user.permissions.has('pharmacy.pricing.manage')) throw forbidden('Changing how prices are taken needs permission to manage pharmacy pricing.');
@@ -91,7 +97,7 @@ export const counterService = {
           entity: 'pharmacy_setting',
           entityId: ctx.user.hospitalId,
           summary: `Counter settings saved (discount limit ${input.maxDiscountPercent}%, price from ${input.priceSource === 'BATCH_MRP' ? 'batch MRP' : 'medicine price'})`,
-          changes: diffChanges(before, { ...before, ...values }, ['maxDiscountPercent', 'priceSource', 'mrpIncludesGst', 'marginFloorPercent']),
+          changes: diffChanges(before, { ...before, ...values }, ['maxDiscountPercent', 'priceSource', 'mrpIncludesGst', 'marginFloorPercent', 'maxRefills']),
         },
         tx,
       );

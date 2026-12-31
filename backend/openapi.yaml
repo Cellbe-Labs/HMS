@@ -19886,12 +19886,13 @@ components:
 
     PharmacyPurchaseLineDetail:
       type: object
-      required: [ id, medicineId, medicineName, batchNumber, expiryDate, quantity, freeQuantity, unitCostMinor, mrpMinor, discountMinor, taxPercent, taxMinor, lineTotalMinor ]
+      required: [ id, medicineId, medicineName, batchNumber, batchId, expiryDate, quantity, freeQuantity, unitCostMinor, mrpMinor, discountMinor, taxPercent, taxMinor, lineTotalMinor ]
       properties:
         id: { type: string, format: uuid }
         medicineId: { type: string, format: uuid }
         medicineName: { type: string }
         batchNumber: { type: string }
+        batchId: { type: string, format: uuid, nullable: true, description: 'The stock batch this line created (for /pharmacy/batches/{id}/label); null when it cannot be found' }
         expiryDate: { type: string, format: date }
         quantity: { type: integer, description: Paid units }
         freeQuantity: { type: integer, description: Scheme units given free }
@@ -20015,7 +20016,7 @@ components:
 
     PharmacyPrescriptionDetail:
       type: object
-      required: [ visitId, visitNumber, patientId, patientName, uhid, gender, age, allergies, doctorId, doctorName, completedAt, items ]
+      required: [ visitId, visitNumber, patientId, patientName, uhid, gender, age, allergies, doctorId, doctorName, completedAt, refillsUsed, refillsAllowed, items ]
       properties:
         visitId: { type: string, format: uuid }
         visitNumber: { type: string }
@@ -20031,6 +20032,8 @@ components:
         doctorName: { type: string }
         completedAt: { type: string, format: date-time }
         diagnosis: { type: string, nullable: true }
+        refillsUsed: { type: integer, description: Refills already given (completed dispenses of this prescription less the first fill) }
+        refillsAllowed: { type: integer, description: 'The pharmacy setting maxRefills; a dispense with refillOfSaleId beyond it answers 422 REFILL_LIMIT_REACHED' }
         lastSale:
           nullable: true
           description: The latest completed dispense of this prescription, for a refill; null when none
@@ -20099,7 +20102,7 @@ components:
         visitId: { type: string, format: uuid }
         patientId: { type: string, format: uuid }
         storeId: { type: string, nullable: true, description: "The counter store stock is taken from: a store id or 'main'. Left out, any of the branch's stock (422 INVALID_STORE, BATCH_NOT_IN_STORE)." }
-        refillOfSaleId: { type: string, format: uuid, nullable: true, description: 'A refill: repeats this earlier sale of the same prescription for the same patient. The usual safety, scheduled-drug and stock checks apply; Schedule X and NDPS medicines are refused (422 REFILL_NOT_ALLOWED, INVALID_REFILL).' }
+        refillOfSaleId: { type: string, format: uuid, nullable: true, description: 'A refill: repeats this earlier sale of the same prescription for the same patient. The usual safety, scheduled-drug and stock checks apply; Schedule X and NDPS medicines are refused (422 REFILL_NOT_ALLOWED, INVALID_REFILL). Refills are capped per prescription by the pharmacy setting maxRefills: 422 REFILL_LIMIT_REACHED with details { refillsUsed, refillsAllowed }.' }
         payer: { allOf: [ { $ref: '#/components/schemas/PharmacySalePayerInput' } ], nullable: true, description: 'Dispense to an insurer, TPA, company or scheme (see CreatePharmacySaleInput).' }
         note: { type: string, nullable: true, maxLength: 300 }
         allergyOverrideReason: { type: string, nullable: true, maxLength: 300, description: "Required when a medicine matches the patient's recorded drug allergy; without it the API answers 422 ALLERGY_WARNING with details.allergyWarnings" }
@@ -20484,13 +20487,14 @@ components:
 
     PharmacySettings:
       type: object
-      required: [ maxDiscountPercent, invoiceTerms, priceSource, mrpIncludesGst, marginFloorPercent, version ]
+      required: [ maxDiscountPercent, invoiceTerms, priceSource, mrpIncludesGst, marginFloorPercent, maxRefills, version ]
       properties:
         maxDiscountPercent: { type: integer, minimum: 0, maximum: 100, description: The most a pharmacist may take off a sale without an override }
         invoiceTerms: { type: string, nullable: true }
         priceSource: { type: string, enum: [ MEDICINE_PRICE, BATCH_MRP ], description: 'Where a sale takes the unit price from: the medicine price, or the batch MRP' }
         mrpIncludesGst: { type: boolean, description: 'The batch MRP already holds GST, so tax is backed out of it and the customer pays the MRP' }
         marginFloorPercent: { type: integer, minimum: 0, maximum: 100, description: 'Margin over selling price below which a sale needs a reason (MARGIN_BELOW_FLOOR); 0 switches the check off' }
+        maxRefills: { type: integer, minimum: 0, maximum: 12, description: 'Refills allowed on one prescription after its first fill (default 2; 0 = no refills). One more is refused with 422 REFILL_LIMIT_REACHED' }
         version: { type: integer, description: 0 when never saved }
 
     PharmacySettingsInput:
@@ -20502,6 +20506,7 @@ components:
         priceSource: { type: string, enum: [ MEDICINE_PRICE, BATCH_MRP ], default: MEDICINE_PRICE, description: Changing it (or the next two) also needs pharmacy.pricing.manage }
         mrpIncludesGst: { type: boolean, default: true }
         marginFloorPercent: { type: integer, minimum: 0, maximum: 100, default: 0 }
+        maxRefills: { type: integer, minimum: 0, maximum: 12, default: 2 }
         version: { type: integer, minimum: 1 }
 
     PharmacyHeldSaleDraftItem:

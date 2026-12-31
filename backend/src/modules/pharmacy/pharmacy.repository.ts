@@ -414,6 +414,11 @@ export const pharmacyRepository = {
     });
   },
 
+  // Completed sales of a prescription: the first fill and its refills.
+  async countCompletedSalesOfPrescription(branchId: string, prescriptionId: string, db: Db = prisma) {
+    return db.pharmacySale.count({ where: { branchId, prescriptionId, status: 'COMPLETED' } });
+  },
+
   // ---- Sales ----------------------------------------------------------------
 
   async listSales(branchId: string, query: ListSalesQuery, db: Db = prisma) {

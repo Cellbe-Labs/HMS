@@ -50,7 +50,7 @@ export const counterRepository = {
     return db.pharmacySetting.create({ data });
   },
 
-  async updateSettings(hospitalId: string, data: { maxDiscountPercent: number; invoiceTerms: string | null; priceSource: 'MEDICINE_PRICE' | 'BATCH_MRP'; mrpIncludesGst: boolean; marginFloorPercent: number; updatedBy: string }, version: number, db: Db = prisma) {
+  async updateSettings(hospitalId: string, data: { maxDiscountPercent: number; invoiceTerms: string | null; priceSource: 'MEDICINE_PRICE' | 'BATCH_MRP'; mrpIncludesGst: boolean; marginFloorPercent: number; maxRefills: number; updatedBy: string }, version: number, db: Db = prisma) {
     const { count } = await db.pharmacySetting.updateMany({ where: { hospitalId, ...versionWhere(version) }, data: { ...data, ...bumpVersion } });
     return count === 1;
   },

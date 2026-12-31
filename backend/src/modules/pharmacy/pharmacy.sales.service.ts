@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { auditService } from '../../audit/index.ts';
+import { publish } from '../../common/events.ts';
 import { assertVersion, staleRecord } from '../../common/optimistic-lock.ts';
 import { businessRule, notFound } from '../../common/errors.ts';
 import { toPage } from '../../common/pagination.ts';
@@ -14,7 +15,7 @@ import { staffService } from '../staff/index.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { pharmacyRepository as repo } from './pharmacy.repository.ts';
 import { safetyService } from './pharmacy.safety.service.ts';
-import { assertDiscountAllowed, counterService, savePayments, settlePayments } from './pharmacy.counter.service.ts';
+import { assertDiscountAllowed, counterService, savePayments, settingsOf, settlePayments } from './pharmacy.counter.service.ts';
 import { counterRepository as counter } from './pharmacy.counter.repository.ts';
 import { roundToRupee } from './pharmacy.pricing.ts';
 import { assertStoreChoice } from './pharmacy.stores.ts';
@@ -37,14 +38,22 @@ async function payerPart(ctx: AuthedContext, payer: CreateSaleBody['payer'], pat
 // A refill repeats an earlier sale of the same prescription for the same patient. Schedule X and
 // NDPS medicines are never refilled: they need a new prescription.
 const NO_REFILL_SCHEDULES = ['X', 'NDPS'];
-async function assertRefillAllowed(ctx: AuthedContext, input: DispensePrescriptionBody) {
-  const earlier = await repo.findSaleById(ctx.user.branchId, input.refillOfSaleId!);
+// Runs in the dispense transaction with the earlier sale locked, so two refills at once cannot both pass the limit.
+async function assertRefillAllowed(ctx: AuthedContext, input: DispensePrescriptionBody, tx: Db) {
+  if (!(await repo.lockSale(ctx.user.branchId, input.refillOfSaleId!, tx))) throw businessRule('INVALID_REFILL', 'A refill repeats an earlier sale of the same prescription for the same patient.');
+  const earlier = await repo.findSaleById(ctx.user.branchId, input.refillOfSaleId!, tx);
   if (!earlier || earlier.status !== 'COMPLETED' || earlier.prescriptionId !== input.visitId || earlier.patientId !== input.patientId) {
     throw businessRule('INVALID_REFILL', 'A refill repeats an earlier sale of the same prescription for the same patient.');
   }
-  const medicines = await repo.findMedicinesByIds(ctx.user.branchId, [...new Set(input.items.map((i) => i.medicineId))]);
+  const medicines = await repo.findMedicinesByIds(ctx.user.branchId, [...new Set(input.items.map((i) => i.medicineId))], tx);
   const banned = medicines.find((m) => m.schedule && NO_REFILL_SCHEDULES.includes(m.schedule));
   if (banned) throw businessRule('REFILL_NOT_ALLOWED', `${banned.name} is a Schedule ${banned.schedule} drug and cannot be refilled. It needs a new prescription.`, { medicineId: banned.id });
+  // The first fill is not a refill: refills used = completed sales of the prescription less one.
+  const { maxRefills } = await settingsOf(ctx, tx);
+  const used = Math.max(0, (await repo.countCompletedSalesOfPrescription(ctx.user.branchId, input.visitId, tx)) - 1);
+  if (used >= maxRefills) {
+    throw businessRule('REFILL_LIMIT_REACHED', maxRefills === 0 ? 'Refills are switched off in the pharmacy settings. This prescription needs a new fill from the doctor.' : `This prescription has had its ${maxRefills} refill${maxRefills === 1 ? '' : 's'} already. It needs a new prescription.`, { refillsUsed: used, refillsAllowed: maxRefills });
+  }
 }
 
 const discountNote = (discountMinor: number, reason: string | null, overridden: boolean) =>
@@ -156,8 +165,12 @@ export const salesService = {
 
     // What the last dispense of this prescription gave (free scheme units left out), so it can be repeated as a refill.
     const last = await repo.findLastSaleOfPrescription(ctx.user.branchId, visit.id);
+    const { maxRefills } = await settingsOf(ctx);
+    const fills = last ? await repo.countCompletedSalesOfPrescription(ctx.user.branchId, visit.id) : 0;
 
     return {
+      refillsUsed: Math.max(0, fills - 1),
+      refillsAllowed: maxRefills,
       lastSale: last
         ? { id: last.id, saleNumber: last.saleNumber, lines: last.lines.filter((l) => !l.isScheme && l.prescriptionItemId).map((l) => ({ prescriptionItemId: l.prescriptionItemId!, medicineId: l.medicineId, quantity: l.quantity })) }
         : null,
@@ -206,8 +219,8 @@ export const salesService = {
 
     const pharmacist = await pharmacistOf(ctx);
     const storeId = await assertStoreChoice(ctx, input.storeId);
-    if (input.refillOfSaleId) await assertRefillAllowed(ctx, input);
     return prisma.$transaction(async (tx) => {
+      if (input.refillOfSaleId) await assertRefillAllowed(ctx, input, tx);
       const saleNumber = await settingsService.nextId(ctx, 'pharmacy_sale', tx);
       const saleId = randomUUID();
       const lines = await sellLines(
@@ -482,7 +495,11 @@ export const salesService = {
       if (receiving > outstanding) {
         throw businessRule('OVER_PAYMENT', `${sale.creditClientName} owes ₹${(outstanding / 100).toFixed(2)}; the payments come to ₹${(receiving / 100).toFixed(2)}.`, { outstandingMinor: outstanding });
       }
-      await savePayments(ctx, sale.id, input.payments, tx);
+      const day = (await hospitalToday(ctx)).day;
+      const saved = await savePayments(ctx, sale.id, input.payments, tx);
+      for (const p of saved) {
+        await publish(ctx, { name: 'PharmacyCreditReceived', paymentId: p.id, saleNumber: sale.saleNumber, amountMinor: p.amountMinor, mode: p.mode, receivedOn: day, branchId: ctx.user.branchId, hospitalId: ctx.user.hospitalId }, tx);
+      }
       await auditService.record(
         ctx,
         { action: 'update', entity: 'pharmacy_sale', entityId: sale.id, summary: `Received ₹${(receiving / 100).toFixed(2)} from ${sale.creditClientName} on sale ${sale.saleNumber}` },
@@ -571,6 +588,9 @@ export const salesService = {
         tx,
       );
       if (settled) await savePayments(ctx, sale.id, settled.rows, tx);
+      if (input.credit) {
+        await publish(ctx, { name: 'PharmacyCreditSaleMade', saleId: sale.id, saleNumber, totalMinor: lines.totalMinor + roundOffMinor, taxMinor: lines.taxMinor, day: (await hospitalToday(ctx)).day, branchId: ctx.user.branchId, hospitalId: ctx.user.hospitalId }, tx);
+      }
       await safetyService.afterSale(ctx, { saleId: sale.id, saleNumber, patientId: input.patientId, items: input.items, safety, overrideReason: input.safetyOverrideReason, externalPrescriptionId: input.externalPrescriptionId }, tx);
       await auditService.record(
         ctx,

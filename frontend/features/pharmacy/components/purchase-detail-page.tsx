@@ -82,7 +82,7 @@ export function PurchaseDetailPage({ purchaseId }: { purchaseId: string }) {
         rowKey={(l) => l.id}
         columns={[
           { key: "medicine", header: "Medicine", cell: (l) => l.medicineName },
-          { key: "batch", header: "Batch", cell: (l) => <span className="font-mono">{l.batchNumber}</span> },
+          { key: "batch", header: "Batch", cell: (l) => <span><span className="font-mono">{l.batchNumber}</span>{l.batchId && <> <Link href={`/pharmacy/batches/${l.batchId}/label`} className="text-primary underline">Print label</Link></>}</span> },
           { key: "expiry", header: "Expires", cell: (l) => <span className="font-mono">{formatDate(l.expiryDate, "UTC")}</span> },
           { key: "qty", header: "Qty", numeric: true, cell: (l) => (l.freeQuantity ? `${l.quantity} + ${l.freeQuantity} free` : l.quantity) },
           { key: "cost", header: "Unit cost", numeric: true, cell: (l) => money(l.unitCostMinor) },

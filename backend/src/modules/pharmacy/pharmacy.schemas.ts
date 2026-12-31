@@ -327,6 +327,7 @@ export const pharmacySettingsBody = z.object({
   priceSource: z.enum(['MEDICINE_PRICE', 'BATCH_MRP']).default('MEDICINE_PRICE'),
   mrpIncludesGst: z.boolean().default(true),
   marginFloorPercent: z.coerce.number().int().min(0).max(100).default(0),
+  maxRefills: z.coerce.number().int().min(0).max(12).default(2),
   invoiceTerms: z.string().trim().max(500).nullish().transform((v) => v || null),
 });
 

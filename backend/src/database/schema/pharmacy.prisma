@@ -887,6 +887,8 @@ model PharmacySetting {
   priceSource        PharmacyPriceSource @default(MEDICINE_PRICE) @map("price_source")
   mrpIncludesGst     Boolean  @default(true) @map("mrp_includes_gst")
   marginFloorPercent Int      @default(0) @map("margin_floor_percent")
+  // Refills allowed on one prescription after the first fill (0: no refills); more is REFILL_LIMIT_REACHED.
+  maxRefills         Int      @default(2) @map("max_refills")
   version            Int      @default(1)
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)

@@ -60,6 +60,33 @@ export interface IpdPatientAdmittedEvent {
   hospitalId: string;
 }
 
+// A walk-in sale on account (credit) was made: accounts books it against a receivable instead of cash.
+// totalMinor is what the client owes (with round-off); taxMinor the GST inside it.
+export interface PharmacyCreditSaleMadeEvent {
+  name: 'PharmacyCreditSaleMade';
+  saleId: string;
+  saleNumber: string;
+  totalMinor: number;
+  taxMinor: number;
+  // The hospital's date of the sale, YYYY-MM-DD.
+  day: string;
+  branchId: string;
+  hospitalId: string;
+}
+
+// Money received on a sale on account. paymentId is the stable reference (one per payment row).
+export interface PharmacyCreditReceivedEvent {
+  name: 'PharmacyCreditReceived';
+  paymentId: string;
+  saleNumber: string;
+  amountMinor: number;
+  // CASH, else it is treated as a bank receipt (UPI, CARD, CHEQUE).
+  mode: string;
+  receivedOn: string;
+  branchId: string;
+  hospitalId: string;
+}
+
 export interface PharmacyStockLowEvent {
   name: 'PharmacyStockLow';
   medicineId: string;
@@ -217,6 +244,8 @@ export type DomainEvent =
   | IpdPatientAdmittedEvent
   | PharmacyStockLowEvent
   | PharmacySupplierPaymentMadeEvent
+  | PharmacyCreditSaleMadeEvent
+  | PharmacyCreditReceivedEvent
   | PharmacyNearExpiryEvent
   | InventoryStockLowEvent
   | BillingBillCancelledEvent

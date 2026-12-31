@@ -217,6 +217,9 @@ describe('day-end posting', () => {
     expect(by({ ...base, type: 'SUPPLIER_PAYMENT', totalMinor: 9000, mode: 'UPI' })).toEqual({ [ledgerIds.SUPPLIERS_PAYABLE]: 9000, [ledgerIds.BANK]: -9000 });
     expect(by({ ...base, type: 'SUPPLIER_PAYMENT', totalMinor: 9000, mode: 'CASH' })).toEqual({ [ledgerIds.SUPPLIERS_PAYABLE]: 9000, [ledgerIds.CASH]: -9000 });
     expect(by({ ...base, type: 'COUNTER_SALE', totalMinor: 1180, taxMinor: 180 })).toEqual({ [ledgerIds.CASH]: 1180, [ledgerIds.PHARMACY_INCOME]: -1000, [ledgerIds.GST_OUTPUT]: -180 });
+    expect(by({ ...base, type: 'CREDIT_SALE', totalMinor: 1180, taxMinor: 180 })).toEqual({ [ledgerIds.PHARMACY_RECEIVABLES]: 1180, [ledgerIds.PHARMACY_INCOME]: -1000, [ledgerIds.GST_OUTPUT]: -180 });
+    expect(by({ ...base, type: 'CREDIT_RECEIPT', totalMinor: 500, mode: 'UPI' })).toEqual({ [ledgerIds.BANK]: 500, [ledgerIds.PHARMACY_RECEIVABLES]: -500 });
+    expect(by({ ...base, type: 'CREDIT_RECEIPT', totalMinor: 500, mode: 'CASH' })).toEqual({ [ledgerIds.CASH]: 500, [ledgerIds.PHARMACY_RECEIVABLES]: -500 });
     expect(by({ ...base, type: 'COUNTER_RETURN', totalMinor: 1180, taxMinor: 180 })).toEqual({ [ledgerIds.CASH]: -1180, [ledgerIds.PHARMACY_INCOME]: 1000, [ledgerIds.GST_OUTPUT]: 180 });
   });
 
@@ -242,7 +245,7 @@ describe('day-end posting', () => {
   });
 
   it('adds system ledgers missing from an older chart, renaming a clashing code', async () => {
-    const old = Object.entries(ledgerIds).filter(([k]) => !['CONSUMABLES_INCOME', 'IMPLANTS_INCOME', 'BLOOD_INCOME', 'DIET_INCOME', 'PHARMACY_PURCHASES', 'STORE_PURCHASES', 'GST_INPUT', 'STOCK_LOSS'].includes(k));
+    const old = Object.entries(ledgerIds).filter(([k]) => !['CONSUMABLES_INCOME', 'IMPLANTS_INCOME', 'BLOOD_INCOME', 'DIET_INCOME', 'PHARMACY_PURCHASES', 'STORE_PURCHASES', 'GST_INPUT', 'STOCK_LOSS', 'PHARMACY_RECEIVABLES'].includes(k));
     vi.mocked(repo.systemLedgers).mockResolvedValue(old.map(([systemKey, id]) => ({ id, systemKey })) as never);
     vi.mocked(repo.groups).mockResolvedValue(DEFAULT_GROUPS.filter((g) => g.code !== 'PURCHASES').map((g) => ({ id: `g-${g.code}`, code: g.code })));
     vi.mocked(repo.findLedgerByCode).mockImplementation(async (_b, code) => (code === 'DIET-INC' ? ({ id: 'own' } as never) : null));
@@ -251,6 +254,7 @@ describe('day-end posting', () => {
     expect(vi.mocked(repo.createGroup).mock.calls.map((c) => c[0].code)).toEqual(['PURCHASES']);
     const made = vi.mocked(repo.createLedger).mock.calls.map((c) => [c[0].systemKey, c[0].code, c[0].groupId]);
     expect(made).toEqual([
+      ['PHARMACY_RECEIVABLES', 'PHARM-RECV', 'g-CUR-ASSETS'],
       ['CONSUMABLES_INCOME', 'CONS-INC', 'g-INCOME'],
       ['IMPLANTS_INCOME', 'IMPL-INC', 'g-INCOME'],
       ['BLOOD_INCOME', 'BLOOD-INC', 'g-INCOME'],

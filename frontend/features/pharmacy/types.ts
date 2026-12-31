@@ -103,6 +103,7 @@ export interface PharmacyPurchaseLineDetail {
   id: string;
   medicineId: string;
   medicineName: string;
+  batchId: string | null;
   batchNumber: string;
   expiryDate: string;
   quantity: number;
@@ -190,6 +191,8 @@ export interface PharmacyPrescriptionDetail {
   completedAt: string;
   diagnosis?: string | null;
   // The latest completed dispense of this prescription, for a refill; null when none.
+  refillsUsed: number;
+  refillsAllowed: number;
   lastSale?: { id: string; saleNumber: string; lines: { prescriptionItemId: string; medicineId: string; quantity: number }[] } | null;
   items: PharmacyPrescriptionItemDetail[];
 }
@@ -335,6 +338,7 @@ export interface PharmacySettings {
   priceSource: "MEDICINE_PRICE" | "BATCH_MRP";
   mrpIncludesGst: boolean;
   marginFloorPercent: number;
+  maxRefills: number;
   // 0 when never saved.
   version: number;
 }
@@ -346,6 +350,7 @@ export interface PharmacySettingsInput {
   priceSource?: "MEDICINE_PRICE" | "BATCH_MRP";
   mrpIncludesGst?: boolean;
   marginFloorPercent?: number;
+  maxRefills?: number;
   version: number;
 }
 
