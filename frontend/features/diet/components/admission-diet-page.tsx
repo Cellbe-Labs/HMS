@@ -181,7 +181,7 @@ export function AdmissionDietPage({ admissionId, banner }: { admissionId: string
   return (
     <div className="flex flex-col gap-4">
       {banner}
-      <PageHeader title="Diet" description={`Admission ${admission.admissionNumber}, ${admission.wardName} bed ${admission.bedCode}`} />
+      <PageHeader backHref={`/ipd/${admissionId}`} title="Diet" description={`Admission ${admission.admissionNumber}, ${admission.wardName} bed ${admission.bedCode}`} />
       {allergies.length > 0 && (
         <Alert tone="critical" title="Allergies">
           {allergies.join(", ")}

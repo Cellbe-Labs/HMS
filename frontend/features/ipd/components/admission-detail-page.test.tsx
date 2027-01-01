@@ -37,8 +37,8 @@ const order = {
   doses: [],
 } as unknown as IpdMedicationOrderDetail;
 
-function setup(permissions: string[]) {
-  vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
+function setup(permissions: string[], over: Parameters<typeof admission>[0] = {}) {
+  vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission(over) });
   vi.spyOn(ipdApi, "listNotes").mockResolvedValue({ data: [note] });
   vi.spyOn(ipdApi, "listMedications").mockResolvedValue({ data: [order] });
   renderWithApp(<AdmissionDetailPage id="adm-1" />, { permissions: ["ipd.read", ...permissions] });
@@ -104,6 +104,32 @@ describe("AdmissionDetailPage", () => {
     setup([]);
     await screen.findByText(/Admission/);
     expect(screen.queryByRole("link", { name: "Order medicines" })).not.toBeInTheDocument();
+  });
+});
+
+describe("stay header and links", () => {
+  it("shows a title, breadcrumb and a Back link to the list", async () => {
+    setup([]);
+    expect(await screen.findByRole("heading", { name: "Asha Patel" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/ipd");
+    expect(screen.getByRole("link", { name: "Admitted patients" })).toHaveAttribute("href", "/ipd");
+  });
+
+  it("offers the ICU chart only for a patient in an ICU bed", async () => {
+    setup(["icu.read"]);
+    await screen.findByText(/Admission/);
+    expect(screen.queryByRole("link", { name: "Open ICU chart" })).not.toBeInTheDocument();
+  });
+
+  it("links the ICU chart when the bed is an ICU bed", async () => {
+    setup(["icu.read"], { bedType: "ICU" });
+    expect(await screen.findByRole("link", { name: "Open ICU chart" })).toHaveAttribute("href", "/icu/adm-1");
+  });
+
+  it("shows the Order medicine button and order slot only while admitted", async () => {
+    setup(["ipd.medications.order"], { status: "DISCHARGED" });
+    await screen.findByText(/Admission/);
+    expect(screen.queryByRole("group", { name: "Orders" })).not.toBeInTheDocument();
   });
 });
 

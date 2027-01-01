@@ -1,7 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { NAVIGATION, orderNavigation, ROLE_HOME_GROUPS } from "./navigation";
+import { NAVIGATION, navOwnerHref, orderNavigation, ROLE_HOME_GROUPS } from "./navigation";
 
 const labels = (roleKeys: string[]) => orderNavigation(NAVIGATION, roleKeys).map((g) => g.label);
+
+describe("navOwnerHref", () => {
+  it("keeps pages opened from a stay under Admitted patients", () => {
+    for (const path of ["/nursing/handover/a1", "/nursing/intake-output/a1", "/icu/a1", "/diet/admissions/a1", "/diet/admissions/a1/pantry"]) {
+      expect(navOwnerHref(path)).toBe("/ipd");
+    }
+  });
+
+  it("leaves list pages with their own link", () => {
+    for (const path of ["/nursing/handover", "/nursing/intake-output", "/icu", "/diet/kitchen", "/ipd/a1"]) {
+      expect(navOwnerHref(path)).toBeUndefined();
+    }
+  });
+});
 
 describe("orderNavigation", () => {
   it("puts front desk's groups right after Home", () => {

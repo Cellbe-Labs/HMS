@@ -389,3 +389,12 @@ export function orderNavigation<G extends NavGroup>(groups: G[], roleKeys: reado
   const rank = (group: G) => (group.label === undefined ? -1 : main.includes(group.label) ? main.indexOf(group.label) : main.length);
   return groups.map((group, index) => ({ group, index })).sort((a, b) => rank(a.group) - rank(b.group) || a.index - b.index).map((x) => x.group);
 }
+
+// Pages opened from one inpatient stay belong to "Admitted patients" in the sidebar, not to the
+// module they live in, so the highlight and the open group stay put while staff work on a stay.
+const STAY_PAGES = /^\/(nursing\/handover|nursing\/intake-output|icu|diet\/admissions)\/[^/]+/;
+
+// The sidebar link a path belongs to when it is not the link's own page (undefined otherwise).
+export function navOwnerHref(pathname: string): string | undefined {
+  return STAY_PAGES.test(pathname) ? "/ipd" : undefined;
+}

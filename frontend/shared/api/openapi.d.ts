@@ -38449,6 +38449,11 @@ export interface components {
             source?: string;
             /** Format: uuid */
             sourceVisitId?: string | null;
+            /**
+             * @description Type of the bed the patient lies in now
+             * @enum {string}
+             */
+            bedType?: "GENERAL" | "SEMI_PRIVATE" | "PRIVATE" | "ICU";
             /** Format: uuid */
             departmentId?: string | null;
             departmentName?: string | null;

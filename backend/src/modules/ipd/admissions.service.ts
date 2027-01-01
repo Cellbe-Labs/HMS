@@ -267,6 +267,7 @@ export const admissionsService = {
       bedId: admission.bedId,
       bedCode: bed?.code ?? 'Bed',
       wardName: bed?.wardName ?? 'Ward',
+      bedType: bed?.bedType,
       roomName: bed?.roomName ?? 'Room',
       status: admission.status,
       reason: admission.reason,
