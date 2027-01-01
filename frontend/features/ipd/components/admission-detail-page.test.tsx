@@ -9,6 +9,14 @@ import type { IpdMedicationOrderDetail, IpdNoteDetail } from "../types";
 import { AdmissionDetailPage, stayTabFrom } from "./admission-detail-page";
 
 vi.mock("@/features/patients", () => ({ PatientHeader: () => null }));
+vi.mock("@/features/billing", async (orig) => ({
+  ...(await orig<typeof import("@/features/billing")>()),
+  ServicePicker: ({ onPick }: { onPick: (l: { serviceId: string; name: string }) => void }) => (
+    <button type="button" onClick={() => onPick({ serviceId: "svc-1", name: "Doctor visit" })}>
+      Pick Doctor visit
+    </button>
+  ),
+}));
 
 const note: IpdNoteDetail = {
   id: "note-1",
@@ -62,6 +70,30 @@ describe("AdmissionDetailPage", () => {
 
     expect(mark).toHaveBeenCalledWith("adm-1", "note-1", { reason: "Wrong patient" }, expect.any(String));
     expect(dialog).not.toBeInTheDocument();
+  });
+
+  it("sends the chosen service and quantity with a round note", async () => {
+    const user = setup(["ipd.notes.write", "billing.bills.create"]);
+    const add = vi.spyOn(ipdApi, "addNote").mockResolvedValue({ data: note });
+
+    await user.click(await screen.findByRole("tab", { name: "Notes" }));
+    await user.click(await screen.findByRole("button", { name: "Add note" }));
+    await user.click(screen.getByRole("button", { name: "Pick Doctor visit" }));
+    await user.clear(screen.getByLabelText("Quantity"));
+    await user.type(screen.getByLabelText("Quantity"), "2");
+    await user.type(screen.getByRole("textbox", { name: /^Note/ }), "Seen today");
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+
+    expect(add).toHaveBeenCalledWith("adm-1", { kind: "ROUND", note: "Seen today", chargeServiceId: "svc-1", chargeQuantity: 2 }, expect.any(String));
+  });
+
+  it("offers no service picker for a progress note or without the billing permission", async () => {
+    const user = setup(["ipd.notes.write", "billing.bills.create"]);
+    await user.click(await screen.findByRole("tab", { name: "Notes" }));
+    await user.click(await screen.findByRole("button", { name: "Add note" }));
+    expect(screen.getByRole("button", { name: "Pick Doctor visit" })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Kind of note"), "PROGRESS");
+    expect(screen.queryByRole("button", { name: "Pick Doctor visit" })).not.toBeInTheDocument();
   });
 
   it("asks why a medicine is stopped before stopping it", async () => {
