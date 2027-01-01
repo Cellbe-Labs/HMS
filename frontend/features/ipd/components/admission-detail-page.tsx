@@ -34,9 +34,9 @@ import { ReasonDialog } from './reason-dialog';
 import { StayBillPanel } from './stay-bill-panel';
 import { DatePicker } from "@/shared/components/date-picker";
 
-export type StayTab = 'summary' | 'notes' | 'vitals' | 'orders' | 'results' | 'medications' | 'bill' | 'discharge';
+export type StayTab = 'summary' | 'notes' | 'vitals' | 'orders' | 'results' | 'medications' | 'handover' | 'intake' | 'diet' | 'bill' | 'discharge';
 type Tab = StayTab;
-const STAY_TABS: StayTab[] = ['summary', 'notes', 'vitals', 'orders', 'results', 'medications', 'bill', 'discharge'];
+const STAY_TABS: StayTab[] = ['summary', 'notes', 'vitals', 'orders', 'results', 'medications', 'handover', 'intake', 'diet', 'bill', 'discharge'];
 
 // A ?tab= value from the address, e.g. when an order page sends the doctor back to Results.
 export function stayTabFrom(value: string | undefined): StayTab {
@@ -541,15 +541,16 @@ function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail;
   );
 }
 
+// Charts of another module shown inside the stay; the slot is left out when the role cannot open it.
+type EmbeddedSlot = (admission: { id: string; patientId: string; status: string }) => ReactNode;
+
 // One stay: the patient name and Back always on top, then one row of tabs.
-export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders, usePendingTests }: { id: string; usePendingTests?: PendingTestsHook; initialTab?: StayTab; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
+export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders, usePendingTests, handover, intake, diet }: { id: string; handover?: EmbeddedSlot; intake?: EmbeddedSlot; diet?: EmbeddedSlot; usePendingTests?: PendingTestsHook; initialTab?: StayTab; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
   const canIndent = usePermission('pharmacy.indents.create');
-  const canNursing = usePermission('nursing.read');
   const canIcu = usePermission('icu.read');
-  const canDiet = usePermission('diet.read');
   const canPantry = usePermission('diet.pantry.order');
   const canOrderMedicine = usePermission('ipd.medications.order');
   const { admission, loading, error } = useAdmission(id);
@@ -564,7 +565,7 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
   }
 
   const admitted = admission.status === 'ADMITTED';
-  const moreCharts = canNursing || (canIcu && admission.bedType === 'ICU') || canDiet;
+  const moreCharts = canIcu && admission.bedType === 'ICU';
 
   return (
     <div className="flex flex-col gap-4">
@@ -604,24 +605,9 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
                 )}
                 {moreCharts && (
                   <nav aria-label="Other charts of this stay" className="flex flex-wrap gap-2">
-                    {canNursing && (
-                      <Link href={`/nursing/handover/${admission.id}`} className={buttonClass('ghost')}>
-                        Open shift handover
-                      </Link>
-                    )}
-                    {canNursing && (
-                      <Link href={`/nursing/intake-output/${admission.id}`} className={buttonClass('ghost')}>
-                        Open intake and output
-                      </Link>
-                    )}
                     {canIcu && admission.bedType === 'ICU' && (
                       <Link href={`/icu/${admission.id}`} className={buttonClass('ghost')}>
                         Open ICU chart
-                      </Link>
-                    )}
-                    {canDiet && (
-                      <Link href={`/diet/admissions/${admission.id}`} className={buttonClass('ghost')}>
-                        Open diet orders
                       </Link>
                     )}
                   </nav>
@@ -654,6 +640,9 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
           },
           ...(investigations ? [{ key: 'results' as const, label: 'Results', content: investigations(admission) }] : []),
           { key: 'medications', label: 'Medicines', content: <MedicationsTab admission={admission} /> },
+          ...(handover ? [{ key: 'handover' as const, label: 'Handover', content: handover(admission) }] : []),
+          ...(intake ? [{ key: 'intake' as const, label: 'Intake/output', content: intake(admission) }] : []),
+          ...(diet ? [{ key: 'diet' as const, label: 'Diet', content: diet(admission) }] : []),
           { key: 'bill', label: 'Bill', content: <StayBillPanel admissionId={admission.id} /> },
           { key: 'discharge', label: 'Discharge', content: <DischargePanel admission={admission} usePendingTests={usePendingTests} onJump={(t) => setTab(t === 'investigations' ? (investigations ? 'results' : 'bill') : t)} /> },
         ]}

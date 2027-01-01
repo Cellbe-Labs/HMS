@@ -196,7 +196,8 @@ function Totals({ chart }: { chart: IoChart }) {
 
 // The intake/output chart of one admission for one local day (midnight to midnight, hospital
 // time), with 24-hour totals and the balance. `banner` is the patients feature's PatientBanner.
-export function IntakeOutputPage({ admissionId, banner }: { admissionId: string; banner?: ReactNode }) {
+// `embedded`: shown inside the stay, which already has the patient header and Back, so both are dropped.
+export function IntakeOutputPage({ admissionId, banner, embedded }: { admissionId: string; banner?: ReactNode; embedded?: boolean }) {
   const { hospital } = useSessionInfo();
   const tz = hospital.timezone;
   const today = todayIn(tz);
@@ -250,19 +251,29 @@ export function IntakeOutputPage({ admissionId, banner }: { admissionId: string;
 
   return (
     <div className="flex flex-col gap-6">
-      {banner}
-      <PageHeader
-        backHref={`/ipd/${admissionId}`}
-        title="Intake and output"
-        description={`${data.admission.wardName}, bed ${data.admission.bedCode}. Admission ${data.admission.admissionNumber}.`}
-        actions={
-          canChart && open ? (
+      {!embedded && banner}
+      {embedded ? (
+        canChart && open && (
+          <div className="flex justify-end">
             <Button onClick={() => setAdding(true)}>
               <Plus size={18} aria-hidden /> Add entry
             </Button>
-          ) : undefined
-        }
-      />
+          </div>
+        )
+      ) : (
+        <PageHeader
+          backHref={`/ipd/${admissionId}`}
+          title="Intake and output"
+          description={`${data.admission.wardName}, bed ${data.admission.bedCode}. Admission ${data.admission.admissionNumber}.`}
+          actions={
+            canChart && open ? (
+              <Button onClick={() => setAdding(true)}>
+                <Plus size={18} aria-hidden /> Add entry
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
       {!open && (
         <Alert tone="info" title="Chart closed">
           This patient has been discharged. The chart can be read but not added to.
