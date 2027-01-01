@@ -199,6 +199,8 @@ export const radiologyService = {
     const patient = await patientsService.brief(ctx, input.patientId);
     if (patient.deceasedAt) throw businessRule('PATIENT_DECEASED', 'This patient has died. Imaging cannot be ordered.');
     const service = await imagingService(ctx, input.serviceId);
+    // A doctor who orders without picking one is the ordering doctor.
+    const orderingDoctorId = input.orderingDoctorId ?? (await staffService.staffIdForUser(ctx, ctx.user.id));
 
     const row = await prisma.$transaction(async (tx) => {
       const admissionId = input.source === 'IPD' ? await ipdService.openAdmissionId(ctx, patient.id, tx) : null;
@@ -225,7 +227,7 @@ export const radiologyService = {
           bodyPart: input.bodyPart,
           priority: input.priority,
           clinicalNotes: input.clinicalNotes,
-          orderingDoctorId: input.orderingDoctorId,
+          orderingDoctorId,
           status: 'ORDERED',
           billId,
           chargeNote,

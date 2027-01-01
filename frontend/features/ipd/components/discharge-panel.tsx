@@ -52,6 +52,8 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
   const running = medications.filter((m) => !m.isStopped);
   const [formError, setFormError] = useState<string | null>(null);
   const signed = admission.dischargeSummary;
+  const { roleKeys } = useSessionInfo();
+  const isDoctor = roleKeys.includes('doctor');
   const {
     register,
     handleSubmit,
@@ -182,8 +184,8 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
       </Field>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SignedBy summary={signed} />
-        <p className="text-caption text-ink-muted">Only the treating doctor can sign.</p>
-        <Button type="submit" disabled={save.isPending}>
+        <p className="text-caption text-ink-muted">{isDoctor ? 'Only the treating doctor can sign.' : 'Only a doctor can sign. Ask the treating doctor to sign in and sign it.'}</p>
+        <Button type="submit" disabled={save.isPending || !isDoctor}>
           {save.isPending ? 'Signing…' : signed ? 'Sign the changed summary' : 'Sign summary'}
         </Button>
       </div>
