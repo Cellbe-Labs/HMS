@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { PatientHeader } from '@/features/patients';
 import { BedPicker } from '@/features/beds';
+import { ServicePicker } from '@/features/billing';
 import { Alert } from '@/shared/components/alert';
 import { Button, buttonClass } from '@/shared/components/button';
 import { Dialog } from '@/shared/components/dialog';
@@ -100,17 +101,24 @@ function NotesTab({ admission }: { admission: IpdAdmissionDetail }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const editable = admission.status === 'ADMITTED' && canWrite;
+  const canCharge = usePermission('billing.bills.create');
+  const [service, setService] = useState<{ id: string; name: string } | null>(null);
+  const [quantity, setQuantity] = useState('1');
+  const chargeable = kind !== 'PROGRESS' && canCharge && admission.status === 'ADMITTED';
+  const charging = chargeable && service !== null;
 
   const save = (event: FormEvent) => {
     event.preventDefault();
     if (!text.trim()) return;
     setError(null);
     addNote.mutate(
-      { kind, note: text.trim() },
+      { kind, note: text.trim(), ...(charging ? { chargeServiceId: service.id, chargeQuantity: Math.min(100, Math.max(1, Math.floor(Number(quantity)) || 1)) } : {}) },
       {
         onSuccess: () => {
-          toast('Note added');
+          toast(charging ? 'Note added. Added to the running bill' : 'Note added');
           setText('');
+          setService(null);
+          setQuantity('1');
           setOpen(false);
         },
         onError: (e) => setError(errorText(e)),
@@ -209,6 +217,26 @@ function NotesTab({ admission }: { admission: IpdAdmissionDetail }) {
               ))}
             </Select>
           </Field>
+          {chargeable && (
+            <div className="flex flex-col gap-2 rounded-sm border border-border p-3">
+              <p className="text-label text-ink-muted">Charge a service to the bill (optional)</p>
+              {service ? (
+                <div className="flex flex-wrap items-end gap-3">
+                  <p className="text-body">
+                    <span className="font-semibold">{service.name}</span> will be added to the running bill.
+                  </p>
+                  <Field label="Quantity" htmlFor="note-charge-quantity">
+                    <Input id="note-charge-quantity" type="number" min={1} max={100} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+                  </Field>
+                  <Button variant="secondary" onClick={() => setService(null)}>
+                    Remove service
+                  </Button>
+                </div>
+              ) : (
+                <ServicePicker onPick={(line) => line.serviceId && setService({ id: line.serviceId, name: line.name })} />
+              )}
+            </div>
+          )}
           <Field label="Note" htmlFor="note-text" required>
             <textarea id="note-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} className={textareaClass} required />
           </Field>
