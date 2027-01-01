@@ -197,13 +197,13 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               </Link>
             )}
 
-            {order.status === "ORDERED" && canCollect && (
+            {(order.pendingSampleTypes ?? []).length > 0 && order.status !== "CANCELLED" && canCollect && (
               <Button variant="primary" onClick={() => setBarcodeOpen(true)}>
-                Collect sample
+                Collect {order.status === "ORDERED" ? "sample" : "next sample"}
               </Button>
             )}
 
-            {sample && (
+            {sample && (order.pendingSampleTypes ?? []).length === 0 && (
               <Button variant="secondary" onClick={() => setBarcodeOpen(true)}>
                 Sample label
               </Button>
@@ -510,10 +510,10 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       <SampleBarcodeDialog
         open={barcodeOpen}
         onOpenChange={setBarcodeOpen}
-        sampleNumber={sample?.sampleNumber}
+        sampleNumber={(order.pendingSampleTypes ?? []).length > 0 ? null : sample?.sampleNumber}
         patientName={order.patientName}
         uhid={order.uhid}
-        defaultSampleType={sample ? (sample.sampleType as LabSampleType) : "BLOOD"}
+        defaultSampleType={((order.pendingSampleTypes ?? [])[0] as LabSampleType | undefined) ?? (sample ? (sample.sampleType as LabSampleType) : "BLOOD")}
         onCollect={handleCollect}
         isCollecting={collectMutation.isPending}
       />

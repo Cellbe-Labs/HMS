@@ -580,7 +580,7 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
           const outOfStock = Boolean(detail) && batches.length === 0;
           return (
             <li key={field.id} className="flex flex-col gap-1 rounded-md border border-border px-2 py-1.5">
-              <div className="grid items-start gap-2 sm:grid-cols-[3fr_2fr_72px_auto_96px_auto]">
+              <div className="grid items-start gap-2 sm:grid-cols-2 min-[1500px]:grid-cols-[minmax(16rem,3fr)_minmax(10rem,2fr)_72px_auto_96px_auto]">
                 <Field label="Medicine" htmlFor={`${prefix}-medicine`} required error={e?.medicineId?.message}>
                   <Controller
                     control={control}

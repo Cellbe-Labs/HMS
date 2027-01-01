@@ -492,13 +492,29 @@ describe('lab order rules', () => {
 
   describe('collectSample', () => {
     it('reads inside the transaction and refuses a stale version or a collected order', async () => {
-      vi.mocked(repo.findOrderById).mockResolvedValueOnce(orderDef({ status: 'COLLECTED', version: 2 }) as never);
+      vi.mocked(repo.findOrderById).mockResolvedValueOnce(orderDef({ status: 'COLLECTED', version: 2, items: [{ ...orderDef().items[0]!, status: 'COLLECTED' }] }) as never);
       await expect(labService.collectSample(labStaff, 'order-1', { sampleType: 'BLOOD', version: 2 })).rejects.toMatchObject({ code: 'CONFLICT' });
       expect(repo.findOrderById).toHaveBeenCalledWith(labStaff.user.branchId, 'order-1', expect.objectContaining({ __tx: true }));
 
       vi.mocked(repo.findOrderById).mockResolvedValueOnce(orderDef({ status: 'ORDERED', version: 3 }) as never);
       await expect(labService.collectSample(labStaff, 'order-1', { sampleType: 'BLOOD', version: 2 })).rejects.toMatchObject({ code: 'STALE_RECORD' });
       expect(repo.createSample).not.toHaveBeenCalled();
+    });
+
+    it('a blood sample marks only the blood tests collected; the urine test keeps waiting', async () => {
+      const item = orderDef().items[0]!;
+      vi.mocked(repo.findOrderById)
+        .mockResolvedValueOnce(orderDef({ items: [item, { ...item, id: 'item-2', testId: 'test-2', testName: 'Urine routine' }] }) as never)
+        .mockResolvedValueOnce(orderDef() as never);
+      vi.mocked(repo.findTestsByIds).mockResolvedValue([testDef(), testDef({ id: 'test-2', sampleType: 'URINE' })] as never);
+      await labService.collectSample(labStaff, 'order-1', { sampleType: 'BLOOD', version: 1 });
+      expect(vi.mocked(repo.createSample).mock.calls[0]![1]).toEqual(['item-1']);
+    });
+
+    it('refuses a sample type no waiting test needs', async () => {
+      vi.mocked(repo.findOrderById).mockResolvedValueOnce(orderDef() as never);
+      vi.mocked(repo.findTestsByIds).mockResolvedValue([testDef()] as never);
+      await expect(labService.collectSample(labStaff, 'order-1', { sampleType: 'URINE', version: 1 })).rejects.toMatchObject({ code: 'WRONG_SAMPLE_TYPE' });
     });
   });
 

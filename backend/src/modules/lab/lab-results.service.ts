@@ -6,7 +6,7 @@ import { auditService, diffChanges } from '../../audit/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { labRepository as repo } from './lab.repository.ts';
 import { labOrdersService } from './lab-orders.service.ts';
-import { stamp, scope, currentResults, orderForUpdate, patientForFlags, judge, isCritical } from './lab-helpers.ts';
+import { stamp, scope, currentResults, orderForUpdate, patientForFlags, judge, isCritical, assertValueFits } from './lab-helpers.ts';
 import type { CorrectResultInput, EnterResultsInput } from './lab.schemas.ts';
 
 export const labResultsService = {
@@ -36,6 +36,7 @@ export const labResultsService = {
         if (!param || param.testId !== item.testId) {
           throw businessRule('INVALID_RESULT', 'A result is for a parameter that is not part of its test.');
         }
+        assertValueFits(param, r.value);
         const key = `${r.orderItemId}:${r.parameterId}`;
         if (seen.has(key)) throw businessRule('INVALID_RESULT', 'Each parameter can have only one value.');
         seen.add(key);
@@ -152,6 +153,7 @@ export const labResultsService = {
       const [param] = await repo.findParameters(ctx.user.branchId, [previous.parameterId], tx);
       const item = order.items.find((i) => i.id === previous.orderItemId);
       const patient = patientForFlags(await patientsService.brief(ctx, order.patientId, tx));
+      if (param) assertValueFits(param, input.value);
       const judged = judge(param, input.value, patient, item?.sample?.collectedAt ?? new Date());
 
       const corrected = await repo.createCorrectedResult(

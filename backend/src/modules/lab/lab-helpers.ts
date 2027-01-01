@@ -37,6 +37,19 @@ export function patientForFlags(patient: { gender: string | null; dateOfBirth: s
   return { gender: patient.gender ?? 'ANY', dateOfBirth: new Date(patient.dateOfBirth ?? Date.now()) };
 }
 
+// A measured parameter (one with a reference range) takes a number that is not negative; text such as
+// "abc" or -5 for haemoglobin is refused rather than saved as a result. Text parameters (no range) take any text.
+export function assertValueFits(param: ParameterRow, value: string) {
+  const measured = param.defaultNormalLow != null || param.defaultNormalHigh != null || param.ranges.length > 0;
+  if (!measured) return;
+  const v = value.trim();
+  const n = Number(v);
+  if (v === '' || !Number.isFinite(n)) {
+    throw businessRule('INVALID_RESULT', `${param.name} is a measured value. Enter a number, not "${v.slice(0, 40)}".`);
+  }
+  if (n < 0) throw businessRule('INVALID_RESULT', `${param.name} cannot be negative (${v}). Check the value.`);
+}
+
 // Flag, unit and reference range for one value, judged on the patient's sex and age when the
 // sample was taken. All three are copied onto the result row, so later edits to the test master
 // never change a result already entered.
