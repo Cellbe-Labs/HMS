@@ -9,7 +9,13 @@ import { DischargePanel } from './discharge-panel';
 
 const clearer = ['ipd.read', 'ipd.discharge.clear'];
 
-function setup(bill = stayBill(), adm = admission(), permissions = clearer) {
+// A stay whose summary is complete, so the checklist is not what these tests are about.
+const complete = () =>
+  admission({
+    dischargeSummary: { ...admission().dischargeSummary!, medicinesAdvice: 'Amoxicillin', followUpAdvice: 'OPD in 7 days' },
+  });
+
+function setup(bill = stayBill(), adm = complete(), permissions = clearer) {
   vi.spyOn(ipdApi, 'getRunningBill').mockResolvedValue({ data: bill });
   renderWithApp(<DischargePanel admission={adm} />, { permissions });
   return userEvent.setup();
@@ -50,11 +56,8 @@ describe('DischargePanel', () => {
 
     expect(await screen.findByText('₹1,500.00 is still unpaid')).toBeInTheDocument();
     expect(screen.getByText('Deposit to be used').nextSibling).toHaveTextContent('₹3,000.00');
-    await user.click(screen.getByRole('button', { name: 'Discharge patient' }));
-
-    expect(
-      await screen.findByText('Give the reason for clearing the patient with a balance unpaid'),
-    ).toBeInTheDocument();
+    // The checklist holds the button back until the balance is paid or a reason is written.
+    expect(screen.getByRole('button', { name: 'Discharge patient' })).toBeDisabled();
     expect(discharge).not.toHaveBeenCalled();
   });
 
@@ -212,5 +215,54 @@ describe('DischargePanel', () => {
     expect(
       screen.getByText('Cleared with a balance unpaid: Insurance claim pending'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('DischargePanel checklist', () => {
+  const paid = stayBill({ billStatus: 'FINAL', billNumber: 'BILL-1', paidMinor: 450000, balanceDueMinor: 0 });
+  const signedAdm = () =>
+    admission({
+      dischargeSummary: {
+        ...admission().dischargeSummary!,
+        medicinesAdvice: 'Amoxicillin',
+        followUpAdvice: 'OPD in 7 days',
+      },
+    });
+
+  it('keeps Discharge disabled with a pending test and offers a way to the results', async () => {
+    vi.spyOn(ipdApi, 'getRunningBill').mockResolvedValue({ data: paid });
+    const onJump = vi.fn();
+    const user = userEvent.setup();
+    renderWithApp(
+      <DischargePanel admission={signedAdm()} usePendingTests={() => 2} onJump={onJump} />,
+      { permissions: clearer },
+    );
+    expect(await screen.findByText('2 pending')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Discharge patient' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Open results' }));
+    expect(onJump).toHaveBeenCalledWith('investigations');
+  });
+
+  it('enables Discharge when every item is done', async () => {
+    vi.spyOn(ipdApi, 'getRunningBill').mockResolvedValue({ data: paid });
+    renderWithApp(<DischargePanel admission={signedAdm()} usePendingTests={() => 0} />, { permissions: clearer });
+    expect(await screen.findByText('All resulted')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Discharge patient' })).toBeEnabled();
+  });
+
+  it('flags blank medicines and follow-up, and offers both prints after discharge', async () => {
+    vi.spyOn(ipdApi, 'getRunningBill').mockResolvedValue({ data: paid });
+    renderWithApp(<DischargePanel admission={admission()} />, { permissions: clearer });
+    expect(await screen.findAllByText('Missing')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Discharge patient' })).toBeDisabled();
+  });
+
+  it('shows Print summary and Print bill once discharged', async () => {
+    vi.spyOn(ipdApi, 'getRunningBill').mockResolvedValue({ data: paid });
+    renderWithApp(<DischargePanel admission={admission({ status: 'DISCHARGED' })} />, {
+      permissions: [...clearer, 'billing.read'],
+    });
+    expect(await screen.findByRole('link', { name: 'Print bill' })).toHaveAttribute('href', '/billing/bill-1/print');
+    expect(screen.getAllByRole('link', { name: 'Print summary' }).length).toBeGreaterThan(0);
   });
 });

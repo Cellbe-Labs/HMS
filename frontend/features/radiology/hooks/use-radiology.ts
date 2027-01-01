@@ -14,8 +14,8 @@ export const radiologyKeys = {
 };
 
 // The worklist stays open in the reporting room: refreshed every 30 s while in front.
-export function useRadiologyOrders(query: RadiologyOrdersQuery) {
-  return useQuery({ queryKey: radiologyKeys.list(query), queryFn: () => radiologyApi.listOrders(query), placeholderData: keepPreviousData, ...CACHE.live() });
+export function useRadiologyOrders(query: RadiologyOrdersQuery, { enabled = true } = {}) {
+  return useQuery({ queryKey: radiologyKeys.list(query), queryFn: () => radiologyApi.listOrders(query), enabled, placeholderData: keepPreviousData, ...CACHE.live() });
 }
 
 export function useRadiologyOrder(id: string) {

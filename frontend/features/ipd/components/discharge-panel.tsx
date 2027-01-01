@@ -9,7 +9,6 @@ import { Button, buttonClass } from '@/shared/components/button';
 import { DetailList, DetailRow } from '@/shared/components/detail-list';
 import { Field, Input, Select } from '@/shared/components/field';
 import { ContentSkeleton } from '@/shared/components/skeleton';
-import { StatusPill } from '@/shared/components/status-pill';
 import { usePermission } from '@/shared/hooks/use-permission';
 import { ApiError } from '@/shared/lib/api-client';
 import { formatDateTime, formatMoney } from '@/shared/lib/format';
@@ -40,6 +39,26 @@ import {
   type IpdRunningBillDetail,
 } from '../types';
 import { StayBillTotals } from './stay-bill-panel';
+import { AfterDischarge } from './after-discharge';
+import { DischargeChecklist, checklistReady, type ChecklistItem } from './discharge-checklist';
+
+export type DischargeJump = 'bill' | 'investigations';
+/** Counts the stay's lab and imaging orders not yet resulted; null while unknown or not visible. */
+export type PendingTestsHook = (admission: { id: string; patientId: string; admittedAt: string }) => number | null;
+
+function jumpToSummary() {
+  const el = document.getElementById('discharge-diagnosis') ?? document.getElementById('discharge-summary-title');
+  el?.scrollIntoView({ block: 'center' });
+  el?.focus();
+}
+
+function LinkButton({ onClick, children }: { onClick: () => void; children: string }) {
+  return (
+    <button type="button" onClick={onClick} className="text-label font-medium text-primary underline">
+      {children}
+    </button>
+  );
+}
 
 const textareaClass =
   'w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-body text-ink';
@@ -254,9 +273,13 @@ function unpaidFrom(error: unknown): number | null {
 function Clearance({
   admission,
   bill,
+  pendingTests,
+  onJump,
 }: {
   admission: IpdAdmissionDetail;
   bill: IpdRunningBillDetail;
+  pendingTests: number | null;
+  onJump?: (tab: DischargeJump) => void;
 }) {
   const { hospital } = useSessionInfo();
   const finalise = useFinaliseStayBill(admission.id);
@@ -288,6 +311,56 @@ function Clearance({
     },
   });
   const watchedDisposition = useWatch({ control, name: 'disposition' });
+  const summary = admission.dischargeSummary;
+  const hasMedicines = Boolean(summary?.medicinesAdvice?.trim());
+  const hasFollowUp = Boolean(summary?.followUpAdvice?.trim());
+  const unpaidReason = useWatch({ control, name: 'unpaidReason' });
+  const testsDone = pendingTests === null || pendingTests === 0;
+  const items: ChecklistItem[] = [
+    {
+      key: 'summary',
+      label: 'Discharge summary written and signed',
+      done: signed,
+      status: signed ? 'Signed' : 'Not signed',
+      action: <LinkButton onClick={jumpToSummary}>Write the summary</LinkButton>,
+    },
+    {
+      key: 'medicines',
+      label: 'Discharge medicines',
+      done: hasMedicines,
+      status: hasMedicines ? 'Done' : 'Missing',
+      action: <LinkButton onClick={jumpToSummary}>Fill in the summary</LinkButton>,
+    },
+    {
+      key: 'followup',
+      label: 'Follow-up advice',
+      done: hasFollowUp,
+      status: hasFollowUp ? 'Done' : 'Missing',
+      action: <LinkButton onClick={jumpToSummary}>Fill in the summary</LinkButton>,
+    },
+    {
+      key: 'tests',
+      label: 'Lab and imaging results',
+      done: testsDone,
+      status: testsDone ? 'All resulted' : `${pendingTests} pending`,
+      action: onJump && <LinkButton onClick={() => onJump('investigations')}>Open results</LinkButton>,
+    },
+    {
+      key: 'balance',
+      label: 'Balance paid, or cleared with a reason',
+      done: balanceDue === 0 || Boolean(unpaidReason?.trim()),
+      status:
+        balanceDue === 0
+          ? billFinal
+            ? 'Paid in full'
+            : 'Covered by the deposit'
+          : unpaidReason?.trim()
+            ? 'Cleared with a reason'
+            : `${formatMoney(balanceDue, hospital.currency)} unpaid`,
+      action: onJump && <LinkButton onClick={() => onJump('bill')}>Open the bill</LinkButton>,
+    },
+  ];
+  const ready = checklistReady(items);
 
   const makeFinalBill = () => {
     setFormError(null);
@@ -329,38 +402,7 @@ function Clearance({
 
   return (
     <form onSubmit={onDischarge} noValidate className="flex flex-col gap-4">
-      <ol className="grid gap-2 text-body">
-        <li className="flex items-center justify-between gap-3">
-          <span>1. Discharge summary</span>
-          <StatusPill tone={signed ? 'success' : 'warning'}>
-            {signed ? 'Signed' : 'Not signed'}
-          </StatusPill>
-        </li>
-        <li className="flex items-center justify-between gap-3">
-          <span>2. Final bill, with room charges and the deposit used</span>
-          {/* Discharging makes the final bill if no one has yet. */}
-          <StatusPill tone={billFinal ? 'success' : 'warning'}>
-            {billFinal ? `Final: ${bill.billNumber}` : 'Not made yet'}
-          </StatusPill>
-        </li>
-        <li className="flex items-center justify-between gap-3">
-          <span>3. Balance</span>
-          {billFinal ? (
-            <StatusPill tone={balanceDue > 0 ? 'critical' : 'success'}>
-              {balanceDue > 0
-                ? `${formatMoney(balanceDue, hospital.currency)} unpaid`
-                : 'Paid in full'}
-            </StatusPill>
-          ) : (
-            // Before the final bill the total can still change: an estimate, not "paid".
-            <StatusPill tone={balanceDue > 0 ? 'warning' : 'neutral'}>
-              {balanceDue > 0
-                ? `About ${formatMoney(balanceDue, hospital.currency)} to pay`
-                : 'Covered by the deposit'}
-            </StatusPill>
-          )}
-        </li>
-      </ol>
+      <DischargeChecklist items={items} />
 
       <StayBillTotals bill={bill} />
 
@@ -463,7 +505,7 @@ function Clearance({
             {finalise.isPending ? 'Making bill…' : 'Make final bill'}
           </Button>
         )}
-        <Button type="submit" disabled={!signed || discharge.isPending}>
+        <Button type="submit" disabled={!ready || discharge.isPending}>
           {discharge.isPending ? 'Discharging…' : 'Discharge patient'}
         </Button>
       </div>
@@ -499,6 +541,7 @@ function Discharged({
           {admission.dispositionNote ? ` — ${admission.dispositionNote}` : ''}
         </p>
       </Alert>
+      <AfterDischarge admission={admission} />
       {/* Money the hospital still holds for someone who has left: easy to forget at the desk. */}
       {depositHeldMinor > 0 && (
         <Alert
@@ -537,7 +580,18 @@ function StayHeadSummary({ bill }: { bill: IpdRunningBillDetail }) {
   );
 }
 
-export function DischargePanel({ admission }: { admission: IpdAdmissionDetail }) {
+const noPendingTests: PendingTestsHook = () => null;
+
+export function DischargePanel({
+  admission,
+  usePendingTests = noPendingTests,
+  onJump,
+}: {
+  admission: IpdAdmissionDetail;
+  usePendingTests?: PendingTestsHook;
+  onJump?: (tab: DischargeJump) => void;
+}) {
+  const pendingTests = usePendingTests(admission);
   const canSign = usePermission('ipd.discharge.summary');
   const canClear = usePermission('ipd.discharge.clear');
   const { bill, loading } = useAdmissionBill(admission.id);
@@ -583,7 +637,7 @@ export function DischargePanel({ admission }: { admission: IpdAdmissionDetail })
         ) : loading || !bill ? (
           <ContentSkeleton />
         ) : canClear ? (
-          <Clearance admission={admission} bill={bill} />
+          <Clearance admission={admission} bill={bill} pendingTests={pendingTests} onJump={onJump} />
         ) : (
           <>
             <StayBillTotals bill={bill} />

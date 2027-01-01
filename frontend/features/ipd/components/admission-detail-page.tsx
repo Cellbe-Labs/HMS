@@ -28,7 +28,7 @@ import {
   useTransferBed,
 } from '../hooks/use-ipd';
 import type { IpdAdmissionDetail, IpdDoseStatus, IpdNoteKind } from '../types';
-import { DischargePanel } from './discharge-panel';
+import { DischargePanel, type PendingTestsHook } from './discharge-panel';
 import { ReasonDialog } from './reason-dialog';
 import { StayBillPanel } from './stay-bill-panel';
 import { DatePicker } from "@/shared/components/date-picker";
@@ -533,7 +533,7 @@ function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail;
 }
 
 // One stay: the patient banner, where they are, and tabs for notes, medicines, bill and discharge.
-export function AdmissionDetailPage({ id, investigations, vitals }: { id: string; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
+export function AdmissionDetailPage({ id, investigations, vitals, usePendingTests }: { id: string; usePendingTests?: PendingTestsHook; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
   const [tab, setTab] = useState<Tab>('notes');
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
@@ -615,7 +615,7 @@ export function AdmissionDetailPage({ id, investigations, vitals }: { id: string
           ...(vitals ? [{ key: 'vitals' as const, label: 'Vitals', content: vitals(admission) }] : []),
           ...(investigations ? [{ key: 'investigations' as const, label: 'Investigations', content: investigations(admission) }] : []),
           { key: 'bill', label: 'Bill', content: <StayBillPanel admissionId={admission.id} /> },
-          { key: 'discharge', label: 'Discharge', content: <DischargePanel admission={admission} /> },
+          { key: 'discharge', label: 'Discharge', content: <DischargePanel admission={admission} usePendingTests={usePendingTests} onJump={(t) => setTab(t === 'investigations' && !investigations ? 'bill' : t)} /> },
         ]}
       />
       {transferOpen && <TransferDialog admission={admission} onClose={() => setTransferOpen(false)} />}
