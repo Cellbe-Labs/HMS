@@ -122,6 +122,7 @@ export const createIpdDischargeSummarySchema = z.object({
   conditionAtDischarge: z.string().trim().min(1, 'Enter the condition at discharge').max(8000),
   followUpAdvice: z.string().trim().max(8000).optional().nullable(),
   medicinesAdvice: z.string().trim().max(8000).optional().nullable(),
+  noMedicinesNeeded: z.boolean().optional(),
 });
 
 export type CreateIpdDischargeSummaryInput = z.infer<typeof createIpdDischargeSummarySchema>;

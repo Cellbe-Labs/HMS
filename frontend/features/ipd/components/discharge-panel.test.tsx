@@ -186,6 +186,14 @@ describe('DischargePanel', () => {
     expect(screen.getByRole('button', { name: 'Discharge patient' })).toBeDisabled();
   });
 
+  it('keeps Sign disabled and names the blank medicines and follow-up', async () => {
+    setup(stayBill(), admission({ dischargeSummary: undefined }), [...clearer, 'ipd.discharge.summary']);
+    expect(await screen.findByText('Fill in medicines to continue and follow-up advice to sign.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign summary' })).toBeDisabled();
+    await userEvent.setup().click(screen.getByLabelText('No medicines needed at discharge'));
+    expect(screen.getByText('Fill in follow-up advice to sign.')).toBeInTheDocument();
+  });
+
   it('shows the bill but no clearance to someone without ipd.discharge.clear', async () => {
     setup(stayBill(), admission(), ['ipd.read']);
     expect(await screen.findByText('Balance due')).toBeInTheDocument();

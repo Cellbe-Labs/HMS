@@ -235,6 +235,17 @@ export const dischargeService = {
       throw businessRule('DOCTOR_MUST_SIGN', 'Only the treating doctor can sign the discharge summary. Ask the doctor to sign in and sign it.');
     }
 
+    // Medicines and follow-up cannot be left blank: the patient goes home with them.
+    const medicines = input.noMedicinesNeeded
+      ? 'No medicines needed'
+      : (input.medicinesAdvice?.trim() ?? '');
+    if (!medicines) {
+      throw businessRule('DISCHARGE_MEDICINES_REQUIRED', 'Enter the medicines to continue, or confirm that no medicines are needed, before signing the summary.');
+    }
+    if (!input.followUpAdvice?.trim()) {
+      throw businessRule('DISCHARGE_FOLLOWUP_REQUIRED', 'Enter the follow-up advice before signing the summary.');
+    }
+
     return prisma.$transaction(async (tx) => {
       const summary = await repo.upsertDischargeSummary(
         {
@@ -245,7 +256,7 @@ export const dischargeService = {
           treatmentGiven: input.treatmentGiven,
           conditionAtDischarge: input.conditionAtDischarge,
           followUpAdvice: input.followUpAdvice ?? null,
-          medicinesAdvice: input.medicinesAdvice ?? null,
+          medicinesAdvice: medicines,
           signedBy: ctx.user.id,
           signedByName: ctx.user.name,
           signedAt: new Date(),
