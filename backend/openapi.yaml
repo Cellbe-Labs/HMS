@@ -21426,6 +21426,8 @@ components:
       properties:
         kind: { type: string, enum: [ ROUND, PROGRESS, NURSING ] }
         note: { type: string, minLength: 1 }
+        chargeServiceId: { type: string, format: uuid, description: The service of the master (a doctor visit, a nursing procedure) to add to the running bill with this note. }
+        chargeQuantity: { type: integer, minimum: 1, maximum: 100, default: 1 }
 
     MarkIpdNoteErrorInput:
       type: object

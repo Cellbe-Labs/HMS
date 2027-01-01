@@ -3,6 +3,7 @@ import { businessRule, notFound } from '../../common/errors.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma } from '../../database/client.ts';
 import { usersService } from '../auth/index.ts';
+import { billingService } from '../billing/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { ipdRepository as repo } from './ipd.repository.ts';
 import type {
@@ -83,6 +84,22 @@ export const medicationService = {
         { ...scope(ctx), ...stamp(ctx), admissionId, kind: input.kind, note: input.note, authorId: ctx.user.id, authorName: ctx.user.name },
         tx,
       );
+      // A doctor visit or nursing procedure noted with its service goes on the running bill in the
+      // same transaction, priced from the service master.
+      if (input.chargeServiceId) {
+        await billingService.addCharge(
+          ctx,
+          {
+            patientId: admission.patientId,
+            admissionId: admission.id,
+            serviceId: input.chargeServiceId,
+            quantity: input.chargeQuantity,
+            note: `${input.kind === 'ROUND' ? 'Doctor round' : input.kind === 'NURSING' ? 'Nursing procedure' : 'Procedure'} on stay ${admission.admissionNumber}`,
+            source: 'IPD',
+          },
+          tx,
+        );
+      }
       await auditService.record(
         ctx,
         { action: 'create', entity: 'ipd_note', entityId: note.id, patientId: admission.patientId, summary: `Added a ${input.kind.toLowerCase()} note to admission ${admission.admissionNumber}` },

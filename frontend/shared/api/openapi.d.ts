@@ -38513,6 +38513,10 @@ export interface components {
             /** @enum {string} */
             kind: "ROUND" | "PROGRESS" | "NURSING";
             note: string;
+            /** Format: uuid */
+            chargeServiceId?: string;
+            /** @default 1 */
+            chargeQuantity?: number;
         };
         MarkIpdNoteErrorInput: {
             reason: string;
