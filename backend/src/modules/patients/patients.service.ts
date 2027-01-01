@@ -359,10 +359,12 @@ export const patientsService = {
       );
       return patient;
     });
-    return toProfile(await profileOrThrow(ctx, created.id));
+    // A new patient has no allergies, history or vitals, so the row just created is the whole profile
+    // (saves re-reading it with three extra queries).
+    return toProfile({ ...created, allergies: [], historyItems: [], vitals: [] });
   },
 
-  // Emergency quick registration, for a patient who may be unconscious or unidentified. Whatever
+  //Emergency quick registration, for a patient who may be unconscious or unidentified. Whatever
   // is known is saved: an unknown name gets the given placeholder, an unknown phone is stored
   // empty, and the date of birth is estimated from an approximate age. No duplicate check: the
   // desk completes the details later with update(), and the emergency case records that they are
