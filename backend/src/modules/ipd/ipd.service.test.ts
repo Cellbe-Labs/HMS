@@ -383,8 +383,22 @@ describe('notes', () => {
 
   it('refuses a new note once the patient is discharged', async () => {
     vi.mocked(repo.findAdmissionById).mockResolvedValueOnce(admission({ status: 'DISCHARGED' }));
-    await expect(ipdService.addNote(ctx, 'adm-1', { kind: 'PROGRESS', note: 'Late' })).rejects.toMatchObject({ code: 'ADMISSION_NOT_ACTIVE' });
+    await expect(ipdService.addNote(ctx, 'adm-1', { kind: 'PROGRESS', note: 'Late', chargeQuantity: 1 })).rejects.toMatchObject({ code: 'ADMISSION_NOT_ACTIVE' });
     expect(repo.createNote).not.toHaveBeenCalled();
+  });
+
+  it('puts a round note with a service on the running bill, and a plain note does not', async () => {
+    vi.mocked(repo.createNote).mockResolvedValue({ id: 'n-1', admissionId: 'adm-1', kind: 'ROUND', note: 'Seen', authorId: 'u', authorName: 'Dr', isEnteredInError: false, errorReason: null, createdAt: new Date() } as any);
+    vi.mocked(billingService.addCharge).mockClear();
+    await ipdService.addNote(ctx, 'adm-1', { kind: 'ROUND', note: 'Seen', chargeServiceId: '0190a000-0000-7000-8000-000000000001', chargeQuantity: 1 });
+    expect(billingService.addCharge).toHaveBeenCalledWith(
+      ctx,
+      expect.objectContaining({ admissionId: 'adm-1', serviceId: '0190a000-0000-7000-8000-000000000001', quantity: 1, source: 'IPD' }),
+      expect.anything(),
+    );
+    vi.mocked(billingService.addCharge).mockClear();
+    await ipdService.addNote(ctx, 'adm-1', { kind: 'PROGRESS', note: 'Fine', chargeQuantity: 1 });
+    expect(billingService.addCharge).not.toHaveBeenCalled();
   });
 
   it('audits reading the notes', async () => {
