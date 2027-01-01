@@ -137,8 +137,20 @@ export const nursingService = {
   async wardHandovers(ctx: AuthedContext, wardId?: string) {
     const [{ timezone }, wards] = await Promise.all([settingsService.getHospitalSummary(ctx.user.hospitalId), bedsService.listWards(ctx)]);
     const active = wards.data.filter((w) => w.isActive);
-    const ward = wardId ? wards.data.find((w) => w.id === wardId) : active[0];
+    let ward = wardId ? wards.data.find((w) => w.id === wardId) : active[0];
     if (wardId && !ward) throw notFound('Ward');
+    // No ward chosen: open on the first ward that has patients, so the list is not empty by default.
+    let firstBeds: Awaited<ReturnType<typeof bedsService.listBeds>>['data'] | undefined;
+    if (!wardId) {
+      for (const w of active) {
+        const { data } = await bedsService.listBeds(ctx, { wardId: w.id });
+        if (data.some((b) => b.occupant)) {
+          ward = w;
+          firstBeds = data;
+          break;
+        }
+      }
+    }
     const running = currentShift(timezone);
     const base = {
       wards: active.map((w) => ({ id: w.id, name: w.name })),
@@ -148,7 +160,7 @@ export const nursingService = {
     };
     if (!ward) return { ...base, ward: null, patients: [] };
 
-    const { data: beds } = await bedsService.listBeds(ctx, { wardId: ward.id });
+    const beds = firstBeds ?? (await bedsService.listBeds(ctx, { wardId: ward.id })).data;
     const occupied = beds.filter((b) => b.occupant);
     const latest = await repo.latestHandovers(ctx.user.branchId, occupied.map((b) => b.occupant!.admissionId));
     const byAdmission = new Map(latest.map((h) => [h.admissionId, h]));
