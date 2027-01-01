@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
@@ -23,7 +24,8 @@ import type { PharmacyNearExpiryRow } from "../stock-control-types";
 export function NearExpiryPage() {
   const { hospital } = useSessionInfo();
   const canManage = usePermission("pharmacy.stores.manage");
-  const list = useListState({ filters: { view: "near" } });
+  const startView = useSearchParams().get("view") === "expired" ? "expired" : "near";
+  const list = useListState({ filters: { view: startView } });
   const view = list.filters.view === "expired" ? "expired" : "near";
   const stock = useNearExpiry({ ...list.query, view });
   const markdown = useSetMarkdown();

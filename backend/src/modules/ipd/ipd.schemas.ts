@@ -10,6 +10,8 @@ export type IpdNoteKind = (typeof IPD_NOTE_KINDS)[number];
 export const IPD_DOSE_STATUSES = ['GIVEN', 'HELD', 'MISSED'] as const;
 export type IpdDoseStatus = (typeof IPD_DOSE_STATUSES)[number];
 
+export const openForPatientQuery = z.object({ patientId: z.string().uuid('Choose the patient') });
+
 export const idParams = z.object({ id: z.string().uuid() });
 export const noteParams = z.object({ id: z.string().uuid(), noteId: z.string().uuid() });
 export const orderParams = z.object({ id: z.string().uuid(), orderId: z.string().uuid() });

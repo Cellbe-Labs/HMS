@@ -17,6 +17,7 @@ r.get('/ipd/estimate', read, c.estimate);
 
 // Admissions
 r.get('/ipd/admissions/summary', read, c.admissionsSummary);
+r.get('/ipd/admissions/open-for-patient', { anyPermission: ['ipd.read', 'lab.orders.create', 'radiology.orders.create'] }, c.openForPatient);
 r.get('/ipd/admissions', read, c.listAdmissions);
 r.post('/ipd/admissions', admit, c.admit);
 r.get('/ipd/admissions/:id', read, c.getAdmission);

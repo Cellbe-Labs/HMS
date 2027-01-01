@@ -78,3 +78,20 @@ export function useRadiologyAction(order: Pick<RadiologyOrder, "id" | "version">
     meta: { invalidates: [radiologyKeys.order(order.id), radiologyKeys.orders] },
   });
 }
+
+// Image and film files kept with an order. The list is best-effort: if it fails the card hides itself.
+export function useRadiologyFiles(orderId: string) {
+  return useQuery({ queryKey: [...radiologyKeys.order(orderId), "files"] as const, queryFn: () => radiologyApi.listFiles(orderId), retry: false });
+}
+
+export function useUploadRadiologyFile(orderId: string) {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (file: File) => radiologyApi.uploadFile(orderId, file, idem.keyFor({ orderId, name: file.name, size: file.size, lastModified: file.lastModified })),
+    onSuccess: (files) => {
+      idem.reset();
+      queryClient.setQueryData([...radiologyKeys.order(orderId), "files"], files);
+    },
+  });
+}

@@ -200,6 +200,14 @@ describe('walk-in after OPD hours', () => {
     await expect(appointmentsService.book(desk, booking({ kind: 'WALK_IN', time: null }))).rejects.toMatchObject({ code: 'OPD_OVER' });
     expect(repo.create).not.toHaveBeenCalled();
   });
+
+  it('lets a supervisor add one after hours with a reason, and refuses the reason from the desk', async () => {
+    vi.setSystemTime(new Date('2026-10-30T12:30:00Z'));
+    const supervisor = makeCtx(['appointments.read', 'appointments.book', 'appointments.session.manage']);
+    await appointmentsService.book(supervisor, booking({ kind: 'WALK_IN', time: null, afterHoursReason: 'Doctor agreed to see an emergency referral' }));
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ kind: 'WALK_IN' }), expect.anything());
+    await expect(appointmentsService.book(desk, booking({ kind: 'WALK_IN', time: null, afterHoursReason: 'please' }))).rejects.toMatchObject({ status: 403 });
+  });
 });
 
 describe('doctor presence today', () => {

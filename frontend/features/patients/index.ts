@@ -2,6 +2,7 @@
 export { PatientsPage } from "./components/patients-page";
 export { RegisterPatientPage } from "./components/register-patient-page";
 export { PatientProfilePage, type PatientTab } from "./components/patient-profile-page";
+export { VitalsTab } from "./components/vitals-tab";
 export { QuickActionLink } from "./components/quick-action-link";
 export { PatientHeader } from "./components/patient-header";
 export { PatientPicker, type PickedPatient } from "./components/patient-picker";

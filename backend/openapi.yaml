@@ -4249,6 +4249,80 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
+  /radiology/orders/{id}/files:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Radiology ]
+      summary: The image or film files kept with an imaging order
+      description: 'Permission: radiology.read. Oldest first. Only names and sizes; open one with GET /radiology/orders/{id}/files/{fileId}.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/RadiologyOrderFile' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [ Radiology ]
+      summary: Keep an image or film file (PDF, JPEG or PNG) with the order
+      description: |
+        Permission: radiology.reports.write or radiology.orders.create. multipart/form-data, field file. The type is checked from the
+        contents (422 UNSUPPORTED_FILE_TYPE); 413 FILE_TOO_LARGE above the upload limit; 422 FILE_REQUIRED without a file; 409 for a
+        cancelled order. An order can hold several files; none is replaced or deleted. Audited. Returns the order's files.
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ file ]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Kept
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/RadiologyOrderFile' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /radiology/orders/{id}/files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+      - { name: fileId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [ Radiology ]
+      summary: Open an image or film file
+      description: 'Permission: radiology.read. Audited as a read of the patient record. Sent with Cache-Control: private, no-store. 404 when it does not exist.'
+      parameters:
+        - { name: download, in: query, description: 'true to download instead of viewing in the browser', schema: { type: string, enum: [ 'true', 'false' ] } }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
   /lab/orders/{id}/reports:
     parameters:
       - $ref: '#/components/parameters/id'
@@ -5991,6 +6065,29 @@ paths:
                 required: [ data ]
                 properties:
                   data: { $ref: '#/components/schemas/IpdAdmissionsSummaryResponse' }
+
+  /ipd/admissions/open-for-patient:
+    get:
+      tags: [ IPD ]
+      summary: Is this patient admitted now (for lab and imaging order forms)
+      description: 'Permission: ipd.read, lab.orders.create or radiology.orders.create. Answers only whether the patient has an open stay, so an order form can default to Admitted and charge the running bill. No clinical detail. Not audited as a read of the record.'
+      parameters:
+        - { name: patientId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: object
+                    required: [ admitted ]
+                    properties:
+                      admitted: { type: boolean }
+                      admissionNumber: { type: string, nullable: true }
 
   /ipd/admissions:
     get:
@@ -19139,6 +19236,7 @@ components:
         mode: { $ref: '#/components/schemas/AppointmentMode' }
         videoLink: { type: string, format: uri, nullable: true, maxLength: 500, description: 'https only. For TELECONSULT; made automatically when VIDEO_PROVIDER is set and none is given' }
         notifyPatient: { type: boolean, default: true, description: Queue an SMS confirmation (scheduled visits only) }
+        afterHoursReason: { type: string, maxLength: 300, description: 'Supervisor override (appointments.session.manage, else 403): adds a walk-in after the doctor''s OPD hours, with this reason, kept in the audit log.' }
 
     AppointmentChannel:
       type: string
@@ -19721,6 +19819,23 @@ components:
         results:
           type: array
           items: { $ref: '#/components/schemas/LabResultDetail' }
+
+    RadiologyOrderFile:
+      type: object
+      required: [ id, fileName, mimeType, sizeBytes, uploadedAt, uploadedBy ]
+      properties:
+        id: { type: string, format: uuid }
+        fileName: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+        uploadedBy:
+          type: object
+          nullable: true
+          required: [ id, name ]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
 
     LabOrderReport:
       type: object

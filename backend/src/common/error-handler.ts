@@ -23,6 +23,17 @@ function logSuspicious(req: Request, status: number, code: string) {
 
 // Only what identifies an unexpected error. Prisma errors carry the query and its arguments
 // (patient data) in the message and meta, so neither is logged in full.
+// The columns of a unique constraint that was hit: Prisma gives them as meta.target, and the pg driver
+// adapter only names the index (settings_department_branch_id_code_key), whose last part is the column.
+export function uniqueFields(meta: unknown): string[] | null {
+  const m = (meta ?? {}) as { target?: unknown; driverAdapterError?: { cause?: { constraint?: { index?: string; fields?: string[] } } } };
+  if (Array.isArray(m.target)) return m.target.map(String);
+  if (typeof m.target === 'string') return [m.target];
+  const constraint = m.driverAdapterError?.cause?.constraint;
+  if (constraint?.fields?.length) return constraint.fields;
+  return constraint?.index ? [constraint.index] : null;
+}
+
 export function errorSummary(err: unknown) {
   const e = (err ?? {}) as { name?: unknown; code?: unknown; message?: unknown };
   const message = typeof e.message === 'string' ? e.message.trim().split('\n')[0]!.slice(0, 200) : undefined;
@@ -66,7 +77,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     res.status(409).json({
       code: 'CONFLICT',
       message: 'A record with the same value already exists.',
-      details: { fields: err.meta?.target ?? null },
+      details: { fields: uniqueFields(err.meta) },
     });
     return;
   }

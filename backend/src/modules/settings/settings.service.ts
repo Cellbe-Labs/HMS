@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { uniqueFields } from '../../common/error-handler.ts';
 import { auditService, diffChanges } from '../../audit/index.ts';
 import { businessRule, conflict, notFound } from '../../common/errors.ts';
 import { detectFileType, fileStorage } from '../../common/file-storage.ts';
@@ -107,8 +108,8 @@ function toIdFormat(row: { id: string; version: number; key: string; label: stri
 
 // A department code already taken in the branch: a 409 that names the field, so the form can mark it.
 function departmentCodeClash(error: unknown): never {
-  const target = (error as { code?: string; meta?: { target?: unknown } })?.meta?.target;
-  if ((error as { code?: string })?.code === 'P2002' && String(target).includes('code')) {
+  const target = uniqueFields((error as { meta?: unknown })?.meta);
+  if ((error as { code?: string })?.code === 'P2002' && (target ?? []).some((t) => t === 'code' || t.endsWith('_code_key'))) {
     throw conflict('That department code is already in use.', [{ path: 'code', message: 'This code is already used by another department' }]);
   }
   throw error;

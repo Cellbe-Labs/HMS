@@ -12,6 +12,7 @@ import {
   doseParams,
   finaliseIpdBillSchema,
   idParams,
+  openForPatientQuery,
   listAdmissionsQuery,
   markIpdDoseErrorSchema,
   markIpdNoteErrorSchema,
@@ -29,6 +30,11 @@ export const ipdController = {
 
   listAdmissions: validate({ query: listAdmissionsQuery }, async (req, res) => {
     res.json(await ipdService.listAdmissions(authed(req.ctx), req.valid.query));
+  }),
+
+  openForPatient: validate({ query: openForPatientQuery }, async (req, res) => {
+    const open = await ipdService.runningBillFor(authed(req.ctx), req.valid.query.patientId);
+    res.json({ data: { admitted: Boolean(open), admissionNumber: open?.admissionNumber ?? null } });
   }),
 
   admit: validate({ body: createIpdAdmissionSchema }, async (req, res) => {

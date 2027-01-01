@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { useAdmissions } from "@/features/ipd";
+import { usePatientAdmitted } from "@/features/ipd";
 import { PatientHeader, PatientPicker, type PickedPatient } from "@/features/patients";
 import { useServices } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
@@ -40,8 +40,7 @@ function OrderForm({ patient, onChangePatient }: { patient: PickedPatient; onCha
   });
 
   // An admitted patient's study goes on the running bill: the form opens as Admitted for them.
-  const stay = useAdmissions({ status: "ADMITTED", patientId: patient.id, pageSize: 1 });
-  const admitted = stay.admissions.length > 0;
+  const admitted = usePatientAdmitted(patient.id);
   useEffect(() => {
     if (admitted && !dirtyFields.source && getValues("source") === "WALK_IN") setValue("source", "IPD");
   }, [admitted, dirtyFields.source, getValues, setValue]);

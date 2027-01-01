@@ -11,6 +11,18 @@ const orderInclude = {
 export type RadiologyOrderRow = Prisma.RadiologyOrderGetPayload<{ include: typeof orderInclude }>;
 
 export const radiologyRepository = {
+  async createFile(data: Prisma.RadiologyOrderFileUncheckedCreateInput, db: Db) {
+    return db.radiologyOrderFile.create({ data });
+  },
+
+  async listFiles(branchId: string, orderId: string, db: Db = prisma) {
+    return db.radiologyOrderFile.findMany({ where: { branchId, orderId, deletedAt: null }, orderBy: { createdAt: 'asc' } });
+  },
+
+  async findFile(branchId: string, orderId: string, id: string, db: Db = prisma) {
+    return db.radiologyOrderFile.findFirst({ where: { id, branchId, orderId, deletedAt: null } });
+  },
+
   async create(data: Prisma.RadiologyOrderUncheckedCreateInput, db: Db) {
     return db.radiologyOrder.create({ data, include: orderInclude });
   },

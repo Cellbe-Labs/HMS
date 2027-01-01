@@ -62,9 +62,29 @@ describe("PharmacyOverviewPage", () => {
     expect(await screen.findByText("1 expired batch still in stock")).toBeInTheDocument();
     expect(await screen.findByText("₹8,500.00")).toBeInTheDocument();
     expect(await screen.findByText("B-2026-01")).toBeInTheDocument();
-    // The Expiring card counts expired batches too, like the expiry report it links to.
-    expect(screen.getByRole("link", { name: "See the expired batches" })).toHaveAttribute("href", "/pharmacy/expiry");
-    expect(await screen.findByText("1 expired, 3 within 30 days")).toBeInTheDocument();
+    // The warning and the Expired card both open the expired batches.
+    expect(screen.getByRole("link", { name: "See the expired batches" })).toHaveAttribute("href", "/pharmacy/near-expiry?view=expired");
+    expect(await screen.findByText(/Remove from shelf\. 3 more expire within 30 days/)).toBeInTheDocument();
+  });
+
+  it("shows the true expired count on the Expired card", async () => {
+    vi.spyOn(pharmacyApi, "getOverview").mockResolvedValue({ ...mockPharmacyOverview, expiredCount: 2, nearExpiryCount: 0 });
+    vi.spyOn(pharmacyApi, "listMedicines").mockResolvedValue(page([mockMedicineSummary]));
+    vi.spyOn(pharmacyApi, "listBatches").mockResolvedValue(page([mockBatchSummary]));
+    renderWithApp(<PharmacyOverviewPage />, { permissions: pharmacist });
+    const card = (await screen.findByText("Expired", { selector: "span" })).closest("a");
+    expect(card).toHaveAttribute("href", "/pharmacy/near-expiry?view=expired");
+    const [value] = await within(card as HTMLElement).findAllByText("2");
+    expect(value.parentElement).toHaveClass("text-critical");
+  });
+
+  it("shows 0 without the critical tone when nothing is expired", async () => {
+    vi.spyOn(pharmacyApi, "getOverview").mockResolvedValue({ ...mockPharmacyOverview, expiredCount: 0 });
+    vi.spyOn(pharmacyApi, "listMedicines").mockResolvedValue(page([mockMedicineSummary]));
+    vi.spyOn(pharmacyApi, "listBatches").mockResolvedValue(page([mockBatchSummary]));
+    renderWithApp(<PharmacyOverviewPage />, { permissions: pharmacist });
+    expect(await screen.findByText(/None in stock/)).toBeInTheDocument();
+    expect(screen.queryByText(/still in stock/)).not.toBeInTheDocument();
   });
 });
 

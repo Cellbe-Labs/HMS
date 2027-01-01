@@ -7,13 +7,20 @@ export interface ApiErrorBody {
   details: unknown;
 }
 
+// An unexpected server error carries a request reference in its details. It is added to the message, so
+// whatever screen shows the error also shows the code staff give IT to find the failure in the logs.
+function withReference(body: ApiErrorBody) {
+  const ref = body.code === "INTERNAL_ERROR" && body.details && typeof body.details === "object" ? (body.details as { requestId?: unknown }).requestId : null;
+  return typeof ref === "string" && ref ? `${body.message} Reference: ${ref.slice(0, 8)}` : body.message;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details: unknown;
 
   constructor(status: number, body: ApiErrorBody) {
-    super(body.message);
+    super(withReference(body));
     this.status = status;
     this.code = body.code;
     this.details = body.details;
