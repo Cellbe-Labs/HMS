@@ -62,6 +62,9 @@ export type TransferIpdBedInput = z.infer<typeof transferIpdBedSchema>;
 export const createIpdNoteSchema = z.object({
   kind: z.enum(IPD_NOTE_KINDS),
   note: z.string().trim().min(1, 'Enter the note').max(4000),
+  // A doctor round or a nursing procedure: the service of the master to put on the running bill.
+  chargeServiceId: z.uuid().optional(),
+  chargeQuantity: z.number().int().min(1).max(100).default(1),
 });
 
 export type CreateIpdNoteInput = z.infer<typeof createIpdNoteSchema>;

@@ -240,6 +240,7 @@ export function FlowsheetPage({ admissionId, renderPatient }: { admissionId: str
     <div className="flex flex-col gap-6">
       {data.patient.id && renderPatient?.(data.patient.id)}
       <PageHeader
+        backHref={`/ipd/${admissionId}`}
         title="ICU flowsheet"
         description={`${data.admission.wardName}, bed ${data.admission.bedCode}. Admission ${data.admission.admissionNumber}.`}
         actions={

@@ -7,7 +7,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/r
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { NAVIGATION, orderNavigation, ROLE_HOME_GROUPS } from "@/shared/config/navigation";
+import { NAVIGATION, navOwnerHref, orderNavigation, ROLE_HOME_GROUPS } from "@/shared/config/navigation";
 import { EASE_OUT, prefersReducedMotion, SPRING } from "@/shared/lib/motion";
 import { useSessionInfo } from "@/shared/lib/session-context";
 
@@ -80,6 +80,8 @@ function matches(pathname: string, href: string) {
 
 // The most specific matching link is active: on /patients/new that is "Register patient", not "Patients".
 function activeHref(pathname: string) {
+  const owner = navOwnerHref(pathname);
+  if (owner) return owner;
   return NAVIGATION.flatMap((g) => g.items)
     .filter((item) => matches(pathname, item.href))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;

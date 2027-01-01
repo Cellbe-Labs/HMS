@@ -198,6 +198,7 @@ export function AdmissionHandoverPage({ admissionId, banner }: { admissionId: st
     <div className="flex flex-col gap-6">
       {banner}
       <PageHeader
+        backHref={`/ipd/${admissionId}`}
         title="Shift handover"
         description={first ? `${first.wardName}, bed ${first.bedCode}` : "SBAR handover between shifts"}
         actions={

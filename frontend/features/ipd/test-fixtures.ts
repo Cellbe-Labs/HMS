@@ -12,6 +12,7 @@ export function admission(over: Partial<IpdAdmissionDetail> = {}): IpdAdmissionD
     bedId: 'bed-1',
     bedCode: 'G-01',
     wardName: 'General',
+    bedType: 'GENERAL',
     roomName: 'R1',
     status: 'ADMITTED',
     reason: 'Pneumonia',

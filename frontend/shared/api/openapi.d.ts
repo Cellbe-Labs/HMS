@@ -38449,6 +38449,11 @@ export interface components {
             source?: string;
             /** Format: uuid */
             sourceVisitId?: string | null;
+            /**
+             * @description Type of the bed the patient lies in now
+             * @enum {string}
+             */
+            bedType?: "GENERAL" | "SEMI_PRIVATE" | "PRIVATE" | "ICU";
             /** Format: uuid */
             departmentId?: string | null;
             departmentName?: string | null;
@@ -38513,6 +38518,10 @@ export interface components {
             /** @enum {string} */
             kind: "ROUND" | "PROGRESS" | "NURSING";
             note: string;
+            /** Format: uuid */
+            chargeServiceId?: string;
+            /** @default 1 */
+            chargeQuantity?: number;
         };
         MarkIpdNoteErrorInput: {
             reason: string;

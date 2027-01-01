@@ -2,40 +2,35 @@
 
 import Link from "next/link";
 import { AdmissionDetailPage } from "@/features/ipd";
-import { useLabOrders, type LabOrderSummary } from "@/features/lab";
-import { VitalsTab } from "@/features/patients";
-import { PatientImagingTab, useRadiologyOrders } from "@/features/radiology";
 import { PatientLabTab } from "@/features/lab";
+import { VitalsTab } from "@/features/patients";
+import { PatientImagingTab } from "@/features/radiology";
 import { buttonClass } from "@/shared/components/button";
 import { RequirePermission } from "@/shared/components/require-permission";
-import { usePermission } from "@/shared/hooks/use-permission";
 
-const LAB_DONE: LabOrderSummary["status"][] = ["VERIFIED", "CANCELLED"];
-
-// Lab and imaging orders of this stay not yet resulted. Null when the role cannot see them
-// (the API still decides at discharge) or while loading.
-function usePendingTests(admission: { patientId: string; admittedAt: string }): number | null {
-  const canLab = usePermission("lab.read");
-  const canImaging = usePermission("radiology.read");
-  const since = Date.parse(admission.admittedAt);
-  const lab = useLabOrders({ page: 1, pageSize: 100, patientId: admission.patientId }, { enabled: canLab });
-  const imaging = useRadiologyOrders({ page: 1, pageSize: 100, patientId: admission.patientId, status: "OPEN" }, { enabled: canImaging });
-  if ((canLab && !lab.data) || (canImaging && !imaging.data)) return null;
-  const labPending = canLab
-    ? (lab.data?.data ?? []).filter((o) => Date.parse(o.createdAt) >= since && !LAB_DONE.includes(o.status)).length
-    : 0;
-  const imagingPending = canImaging
-    ? (imaging.data?.data ?? []).filter((o) => Date.parse(o.createdAt) >= since).length
-    : 0;
-  return labPending + imagingPending;
-}
-
-// Lab and imaging orders of this stay, composed here so the IPD feature never imports them.
-export function IpdDetail({ id }: { id: string }) {
-  return (
-    <AdmissionDetailPage
+// Client component: the render props below are functions, which a server page cannot pass down.
+export function StayDetail({ id }: { id: string }) {
+  return (<AdmissionDetailPage
       id={id}
-      usePendingTests={usePendingTests}
+      orders={() => (
+        <>
+          <RequirePermission permission="lab.orders.create" fallback={null}>
+            <Link href="/lab/orders/new" className={buttonClass("secondary", "md")}>
+              Order lab tests
+            </Link>
+          </RequirePermission>
+          <RequirePermission permission="radiology.orders.create" fallback={null}>
+            <Link href="/radiology/orders/new" className={buttonClass("secondary", "md")}>
+              Order imaging
+            </Link>
+          </RequirePermission>
+          <RequirePermission permission="diet.orders.manage" fallback={null}>
+            <Link href={`/diet/admissions/${id}`} className={buttonClass("secondary", "md")}>
+              Diet order
+            </Link>
+          </RequirePermission>
+        </>
+      )}
       vitals={(admission) => (
         <RequirePermission permission="patients.read" fallback={<p className="text-label text-ink-muted">Your role cannot see vitals.</p>}>
           <VitalsTab patientId={admission.patientId} />

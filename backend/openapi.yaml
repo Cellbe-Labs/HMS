@@ -21369,6 +21369,7 @@ components:
           properties:
             source: { type: string }
             sourceVisitId: { type: string, format: uuid, nullable: true }
+            bedType: { type: string, enum: [ GENERAL, SEMI_PRIVATE, PRIVATE, ICU ], description: Type of the bed the patient lies in now }
             departmentId: { type: string, format: uuid, nullable: true }
             departmentName: { type: string, nullable: true }
             billId: { type: string, format: uuid, nullable: true }
@@ -21426,6 +21427,8 @@ components:
       properties:
         kind: { type: string, enum: [ ROUND, PROGRESS, NURSING ] }
         note: { type: string, minLength: 1 }
+        chargeServiceId: { type: string, format: uuid, description: The service of the master (a doctor visit, a nursing procedure) to add to the running bill with this note. }
+        chargeQuantity: { type: integer, minimum: 1, maximum: 100, default: 1 }
 
     MarkIpdNoteErrorInput:
       type: object
