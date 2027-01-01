@@ -69,6 +69,7 @@ export function StayBillPanel({ admissionId }: { admissionId: string }) {
   const [paying, setPaying] = useState<PaymentTarget | null>(null);
   const addCharge = useAddStayCharge(admissionId);
   const canCharge = usePermission('billing.bills.create');
+  const canReadBilling = usePermission('billing.read');
 
   if (loading) return <ContentSkeleton />;
   if (error || !bill) {
@@ -185,11 +186,13 @@ export function StayBillPanel({ admissionId }: { admissionId: string }) {
           </div>
         )}
       </div>
+      {canReadBilling && (
       <section aria-label="Receipts" className="flex flex-col gap-2">
         <h3 className="text-section-title">Receipts</h3>
         <p className="text-caption text-ink-muted">Every deposit and payment taken for this patient, on any day. Each one has its own receipt to print.</p>
         <PatientReceipts patientId={bill.patientId} />
       </section>
+      )}
       <PaymentDialog target={paying} onClose={() => setPaying(null)} onPaid={() => queryClient.invalidateQueries({ queryKey: ipdKeys.bill(admissionId) })} />
     </div>
   );

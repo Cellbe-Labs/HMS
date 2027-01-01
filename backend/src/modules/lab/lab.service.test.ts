@@ -10,7 +10,7 @@ vi.mock('../../audit/index.ts', async () => ({
 vi.mock('../auth/index.ts', () => ({
   usersService: { names: vi.fn(async () => new Map([['doc-1', 'Dr Doctor'], ['staff-1', 'Lab Tech']])) },
 }));
-vi.mock('../staff/index.ts', () => ({ staffService: { names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
+vi.mock('../staff/index.ts', () => ({ staffService: { staffIdForUser: vi.fn(async () => null), names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
 vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
 vi.mock('../../common/file-storage.ts', async () => {
   const actual = await vi.importActual<typeof import('../../common/file-storage.ts')>('../../common/file-storage.ts');

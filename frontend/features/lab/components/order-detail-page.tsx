@@ -394,7 +394,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               <div className="p-6 text-center text-label text-ink-muted italic">
                 {order.status === "ORDERED"
                   ? "Results can be entered once the sample is collected."
-                  : "No results recorded yet."}
+                  : order.status === "RESULT_ENTERED"
+                    ? "Results are entered and awaiting verification. They show here once verified."
+                    : "No results recorded yet."}
               </div>
             ) : (
               <div className="overflow-x-auto">

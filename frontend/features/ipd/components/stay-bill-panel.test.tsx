@@ -10,7 +10,7 @@ import { ipdApi } from '../api/ipd-api';
 import { stayBill } from '../test-fixtures';
 import { StayBillPanel } from './stay-bill-panel';
 
-function setup(bill = stayBill(), permissions = ['ipd.read', 'billing.payments.record']) {
+function setup(bill = stayBill(), permissions = ['ipd.read', 'billing.payments.record', 'billing.read']) {
   vi.spyOn(ipdApi, 'getRunningBill').mockResolvedValue({ data: bill });
   vi.spyOn(billingApi, 'listPayments').mockResolvedValue({ data: [payment({ kind: 'DEPOSIT', bill: null })], meta: { page: 1, pageSize: 10, total: 1 } });
   renderWithApp(<StayBillPanel admissionId="adm-1" />, { permissions });

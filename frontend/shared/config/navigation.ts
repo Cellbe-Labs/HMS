@@ -379,7 +379,6 @@ export const ROLE_HOME_GROUPS: Record<string, string[]> = {
   hr: ["HR", "Staff and access", "Reports"],
   quality_manager: ["Quality", "Reports", "Patients"],
   it_admin: ["System", "Staff and access", "Hospital setup"],
-  hospital_admin: ["Reports", "Patients", "Staff and access", "Billing", "Hospital setup"],
 };
 
 // Home first, then the user's main groups (across all their roles, in role order), then the rest
