@@ -2,6 +2,7 @@
 
 import { LabReportsCard } from "./lab-reports-card";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
@@ -64,6 +65,7 @@ function ActionError({ error, fallbackTitle }: { error: Error | null; fallbackTi
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
   const { hospital } = useSessionInfo();
+  const router = useRouter();
   const orderQuery = useLabOrder(orderId);
 
   // Permissions
@@ -122,6 +124,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         onSuccess: () => {
           setBarcodeOpen(false);
           toast("Sample collected");
+          // Next step is the results; go straight there.
+          if (canEnter) router.push(`/lab/orders/${order.id}/results`);
         },
       },
     );
@@ -151,6 +155,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         onSuccess: () => {
           setVerifyOpen(false);
           toast("Results verified and released");
+          router.push("/lab");
         },
       },
     );

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { version } from '../../common/optimistic-lock.ts';
-import { booleanQuery, paginationQuery } from '../../common/pagination.ts';
+import { booleanQuery, paginationQuery, sortQuery } from '../../common/pagination.ts';
 
 const id = z.uuid();
 const day = z.iso.date('Enter a date as YYYY-MM-DD');
@@ -79,6 +79,9 @@ export const updateLabTestBody = z.object({
 
 export const listLabOrdersQuery = paginationQuery.extend({
   status: labOrderStatusSchema.optional(),
+  // true: only work still to do (ordered, collected or results entered).
+  pending: booleanQuery,
+  sort: sortQuery(['createdAt']),
   patientId: id.optional(),
   source: labOrderSourceSchema.optional(),
   from: day.optional(),

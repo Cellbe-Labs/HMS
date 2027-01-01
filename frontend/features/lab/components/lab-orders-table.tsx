@@ -13,6 +13,17 @@ import {
   type LabOrderSummary,
 } from "../types";
 
+// The one next step for an order, by status; nothing when the user cannot do it.
+export function nextAction(
+  o: Pick<LabOrderSummary, "id" | "status">,
+  can: { collect: boolean; enter: boolean; verify: boolean },
+): { label: string; href: string } | null {
+  if (o.status === "ORDERED" && can.collect) return { label: "Collect sample", href: `/lab/orders/${o.id}` };
+  if (o.status === "COLLECTED" && can.enter) return { label: "Enter results", href: `/lab/orders/${o.id}/results` };
+  if (o.status === "RESULT_ENTERED" && can.verify) return { label: "Verify", href: `/lab/orders/${o.id}` };
+  return null;
+}
+
 export function LabOrdersTable({
   orders,
   caption = "Lab orders",
@@ -30,6 +41,9 @@ export function LabOrdersTable({
   const canRead = usePermission("lab.read");
   const canReadPatients = usePermission("patients.read");
   const canReadBills = usePermission("billing.read");
+  const canCollect = usePermission("lab.samples.collect");
+  const canEnter = usePermission("lab.results.enter");
+  const canVerify = usePermission("lab.results.verify");
 
   const columns: Column<LabOrderSummary>[] = [
     {
@@ -131,6 +145,14 @@ export function LabOrdersTable({
       header: "",
       cell: (o) => (
         <div className="flex items-center justify-end gap-2">
+          {nextAction(o, { collect: canCollect, enter: canEnter, verify: canVerify }) && (
+            <Link
+              href={nextAction(o, { collect: canCollect, enter: canEnter, verify: canVerify })!.href}
+              className={buttonClass("primary", "sm")}
+            >
+              {nextAction(o, { collect: canCollect, enter: canEnter, verify: canVerify })!.label}
+            </Link>
+          )}
           {o.status === "VERIFIED" && (
             <Link href={`/lab/orders/${o.id}/report`} className={buttonClass("secondary", "sm")}>
               Report
