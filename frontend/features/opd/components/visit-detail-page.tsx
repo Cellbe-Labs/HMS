@@ -46,6 +46,39 @@ import {
 } from "./referral-fields";
 import { SaveTemplateDialog } from "./save-template-dialog";
 
+// After the visit is finished: what was ordered, and where each order goes next.
+function NextStepsCard({ visit }: { visit: OpdVisit }) {
+  const canDispense = usePermission("pharmacy.dispense");
+  const canSeeBill = usePermission("billing.read");
+  const canBill = usePermission("opd.visits.bill");
+  const tests = visit.orders.filter((o) => o.category === "LAB_TEST" || o.category === "IMAGING");
+  const others = visit.orders.length - tests.length;
+  return (
+    <Card title="Next steps" description="Send this visit on to billing and the pharmacy">
+      <div className="flex flex-col gap-3">
+        <p>
+          {visit.medicines.length} {visit.medicines.length === 1 ? "medicine" : "medicines"} prescribed, {tests.length} {tests.length === 1 ? "test" : "tests"} ordered
+          {others > 0 ? `, ${others} other ${others === 1 ? "service" : "services"}` : ""}.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {visit.billId && canSeeBill ? (
+            <Link href={`/billing/${visit.billId}`} className={buttonClass("primary")}>
+              Send to billing
+            </Link>
+          ) : !visit.billId && canBill ? (
+            <span className="text-label text-ink-muted">Use Make bill above to send this visit to billing.</span>
+          ) : null}
+          {canDispense && visit.medicines.length > 0 && (
+            <Link href="/pharmacy/dispense" className={buttonClass("secondary")}>
+              Send to pharmacy
+            </Link>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 // Read-only presentation of a finished visit (or when viewer lacks opd.consult)
 function CompletedVisitView({
   visit,
@@ -96,6 +129,8 @@ function CompletedVisitView({
           </Link>
         </div>
       </div>
+
+      {visit.status === "COMPLETED" && <NextStepsCard visit={visit} />}
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card title="Clinical notes">

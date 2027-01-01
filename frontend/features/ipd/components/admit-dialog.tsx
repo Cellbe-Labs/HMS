@@ -23,7 +23,7 @@ import { DEPOSIT_MODES, admitFormSchema, type AdmitFormInput, type AdmitFormValu
 interface AdmitDialogProps {
   open: boolean;
   onClose: () => void;
-  onAdmitted: () => void;
+  onAdmitted: (admission: { id: string }) => void;
   initialPatientId?: string;
   initialDoctorId?: string;
   initialVisitId?: string;
@@ -133,8 +133,8 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
       {
         onSuccess: (res) => {
           toast(`Admitted to bed ${res.data.bedCode}, admission ${res.data.admissionNumber}`);
-          onAdmitted();
-          onClose();
+          onAdmitted(res.data);
+          if (!asPage) onClose();
         },
         onError: (error) =>
           setFormError(applyApiErrors(error, setError, ['patientId', 'admittingDoctorId', 'bedId', 'reason', 'admittedAt', 'source', 'depositMode'])),
@@ -309,5 +309,5 @@ export function AdmitDialog({ open, ...props }: AdmitDialogProps) {
 // The admission on a page of its own, opened from the inpatients list, the patient record and the bed board.
 export function AdmitPage({ initialPatientId, initialBedId, initialVisitId, initialDoctorId, returnTo = '/ipd' }: Pick<AdmitDialogProps, 'initialPatientId' | 'initialBedId' | 'initialVisitId' | 'initialDoctorId'> & { returnTo?: string }) {
   const router = useRouter();
-  return <AdmitForm asPage initialPatientId={initialPatientId} initialBedId={initialBedId} initialVisitId={initialVisitId} initialDoctorId={initialDoctorId} onClose={() => router.push(returnTo)} onAdmitted={() => router.push(returnTo)} />;
+  return <AdmitForm asPage initialPatientId={initialPatientId} initialBedId={initialBedId} initialVisitId={initialVisitId} initialDoctorId={initialDoctorId} onClose={() => router.push(returnTo)} onAdmitted={(a) => router.push(`/ipd/${a.id}`)} />;
 }
