@@ -63,7 +63,7 @@ describe("WalkInOrderPage with packages", () => {
     expect(screen.getByText("In the package")).toBeInTheDocument();
     expect(screen.getByTestId("walk-in-total")).toHaveTextContent("900");
 
-    await user.click(screen.getByRole("button", { name: "Place order and open the bill" }));
+    await user.click(screen.getByRole("button", { name: "Place order" }));
     await vi.waitFor(() =>
       expect(create).toHaveBeenCalledWith({ patientId: uuid(9), source: "WALK_IN", testIds: [], packageIds: [FIXTURE_LAB_PACKAGE.id] }, expect.any(String)),
     );
@@ -88,7 +88,7 @@ describe("WalkInOrderPage with packages", () => {
     await user.click(screen.getByText("LFT"));
 
     expect(screen.getByTestId("walk-in-total")).toHaveTextContent("800");
-    await user.click(screen.getByRole("button", { name: "Place order and open the bill" }));
+    await user.click(screen.getByRole("button", { name: "Place order" }));
     await vi.waitFor(() => expect(create).toHaveBeenCalledWith({ patientId: uuid(9), source: "WALK_IN", testIds: [uuid(20), uuid(21)], packageIds: [] }, expect.any(String)));
   });
 });

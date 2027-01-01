@@ -315,7 +315,7 @@ export function WalkInOrderPage() {
               type="submit"
               disabled={!selectedPatient || nothingChosen || createOrderMutation.isPending}
             >
-              {createOrderMutation.isPending ? "Placing order…" : source === "IPD" ? "Place order" : "Place order and open the bill"}
+              {createOrderMutation.isPending ? "Placing order…" : source === "IPD" ? "Place order" : "Place order"}
             </Button>
           </div>
         </div>
