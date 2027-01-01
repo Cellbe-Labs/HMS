@@ -8,6 +8,7 @@ import { Alert } from '@/shared/components/alert';
 import { Button, buttonClass } from '@/shared/components/button';
 import { Dialog } from '@/shared/components/dialog';
 import { Field, Input, Select } from '@/shared/components/field';
+import { PageHeader } from '@/shared/components/page-header';
 import { PageSkeleton } from '@/shared/components/skeleton';
 import { StatusPill, type Tone } from '@/shared/components/status-pill';
 import { Tabs } from '@/shared/components/tabs';
@@ -533,7 +534,7 @@ function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail;
 }
 
 // One stay: the patient banner, where they are, and tabs for notes, medicines, bill and discharge.
-export function AdmissionDetailPage({ id, investigations, vitals }: { id: string; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
+export function AdmissionDetailPage({ id, investigations, vitals, orders }: { id: string; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
   const [tab, setTab] = useState<Tab>('notes');
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
@@ -542,6 +543,7 @@ export function AdmissionDetailPage({ id, investigations, vitals }: { id: string
   const canIcu = usePermission('icu.read');
   const canDiet = usePermission('diet.read');
   const canPantry = usePermission('diet.pantry.order');
+  const canOrderMedicine = usePermission('ipd.medications.order');
   const { admission, loading, error } = useAdmission(id);
 
   if (loading) return <PageSkeleton variant="patient" />;
@@ -555,6 +557,11 @@ export function AdmissionDetailPage({ id, investigations, vitals }: { id: string
 
   return (
     <div className="flex flex-col gap-4">
+      <PageHeader
+        title={admission.patientName}
+        backHref="/ipd"
+        breadcrumb={[{ label: 'Admitted patients', href: '/ipd' }, { label: admission.patientName }]}
+      />
       <PatientHeader patientId={admission.patientId} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-ink-muted">
@@ -581,7 +588,18 @@ export function AdmissionDetailPage({ id, investigations, vitals }: { id: string
         )}
       </div>
       <StayStrip admission={admission} />
-      {(canNursing || canIcu || canDiet) && (
+      {admission.status === 'ADMITTED' && (
+        <div role="group" aria-label="Orders" className="flex flex-wrap items-center gap-2">
+          <span className="text-label text-ink-muted">Orders</span>
+          {canOrderMedicine && (
+            <Button variant="secondary" onClick={() => setTab('medications')}>
+              Order medicine
+            </Button>
+          )}
+          {orders?.(admission)}
+        </div>
+      )}
+      {(canNursing || (canIcu && admission.bedType === 'ICU') || canDiet) && (
         <nav aria-label="Other charts of this stay" className="flex flex-wrap gap-2">
           {canNursing && (
             <Link href={`/nursing/handover/${admission.id}`} className={buttonClass('ghost')}>
@@ -593,7 +611,7 @@ export function AdmissionDetailPage({ id, investigations, vitals }: { id: string
               Open intake and output
             </Link>
           )}
-          {canIcu && (
+          {canIcu && admission.bedType === 'ICU' && (
             <Link href={`/icu/${admission.id}`} className={buttonClass('ghost')}>
               Open ICU chart
             </Link>

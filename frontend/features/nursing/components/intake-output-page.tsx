@@ -252,6 +252,7 @@ export function IntakeOutputPage({ admissionId, banner }: { admissionId: string;
     <div className="flex flex-col gap-6">
       {banner}
       <PageHeader
+        backHref={`/ipd/${admissionId}`}
         title="Intake and output"
         description={`${data.admission.wardName}, bed ${data.admission.bedCode}. Admission ${data.admission.admissionNumber}.`}
         actions={

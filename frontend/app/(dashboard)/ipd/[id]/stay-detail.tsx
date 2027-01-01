@@ -12,6 +12,25 @@ import { RequirePermission } from "@/shared/components/require-permission";
 export function StayDetail({ id }: { id: string }) {
   return (<AdmissionDetailPage
       id={id}
+      orders={() => (
+        <>
+          <RequirePermission permission="lab.orders.create" fallback={null}>
+            <Link href="/lab/orders/new" className={buttonClass("secondary", "md")}>
+              Order lab tests
+            </Link>
+          </RequirePermission>
+          <RequirePermission permission="radiology.orders.create" fallback={null}>
+            <Link href="/radiology/orders/new" className={buttonClass("secondary", "md")}>
+              Order imaging
+            </Link>
+          </RequirePermission>
+          <RequirePermission permission="diet.orders.manage" fallback={null}>
+            <Link href={`/diet/admissions/${id}`} className={buttonClass("secondary", "md")}>
+              Diet order
+            </Link>
+          </RequirePermission>
+        </>
+      )}
       vitals={(admission) => (
         <RequirePermission permission="patients.read" fallback={<p className="text-label text-ink-muted">Your role cannot see vitals.</p>}>
           <VitalsTab patientId={admission.patientId} />

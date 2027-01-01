@@ -21369,6 +21369,7 @@ components:
           properties:
             source: { type: string }
             sourceVisitId: { type: string, format: uuid, nullable: true }
+            bedType: { type: string, enum: [ GENERAL, SEMI_PRIVATE, PRIVATE, ICU ], description: Type of the bed the patient lies in now }
             departmentId: { type: string, format: uuid, nullable: true }
             departmentName: { type: string, nullable: true }
             billId: { type: string, format: uuid, nullable: true }
