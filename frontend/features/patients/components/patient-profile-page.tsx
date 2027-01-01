@@ -43,6 +43,7 @@ export function PatientProfilePage({
   extraTabs = [],
   timelineSources = [],
   quickActions,
+  registeredActions,
 }: {
   patientId: string;
   extraTabs?: PatientTab[];
@@ -50,6 +51,8 @@ export function PatientProfilePage({
   timelineSources?: TimelineSource[];
   // Buttons other features add under the banner (book, admit, bill); each hides itself without its permission.
   quickActions?: ReactNode;
+  // Next steps offered once, right after registration (book an OPD visit, admit).
+  registeredActions?: ReactNode;
 }) {
   const patient = usePatient(patientId);
   const { permissions } = useSessionInfo();
@@ -121,6 +124,7 @@ export function PatientProfilePage({
       {registered && (
         <Alert tone="success" title={`Registered as ${p.mrn}`}>
           Print the patient card, and record allergies before the consultation.
+          {registeredActions && <div className="mt-2 flex flex-wrap items-center gap-2">{registeredActions}</div>}
         </Alert>
       )}
       {quickActions && <div className="flex flex-wrap items-center gap-2">{quickActions}</div>}

@@ -68,6 +68,18 @@ describe("AppointmentsTable", () => {
     expect(screen.getByRole("button", { name: "Complete visit" })).toBeInTheDocument();
   });
 
+  it("offers one main next step: Start visit when waiting, Bill when seen", () => {
+    const { rerender } = render([appointment({ status: "CHECKED_IN" })], ["appointments.read", "opd.consult"]);
+    expect(screen.getByRole("link", { name: /Start visit/ })).toHaveAttribute("href", "/opd/consult/appt-1");
+    rerender(<AppointmentsTable caption="Queue" appointments={[appointment({ status: "COMPLETED" })]} emptyMessage="None" />);
+    expect(screen.queryByRole("link", { name: "Bill" })).not.toBeInTheDocument();
+  });
+
+  it("links a seen patient to billing for staff who can bill", () => {
+    render([appointment({ status: "COMPLETED", patient: { id: "pat-1", mrn: "M1", fullName: "Asha" } })], ["appointments.read", "billing.bills.create"]);
+    expect(screen.getByRole("link", { name: "Bill" })).toHaveAttribute("href", "/billing/new?patientId=pat-1");
+  });
+
   it("cancels only with a reason", async () => {
     const change = vi.spyOn(appointmentsApi, "changeStatus").mockResolvedValue(appointment({ status: "CANCELLED" }));
     render([appointment()], ["appointments.read", "appointments.book"]);

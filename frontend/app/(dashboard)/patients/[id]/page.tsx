@@ -27,6 +27,12 @@ async function Profile({ params }: { params: PageProps<"/patients/[id]">["params
     <PatientProfilePage
       patientId={id}
       timelineSources={TIMELINE_SOURCES}
+      registeredActions={
+        <>
+          <QuickActionLink permission="appointments.book" href={`/appointments/new?patientId=${id}`} label="Book OPD visit" />
+          <QuickActionLink permission="ipd.admit" href={`/ipd/admit?patientId=${id}`} label="Admit" />
+        </>
+      }
       quickActions={
         <>
           <QuickActionLink permission="appointments.book" href={`/appointments/new?patientId=${id}`} label="Book appointment" />

@@ -292,6 +292,7 @@ export function AppointmentActions({
 }) {
   const canBook = usePermission("appointments.book");
   const canConsult = usePermission("appointments.consult");
+  const canBill = usePermission("billing.bills.create");
   const canOpdConsult = usePermission("opd.consult");
   const change = useChangeStatus();
   const remind = useSendReminder();
@@ -383,7 +384,12 @@ export function AppointmentActions({
           ))}
         </span>
       )}
-      {a.status === "CHECKED_IN" && canConsult && (
+      {a.status === "CHECKED_IN" && canOpdConsult && (
+        <Link href={`/opd/consult/${a.id}`} className={buttonClass("primary", "sm")}>
+          <Stethoscope size={16} aria-hidden /> Start visit
+        </Link>
+      )}
+      {a.status === "CHECKED_IN" && canConsult && !canOpdConsult && (
         <Button size="sm" disabled={change.isPending} onClick={() => step("IN_CONSULTATION")}>
           <PhoneIncoming size={16} aria-hidden /> Call in
         </Button>
@@ -398,6 +404,12 @@ export function AppointmentActions({
             <Check size={16} aria-hidden /> Complete visit
           </Button>
         ) : null)}
+
+      {a.status === "COMPLETED" && canBill && a.patient.id && (
+        <Link href={`/billing/new?patientId=${a.patient.id}`} className={buttonClass("primary", "sm")}>
+          Bill
+        </Link>
+      )}
 
       {/* Quiet extras: compact icon + short word; the full name is the tooltip and accessible name. */}
       <span
