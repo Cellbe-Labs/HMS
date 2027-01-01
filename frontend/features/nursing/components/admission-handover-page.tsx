@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
@@ -30,7 +31,7 @@ const SBAR: { name: "situation" | "background" | "assessment" | "recommendation"
 ];
 
 // Write a new handover, or change one not yet acknowledged.
-function HandoverDialog({ admissionId, editing, onClose }: { admissionId: string; editing: NursingHandover | null; onClose: () => void }) {
+function HandoverDialog({ admissionId, editing, onClose, onWritten }: { admissionId: string; editing: NursingHandover | null; onClose: () => void; onWritten?: () => void }) {
   const create = useCreateHandover(admissionId);
   const update = useUpdateHandover();
   const receivers = useHandoverReceivers();
@@ -56,7 +57,7 @@ function HandoverDialog({ admissionId, editing, onClose }: { admissionId: string
     if (editing) {
       update.mutate({ handover: editing, body: toHandoverBody(values) }, { onSuccess: () => (toast("Handover changed"), onClose()), onError });
     } else {
-      create.mutate(toHandoverBody(values), { onSuccess: () => (toast("Handover written"), onClose()), onError });
+      create.mutate(toHandoverBody(values), { onSuccess: () => (toast("Handover written"), onClose(), onWritten?.()), onError });
     }
   });
 
@@ -168,9 +169,12 @@ function HandoverCard({ h, onEdit }: { h: NursingHandover; onEdit: (h: NursingHa
 
 // Every shift handover of one admission, newest first, under the patient banner. `banner` is the
 // sticky PatientBanner (patients feature), composed by the page so it shows before any handover.
-export function AdmissionHandoverPage({ admissionId, banner }: { admissionId: string; banner?: ReactNode }) {
+// `startWriting` (page reads ?write=1 from the stay's "Write handover" link) opens the form at once;
+// after saving, the nurse returns to the ward handover list.
+export function AdmissionHandoverPage({ admissionId, banner, startWriting }: { admissionId: string; banner?: ReactNode; startWriting?: boolean }) {
+  const router = useRouter();
   const [page, setPage] = useState(1);
-  const [writing, setWriting] = useState(false);
+  const [writing, setWriting] = useState(startWriting ?? false);
   const [editing, setEditing] = useState<NursingHandover | null>(null);
   const canManage = usePermission("nursing.handover.manage");
   const list = useAdmissionHandovers(admissionId, page);
@@ -224,6 +228,7 @@ export function AdmissionHandoverPage({ admissionId, banner }: { admissionId: st
           key={editing?.id ?? "new"}
           admissionId={admissionId}
           editing={editing}
+          onWritten={startWriting ? () => router.push("/nursing/handover") : undefined}
           onClose={() => {
             setWriting(false);
             setEditing(null);

@@ -7,16 +7,17 @@ import { StayDetail } from "./stay-detail";
 export const metadata: Metadata = { title: "Inpatient stay" };
 
 // The id is only known at request time, so it is read inside Suspense.
-async function Detail({ params }: { params: PageProps<"/ipd/[id]">["params"] }) {
+async function Detail({ params, searchParams }: { params: PageProps<"/ipd/[id]">["params"]; searchParams: PageProps<"/ipd/[id]">["searchParams"] }) {
   const { id } = await params;
-  return <StayDetail id={id} />;
+  const { tab, next } = await searchParams;
+  return <StayDetail id={id} tab={typeof tab === "string" ? tab : undefined} next={typeof next === "string" ? next : undefined} />;
 }
 
-export default function Page({ params }: PageProps<"/ipd/[id]">) {
+export default function Page({ params, searchParams }: PageProps<"/ipd/[id]">) {
   return (
     <RequirePermission permission="ipd.read">
       <Suspense fallback={<PageSkeleton variant="patient" />}>
-        <Detail params={params} />
+        <Detail params={params} searchParams={searchParams} />
       </Suspense>
     </RequirePermission>
   );

@@ -13,6 +13,7 @@ import { formatMoney } from "@/shared/lib/format";
 import { useCreateLabOrder, useLabPackages, useLabTests } from "../hooks/use-lab";
 import { LAB_SAMPLE_TYPE_LABELS, type LabPackage, type LabTestSummary } from "../types";
 import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
+import { returnToFromLocation } from "@/shared/lib/return-to";
 import { useDebouncedValue } from "@/shared/hooks/use-debounced-value";
 
 export function WalkInOrderPage() {
@@ -87,7 +88,7 @@ export function WalkInOrderPage() {
       },
       {
         onSuccess: (order) => {
-          router.push(`/lab/orders/${order.id}`);
+          router.push(returnToFromLocation(`/lab/orders/${order.id}`));
         },
       },
     );

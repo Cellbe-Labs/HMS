@@ -1,10 +1,11 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
-import { Button } from "@/shared/components/button";
+import { Button, buttonClass } from "@/shared/components/button";
 import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input } from "@/shared/components/field";
@@ -49,7 +50,7 @@ const FIELDS: { name: keyof VitalsForm; label: string; unit: string }[] = [
   { name: "heightCm", label: "Height", unit: "cm" },
 ];
 
-function RecordVitalsDialog({ patientId, open, onClose }: { patientId: string; open: boolean; onClose: () => void }) {
+function RecordVitalsDialog({ patientId, open, onClose, onSaved }: { patientId: string; open: boolean; onClose: () => void; onSaved?: () => void }) {
   const record = useRecordVitals(patientId);
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -72,6 +73,7 @@ function RecordVitalsDialog({ patientId, open, onClose }: { patientId: string; o
       onSuccess: () => {
         close();
         toast("Vitals saved");
+        onSaved?.();
       },
       onError: (error) => setFormError(applyApiErrors(error, setError, FIELDS.map((f) => f.name))),
     });
@@ -113,14 +115,17 @@ function RecordVitalsDialog({ patientId, open, onClose }: { patientId: string; o
   );
 }
 
-export function VitalsTab({ patientId }: { patientId: string }) {
+// `next`: the next patient on the ward task list. After a save the tab offers a link to that
+// patient's vitals form. `recordOnOpen` opens the form at once (deep link from nurse tasks).
+export function VitalsTab({ patientId, next, recordOnOpen }: { patientId: string; next?: { href: string; label?: string }; recordOnOpen?: boolean }) {
   const { hospital } = useSessionInfo();
   const canRecord = usePermission("patients.vitals.record");
   const [page, setPage] = useState(1);
   const vitals = useVitals(patientId, page);
   const showLoading = useMinimumLoading(vitals.isPending);
   const markError = useMarkVitalsEnteredInError(patientId);
-  const [recording, setRecording] = useState(false);
+  const [recording, setRecording] = useState(recordOnOpen ?? false);
+  const [saved, setSaved] = useState(false);
   const [voiding, setVoiding] = useState<Vitals | null>(null);
 
   return (
@@ -129,6 +134,13 @@ export function VitalsTab({ patientId }: { patientId: string }) {
         <p className="text-label text-ink-muted">Flags use adult reference ranges: H high, L low, ! urgent.</p>
         {canRecord && <Button onClick={() => setRecording(true)}>Record vitals</Button>}
       </div>
+      {saved && next && (
+        <Alert tone="success" title="Vitals saved">
+          <Link href={next.href} className={buttonClass("primary", "sm")}>
+            {next.label ?? "Next patient"}
+          </Link>
+        </Alert>
+      )}
       {vitals.isError && <Alert tone="critical" title="Vitals could not load">{vitals.error.message}</Alert>}
       <div className="overflow-x-auto rounded-sm border border-border bg-surface">
         <table className="w-full border-collapse text-[14px] leading-5">
@@ -195,7 +207,7 @@ export function VitalsTab({ patientId }: { patientId: string }) {
       </div>
       {vitals.data && vitals.data.meta.total > vitals.data.meta.pageSize && <Pagination {...vitals.data.meta} onPageChange={setPage} />}
 
-      {canRecord && <RecordVitalsDialog patientId={patientId} open={recording} onClose={() => setRecording(false)} />}
+      {canRecord && <RecordVitalsDialog patientId={patientId} open={recording} onClose={() => setRecording(false)} onSaved={() => setSaved(true)} />}
       <ConfirmDialog
         open={voiding !== null}
         onClose={() => setVoiding(null)}
