@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Alert } from "@/shared/components/alert";
 import { Card } from "@/shared/components/card";
@@ -17,11 +18,21 @@ import { TASK_STATE, type NurseShift, type NurseTaskPatient, type NurseTasksQuer
 const noSubscribe = () => () => {};
 const clock = (iso: string, timeZone: string) => formatDateTime(iso, timeZone).slice(-5);
 
-function Task({ time, state, children }: { time: string; state: NurseTaskState; children: ReactNode }) {
+// Each due dose or vital links to the stay, on the tab where the nurse records it. `next` is the
+// admission after this one on the ward list, so the vitals form can offer "Next patient".
+export function taskHref(admissionId: string, tab: "vitals" | "medicines", next?: string) {
+  const q = new URLSearchParams({ tab });
+  if (next) q.set("next", next);
+  return `/ipd/${admissionId}?${q.toString()}`;
+}
+
+function Task({ time, state, href, children }: { time: string; state: NurseTaskState; href: string; children: ReactNode }) {
   return (
     <li className="flex flex-wrap items-center gap-2">
       <span className="font-mono">{time}</span>
-      <span>{children}</span>
+      <Link href={href} className="text-primary underline underline-offset-2">
+        {children}
+      </Link>
       <StatusPill tone={TASK_STATE[state].tone}>{TASK_STATE[state].label}</StatusPill>
     </li>
   );
@@ -39,7 +50,9 @@ export function NurseTasksPage() {
   const t = tasks.data;
   const set = (patch: NurseTasksQuery) => setQuery((q) => ({ ...q, ...patch }));
 
-  const columns: Column<NurseTaskPatient>[] = [
+  const makeColumns = (patients: NurseTaskPatient[]): Column<NurseTaskPatient>[] => {
+    const nextOf = (p: NurseTaskPatient) => patients[patients.findIndex((x) => x.admissionId === p.admissionId) + 1]?.admissionId;
+    return [
     { key: "bed", header: "Bed", cell: (p) => <span className="font-mono">{p.bedCode}</span> },
     {
       key: "patient",
@@ -59,7 +72,7 @@ export function NurseTasksPage() {
         ) : (
           <ul className="flex flex-col gap-1">
             {p.doses.map((d) => (
-              <Task key={`${d.orderId}-${d.dueTime}`} time={clock(d.dueTime, tz)} state={d.state}>
+              <Task key={`${d.orderId}-${d.dueTime}`} time={clock(d.dueTime, tz)} state={d.state} href={taskHref(p.admissionId, "medicines", nextOf(p))}>
                 {d.medicine} {d.dose} · {d.route}
               </Task>
             ))}
@@ -81,7 +94,7 @@ export function NurseTasksPage() {
           </span>
           <ul className="flex flex-col gap-1">
             {p.vitals.due.map((v) => (
-              <Task key={v.dueTime} time={clock(v.dueTime, tz)} state={v.state}>
+              <Task key={v.dueTime} time={clock(v.dueTime, tz)} state={v.state} href={taskHref(p.admissionId, "vitals", nextOf(p))}>
                 Vitals
               </Task>
             ))}
@@ -89,7 +102,8 @@ export function NurseTasksPage() {
         </div>
       ),
     },
-  ];
+    ];
+  };
 
   return (
     <>
@@ -129,7 +143,7 @@ export function NurseTasksPage() {
       ) : (
         t?.groups.map((g) => (
           <Card key={g.wardId ?? "none"} title={g.wardName}>
-            <DataTable caption={`Tasks on ${g.wardName}`} columns={columns} rows={g.patients} rowKey={(p) => p.admissionId} busy={tasks.isPlaceholderData} emptyMessage="No patients." />
+            <DataTable caption={`Tasks on ${g.wardName}`} columns={makeColumns(g.patients)} rows={g.patients} rowKey={(p) => p.admissionId} busy={tasks.isPlaceholderData} emptyMessage="No patients." />
           </Card>
         ))
       )}

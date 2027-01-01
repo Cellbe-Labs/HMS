@@ -169,6 +169,14 @@ describe("NurseTasksPage", () => {
     expect(within(table).getByText("09:00")).toBeInTheDocument();
   });
 
+  it("links a due dose and a due vital to the stay tab where the nurse records them", async () => {
+    vi.spyOn(emergencyApi, "nurseTasks").mockResolvedValue(nurseTasks);
+    renderWithApp(<NurseTasksPage />, { permissions: ["nursing.tasks.read"] });
+    const table = await screen.findByRole("table", { name: "Tasks on General ward" });
+    expect(within(table).getByRole("link", { name: /Ceftriaxone 1 g/ })).toHaveAttribute("href", "/ipd/adm-1?tab=medicines");
+    expect(within(table).getByRole("link", { name: "Vitals" })).toHaveAttribute("href", "/ipd/adm-1?tab=vitals");
+  });
+
   it("starts the Day filter on today in the hospital's time zone", async () => {
     vi.spyOn(emergencyApi, "nurseTasks").mockResolvedValue(nurseTasks);
     renderWithApp(<NurseTasksPage />, { permissions: ["nursing.tasks.read"] });

@@ -8,16 +8,17 @@ import { AdmissionPatientBanner } from "../../patient-banner-slot";
 export const metadata: Metadata = { title: "Shift handover" };
 
 // The id is only known at request time, so it is read inside Suspense.
-async function Handover({ params }: { params: PageProps<"/nursing/handover/[admissionId]">["params"] }) {
+async function Handover({ params, searchParams }: { params: PageProps<"/nursing/handover/[admissionId]">["params"]; searchParams: Promise<{ write?: string }> }) {
   const { admissionId } = await params;
-  return <AdmissionHandoverPage admissionId={admissionId} banner={<AdmissionPatientBanner admissionId={admissionId} />} />;
+  const { write } = await searchParams;
+  return <AdmissionHandoverPage admissionId={admissionId} banner={<AdmissionPatientBanner admissionId={admissionId} />} startWriting={write === "1"} />;
 }
 
-export default function Page({ params }: PageProps<"/nursing/handover/[admissionId]">) {
+export default function Page({ params, searchParams }: PageProps<"/nursing/handover/[admissionId]">) {
   return (
     <RequirePermission permission="nursing.read">
       <Suspense fallback={<PageSkeleton variant="patient" />}>
-        <Handover params={params} />
+        <Handover params={params} searchParams={searchParams} />
       </Suspense>
     </RequirePermission>
   );
