@@ -112,7 +112,7 @@ function NotesTab({ admission }: { admission: IpdAdmissionDetail }) {
     if (!text.trim()) return;
     setError(null);
     addNote.mutate(
-      { kind, note: text.trim(), ...(charging ? { chargeServiceId: service.id, chargeQuantity: Math.min(100, Math.max(1, Math.floor(Number(quantity)) || 1)) } : {}) },
+      { kind, note: text.trim(), chargeQuantity: 1, ...(charging ? { chargeServiceId: service.id, chargeQuantity: Math.min(100, Math.max(1, Math.floor(Number(quantity)) || 1)) } : {}) },
       {
         onSuccess: () => {
           toast(charging ? 'Note added. Added to the running bill' : 'Note added');

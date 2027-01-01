@@ -186,7 +186,7 @@ export const portalExtrasService = {
   async labReports(request: RequestContext, token: string | undefined, patientId?: string) {
     const session = await portalSession(request, token);
     const id = await whose(session, patientId);
-    const page = await labService.listOrders(session.ctx, { patientId: id, status: 'VERIFIED', page: 1, pageSize: 50, search: undefined, source: undefined, from: undefined, to: undefined, outsource: undefined });
+    const page = await labService.listOrders(session.ctx, { patientId: id, status: 'VERIFIED', page: 1, pageSize: 50, search: undefined, source: undefined, from: undefined, to: undefined, outsource: undefined, sort: undefined });
     await readAudit(session, id, 'lab_order', 'Patient viewed their lab reports in the portal');
     return page.data.map((o) => ({ id: o.id, orderNumber: o.orderNumber, verifiedAt: o.verifiedAt, doctorName: o.orderingDoctorName, testCount: o.itemCount, hasAbnormal: o.hasAbnormal }));
   },
