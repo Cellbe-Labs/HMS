@@ -49,7 +49,6 @@ export function BillsTable({
           },
         ]
       : []),
-    { key: "items", header: "Services", numeric: true, cell: (b) => b.itemCount },
     {
       key: "total",
       header: "Total",
@@ -78,7 +77,7 @@ export function BillsTable({
       header: "Status",
       cell: (b) =>
         b.status === "FINAL" && b.dueMinor > 0 ? (
-          <StatusPill tone="warning">{formatMoney(b.dueMinor, hospital.currency)} due</StatusPill>
+          <StatusPill tone="warning">Due</StatusPill>
         ) : b.status === "FINAL" ? (
           <StatusPill tone="success">Paid</StatusPill>
         ) : b.source === "IPD" && b.status === "DRAFT" ? (
