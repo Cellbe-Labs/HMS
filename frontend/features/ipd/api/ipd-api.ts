@@ -18,6 +18,7 @@ import type {
   IpdNoteDetail,
   IpdRunningBillDetail,
   MarkIpdNoteErrorInput,
+  MarkIpdDoseErrorInput,
   RecordIpdMedicationDoseInput,
   StopIpdMedicationOrderInput,
   TransferIpdBedInput,
@@ -90,6 +91,10 @@ export const ipdApi = {
 
   recordDose(id: string, orderId: string, body: RecordIpdMedicationDoseInput, idempotencyKey?: string): Promise<{ data: IpdMedicationDoseDetail }> {
     return apiRequest<{ data: IpdMedicationDoseDetail }>(`/ipd/admissions/${id}/medications/${orderId}/doses`, { method: 'POST', body, idempotencyKey });
+  },
+
+  markDoseError(id: string, orderId: string, doseId: string, body: MarkIpdDoseErrorInput, idempotencyKey?: string): Promise<{ data: IpdMedicationDoseDetail }> {
+    return apiRequest<{ data: IpdMedicationDoseDetail }>(`/ipd/admissions/${id}/medications/${orderId}/doses/${doseId}/error`, { method: 'POST', body, idempotencyKey });
   },
 
   getRunningBill(id: string): Promise<{ data: IpdRunningBillDetail }> {

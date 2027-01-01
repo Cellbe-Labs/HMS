@@ -192,6 +192,7 @@ const STOCK_ERROR_TITLES: Record<string, string> = {
   SALE_HAS_RETURNS: "Sale has returns",
   SALE_BILL_FINAL: "Bill already final",
   SALE_CANCELLED: "Sale already cancelled",
+  EXPIRED_ON_RECEIPT: "Expiry date is already past",
   SALE_ON_INDENT: "Given on a ward indent",
   DISCOUNT_OVER_LIMIT: "Discount above the limit",
   DISCOUNT_REASON_REQUIRED: "Reason needed for a discount",

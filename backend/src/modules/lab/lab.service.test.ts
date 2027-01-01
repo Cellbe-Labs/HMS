@@ -25,6 +25,7 @@ vi.mock('../patients/index.ts', () => ({
       gender: 'FEMALE',
       dateOfBirth: new Date('1984-03-14'),
     })),
+    search: vi.fn(async () => ({ data: [{ id: 'patient-1' }], meta: {} })),
     briefs: vi.fn(async () =>
       new Map([
         [
@@ -593,6 +594,17 @@ describe('lab order rules', () => {
       expect(forClinician.data.map((o) => o.hasCritical)).toEqual([false, true]);
       const forLab = await labService.listOrders(labStaff, { page: 1, pageSize: 25 } as never);
       expect(forLab.data.map((o) => o.hasCritical)).toEqual([true, true]);
+    });
+  });
+
+  describe('worklist search', () => {
+    it('also looks the search up among patients by name or MRN', async () => {
+      vi.mocked(repo.listOrders).mockResolvedValue({ rows: [], total: 0 } as never);
+      await labService.listOrders(labStaff, { page: 1, pageSize: 25, search: 'Asha' } as never);
+      expect(patientsService.search).toHaveBeenCalledWith(labStaff, expect.objectContaining({ search: 'Asha' }));
+      expect(repo.listOrders).toHaveBeenLastCalledWith(labStaff.user.branchId, expect.anything(), ['patient-1']);
+      await labService.listOrders(labStaff, { page: 1, pageSize: 25 } as never);
+      expect(repo.listOrders).toHaveBeenLastCalledWith(labStaff.user.branchId, expect.anything(), undefined);
     });
   });
 

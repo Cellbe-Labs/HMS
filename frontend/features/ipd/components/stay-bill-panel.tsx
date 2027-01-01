@@ -1,11 +1,17 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
+import { Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { PatientReceipts, PaymentDialog, type PaymentTarget } from '@/features/billing';
 import { Alert } from '@/shared/components/alert';
+import { Button } from '@/shared/components/button';
+import { usePermission } from '@/shared/hooks/use-permission';
 import { ContentSkeleton } from '@/shared/components/skeleton';
 import { StatusPill } from '@/shared/components/status-pill';
 import { formatDay, formatMoney } from '@/shared/lib/format';
 import { useSessionInfo } from '@/shared/lib/session-context';
-import { useAdmissionBill } from '../hooks/use-ipd';
+import { ipdKeys, useAdmissionBill } from '../hooks/use-ipd';
 import type { IpdRunningBillDetail } from '../types';
 
 const cell = 'px-3 py-2';
@@ -57,6 +63,9 @@ export function StayBillPanel({ admissionId }: { admissionId: string }) {
   const { hospital } = useSessionInfo();
   const { bill, loading, error } = useAdmissionBill(admissionId);
   const money = (minor: number) => formatMoney(minor, hospital.currency);
+  const canTake = usePermission('billing.payments.record');
+  const queryClient = useQueryClient();
+  const [paying, setPaying] = useState<PaymentTarget | null>(null);
 
   if (loading) return <ContentSkeleton />;
   if (error || !bill) {
@@ -68,6 +77,16 @@ export function StayBillPanel({ admissionId }: { admissionId: string }) {
   }
 
   const status = STATUS_WORDS[bill.billStatus];
+  // While the bill is running, money taken is a deposit, used on the bill at discharge. Once the bill is
+  // final it is a payment on that bill, up to what is still due.
+  const final = bill.billStatus === 'FINAL' && bill.billId;
+  const record = () =>
+    setPaying(
+      final
+        ? { kind: 'PAYMENT', patientId: bill.patientId, bill: { id: bill.billId!, billNumber: bill.billNumber ?? null, dueMinor: bill.balanceDueMinor, paidMinor: bill.paidMinor }, depositBalanceMinor: bill.depositBalanceMinor }
+        : { kind: 'DEPOSIT', patientId: bill.patientId, bill: null, depositBalanceMinor: bill.depositBalanceMinor },
+    );
+  const showRecord = canTake && bill.billStatus !== 'CANCELLED' && (!final || bill.balanceDueMinor > 0);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -132,9 +151,23 @@ export function StayBillPanel({ admissionId }: { admissionId: string }) {
         </table>
       </div>
 
-      <div className="ml-auto w-full max-w-sm">
+      <div className="ml-auto flex w-full max-w-sm flex-col gap-3">
         <StayBillTotals bill={bill} />
+        {showRecord && (
+          <div className="flex flex-col gap-1">
+            <Button variant="primary" onClick={record}>
+              <Wallet size={18} aria-hidden /> {final ? 'Record payment' : 'Record payment (deposit)'}
+            </Button>
+            {!final && <p className="text-caption text-ink-muted">Money taken now is held as a deposit and used on this bill at discharge. Any extra can be refunded.</p>}
+          </div>
+        )}
       </div>
+      <section aria-label="Receipts" className="flex flex-col gap-2">
+        <h3 className="text-section-title">Receipts</h3>
+        <p className="text-caption text-ink-muted">Every deposit and payment taken for this patient, on any day. Each one has its own receipt to print.</p>
+        <PatientReceipts patientId={bill.patientId} />
+      </section>
+      <PaymentDialog target={paying} onClose={() => setPaying(null)} onPaid={() => queryClient.invalidateQueries({ queryKey: ipdKeys.bill(admissionId) })} />
     </div>
   );
 }

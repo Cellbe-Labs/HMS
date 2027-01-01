@@ -24,6 +24,13 @@ describe("applyApiErrors", () => {
     expect(top).toBe("A record with the same code or name already exists.");
   });
 
+  it("marks the field a duplicate error names, with no message at the top", () => {
+    const setError = vi.fn();
+    const top = applyApiErrors(new ApiError(409, { code: "CONFLICT", message: "In use", details: [{ path: "code", message: "This code is already used" }] }), setError, ["code"]);
+    expect(setError).toHaveBeenCalledWith("code", { message: "This code is already used" });
+    expect(top).toBeNull();
+  });
+
   it("falls back to a general message for errors that are not from the API", () => {
     expect(applyApiErrors(new TypeError("Failed to fetch"), vi.fn(), [])).toBe("Something went wrong. Try again.");
   });

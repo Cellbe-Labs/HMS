@@ -28,6 +28,8 @@ export const returnsService = {
       if (!(await repo.lockSale(ctx.user.branchId, input.saleId, tx))) throw notFound('Pharmacy sale');
       const sale = await repo.findSaleById(ctx.user.branchId, input.saleId, tx);
       if (!sale) throw notFound('Pharmacy sale');
+      // A cancelled sale already put its stock back; returning it too would count the units twice.
+      if (sale.status === 'CANCELLED') throw businessRule('SALE_CANCELLED', 'This sale is cancelled, so nothing can be returned against it.');
       const returned = returnedPerLine(sale.lines, await repo.returnLinesOfSale(sale.id, tx));
       const returnNumber = await settingsService.nextId(ctx, 'pharmacy_return', tx);
 

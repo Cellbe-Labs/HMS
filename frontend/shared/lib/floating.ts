@@ -13,9 +13,26 @@ export interface FloatingPlacement {
 // opened from an icon at the right of a field grows out from that icon, not from the far left.
 export function placeBelowOrAbove(
   anchor: HTMLElement,
-  { gap = 4, wanted = 300, matchWidth = true, align = "start", width = 288 }: { gap?: number; wanted?: number; matchWidth?: boolean; align?: "start" | "end"; width?: number } = {},
+  { gap = 4, wanted = 300, matchWidth = true, align = "start", width = 288, grow = false }: { gap?: number; wanted?: number; matchWidth?: boolean; align?: "start" | "end"; width?: number; grow?: boolean } = {},
 ): FloatingPlacement {
   const rect = anchor.getBoundingClientRect();
+  // `grow`: the list is at least as wide as the control but may be wider, to fit its longest label. It grows
+  // to the right from the control's left edge, or to the left from its right edge when the control is in the
+  // right half of the screen, so it never runs off the page.
+  if (grow) {
+    const below = window.innerHeight - rect.bottom;
+    const side = below < wanted && rect.top > below ? "up" : "down";
+    const room = Math.max(120, (side === "down" ? below : rect.top) - gap - 8);
+    const fromRight = rect.left + rect.width / 2 > window.innerWidth / 2;
+    const style: CSSProperties = {
+      position: "fixed",
+      ...(fromRight ? { left: "auto", right: Math.max(8, window.innerWidth - rect.right) } : { left: Math.max(8, rect.left), right: "auto" }),
+      minWidth: rect.width,
+      maxHeight: room,
+      ...(side === "down" ? { top: rect.bottom + gap } : { top: "auto", bottom: window.innerHeight - rect.top + gap }),
+    };
+    return { style, side };
+  }
   const below = window.innerHeight - rect.bottom;
   const side = below < wanted && rect.top > below ? "up" : "down";
   const room = Math.max(120, (side === "down" ? below : rect.top) - gap - 8);

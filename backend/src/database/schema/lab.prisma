@@ -299,3 +299,25 @@ model LabPackageTest {
   @@map("lab_package_test")
   @@schema("lab")
 }
+
+// The printout or PDF a lab machine produced for an order, kept with the order so other staff can
+// open it later (decision 0007: stored by key, type checked from content). Never deleted.
+model LabOrderReport {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  hospitalId String    @map("hospital_id") @db.Uuid
+  branchId   String    @map("branch_id") @db.Uuid
+  orderId    String    @map("order_id") @db.Uuid
+  fileKey    String    @map("file_key")
+  fileName   String    @map("file_name")
+  mimeType   String    @map("mime_type")
+  sizeBytes  Int       @map("size_bytes")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedBy  String?   @map("updated_by") @db.Uuid
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([branchId, orderId])
+  @@map("lab_order_report")
+  @@schema("lab")
+}

@@ -31,6 +31,7 @@ export function NearExpiryPage() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [marking, setMarking] = useState<PharmacyNearExpiryRow | null>(null);
   const [percent, setPercent] = useState("");
+  const [percentError, setPercentError] = useState<string | undefined>();
   const [writing, setWriting] = useState(false);
   const [reason, setReason] = useState("Expired");
   const [witnessSearch, setWitnessSearch] = useState("");
@@ -46,16 +47,23 @@ export function NearExpiryPage() {
     { key: "medicine", header: "Medicine", cell: (r) => <span>{r.medicineName} <span className="font-mono text-caption text-ink-muted">{r.medicineCode}</span> {r.schedule && <StatusPill tone="warning">Sch {r.schedule}</StatusPill>}</span> },
     { key: "batch", header: "Batch", cell: (r) => <span className="font-mono">{r.batchNumber}</span> },
     { key: "expiry", header: "Expires", cell: (r) => <span className="font-mono whitespace-nowrap">{formatDate(r.expiryDate, "UTC")}</span> },
-    { key: "status", header: "Status", cell: (r) => (r.isExpired ? <StatusPill tone="critical">Expired</StatusPill> : r.status !== "ACTIVE" ? <StatusPill tone="critical">{r.status === "RECALLED" ? "Recalled" : "On hold"}</StatusPill> : <StatusPill tone="warning">In {r.daysToExpiry} days</StatusPill>) },
+    { key: "status", header: "Status", cell: (r) => (r.isExpired ? <StatusPill tone="critical">Expired</StatusPill> : r.status !== "ACTIVE" ? <StatusPill tone="critical">{r.status === "RECALLED" ? "Recalled" : "On hold"}</StatusPill> : <StatusPill tone="warning">{r.daysToExpiry === 0 ? "Expires today" : `In ${r.daysToExpiry} days`}</StatusPill>) },
     { key: "qty", header: "In stock", numeric: true, cell: (r) => r.quantity },
     { key: "value", header: "Value at cost", numeric: true, cell: (r) => money(r.costValueMinor) },
     { key: "price", header: "Price", numeric: true, cell: (r) => (r.markdownPercent > 0 ? `${money(r.markedDownPriceMinor)} (${r.markdownPercent}% off)` : money(r.sellingPriceMinor)) },
   ];
 
+  const saveMarkdown = () => {
+    if (!marking) return;
+    if (!/^\d{1,2}$/.test(percent.trim()) || Number(percent) > 90) return setPercentError("Enter a whole number from 0 to 90.");
+    setPercentError(undefined);
+    markdown.mutate({ id: marking.id, percent: Number(percent) }, { onSuccess: () => (toast("Markdown saved"), setMarking(null)), onError: (e) => setPercentError(e.message) });
+  };
   const closeWrite = () => { setWriting(false); setError(null); };
   const doWriteOff = () => {
     setError(null);
     if (!reason.trim()) return setError("Give the reason.");
+    if (needsWitness && !witnessId) return setError("Choose the witness for the scheduled drug.");
     writeOff.mutate({ batchIds: [...picked], reason: reason.trim(), witnessId: witnessId || null }, { onSuccess: (r) => (toast(`Wrote off ${r.batchCount} batches`), setPicked(new Set()), closeWrite()), onError: (e) => setError(e.message) });
   };
 
@@ -77,7 +85,7 @@ export function NearExpiryPage() {
         pagination={stock.data && { ...stock.data.meta, onPageChange: list.setPage }}
         emptyMessage={view === "near" ? "Nothing is inside its near-expiry window." : "No expired stock is left on the shelves."}
         actionsHeader="Actions"
-        actions={(r) => (canManage && view === "near" ? <Button size="sm" variant="secondary" onClick={() => { setMarking(r); setPercent(String(r.markdownPercent)); }}>Set markdown</Button> : null)}
+        actions={(r) => (canManage && view === "near" ? <Button size="sm" variant="secondary" onClick={() => { setMarking(r); setPercentError(undefined); setPercent(String(r.markdownPercent)); }}>Set markdown</Button> : null)}
         toolbar={
           <>
             <SearchInput label="Search batches" placeholder="Medicine or batch number" value={list.search} onChange={list.setSearch} />
@@ -89,10 +97,10 @@ export function NearExpiryPage() {
         }
       />
       <RulesCard canManage={canManage} />
-      <Dialog open={marking !== null} onClose={() => setMarking(null)} title="Set markdown" description={marking ? `${marking.medicineName}, batch ${marking.batchNumber}. Percent off the selling price; 0 clears it.` : undefined} footer={<><Button variant="secondary" onClick={() => setMarking(null)}>Cancel</Button><Button disabled={markdown.isPending} onClick={() => marking && markdown.mutate({ id: marking.id, percent: Number(percent) }, { onSuccess: () => (toast("Markdown saved"), setMarking(null)), onError: (e) => toast(e.message) })}>Save markdown</Button></>}>
-        <Field label="Percent off" htmlFor="md-pct"><Input id="md-pct" inputMode="numeric" className="font-mono" value={percent} onChange={(e) => setPercent(e.target.value)} /></Field>
+      <Dialog open={marking !== null} onClose={() => setMarking(null)} title="Set markdown" description={marking ? `${marking.medicineName}, batch ${marking.batchNumber}. Percent off the selling price; 0 clears it.` : undefined} footer={<><Button variant="secondary" onClick={() => setMarking(null)}>Cancel</Button><Button disabled={markdown.isPending} onClick={saveMarkdown}>{markdown.isPending ? "Saving…" : "Save markdown"}</Button></>}>
+        <Field label="Percent off" htmlFor="md-pct" error={percentError}><Input id="md-pct" inputMode="numeric" className="font-mono" invalid={!!percentError} value={percent} onChange={(e) => setPercent(e.target.value)} /></Field>
       </Dialog>
-      <Dialog open={writing} onClose={closeWrite} title={`Write off ${picked.size} expired batches`} description="All units of each selected batch leave stock." footer={<><Button variant="secondary" onClick={closeWrite}>Cancel</Button><Button variant="danger" disabled={writeOff.isPending} onClick={doWriteOff}>Write off stock</Button></>}>
+      <Dialog open={writing} onClose={closeWrite} title={`Write off ${picked.size} expired batches`} description="All units of each selected batch leave stock." footer={<><Button variant="secondary" onClick={closeWrite}>Cancel</Button><Button variant="danger" disabled={writeOff.isPending} onClick={doWriteOff}>{writeOff.isPending ? "Writing off…" : "Write off stock"}</Button></>}>
         <div className="flex flex-col gap-4">
           {error && <Alert tone="critical" title="Not written off">{error}</Alert>}
           <Field label="Reason" htmlFor="wo-reason" required><Input id="wo-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>

@@ -518,6 +518,10 @@ export const appointmentsService = {
       const doctor = await doctorOrThrow(ctx, input.doctorId, input.date, tx);
       if (input.kind === 'WALK_IN' && doctor.onLeave) throw businessRule('DOCTOR_ON_LEAVE', `${doctor.fullName} is on leave today.`);
       await assertSessionOpen(ctx, doctor.id, input.date, doctor.fullName, tx);
+      // A walk-in joins today's queue, so it needs OPD time left: after the last session ends (hospital time) it is over.
+      if (input.kind === 'WALK_IN' && doctor.sessions.length > 0 && localParts(timezone, new Date()).time >= clock(Math.max(...doctor.sessions.map((s) => s.endMinute)))) {
+        throw businessRule('OPD_OVER', `${doctor.fullName}'s OPD is over for today. Book a time on another day.`);
+      }
       // Overbooking cap (decision 0025): walk-ins per doctor per day, when the hospital sets one.
       if (input.kind === 'WALK_IN' && env.OPD_WALK_IN_LIMIT > 0 && (await repo.walkInCount(doctor.id, input.date, tx)) >= env.OPD_WALK_IN_LIMIT) {
         throw businessRule('WALK_IN_LIMIT', `${doctor.fullName} has taken ${env.OPD_WALK_IN_LIMIT} walk-ins today, the most allowed. Add the patient to another doctor, or book a time.`);

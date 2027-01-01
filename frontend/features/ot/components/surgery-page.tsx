@@ -486,7 +486,8 @@ function StatusActions({ surgery }: { surgery: OtSurgery }) {
     setError(null);
     status.mutate({ status: next, version: surgery.version }, { onSuccess: () => toast(done), onError: (e) => setError(errorText(e)) });
   };
-  const signInDone = surgery.checklist[0]?.complete ?? false;
+  // The API needs sign in and time out (the first two phases) complete before the start.
+  const readyToStart = (surgery.checklist[0]?.complete ?? false) && (surgery.checklist[1]?.complete ?? false);
   const allDone = surgery.checklist.every((p) => p.complete);
 
   return (
@@ -498,7 +499,7 @@ function StatusActions({ surgery }: { surgery: OtSurgery }) {
           </Button>
         )}
         {canRecord && surgery.status === "SCHEDULED" && (
-          <Button onClick={() => move("IN_PROGRESS", "Surgery started")} disabled={!signInDone || status.isPending} title={signInDone ? undefined : "Complete sign in first"}>
+          <Button onClick={() => move("IN_PROGRESS", "Surgery started")} disabled={!readyToStart || status.isPending} title={readyToStart ? undefined : "Complete the sign in and time out checklists first"}>
             Start surgery
           </Button>
         )}

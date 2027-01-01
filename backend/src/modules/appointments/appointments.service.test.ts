@@ -194,6 +194,14 @@ describe('booking', () => {
   });
 });
 
+describe('walk-in after OPD hours', () => {
+  it('refuses a walk-in once the last session has ended, in hospital time', async () => {
+    vi.setSystemTime(new Date('2026-10-30T12:30:00Z')); // 18:00 in India; the session ended at 10:00
+    await expect(appointmentsService.book(desk, booking({ kind: 'WALK_IN', time: null }))).rejects.toMatchObject({ code: 'OPD_OVER' });
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+});
+
 describe('doctor presence today', () => {
   const present = (entries: [string, 'PRESENT' | 'LEFT'][]) => vi.mocked(hrService.presenceOn).mockResolvedValueOnce(new Map(entries));
 

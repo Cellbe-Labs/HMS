@@ -68,7 +68,7 @@ function CompletedVisitView({
             <h1 className="font-mono text-section-title font-semibold text-ink">
               {visit.visitNumber}
             </h1>
-            <StatusPill tone="success">Completed</StatusPill>
+            {visit.status === "COMPLETED" ? <StatusPill tone="success">Completed</StatusPill> : <StatusPill tone="primary">In progress</StatusPill>}
             <span className="text-label text-ink-muted">{VISIT_TYPE_LABELS[visit.visitType]}</span>
           </div>
           <p className="text-caption text-ink-muted">
@@ -81,7 +81,7 @@ function CompletedVisitView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canBill && !visit.billId && (
+          {canBill && visit.status === "COMPLETED" && !visit.billId && (
             <Button variant="secondary" onClick={onMakeBill} disabled={makingBill}>
               {makingBill ? "Making bill…" : "Make bill"}
             </Button>

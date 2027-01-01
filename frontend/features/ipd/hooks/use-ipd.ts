@@ -177,6 +177,10 @@ export function useRecordDose(id: string) {
   return useAdmissionMutation(id, ({ orderId, ...body }: RecordIpdMedicationDoseInput & { orderId: string }, key) => ipdApi.recordDose(id, orderId, body, key));
 }
 
+export function useMarkDoseError(id: string) {
+  return useAdmissionMutation(id, ({ orderId, doseId, reason }: { orderId: string; doseId: string; reason: string }, key) => ipdApi.markDoseError(id, orderId, doseId, { reason }, key));
+}
+
 export function useSaveDischargeSummary(id: string) {
   return useAdmissionMutation(id, (body: CreateIpdDischargeSummaryInput, key) => ipdApi.saveDischargeSummary(id, body, key));
 }

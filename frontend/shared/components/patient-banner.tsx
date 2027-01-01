@@ -31,7 +31,7 @@ export interface PatientBannerProps {
 const SEX = { MALE: "M", FEMALE: "F", OTHER: "O", UNKNOWN: "Sex not known" } as const;
 
 export function PatientBanner(props: PatientBannerProps) {
-  const { fullName, gender, dateOfBirth, dobIsEstimated, mrn, phone, bloodGroup, allergies, noKnownAllergies, location, actions, photoUrl, category, deceased, staffNote } = props;
+  const { fullName, gender, dateOfBirth, dobIsEstimated, mrn, phone, bloodGroup, allergies, location, actions, photoUrl, category, deceased, staffNote } = props;
   return (
     <section
       aria-label={`Patient: ${fullName}`}
@@ -80,12 +80,7 @@ export function PatientBanner(props: PatientBannerProps) {
               {a.severity === "SEVERE" && " (severe)"}
             </span>
           ))
-        ) : noKnownAllergies ? (
-          <StatusPill tone="neutral">No known allergies</StatusPill>
-        ) : (
-          // Never blank: blank would read as "checked, none".
-          <StatusPill tone="warning">Allergies not recorded</StatusPill>
-        )}
+        ) : null /* Shown only when there is an allergy; nothing is shown for none or not recorded. */}
         {actions}
       </div>
       {staffNote && (

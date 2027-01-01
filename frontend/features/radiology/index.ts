@@ -5,3 +5,4 @@ export { NewRadiologyOrderPage } from "./components/new-order-page";
 export { radiologyApi } from "./api/radiology-api";
 export type { RadiologyOrder, RadiologyOrderSummary } from "./types";
 export { PatientImagingTab } from "./components/patient-imaging-tab";
+export { RadiologyReportPrintPage } from "./components/report-print-page";

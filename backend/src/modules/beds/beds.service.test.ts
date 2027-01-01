@@ -51,6 +51,8 @@ vi.mock('./beds.repository.ts', () => ({
     createRoom: vi.fn(),
     listBeds: vi.fn(),
     findBedById: vi.fn(),
+    findHeldForBed: vi.fn(),
+    closeReservation: vi.fn(),
     findBedByCode: vi.fn(),
     createBed: vi.fn(),
     updateBed: vi.fn(),
@@ -328,6 +330,21 @@ describe('BedsService', () => {
       const res = await bedsService.updateStatus(ctx, 'bed-1', { status: 'FREE' });
       expect(res.data.status).toBe('FREE');
       expect(repo.conditionalUpdateBedStatus).toHaveBeenCalledWith(ctx.user.branchId, 'bed-1', 'CLEANING', 'FREE', expect.anything(), undefined);
+    });
+
+    it('ends the planned-admission hold when a reserved bed is released by hand', async () => {
+      const base = { id: 'bed-1', code: 'B-101', bedType: 'GENERAL', roomId: 'room-1', room: { name: 'Room 1', wardId: 'ward-1', ward: { name: 'General Ward' } }, isActive: true, assignments: [] };
+      vi.mocked(repo.findBedById)
+        .mockResolvedValueOnce({ ...base, status: 'RESERVED', version: 1 } as any)
+        .mockResolvedValueOnce({ ...base, status: 'FREE', version: 2, notes: null } as any);
+      vi.mocked(repo.findHeldForBed).mockResolvedValueOnce({ id: 'res-1', version: 1, bedId: 'bed-1', patientId: 'pat-1' } as any);
+      vi.mocked(repo.closeReservation).mockResolvedValueOnce(1);
+      vi.mocked(repo.conditionalUpdateBedStatus).mockResolvedValue(1);
+
+      const res = await bedsService.updateStatus(ctx, 'bed-1', { status: 'FREE' });
+
+      expect(res.data.status).toBe('FREE');
+      expect(repo.closeReservation).toHaveBeenCalledWith('res-1', 1, expect.objectContaining({ status: 'RELEASED' }), expect.anything());
     });
 
     it('refuses the change when the bed was taken meanwhile', async () => {

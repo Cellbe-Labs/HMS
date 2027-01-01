@@ -121,7 +121,8 @@ export const createPantryOrderBody = z.object({
 });
 
 export const listPantryOrdersQuery = paginationQuery.extend({
-  status: z.enum(PANTRY_ORDER_STATUSES).optional(),
+  // OPEN: orders still to work (placed or preparing).
+  status: z.enum([...PANTRY_ORDER_STATUSES, 'OPEN']).optional(),
   admissionId: z.uuid().optional(),
   sort: sortQuery(['createdAt', 'bedCode']),
 });

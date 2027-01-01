@@ -126,10 +126,16 @@ export function medicineFormToBody({ price, ...rest }: MedicineValues): Medicine
 
 // ---- Purchase (goods received) ---------------------------------------------
 
+// Today as YYYY-MM-DD in the browser's time zone, to refuse expired stock on receipt.
+function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 const purchaseLineSchema = z.object({
   medicineId: z.string().min(1, "Choose a medicine"),
   batchNumber: required(40, "Enter the batch number"),
-  expiryDate: z.string().regex(DAY, "Enter the expiry date"),
+  expiryDate: z.string().regex(DAY, "Enter the expiry date").refine((v) => !DAY.test(v) || v >= localToday(), "Expiry date is already past"),
   quantity: wholeNumber(1, MAX_QUANTITY, `Enter 1 to ${MAX_QUANTITY}`),
   // Scheme units given free; they join the same batch.
   freeQuantity: z

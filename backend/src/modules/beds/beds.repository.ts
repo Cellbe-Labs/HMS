@@ -345,6 +345,11 @@ export const bedsRepository = {
     return db.bedsReservation.findFirst({ where: { branchId, patientId, status: 'HELD' }, include: reservationInclude });
   },
 
+  // The held reservation that holds one bed, if any.
+  async findHeldForBed(branchId: string, bedId: string, db: Db = prisma) {
+    return db.bedsReservation.findFirst({ where: { branchId, bedId, status: 'HELD' }, include: reservationInclude });
+  },
+
   // Held reservations whose time is up (oldest first), to be expired one by one.
   async listOverdue(branchId: string, now: Date, db: Db = prisma) {
     return db.bedsReservation.findMany({ where: { branchId, status: 'HELD', expiresAt: { lt: now } }, orderBy: { expiresAt: 'asc' }, take: 200 });

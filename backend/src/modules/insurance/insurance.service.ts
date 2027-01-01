@@ -81,6 +81,7 @@ export function claimAgeDays(submittedAt: Date, closedAt: Date | null, now: Date
 // disallowed and the three add up to the claim.
 export function settlementStatus(claimedMinor: number, s: { settledMinor: number; tdsMinor: number; disallowedMinor: number }): ClaimStatus {
   const accounted = s.settledMinor + s.tdsMinor + s.disallowedMinor;
+  if (accounted <= 0) throw businessRule('SETTLEMENT_EMPTY', 'Enter what the payer paid or disallowed. If the payer refused the claim, mark it rejected.');
   if (accounted > claimedMinor) {
     throw businessRule('SETTLEMENT_TOO_HIGH', `Settled, TDS and disallowed add up to ${rupees(accounted)}, more than the ${rupees(claimedMinor)} claimed.`);
   }
@@ -472,7 +473,10 @@ export const insuranceService = {
       } else {
         // A decision.
         let approved: number | null = null;
-        if (input.status === 'APPROVED') approved = input.approvedMinor ?? before.requestedMinor;
+        if (input.status === 'APPROVED') {
+          approved = input.approvedMinor ?? before.requestedMinor;
+          if (approved <= 0) throw businessRule('AMOUNT_REQUIRED', 'The approved amount must be above zero. Mark it rejected instead.');
+        }
         if (input.status === 'PARTIALLY_APPROVED') {
           if (input.approvedMinor === null || input.approvedMinor <= 0) throw businessRule('AMOUNT_REQUIRED', 'Enter the amount the payer approved.');
           if (input.approvedMinor >= before.requestedMinor) throw businessRule('NOT_PARTIAL', 'The approved amount is the full amount asked for. Mark it approved.');
@@ -528,6 +532,9 @@ export const insuranceService = {
       if (enhancement.status !== 'PENDING') throw businessRule('ENHANCEMENT_DECIDED', 'This enhancement is already decided.');
       const approved = input.approved ? (input.approvedMinor ?? enhancement.requestedMinor) : null;
       if (approved !== null && (approved <= 0 || approved > enhancement.requestedMinor)) throw businessRule('INVALID_AMOUNT', 'The approved amount must be above zero and no more than asked for.');
+      if (approved !== null && (preauth.approvedMinor ?? 0) + approved > preauth.policy.sumInsuredMinor) {
+        throw businessRule('ABOVE_SUM_INSURED', `Approved amounts would go above the sum insured (${rupees(preauth.policy.sumInsuredMinor)}).`);
+      }
       await repo.updateEnhancement(enhancementId, { status: input.approved ? 'APPROVED' : 'REJECTED', approvedMinor: approved, decidedAt: new Date(), decisionNote: input.note, updatedBy: ctx.user.id }, tx);
       const after = await repo.updatePreauth(id, { approvedMinor: (preauth.approvedMinor ?? 0) + (approved ?? 0), updatedBy: ctx.user.id }, undefined, tx);
       await auditService.record(

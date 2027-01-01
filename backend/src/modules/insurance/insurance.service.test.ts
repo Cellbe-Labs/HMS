@@ -238,6 +238,8 @@ describe('claims', () => {
     expect(settlementStatus(1000, { settledMinor: 900, tdsMinor: 100, disallowedMinor: 0 })).toBe('SETTLED');
     expect(settlementStatus(1000, { settledMinor: 800, tdsMinor: 100, disallowedMinor: 0 })).toBe('PARTIALLY_SETTLED');
     expect(() => settlementStatus(1000, { settledMinor: 1000, tdsMinor: 100, disallowedMinor: 0 })).toThrow();
+    // An all-zero settlement would close the claim with nothing received.
+    expect(() => settlementStatus(1000, { settledMinor: 0, tdsMinor: 0, disallowedMinor: 0 })).toThrow(/rejected/);
     expect(claimAgeDays(new Date('2026-12-01T00:00:00Z'), null, NOW)).toBe(5);
   });
 });

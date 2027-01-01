@@ -243,7 +243,7 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
     setActive(current?.index ?? enabled[0]?.index ?? -1);
     // Measure in the event, never during render (Cache Components).
     if (wrapRef.current && typeof window !== "undefined") {
-      const { style, side } = placeBelowOrAbove(wrapRef.current);
+      const { style, side } = placeBelowOrAbove(wrapRef.current, { grow: true });
       setPlacement(side);
       setFloatStyle(style);
     }
@@ -279,7 +279,7 @@ export function Select({ invalid = false, className = "", children, ref, onKeyDo
   useEffect(() => {
     if (!open) return;
     return followAnchor(() => {
-      if (wrapRef.current) setFloatStyle(placeBelowOrAbove(wrapRef.current).style);
+      if (wrapRef.current) setFloatStyle(placeBelowOrAbove(wrapRef.current, { grow: true }).style);
     });
   }, [open]);
 

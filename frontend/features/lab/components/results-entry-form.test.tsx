@@ -48,8 +48,8 @@ describe("ResultsEntryForm", () => {
   it("saves just the results you have; the rest can come later", async () => {
     const { user, onSubmit } = setup();
     await user.type(await screen.findByLabelText("Hemoglobin value"), "13.4");
-    expect(screen.getByRole("button", { name: "Save 1 of 2 results" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Save 1 of 2 results" }));
+    expect(screen.getByRole("button", { name: "Save results" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Save results" }));
     expect(onSubmit).toHaveBeenCalledWith([{ orderItemId: "item-1", parameterId: "param-hb-1", value: "13.4", notes: null }]);
   });
 
@@ -57,5 +57,31 @@ describe("ResultsEntryForm", () => {
     setup();
     await screen.findByLabelText("Hemoglobin value");
     expect(screen.getByRole("button", { name: /^Save/ })).toBeDisabled();
+  });
+
+  it("flags a value as you type, with a word as well as a colour", async () => {
+    const { user } = setup();
+    await user.type(await screen.findByLabelText("Hemoglobin value"), "9");
+    expect(screen.getByText("Low")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Hemoglobin value"));
+    await user.type(screen.getByLabelText("Hemoglobin value"), "13");
+    expect(screen.getByText("Normal")).toBeInTheDocument();
+  });
+
+  it("opens a note box only when asked, and folds a test away", async () => {
+    const { user } = setup();
+    await screen.findByLabelText("Hemoglobin value");
+    expect(screen.queryByLabelText("Hemoglobin notes")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add a note to Hemoglobin" }));
+    expect(screen.getByLabelText("Hemoglobin notes")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Complete Blood Count/ }));
+    expect(screen.queryByLabelText("Hemoglobin value")).not.toBeInTheDocument();
+  });
+
+  it("moves to the next result box on Enter instead of submitting", async () => {
+    const { user, onSubmit } = setup();
+    await user.type(await screen.findByLabelText("Hemoglobin value"), "13{Enter}");
+    expect(screen.getByLabelText("Platelet count value")).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

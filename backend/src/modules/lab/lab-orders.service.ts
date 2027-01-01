@@ -40,7 +40,9 @@ export const labOrdersService = {
       });
     }
 
-    const { rows, total } = await repo.listOrders(ctx.user.branchId, query);
+    // A search also finds the patient by name or MRN, besides the order and sample numbers.
+    const matches = query.search ? await patientsService.search(ctx, { search: query.search, page: 1, pageSize: 50, sort: undefined }) : null;
+    const { rows, total } = await repo.listOrders(ctx.user.branchId, query, matches ? matches.data.map((p) => p.id) : undefined);
     const patientIds = rows.map((r) => r.patientId);
     const doctorIds = rows.map((r) => r.orderingDoctorId).filter((id): id is string => Boolean(id));
 

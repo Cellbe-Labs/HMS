@@ -15,6 +15,10 @@ export const prisma = new PrismaClient({
     }),
   ),
   log: [{ emit: 'event', level: 'query' }],
+  // Prisma's default is 5 s per transaction. Finishing an OPD visit, a discharge or a goods receipt runs
+  // several modules' handlers inside one transaction, which takes longer than that on a remote database,
+  // and the request then failed with a 500 (P2028). 30 s matches the statement timeout.
+  transactionOptions: { maxWait: 10_000, timeout: 30_000 },
 });
 
 // Slow queries: only the statement kind, table and time are logged. The SQL text and the

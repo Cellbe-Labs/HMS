@@ -4249,6 +4249,80 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
+  /lab/orders/{id}/reports:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Lab ]
+      summary: The lab machine reports kept with an order
+      description: 'Permission: lab.read. Oldest first. Only names and sizes; open a file with GET /lab/orders/{id}/reports/{reportId}.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/LabOrderReport' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [ Lab ]
+      summary: Keep the printout from the lab machine (PDF, JPEG or PNG) with the order
+      description: |
+        Permission: lab.results.enter. multipart/form-data, field file. The type is checked from the contents (422 UNSUPPORTED_FILE_TYPE);
+        413 FILE_TOO_LARGE above the upload limit; 422 FILE_REQUIRED without a file; 409 for a cancelled order. An order can hold several
+        reports; none is replaced or deleted. Results are not changed. Audited. Returns the order's reports.
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ file ]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Kept
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/LabOrderReport' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /lab/orders/{id}/reports/{reportId}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+      - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [ Lab ]
+      summary: Open a lab machine report
+      description: 'Permission: lab.read. Audited as a read of the patient record. Sent with Cache-Control: private, no-store. 404 when it does not exist.'
+      parameters:
+        - { name: download, in: query, description: 'true to download instead of viewing in the browser', schema: { type: string, enum: [ 'true', 'false' ] } }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
   /lab/orders/{id}/items/{itemId}/outside-report:
     parameters:
       - $ref: '#/components/parameters/id'
@@ -16976,7 +17050,7 @@ paths:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/pageSize'
         - $ref: '#/components/parameters/search'
-        - { name: status, in: query, schema: { $ref: '#/components/schemas/PantryOrderStatus' } }
+        - { name: status, in: query, description: 'OPEN is placed and preparing orders together.', schema: { type: string, enum: [ OPEN, PLACED, PREPARING, DELIVERED, CANCELLED ] } }
         - { name: admissionId, in: query, schema: { type: string, format: uuid } }
         - { name: sort, in: query, schema: { type: string, enum: [ createdAt, -createdAt, bedCode, -bedCode ] } }
       responses:
@@ -19623,6 +19697,23 @@ components:
         results:
           type: array
           items: { $ref: '#/components/schemas/LabResultDetail' }
+
+    LabOrderReport:
+      type: object
+      required: [ id, fileName, mimeType, sizeBytes, uploadedAt, uploadedBy ]
+      properties:
+        id: { type: string, format: uuid }
+        fileName: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+        uploadedBy:
+          type: object
+          nullable: true
+          required: [ id, name ]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
 
     LabOrderDetail:
       allOf:

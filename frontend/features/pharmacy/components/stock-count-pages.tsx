@@ -93,6 +93,7 @@ export function StockCountDetailPage({ id }: { id: string }) {
     setError(null);
     const lines = Object.entries(entered).map(([lineId, v]) => ({ lineId, countedQuantity: v.trim() === "" ? null : Number(v) }));
     if (lines.some((l) => l.countedQuantity !== null && !Number.isInteger(l.countedQuantity))) return setError("Counted quantities must be whole numbers.");
+    if (lines.some((l) => l.countedQuantity !== null && l.countedQuantity < 0)) return setError("Counted quantities cannot be negative.");
     if (lines.length === 0) return then?.(c.version);
     enter.mutate({ version: c.version, lines }, { onSuccess: (d) => (setEntered({}), toast("Counts saved"), then?.(d.version)), onError: fail });
   };

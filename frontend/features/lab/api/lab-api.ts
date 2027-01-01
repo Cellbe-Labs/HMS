@@ -12,6 +12,7 @@ import type {
 } from "../schemas/lab-schemas";
 import type {
   LabOrderDetail,
+  LabOrderReport,
   LabOrdersQuery,
   LabOrderSummary,
   LabPackage,
@@ -119,6 +120,14 @@ export const labApi = {
 
   // Opened by the browser in a new tab, so it is a URL rather than a request.
   outsideReportUrl: (id: string, itemId: string) => apiUrl(`/lab/orders/${id}/items/${itemId}/outside-report`),
+
+  listOrderReports: (id: string) => apiRequest<{ data: LabOrderReport[] }>(`/lab/orders/${id}/reports`).then(unwrap),
+  uploadOrderReport: (id: string, file: File, idempotencyKey?: string) => {
+    const form = new FormData();
+    form.set("file", file);
+    return apiRequest<{ data: LabOrderReport[] }>(`/lab/orders/${id}/reports`, { method: "POST", body: form, idempotencyKey }).then(unwrap);
+  },
+  orderReportUrl: (id: string, reportId: string) => apiUrl(`/lab/orders/${id}/reports/${reportId}`),
 
   // Packages / panels
   listPackages: (query: LabPackagesQuery) =>

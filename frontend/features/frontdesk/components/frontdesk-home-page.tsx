@@ -20,7 +20,7 @@ const ACTIONS: { href: string; label: string; permission: string; icon: LucideIc
   { href: "/patients/new", label: "Register patient", permission: "patients.create", icon: UserPlus, primary: true },
   { href: "/appointments/new", label: "Book visit", permission: "appointments.book", icon: CalendarPlus },
   { href: "/appointments", label: "Today's queue", permission: "appointments.read", icon: ListOrdered },
-  { href: "/ipd", label: "Admit patient", permission: "ipd.admit", icon: BedDouble },
+  { href: "/ipd/admit", label: "Admit patient", permission: "ipd.admit", icon: BedDouble },
   { href: "/frontdesk/visitors", label: "Visitor pass", permission: "frontdesk.visitors.manage", icon: BadgeCheck },
   { href: "/frontdesk/enquiry", label: "Enquiry desk", permission: "frontdesk.enquiry.read", icon: ConciergeBell },
   { href: "/crm", label: "Log enquiry", permission: "crm.enquiries.manage", icon: PhoneCall },

@@ -76,6 +76,7 @@ export const medicationService = {
 
   async addNote(ctx: AuthedContext, admissionId: string, input: CreateIpdNoteInput) {
     const admission = await admissionOrThrow(ctx, admissionId);
+    assertOpen(admission, 'Adding a note');
 
     return prisma.$transaction(async (tx) => {
       const note = await repo.createNote(

@@ -50,6 +50,14 @@ function unavailable(d: DoctorDay) {
   return null;
 }
 
+// True once the hospital's clock is past the end of the doctor's last OPD session today, so a
+// walk-in cannot join the queue (the API refuses it too).
+function opdOver(d: DoctorDay, timeZone: string) {
+  if (d.sessions.length === 0) return false;
+  const now = new Intl.DateTimeFormat("en-GB", { timeZone, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).format(new Date());
+  return now >= d.sessions.map((s) => s.end).reduce((a, b) => (a > b ? a : b));
+}
+
 // One numbered step of the booking. The heading takes focus when the step before it is done, so
 // the keyboard and a screen reader follow the flow.
 function Step({ n, title, hint, done, headingRef, children }: { n: number; title: string; hint?: ReactNode; done: boolean; headingRef?: RefObject<HTMLHeadingElement | null>; children: ReactNode }) {
@@ -272,7 +280,8 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
   const doctors = useDoctorDays(date, undefined, { live: date === today });
   const walkIn = kind === "WALK_IN" && !guest;
   const chosen = doctors.data?.find((d) => d.id === doctorId);
-  const blocked = chosen ? unavailable(chosen) : null;
+  const { hospital } = useSessionInfo();
+  const blocked = chosen ? (unavailable(chosen) ?? (walkIn && opdOver(chosen, hospital.timezone) ? "OPD is over for today" : null)) : null;
   const canSeeFees = usePermission("staff.read");
   const staff = useStaffMember(canSeeFees ? doctorId : "");
   const feeFor = (t: VisitType) => staff.data?.fees.find((f) => f.visitType === t)?.feeMinor;

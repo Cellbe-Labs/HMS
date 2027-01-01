@@ -357,6 +357,11 @@ function DispenseForm({ prescription, onDone, startAsRefill }: { prescription: P
           Refill {prescription.refillsUsed + 1} of {prescription.refillsAllowed}. Filled in from {prescription.lastSale.saleNumber}. Stock, allergy, interaction and scheduled-drug checks are made again when you dispense.
         </Alert>
       )}
+      {refillOf && prescription.refillsUsed >= prescription.refillsAllowed && (
+        <Alert tone="warning" title="No refills left on the prescription">
+          {prescription.refillsUsed} of {prescription.refillsAllowed} refills are used. The pharmacy limit is checked again when you dispense, and Schedule X and NDPS medicines are never refilled.
+        </Alert>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={holdThis} disabled={holdSale.isPending}>
           Hold dispense
@@ -473,17 +478,15 @@ function PrescriptionPatient({ prescription }: { prescription: PharmacyPrescript
           MRN <span className="font-mono text-ink">{prescription.uhid}</span>
         </span>
       </div>
-      <div className="flex flex-wrap gap-2">
-        {prescription.allergies.length > 0 ? (
-          prescription.allergies.map((a) => (
+      {prescription.allergies.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {prescription.allergies.map((a) => (
             <StatusPill key={a} tone="critical">
               Allergy: {a}
             </StatusPill>
-          ))
-        ) : (
-          <StatusPill tone="neutral">No allergies recorded</StatusPill>
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

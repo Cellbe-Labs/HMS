@@ -151,6 +151,10 @@ export const emergencyService = {
   async createCase(ctx: AuthedContext, input: CreateEmergencyCaseInput) {
     const existing = input.patientId ? await patientsService.brief(ctx, input.patientId) : null;
     if (existing?.deceasedAt) throw businessRule('PATIENT_DECEASED', `${existing.fullName} (${existing.mrn}) is recorded as deceased. Check the record, or register the arrival as a new patient.`);
+    if (existing) {
+      const open = await repo.findOpenForPatient(ctx.user.branchId, existing.id);
+      if (open) throw businessRule('ALREADY_IN_EMERGENCY', `${existing.fullName} (${existing.mrn}) already has open emergency case ${open.caseNumber}. Open that case instead.`);
+    }
 
     const id = await prisma.$transaction(async (tx) => {
       const caseNumber = await settingsService.nextId(ctx, 'emergency_case', tx);

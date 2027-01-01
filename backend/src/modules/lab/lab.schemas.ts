@@ -7,6 +7,7 @@ const day = z.iso.date('Enter a date as YYYY-MM-DD');
 
 export const idParams = z.object({ id });
 export const orderItemParams = z.object({ id, itemId: id });
+export const reportParams = z.object({ id, reportId: id });
 export const openFileQuery = z.object({ download: z.enum(['true', 'false']).optional() });
 
 export const labSampleTypeSchema = z.enum([

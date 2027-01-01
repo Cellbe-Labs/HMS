@@ -189,6 +189,6 @@ export interface PantryOrdersQuery {
   pageSize: number;
   search?: string;
   sort?: string;
-  status?: PantryOrderStatus;
+  status?: PantryOrderStatus | "OPEN";
   admissionId?: string;
 }

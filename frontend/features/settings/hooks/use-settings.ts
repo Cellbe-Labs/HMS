@@ -5,7 +5,7 @@ import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
 import { CACHE } from "@/shared/lib/query-policy";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { settingsApi, type DepartmentBody, type IdFormatBody, type ServiceBody, type TaxBody } from "../api/settings-api";
-import type { DepartmentsQuery, Hospital, ServicesQuery } from "../types";
+import type { Department, DepartmentsQuery, Hospital, ServicesQuery } from "../types";
 
 export const settingsKeys = {
   hospital: ["settings", "hospital"] as const,
@@ -84,10 +84,14 @@ export function useSaveDepartment() {
     // An edit passes the version it started from; a create has none.
     mutationFn: ({ id, body, version }: { id?: string; body: DepartmentBody; version?: number }) =>
       id ? settingsApi.updateDepartment(id, { ...body, version: version! }) : settingsApi.createDepartment(body, idem.keyFor(body)),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       idem.reset();
-      queryClient.invalidateQueries({ queryKey: settingsKeys.departments });
-      queryClient.invalidateQueries({ queryKey: settingsKeys.services });
+      // Show the saved row at once; the refetch below only confirms it (and is not awaited, so the dialog closes first).
+      queryClient.setQueriesData<{ data: Department[] }>({ queryKey: settingsKeys.departments }, (old) =>
+        old && Array.isArray(old.data) ? { ...old, data: old.data.map((d) => (d.id === saved.id ? saved : d)) } : old,
+      );
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.departments });
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.services, refetchType: "none" });
     },
   });
 }
@@ -110,8 +114,8 @@ export function useSaveTax() {
   });
 }
 
-export function useServices(query: ServicesQuery) {
-  return useQuery({ queryKey: settingsKeys.serviceList(query), queryFn: () => settingsApi.listServices(query), placeholderData: keepPreviousData, ...CACHE.master });
+export function useServices(query: ServicesQuery, options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: settingsKeys.serviceList(query), queryFn: () => settingsApi.listServices(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true, ...CACHE.master });
 }
 
 export function useSaveService() {

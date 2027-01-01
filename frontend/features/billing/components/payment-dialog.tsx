@@ -1,10 +1,11 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
-import { Button } from "@/shared/components/button";
+import { Button, buttonClass } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
 import { formatMoney, minorToInput } from "@/shared/lib/format";
@@ -14,7 +15,7 @@ import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useRecordPayment } from "../hooks/use-billing";
 import { paymentFormToBody, paymentSchema, type PaymentFormInput, type PaymentFormValues } from "../schemas/billing-schemas";
-import { MONEY_MODES, PAYMENT_MODE_LABELS, type PaymentKind, type PaymentMode } from "../types";
+import { MONEY_MODES, PAYMENT_MODE_LABELS, type Payment, type PaymentKind, type PaymentMode } from "../types";
 
 export interface PaymentTarget {
   kind: PaymentKind;
@@ -45,7 +46,7 @@ function limitOf(target: PaymentTarget) {
   return null;
 }
 
-function PaymentForm({ target, onDone }: { target: PaymentTarget; onDone: () => void }) {
+function PaymentForm({ target, onSaved, onPaid }: { target: PaymentTarget; onSaved: (payment: Payment) => void; onPaid?: () => void }) {
   const { hospital } = useSessionInfo();
   const record = useRecordPayment();
   const [formError, setFormError] = useState<string | null>(null);
@@ -69,7 +70,8 @@ function PaymentForm({ target, onDone }: { target: PaymentTarget; onDone: () => 
     }
     record.mutate(paymentFormToBody(values, { patientId: target.patientId, billId: target.bill?.id ?? null }), {
       onSuccess: (payment) => {
-        onDone();
+        onPaid?.();
+        onSaved(payment);
         toast(`${payment.receiptNumber}: ${formatMoney(payment.amountMinor, hospital.currency)} ${target.kind === "REFUND" ? "refunded" : "received"}`);
       },
       onError: (error) => {
@@ -123,25 +125,62 @@ function PaymentForm({ target, onDone }: { target: PaymentTarget; onDone: () => 
 }
 
 // Payments, deposits and refunds share one dialog; each saves as a numbered receipt.
-export function PaymentDialog({ target, onClose }: { target: PaymentTarget | null; onClose: () => void }) {
+// `onPaid` lets a screen outside billing refresh what it shows once the receipt is saved.
+// After saving, the dialog shows the receipt with a way to print it for the patient.
+export function PaymentDialog({ target, onClose, onPaid }: { target: PaymentTarget | null; onClose: () => void; onPaid?: () => void }) {
+  const { hospital } = useSessionInfo();
+  const [saved, setSaved] = useState<Payment | null>(null);
+  const close = () => {
+    setSaved(null);
+    onClose();
+  };
+  const refund = target?.kind === "REFUND";
   return (
     <Dialog
       open={target !== null}
-      onClose={onClose}
-      title={target ? titleOf(target) : ""}
-      description={target?.kind === "REFUND" ? "Money given back gets its own receipt. The original receipt stays as it was." : "A receipt number is given when you save."}
+      onClose={close}
+      title={saved ? (refund ? "Refund given" : "Receipt saved") : target ? titleOf(target) : ""}
+      description={saved ? undefined : refund ? "Money given back gets its own receipt. The original receipt stays as it was." : "A receipt number is given when you save."}
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="payment-form" variant={target?.kind === "REFUND" ? "danger" : "primary"}>
-            {target?.kind === "REFUND" ? "Give refund" : target?.kind === "DEPOSIT" ? "Take deposit" : "Take payment"}
-          </Button>
-        </>
+        saved ? (
+          <>
+            <Button variant="secondary" onClick={close}>
+              Done
+            </Button>
+            <Link href={`/billing/payments/${saved.id}/print`} target="_blank" className={buttonClass("primary", "md")}>
+              Print receipt
+            </Link>
+          </>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" form="payment-form" variant={refund ? "danger" : "primary"}>
+              {refund ? "Give refund" : target?.kind === "DEPOSIT" ? "Take deposit" : "Take payment"}
+            </Button>
+          </>
+        )
       }
     >
-      {target && <PaymentForm target={target} onDone={onClose} />}
+      {saved ? (
+        <dl className="grid gap-2 text-body">
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-muted">Receipt</dt>
+            <dd className="font-mono">{saved.receiptNumber}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-muted">{refund ? "Refunded" : target?.kind === "DEPOSIT" ? "Deposit received" : "Received"}</dt>
+            <dd className="font-mono">{formatMoney(saved.amountMinor, hospital.currency)}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-muted">Paid by</dt>
+            <dd>{PAYMENT_MODE_LABELS[saved.mode]}</dd>
+          </div>
+        </dl>
+      ) : (
+        target && <PaymentForm target={target} onSaved={setSaved} onPaid={onPaid} />
+      )}
     </Dialog>
   );
 }

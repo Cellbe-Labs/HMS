@@ -182,9 +182,11 @@ export function AdmissionDietPage({ admissionId, banner }: { admissionId: string
     <div className="flex flex-col gap-4">
       {banner}
       <PageHeader title="Diet" description={`Admission ${admission.admissionNumber}, ${admission.wardName} bed ${admission.bedCode}`} />
-      <Alert tone={allergies.length > 0 ? "critical" : "info"} title={allergies.length > 0 ? "Allergies" : "No allergies recorded"}>
-        {allergies.length > 0 ? allergies.join(", ") : "Check with the patient before serving."}
-      </Alert>
+      {allergies.length > 0 && (
+        <Alert tone="critical" title="Allergies">
+          {allergies.join(", ")}
+        </Alert>
+      )}
       {!admitted && (
         <Alert tone="info" title="Discharged">
           This patient has been discharged. Diet orders have ended.

@@ -372,6 +372,12 @@ describe('notes', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  it('refuses a new note once the patient is discharged', async () => {
+    vi.mocked(repo.findAdmissionById).mockResolvedValueOnce(admission({ status: 'DISCHARGED' }));
+    await expect(ipdService.addNote(ctx, 'adm-1', { kind: 'PROGRESS', note: 'Late' })).rejects.toMatchObject({ code: 'ADMISSION_NOT_ACTIVE' });
+    expect(repo.createNote).not.toHaveBeenCalled();
+  });
+
   it('audits reading the notes', async () => {
     vi.mocked(repo.listNotes).mockResolvedValueOnce([]);
     await ipdService.listNotes(ctx, 'adm-1');

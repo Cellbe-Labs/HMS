@@ -7,6 +7,7 @@ export type CreateIpdAdmissionInput = components['schemas']['CreateIpdAdmissionI
 export type TransferIpdBedInput = components['schemas']['TransferIpdBedInput'];
 export type IpdNoteDetail = components['schemas']['IpdNoteDetail'];
 export type CreateIpdNoteInput = components['schemas']['CreateIpdNoteInput'];
+export type MarkIpdDoseErrorInput = components['schemas']['MarkIpdDoseErrorInput'];
 export type MarkIpdNoteErrorInput = components['schemas']['MarkIpdNoteErrorInput'];
 export type IpdMedicationOrderDetail = components['schemas']['IpdMedicationOrderDetail'];
 export type IpdMedicationDoseDetail = components['schemas']['IpdMedicationDoseDetail'];

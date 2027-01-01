@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const permissions = ["patients.read", "lab.read", "beds.read", "appointments.read"];
+const permissions = ["patients.read", "lab.read", "beds.read", "appointments.read", "pharmacy.read", "pharmacy.dispense"];
 
 function renderShell(roleKeys: string[] = []) {
   return renderWithApp(<StaffShell userMenu={null}>page</StaffShell>, { permissions, roleKeys });
@@ -56,6 +56,26 @@ describe("StaffShell sidebar", () => {
     expect(within(nav()).getByRole("button", { name: "Diagnostics" })).toHaveAttribute("aria-expanded", "true");
     expect(within(nav()).getByRole("link", { name: "Lab worklist" })).toHaveAttribute("aria-current", "page");
     expect(within(nav()).getByRole("button", { name: "Wards and beds" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("shows pharmacy as one group with Selling, Stock and Buying folded inside it", async () => {
+    const user = userEvent.setup();
+    pathname = "/pharmacy";
+    renderShell();
+    const headings = within(nav()).getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings.filter((h) => h?.startsWith("Pharmacy"))).toEqual(["Pharmacy"]);
+    const selling = within(nav()).getByRole("button", { name: /^Selling/ });
+    expect(selling).toHaveAttribute("aria-expanded", "false");
+    expect(within(nav()).queryByRole("link", { name: "Dispense" })).not.toBeInTheDocument();
+    await user.click(selling);
+    expect(within(nav()).getByRole("link", { name: "Dispense" })).toBeInTheDocument();
+  });
+
+  it("opens the section of the pharmacy page you are on", () => {
+    pathname = "/pharmacy/dispense";
+    renderShell();
+    expect(within(nav()).getByRole("button", { name: /^Selling/ })).toHaveAttribute("aria-expanded", "true");
+    expect(within(nav()).getByRole("link", { name: "Dispense" })).toHaveAttribute("aria-current", "page");
   });
 
   it("has no collapse-all or expand-all button, and Home is always shown", () => {

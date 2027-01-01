@@ -8,4 +8,11 @@ describe("patientDetailsSchema", () => {
     expect(patientDetailsSchema.safeParse(base).success).toBe(true);
     expect(patientDetailsSchema.safeParse({ ...base, email: `${"a".repeat(150)}@example.org` }).success).toBe(false);
   });
+
+  it("reports the date of birth together with the other required fields on an empty form", () => {
+    const result = patientDetailsSchema.safeParse(emptyPatientDetails);
+    expect(result.success).toBe(false);
+    const paths = new Set(result.error!.issues.map((i) => i.path[0]));
+    expect(paths).toEqual(new Set(["firstName", "gender", "phone", "dateOfBirth"]));
+  });
 });

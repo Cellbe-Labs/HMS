@@ -250,3 +250,13 @@ export interface LabTestsQuery {
   isActive?: boolean;
   sampleType?: LabSampleType;
 }
+
+/** A machine printout (PDF or photo) kept with a lab order. */
+export interface LabOrderReport {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  uploadedBy: { id: string; name: string } | null;
+}

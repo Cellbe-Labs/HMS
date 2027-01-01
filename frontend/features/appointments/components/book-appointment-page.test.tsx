@@ -85,13 +85,30 @@ describe("BookAppointmentPage", () => {
   });
 
   it("warns when the doctor has not checked in yet, but still books", async () => {
-    const { book, user } = setup([doctorDay({ presence: "NOT_IN_YET" })]);
+    const { book, user } = setup([doctorDay({ presence: "NOT_IN_YET", sessions: [{ start: "00:00", end: "23:59", slotMinutes: 15, room: "OPD 2" }] })]);
     await pickPatient(user);
     await user.click(await screen.findByRole("button", { name: /Dr Meera Iyer/ }));
     expect(screen.getByText("Dr Meera Iyer is not in yet")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Walk-in now" }));
     await user.click(screen.getByRole("button", { name: "Add to queue" }));
     await vi.waitFor(() => expect(book).toHaveBeenCalledWith(expect.objectContaining({ kind: "WALK_IN", time: null, channel: "WALK_IN", doctorId: "doc-1" }), expect.any(String)));
+  });
+
+  it("does not add a walk-in once the doctor's OPD hours are over", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-02T12:30:00Z")); // 18:00 in India, OPD was 09:00 to 10:00
+    try {
+      const { book, user } = setup([doctorDay({ presence: "NOT_IN_YET" })]);
+      await pickPatient(user);
+      await user.click(await screen.findByRole("button", { name: /Dr Meera Iyer/ }));
+      await user.click(screen.getByRole("button", { name: "Walk-in now" }));
+      expect(screen.getByRole("button", { name: "Add to queue" })).toBeDisabled();
+      expect(screen.getAllByText(/OPD is over for today/).length).toBeGreaterThan(0);
+      expect(screen.queryByText("Dr Meera Iyer is not in yet")).not.toBeInTheDocument();
+      expect(book).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not book a doctor whose OPD has ended for that day", async () => {

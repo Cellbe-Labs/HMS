@@ -95,6 +95,9 @@ export interface NavItem {
   description: string;
   // Shown only to roles with this permission. Omit for everyone.
   permission?: string;
+  // A nested heading inside a big group (Pharmacy: Selling, Stock, Buying). Links with the same
+  // section sit together under it, folded until opened; links without one sit above the sections.
+  section?: string;
 }
 
 export interface NavGroup {
@@ -223,43 +226,34 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
+    // One Pharmacy group with nested sections, so the sidebar shows one heading instead of three.
     label: "Pharmacy",
     items: [
       { href: "/pharmacy", label: "Pharmacy", icon: LayoutGrid, description: "Today's sales, what to order and what is expiring", permission: "pharmacy.read" },
-      { href: "/pharmacy/dispense", label: "Dispense", icon: Pill, description: "Medicines for prescriptions from OPD visits", permission: "pharmacy.dispense" },
-      { href: "/pharmacy/sales", label: "Counter sales", icon: ShoppingCart, description: "Medicine sales with their GST invoices", permission: "pharmacy.read" },
-      { href: "/pharmacy/returns", label: "Medicine returns", icon: Undo2, description: "Medicines brought back against a sale, and the refund", permission: "pharmacy.returns.create" },
-      { href: "/pharmacy/indents", label: "Ward indents", icon: ClipboardList, description: "Medicines the wards ask for admitted patients", permission: "pharmacy.indents.read" },
-      { href: "/pharmacy/register", label: "Controlled drugs", icon: ShieldAlert, description: "Schedule H, H1, X and NDPS register, with a print view", permission: "pharmacy.register.read" },
-      { href: "/pharmacy/external-prescriptions", label: "Outside Rx", icon: FileText, description: "Prescriptions from other doctors, with the image and refills, kept two years", permission: "pharmacy.read" },
-      { href: "/pharmacy/interactions", label: "Drug safety", icon: ShieldCheck, description: "Interactions and dose limits checked at every sale and dispense", permission: "pharmacy.read" },
-      { href: "/pharmacy/medicines", label: "Medicines", icon: Boxes, description: "The medicine list, prices and GST", permission: "pharmacy.read" },
       { href: "/pharmacy/reports", label: "Pharmacy reports", icon: BarChart3, description: "Stock, sales, GST, scheduled drugs and day-end, with print and CSV", permission: "pharmacy.reports.read" },
-    ],
-  },
-  {
-    label: "Pharmacy stock",
-    items: [
-      { href: "/pharmacy/expiry", label: "Expiry report", icon: CalendarX, description: "Stock expiring in 30, 60 or 90 days, valued at cost", permission: "pharmacy.read" },
-      { href: "/pharmacy/near-expiry", label: "Near expiry", icon: CalendarClock, description: "Stock close to expiry, markdowns and write-off of expired stock", permission: "pharmacy.read" },
-      { href: "/pharmacy/recalls", label: "Batch recalls", icon: TriangleAlert, description: "Hold or recall a batch, trace where it went, print the notices", permission: "pharmacy.recall.manage" },
-      { href: "/pharmacy/stock-counts", label: "Stock counts", icon: ClipboardCheck, description: "Physical count sheets, variance and approval", permission: "pharmacy.stock.count" },
-      { href: "/pharmacy/transfers", label: "Stock transfers", icon: PackageOpen, description: "Move stock between the main store, counters and ward stores", permission: "pharmacy.transfers.manage" },
-      { href: "/pharmacy/stores", label: "Pharmacy stores", icon: Warehouse, description: "Main store, OPD counters and ward stores", permission: "pharmacy.read" },
-      { href: "/pharmacy/reorder", label: "Reorder", icon: ShoppingCart, description: "Medicines running low, to turn into a purchase order", permission: "pharmacy.read" },
-      { href: "/pharmacy/price-lists", label: "Price lists", icon: Tags, description: "Staff, insurance and company rates, chosen on the sale screen", permission: "pharmacy.read" },
-      { href: "/pharmacy/schemes", label: "Schemes", icon: Percent, description: "Buy some, get some free, between two dates", permission: "pharmacy.read" },
-      { href: "/pharmacy/settings", label: "Counter settings", icon: SlidersHorizontal, description: "The discount limit and the terms printed on invoices", permission: "pharmacy.settings.manage" },
-    ],
-  },
-  {
-    label: "Pharmacy buying",
-    items: [
-      { href: "/pharmacy/purchase-orders", label: "Purchase orders", icon: FileText, description: "Orders to suppliers: draft, approve, send and receive", permission: "pharmacy.read" },
-      { href: "/pharmacy/purchases", label: "Purchases", icon: PackageCheck, description: "Medicines received from suppliers", permission: "pharmacy.read" },
-      { href: "/pharmacy/supplier-returns", label: "Supplier returns", icon: Truck, description: "Expired and near-expiry stock sent back, and the credit", permission: "pharmacy.read" },
-      { href: "/pharmacy/suppliers", label: "Suppliers", icon: Building2, description: "Licence, GSTIN, credit terms and what each supplier has sent", permission: "pharmacy.read" },
-      { href: "/pharmacy/payables", label: "Supplier payments", icon: Wallet, description: "What is owed to suppliers by age, and payments made", permission: "pharmacy.read" },
+      { href: "/pharmacy/dispense", label: "Dispense", icon: Pill, description: "Medicines for prescriptions from OPD visits", section: "Selling", permission: "pharmacy.dispense" },
+      { href: "/pharmacy/sales", label: "Counter sales", icon: ShoppingCart, description: "Medicine sales with their GST invoices", section: "Selling", permission: "pharmacy.read" },
+      { href: "/pharmacy/returns", label: "Medicine returns", icon: Undo2, description: "Medicines brought back against a sale, and the refund", section: "Selling", permission: "pharmacy.returns.create" },
+      { href: "/pharmacy/indents", label: "Ward indents", icon: ClipboardList, description: "Medicines the wards ask for admitted patients", section: "Selling", permission: "pharmacy.indents.read" },
+      { href: "/pharmacy/external-prescriptions", label: "Outside Rx", icon: FileText, description: "Prescriptions from other doctors, with the image and refills, kept two years", section: "Selling", permission: "pharmacy.read" },
+      { href: "/pharmacy/register", label: "Controlled drugs", icon: ShieldAlert, description: "Schedule H, H1, X and NDPS register, with a print view", section: "Selling", permission: "pharmacy.register.read" },
+      { href: "/pharmacy/interactions", label: "Drug safety", icon: ShieldCheck, description: "Interactions and dose limits checked at every sale and dispense", section: "Selling", permission: "pharmacy.read" },
+      { href: "/pharmacy/medicines", label: "Medicines", icon: Boxes, description: "The medicine list, prices and GST", section: "Stock", permission: "pharmacy.read" },
+      { href: "/pharmacy/expiry", label: "Expiry report", icon: CalendarX, description: "Stock expiring in 30, 60 or 90 days, valued at cost", section: "Stock", permission: "pharmacy.read" },
+      { href: "/pharmacy/near-expiry", label: "Near expiry", icon: CalendarClock, description: "Stock close to expiry, markdowns and write-off of expired stock", section: "Stock", permission: "pharmacy.read" },
+      { href: "/pharmacy/recalls", label: "Batch recalls", icon: TriangleAlert, description: "Hold or recall a batch, trace where it went, print the notices", section: "Stock", permission: "pharmacy.recall.manage" },
+      { href: "/pharmacy/stock-counts", label: "Stock counts", icon: ClipboardCheck, description: "Physical count sheets, variance and approval", section: "Stock", permission: "pharmacy.stock.count" },
+      { href: "/pharmacy/transfers", label: "Stock transfers", icon: PackageOpen, description: "Move stock between the main store, counters and ward stores", section: "Stock", permission: "pharmacy.transfers.manage" },
+      { href: "/pharmacy/stores", label: "Pharmacy stores", icon: Warehouse, description: "Main store, OPD counters and ward stores", section: "Stock", permission: "pharmacy.read" },
+      { href: "/pharmacy/reorder", label: "Reorder", icon: ShoppingCart, description: "Medicines running low, to turn into a purchase order", section: "Stock", permission: "pharmacy.read" },
+      { href: "/pharmacy/price-lists", label: "Price lists", icon: Tags, description: "Staff, insurance and company rates, chosen on the sale screen", section: "Stock", permission: "pharmacy.read" },
+      { href: "/pharmacy/schemes", label: "Schemes", icon: Percent, description: "Buy some, get some free, between two dates", section: "Stock", permission: "pharmacy.read" },
+      { href: "/pharmacy/settings", label: "Counter settings", icon: SlidersHorizontal, description: "The discount limit and the terms printed on invoices", section: "Stock", permission: "pharmacy.settings.manage" },
+      { href: "/pharmacy/purchase-orders", label: "Purchase orders", icon: FileText, description: "Orders to suppliers: draft, approve, send and receive", section: "Buying", permission: "pharmacy.read" },
+      { href: "/pharmacy/purchases", label: "Purchases", icon: PackageCheck, description: "Medicines received from suppliers", section: "Buying", permission: "pharmacy.read" },
+      { href: "/pharmacy/supplier-returns", label: "Supplier returns", icon: Truck, description: "Expired and near-expiry stock sent back, and the credit", section: "Buying", permission: "pharmacy.read" },
+      { href: "/pharmacy/suppliers", label: "Suppliers", icon: Building2, description: "Licence, GSTIN, credit terms and what each supplier has sent", section: "Buying", permission: "pharmacy.read" },
+      { href: "/pharmacy/payables", label: "Supplier payments", icon: Wallet, description: "What is owed to suppliers by age, and payments made", section: "Buying", permission: "pharmacy.read" },
     ],
   },
   {
@@ -365,20 +359,20 @@ export const NAVIGATION: NavGroup[] = [
 // After the role's own work come the groups it uses next, then everything else in the usual order.
 export const ROLE_HOME_GROUPS: Record<string, string[]> = {
   front_desk: ["Front desk", "Patients", "Billing", "Patient relations"],
-  doctor: ["Patients", "In-patient care", "Emergency", "Diagnostics", "Pharmacy", "Pharmacy stock", "Pharmacy buying"],
-  nurse: ["In-patient care", "Emergency", "Wards and beds", "Diagnostics", "Pharmacy", "Pharmacy stock", "Pharmacy buying", "Patients"],
+  doctor: ["Patients", "In-patient care", "Emergency", "Diagnostics", "Pharmacy"],
+  nurse: ["In-patient care", "Emergency", "Wards and beds", "Diagnostics", "Pharmacy", "Patients"],
   ambulance_dispatch: ["Emergency"],
   crm: ["Patient relations", "Front desk", "Patients"],
   billing: ["Billing", "Patients", "Front desk", "Accounts"],
-  accountant: ["Accounts", "Billing", "Pharmacy", "Pharmacy stock", "Pharmacy buying", "Store", "Reports"],
+  accountant: ["Accounts", "Billing", "Pharmacy", "Store", "Reports"],
   insurance_desk: ["Billing", "Patients", "In-patient care"],
-  pharmacist: ["Pharmacy", "Pharmacy stock", "Pharmacy buying", "Patients", "Store", "Billing", "In-patient care", "Reports"],
+  pharmacist: ["Pharmacy", "Patients", "Store", "Billing", "In-patient care", "Reports"],
   lab: ["Diagnostics", "Patients", "Store"],
   cssd: ["In-patient care", "Equipment", "Store"],
   blood_bank: ["Diagnostics", "Patients", "Emergency"],
   dietitian: ["Wards and beds", "In-patient care", "Patients"],
   mortuary: ["Emergency", "Patients"],
-  store: ["Store", "Pharmacy", "Pharmacy stock", "Pharmacy buying", "Equipment", "Accounts"],
+  store: ["Store", "Pharmacy", "Equipment", "Accounts"],
   housekeeping: ["Wards and beds", "Equipment"],
   biomedical: ["Equipment", "Store", "Quality"],
   management: ["Reports", "Quality", "Accounts", "Billing", "Patients"],

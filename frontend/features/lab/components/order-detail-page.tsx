@@ -1,5 +1,6 @@
 "use client";
 
+import { LabReportsCard } from "./lab-reports-card";
 import Link from "next/link";
 import { useState } from "react";
 import { Alert } from "@/shared/components/alert";
@@ -669,6 +670,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           </div>
         )}
       </Dialog>
+      <LabReportsCard orderId={order.id} canUpload={canEnter && order.status !== "CANCELLED"} />
     </div>
   );
 }

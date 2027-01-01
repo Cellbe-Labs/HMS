@@ -31,7 +31,7 @@ export function BillsTable({
       sortKey: "billNumber",
       cell: (b) => (
         <Link href={`/billing/${b.id}`} className="font-mono text-primary hover:underline">
-          {b.billNumber ?? "Draft"}
+          {b.billNumber ?? "Not numbered yet"}
         </Link>
       ),
     },
@@ -68,6 +68,12 @@ export function BillsTable({
     },
     { key: "paid", header: "Paid", numeric: true, cell: (b) => <span className="font-mono">{formatMoney(b.paidMinor, hospital.currency)}</span> },
     {
+      key: "due",
+      header: "Due",
+      numeric: true,
+      cell: (b) => (b.status === "FINAL" ? <span className="font-mono">{formatMoney(b.dueMinor, hospital.currency)}</span> : <span className="text-ink-muted">-</span>),
+    },
+    {
       key: "status",
       header: "Status",
       cell: (b) =>
@@ -75,6 +81,8 @@ export function BillsTable({
           <StatusPill tone="warning">{formatMoney(b.dueMinor, hospital.currency)} due</StatusPill>
         ) : b.status === "FINAL" ? (
           <StatusPill tone="success">Paid</StatusPill>
+        ) : b.source === "IPD" && b.status === "DRAFT" ? (
+          <StatusPill tone="info">Running</StatusPill>
         ) : (
           <StatusPill tone={BILL_STATUS[b.status].tone}>{BILL_STATUS[b.status].label}</StatusPill>
         ),

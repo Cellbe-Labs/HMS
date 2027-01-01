@@ -96,7 +96,10 @@ describe("hsnSummary", () => {
 });
 
 describe("purchaseSchema", () => {
-  const line = { medicineId: "med-1", batchNumber: "B1", expiryDate: "2027-08-31", quantity: "10", unitCost: "12", mrp: "" };
+  const line = { medicineId: "med-1", batchNumber: "B1", expiryDate: "2099-08-31", quantity: "10", unitCost: "12", mrp: "" };
+  it("refuses an expiry date already past", () => {
+    expect(errors(purchaseSchema.safeParse({ supplierId: "s", supplierInvoiceNumber: "", invoiceDate: "", note: "", lines: [{ ...line, expiryDate: "2020-01-01" }] }))).toMatchObject({ "lines.0.expiryDate": "Expiry date is already past" });
+  });
 
   it("sends costs in paise, an empty MRP as 0 and empty fields as null", () => {
     const values = purchaseSchema.parse({ supplierId: "supp-1", supplierInvoiceNumber: "", invoiceDate: "", note: "", lines: [line] });
@@ -110,7 +113,7 @@ describe("purchaseSchema", () => {
       freightMinor: 0,
       invoiceTotalMinor: null,
       acceptMismatch: false,
-      lines: [{ medicineId: "med-1", batchNumber: "B1", expiryDate: "2027-08-31", quantity: 10, freeQuantity: 0, unitCostMinor: 1200, mrpMinor: 0, discountMinor: 0, taxPercent: 0 }],
+      lines: [{ medicineId: "med-1", batchNumber: "B1", expiryDate: "2099-08-31", quantity: 10, freeQuantity: 0, unitCostMinor: 1200, mrpMinor: 0, discountMinor: 0, taxPercent: 0 }],
     });
   });
 
@@ -258,7 +261,7 @@ describe("cancelIndentSchema", () => {
 });
 
 describe("limits the API and its whole-number columns hold", () => {
-  const line = { medicineId: "med-1", batchNumber: "B1", expiryDate: "2027-08-31", quantity: "10", unitCost: "12", mrp: "" };
+  const line = { medicineId: "med-1", batchNumber: "B1", expiryDate: "2099-08-31", quantity: "10", unitCost: "12", mrp: "" };
   const purchase = { supplierId: "supp-1", supplierInvoiceNumber: "", invoiceDate: "", note: "", lines: [line] };
 
   it("refuses an invoice date that is not a date, and money with more than 2 decimals or too large", () => {

@@ -273,24 +273,28 @@ export function BillPrintPage({ billId }: { billId: string }) {
   const b = bill.data;
   const money = (minor: number) => formatMoney(minor, session.currency);
   const tz = session.timezone;
-  if (b.status === "DRAFT") {
+  const interim = b.status === "DRAFT" && b.source === "IPD";
+  if (b.status === "DRAFT" && !interim) {
     return (
       <Alert tone="warning" title="Draft bills are not printed">
         Finalise the bill first. A bill gets its number and becomes a tax invoice when it is finalised.
       </Alert>
     );
   }
-  const title = b.taxMinor > 0 ? "Tax invoice" : "Bill of supply";
+  const title = interim ? "Interim bill" : b.taxMinor > 0 ? "Tax invoice" : "Bill of supply";
 
   return (
     <PrintLayout
       hospital={hospital.data}
       title={title}
-      subtitle={b.status === "CANCELLED" ? "Cancelled" : undefined}
+      subtitle={b.status === "CANCELLED" ? "Cancelled" : interim ? "Not final" : undefined}
       backHref={`/billing/${b.id}`}
       backLabel="Back to bill"
     >
       <div className="flex flex-col gap-4 text-[10pt] leading-normal">
+        {interim && (
+          <p className="border-2 border-ink p-2 text-center font-bold uppercase">Not final: charges so far, the stay is still running. This is not a tax invoice.</p>
+        )}
         {b.status === "CANCELLED" && (
           <p className="border-2 border-ink p-2 text-center font-bold uppercase">
             Cancelled{b.cancelledAt ? ` on ${formatDate(b.cancelledAt, tz)}` : ""}: {b.cancelReason}
@@ -305,7 +309,7 @@ export function BillPrintPage({ billId }: { billId: string }) {
           </dl>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3">
             <dt className="font-bold">Bill no.</dt>
-            <dd className="font-mono">{b.billNumber}</dd>
+            <dd className="font-mono">{b.billNumber ?? "Not numbered yet"}</dd>
             <dt className="font-bold">Date</dt>
             <dd className="font-mono">{formatDate(b.finalisedAt ?? b.createdAt, tz)}</dd>
             {hospital.data.state && (

@@ -1,11 +1,13 @@
 "use client";
 
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useAiStatus, useLabResultsFromReport } from "@/features/ai";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { FileDrop } from "@/shared/components/file-drop";
 import { SkeletonList } from "@/shared/components/skeleton";
+import { StatusPill } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { useLabTestsByIds } from "../hooks/use-lab";
 import type { LabOrderDetail, LabTestDetail, LabTestParameter } from "../types";
@@ -17,8 +19,26 @@ export interface ResultInputState {
   parameterName: string;
   unit: string | null;
   referenceRange: string | null;
+  // The test master's usual limits, for the flag shown while typing. The API judges the saved value.
+  low: number | null;
+  high: number | null;
+  criticalLow: number | null;
+  criticalHigh: number | null;
   value: string;
   notes: string;
+}
+
+// Low, High or Normal for what is typed, or null while it is empty or not a number.
+export function liveFlag(row: Pick<ResultInputState, "value" | "low" | "high" | "criticalLow" | "criticalHigh">): { label: string; tone: "success" | "warning" | "critical" } | null {
+  const text = row.value.trim();
+  const n = Number(text);
+  if (text === "" || !Number.isFinite(n)) return null;
+  if (row.criticalLow != null && n <= row.criticalLow) return { label: "Critical low", tone: "critical" };
+  if (row.criticalHigh != null && n >= row.criticalHigh) return { label: "Critical high", tone: "critical" };
+  if (row.low != null && n < row.low) return { label: "Low", tone: "warning" };
+  if (row.high != null && n > row.high) return { label: "High", tone: "warning" };
+  if (row.low == null && row.high == null) return null;
+  return { label: "Normal", tone: "success" };
 }
 
 type Props = {
@@ -53,6 +73,10 @@ export function rowsFor(order: LabOrderDetail, tests: LabTestDetail[]): ResultIn
         parameterName: p.name,
         unit: res?.unit ?? p.unit ?? null,
         referenceRange: res?.referenceRange ?? defaultRange(p),
+        low: p.defaultNormalLow ?? null,
+        high: p.defaultNormalHigh ?? null,
+        criticalLow: p.defaultCriticalLow ?? null,
+        criticalHigh: p.defaultCriticalHigh ?? null,
         value: res?.value ?? "",
         notes: res?.notes ?? "",
       };
@@ -81,12 +105,14 @@ const rowKey = (r: { orderItemId: string; parameterId: string }) => `${r.orderIt
 // every value stays editable: the technician checks them before saving.
 function ReportReader({ orderId, onRead }: { orderId: string; onRead: (found: { orderItemId: string; parameterId: string; value: string }[], asked: number) => void }) {
   const canUse = usePermission("ai.use");
+  const canSeeUsage = usePermission("ai.usage.read");
   const status = useAiStatus();
   const read = useLabResultsFromReport();
   const [file, setFile] = useState<File | null>(null);
   if (!canUse || status.isPending) return null;
   if (!status.data?.enabled) {
-    return <p className="text-caption text-ink-muted">Reading a report into these boxes needs the AI helpers, which are off. Type the results below.</p>;
+    // Only someone who can switch it on is told; for everyone else it is just not there.
+    return canSeeUsage ? <p className="text-caption text-ink-muted">Uploading a report to fill these boxes needs the AI helpers, which are off.</p> : null;
   }
   const start = (picked: File | null) => {
     setFile(picked);
@@ -113,6 +139,14 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
   // Boxes filled from a report: marked until the technician changes them.
   const [fromReport, setFromReport] = useState<Set<string>>(new Set());
   const [readNote, setReadNote] = useState<string | null>(null);
+  // Tests folded away, and rows whose note box is open (a saved note always shows).
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [noteOpen, setNoteOpen] = useState<Set<string>>(new Set());
+  const toggle = (set: Set<string>, key: string) => {
+    const next = new Set(set);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  };
 
   const fillFromReport = (found: { orderItemId: string; parameterId: string; value: string }[], asked: number) => {
     const byKey = new Map(found.map((f) => [rowKey(f), f.value]));
@@ -181,50 +215,85 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
           {readNote}
         </Alert>
       )}
-      <p className="text-label text-ink-muted">Fill in the results you have. Leave the rest empty; you can add them later.</p>
-      {groups.map((g) => (
-        <section key={g.orderItemId} aria-label={g.testName} className="overflow-hidden rounded-md border border-border bg-surface">
-          <header className="flex items-center justify-between gap-2 border-b border-border bg-surface-sunken px-4 py-2">
-            <h3 className="font-semibold text-ink">{g.testName}</h3>
-            <span className="text-caption text-ink-muted">
-              {g.rows.filter((r) => r.row.value.trim()).length} of {g.rows.length} entered
-            </span>
-          </header>
-          <ul className="divide-y divide-border">
-            {g.rows.map(({ row, idx }) => (
-              <li key={`${row.orderItemId}-${row.parameterId}-${idx}`} className="grid items-start gap-x-4 gap-y-1 px-4 py-2.5 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
-                <div>
-                  <p className="font-medium text-ink">{row.parameterName}</p>
-                  <p className="font-mono text-caption text-ink-muted">{row.referenceRange ? `Normal ${row.referenceRange}` : "No range set"}</p>
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label={`${row.parameterName} value`}
-                      value={row.value}
-                      onChange={(e) => handleChange(idx, "value", e.target.value)}
-                      placeholder="Result"
-                      className="h-10 w-full min-w-0 rounded-sm border border-border-strong bg-surface px-3 font-mono text-body text-ink focus:border-primary focus:outline-none"
-                    />
-                    {row.unit && <span className="w-16 shrink-0 font-mono text-caption text-ink-muted">{row.unit}</span>}
-                  </div>
-                  {fromReport.has(rowKey(row)) && <span className="mt-1 block text-caption font-medium text-primary">From the report: check it</span>}
-                </div>
-                <input
-                  type="text"
-                  aria-label={`${row.parameterName} notes`}
-                  value={row.notes}
-                  onChange={(e) => handleChange(idx, "notes", e.target.value)}
-                  placeholder="Note (optional)"
-                  className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-body text-ink focus:border-primary focus:outline-none"
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+      {groups.map((g) => {
+        const isFolded = folded.has(g.orderItemId);
+        const done = g.rows.filter((r) => r.row.value.trim()).length;
+        return (
+          <section key={g.orderItemId} aria-label={g.testName} className="overflow-hidden rounded-md border border-border bg-surface">
+            <button
+              type="button"
+              aria-expanded={!isFolded}
+              onClick={() => setFolded((prev) => toggle(prev, g.orderItemId))}
+              className="flex w-full items-center gap-2 border-b border-border bg-surface-sunken px-4 py-2 text-left"
+            >
+              {isFolded ? <ChevronRight size={18} aria-hidden className="text-ink-muted" /> : <ChevronDown size={18} aria-hidden className="text-ink-muted" />}
+              <h3 className="flex-1 font-semibold text-ink">{g.testName}</h3>
+              <span className="text-caption text-ink-muted">
+                {done} of {g.rows.length} entered
+              </span>
+            </button>
+            {!isFolded && (
+              <ul className="divide-y divide-border">
+                {g.rows.map(({ row, idx }) => {
+                  const key = rowKey(row);
+                  const flag = liveFlag(row);
+                  const showNote = row.notes.trim() !== "" || noteOpen.has(key);
+                  return (
+                    <li key={`${key}-${idx}`} className="grid items-start gap-x-4 gap-y-1 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
+                      <div>
+                        <p className="font-medium text-ink">{row.parameterName}</p>
+                        <p className="font-mono text-caption text-ink-muted">{row.referenceRange ? `Normal ${row.referenceRange}` : "No range set"}</p>
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            data-result
+                            aria-label={`${row.parameterName} value`}
+                            value={row.value}
+                            onChange={(e) => handleChange(idx, "value", e.target.value)}
+                            onKeyDown={(e) => {
+                              // Enter goes to the next result box instead of submitting.
+                              if (e.key !== "Enter") return;
+                              e.preventDefault();
+                              const boxes = Array.from(e.currentTarget.form?.querySelectorAll<HTMLInputElement>("input[data-result]") ?? []);
+                              boxes[boxes.indexOf(e.currentTarget) + 1]?.focus();
+                            }}
+                            placeholder="Result"
+                            className={`h-10 w-36 rounded-sm bg-surface px-3 font-mono text-body text-ink focus:outline-none ${
+                              flag?.tone === "critical" ? "border-2 border-critical" : flag?.tone === "warning" ? "border-2 border-warning" : "border border-border-strong focus:border-primary"
+                            }`}
+                          />
+                          {row.unit && <span className="whitespace-nowrap font-mono text-caption text-ink-muted">{row.unit}</span>}
+                          {flag && <StatusPill tone={flag.tone}>{flag.label}</StatusPill>}
+                        </div>
+                        {fromReport.has(key) && <span className="mt-1 block text-caption font-medium text-primary">From the report: check it</span>}
+                      </div>
+                      {showNote ? (
+                        <input
+                          type="text"
+                          aria-label={`${row.parameterName} notes`}
+                          value={row.notes}
+                          onChange={(e) => handleChange(idx, "notes", e.target.value)}
+                          placeholder="Note"
+                          className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-body text-ink focus:border-primary focus:outline-none"
+                        />
+                      ) : (
+                        <button type="button" onClick={() => setNoteOpen((prev) => toggle(prev, key))} className="h-10 text-left text-label font-medium text-primary underline-offset-2 hover:underline" aria-label={`Add a note to ${row.parameterName}`}>
+                          Add note
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+      </div>
 
       <div className="sticky bottom-0 -mx-1 flex items-center justify-end gap-3 border-t border-border bg-surface px-1 py-3">
         <span className="mr-auto text-label text-ink-muted">{filledCount} of {rows.length} results entered</span>
@@ -232,7 +301,7 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
           Cancel
         </Button>
         <Button variant="primary" type="submit" disabled={isSubmitting || !changed}>
-          {isSubmitting ? "Saving…" : filledCount < rows.length ? `Save ${filledCount} of ${rows.length} results` : "Save results"}
+          {isSubmitting ? "Saving…" : "Save results"}
         </Button>
       </div>
     </form>

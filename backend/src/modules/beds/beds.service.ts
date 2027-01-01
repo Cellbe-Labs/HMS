@@ -366,20 +366,32 @@ export const bedsService = {
       );
     }
 
-    // Only from the status the user saw: if IPD took the bed meanwhile, nothing changes.
-    const changed = await repo.conditionalUpdateBedStatus(ctx.user.branchId, id, bed.status, input.status, prisma, input.notes);
-    if (changed === 0) {
-      throw conflict('This bed changed while you were looking at it (it may have just been assigned). Reload the board and try again.');
-    }
-    const updated = await repo.findBedById(ctx.user.branchId, id);
-    if (!updated) throw notFound('Bed');
+    const updated = await prisma.$transaction(async (tx) => {
+      // A bed held for a planned admission: changing it by hand ends that hold first, so the
+      // reservation does not stay "held" on a bed that is free for someone else.
+      const held = bed.status === 'RESERVED' ? await repo.findHeldForBed(ctx.user.branchId, id, tx) : null;
+      if (held) await closeHeld(ctx, held, { status: 'RELEASED', releaseReason: 'Bed changed on the board' }, new Date(), tx);
 
-    await auditService.record(ctx, {
-      action: 'update',
-      entity: 'bed',
-      entityId: bed.id,
-      summary: `Updated bed ${bed.code} status from ${bed.status} to ${input.status}`,
-      changes: { status: { from: bed.status, to: input.status } },
+      // Only from the status the user saw: if IPD took the bed meanwhile, nothing changes.
+      const from = held ? 'FREE' : bed.status;
+      const changed = await repo.conditionalUpdateBedStatus(ctx.user.branchId, id, from, input.status, tx, input.notes);
+      if (changed === 0) {
+        throw conflict('This bed changed while you were looking at it (it may have just been assigned). Reload the board and try again.');
+      }
+      const row = await repo.findBedById(ctx.user.branchId, id, tx);
+      if (!row) throw notFound('Bed');
+      await auditService.record(
+        ctx,
+        {
+          action: 'update',
+          entity: 'bed',
+          entityId: bed.id,
+          summary: `Updated bed ${bed.code} status from ${bed.status} to ${input.status}`,
+          changes: { status: { from: bed.status, to: input.status } },
+        },
+        tx,
+      );
+      return row;
     });
 
     return {
