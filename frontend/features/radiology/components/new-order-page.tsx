@@ -15,6 +15,7 @@ import { Field, Input, Select, Textarea } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { formatMoney } from "@/shared/lib/format";
+import { returnToFromLocation } from "@/shared/lib/return-to";
 import { toast } from "@/shared/lib/toast";
 import { useCreateRadiologyOrder } from "../hooks/use-radiology";
 import { orderSchema, orderToBody, type OrderFormInput, type OrderFormValues } from "../schemas/radiology-schemas";
@@ -50,7 +51,7 @@ function OrderForm({ patient, onChangePatient }: { patient: PickedPatient; onCha
     create.mutate(orderToBody(values, patient.id), {
       onSuccess: (order) => {
         toast(`Imaging ordered: ${order.accessionNumber}`);
-        router.push(`/radiology/orders/${order.id}`);
+        router.push(returnToFromLocation(`/radiology/orders/${order.id}`));
       },
       onError: (error) => setFormError(applyApiErrors(error, setError, ["serviceId", "bodyPart", "clinicalNotes"])),
     });

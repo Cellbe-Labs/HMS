@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Plus, RefreshCw, UserCheck, Users } from 'lucide-react';
+import { useMyStaffProfile } from '@/features/staff';
 import { Alert } from '@/shared/components/alert';
 import { Button, buttonClass } from '@/shared/components/button';
 import { DataTable, type Column } from '@/shared/components/data-table';
@@ -25,13 +26,20 @@ export function AdmissionListPage() {
   const PAGE_SIZE = 25;
   const canAdmit = usePermission('ipd.admit');
 
+  // A doctor starts on their own patients; "All patients" is their choice.
+  const mine = useMyStaffProfile();
+  const myDoctorId = mine.data?.staffType === 'DOCTOR' ? mine.data.id : '';
+  const [scope, setScope] = useState<'MINE' | 'ALL'>('MINE');
+  const doctorId = scope === 'MINE' ? myDoctorId : '';
+
   const term = useDebouncedValue(search.trim());
   const { admissions, total, busy, loading, error, refresh } = useAdmissions({
     status: statusFilter === 'ALL' ? undefined : statusFilter,
+    doctorId: doctorId || undefined,
     search: term || undefined,
     page,
     pageSize: PAGE_SIZE,
-  });
+  }, { enabled: !mine.isPending });
   // The counts are for the whole hospital, whatever the list below is filtered to: one row
   // each is enough, the total comes with it.
   const { summary, loading: summaryLoading } = useAdmissionsSummary();
@@ -141,6 +149,25 @@ export function AdmissionListPage() {
               setPage(1);
             }}
           />
+
+          {myDoctorId && (
+            <div role="group" aria-label="Whose patients" className="flex rounded-md border border-border p-1">
+              {(['MINE', 'ALL'] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={scope === s}
+                  onClick={() => {
+                    setScope(s);
+                    setPage(1);
+                  }}
+                  className={`rounded px-3 py-1 text-xs font-medium transition-colors ${scope === s ? 'bg-primary text-on-primary' : 'text-ink-muted hover:text-ink'}`}
+                >
+                  {s === 'MINE' ? 'My patients' : 'All patients'}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex rounded-md border border-border p-1">
             {(['ADMITTED', 'DISCHARGED', 'ALL'] as const).map((s) => (

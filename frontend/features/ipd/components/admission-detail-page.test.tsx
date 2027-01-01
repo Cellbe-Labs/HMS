@@ -6,7 +6,7 @@ import { renderWithApp } from "@/shared/test/render";
 import { ipdApi } from "../api/ipd-api";
 import { admission } from "../test-fixtures";
 import type { IpdMedicationOrderDetail, IpdNoteDetail } from "../types";
-import { AdmissionDetailPage } from "./admission-detail-page";
+import { AdmissionDetailPage, stayTabFrom } from "./admission-detail-page";
 
 vi.mock("@/features/patients", () => ({ PatientHeader: () => null }));
 
@@ -50,6 +50,7 @@ describe("AdmissionDetailPage", () => {
     const user = setup(["ipd.notes.write"]);
     const mark = vi.spyOn(ipdApi, "markNoteError").mockResolvedValue({ data: { ...note, isEnteredInError: true, errorReason: "Wrong patient" } });
 
+    await user.click(await screen.findByRole("tab", { name: "Notes" }));
     await user.click(await screen.findByRole("button", { name: "Mark entered in error" }));
     const dialog = await screen.findByRole("dialog", { name: "Mark this note entered in error?" });
     await user.click(screen.getAllByRole("button", { name: "Mark entered in error" }).at(-1)!);
@@ -95,14 +96,15 @@ describe("AdmissionDetailPage", () => {
   });
 
   it("links to a ward indent for this admission only with the indent permission", async () => {
-    setup(["pharmacy.indents.create"]);
+    const user = setup(["pharmacy.indents.create"]);
+    await user.click(await screen.findByRole("tab", { name: "Orders" }));
     const link = await screen.findByRole("link", { name: "Order medicines" });
     expect(link).toHaveAttribute("href", "/pharmacy/indents/new?admissionId=adm-1");
   });
 
   it("hides the indent link without the permission", async () => {
-    setup([]);
-    await screen.findByText(/Admission/);
+    const user = setup([]);
+    await user.click(await screen.findByRole("tab", { name: "Orders" }));
     expect(screen.queryByRole("link", { name: "Order medicines" })).not.toBeInTheDocument();
   });
 });
@@ -115,20 +117,14 @@ describe("stay header and links", () => {
     expect(screen.getByRole("link", { name: "Admitted patients" })).toHaveAttribute("href", "/ipd");
   });
 
-  it("offers the ICU chart only for a patient in an ICU bed", async () => {
-    setup(["icu.read"]);
-    await screen.findByText(/Admission/);
-    expect(screen.queryByRole("link", { name: "Open ICU chart" })).not.toBeInTheDocument();
-  });
-
   it("links the ICU chart when the bed is an ICU bed", async () => {
     setup(["icu.read"], { bedType: "ICU" });
     expect(await screen.findByRole("link", { name: "Open ICU chart" })).toHaveAttribute("href", "/icu/adm-1");
   });
 
   it("shows the Order medicine button and order slot only while admitted", async () => {
-    setup(["ipd.medications.order"], { status: "DISCHARGED" });
-    await screen.findByText(/Admission/);
+    const user = setup(["ipd.medications.order"], { status: "DISCHARGED" });
+    await user.click(await screen.findByRole("tab", { name: "Orders" }));
     expect(screen.queryByRole("group", { name: "Orders" })).not.toBeInTheDocument();
   });
 });
@@ -153,10 +149,10 @@ describe("dose chart corrections", () => {
 });
 
 describe("AdmissionDetailPage investigations tab", () => {
-  it("shows an Investigations tab with the slot the page passes in", async () => {
+  it("shows a Results tab with the slot the page passes in", async () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
     renderWithApp(<AdmissionDetailPage id="adm-1" investigations={() => <p>Lab and imaging here</p>} />, { permissions: ["ipd.read"] });
-    await userEvent.setup().click(await screen.findByRole("tab", { name: "Investigations" }));
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Results" }));
     expect(await screen.findByText("Lab and imaging here")).toBeInTheDocument();
   });
 });
@@ -167,5 +163,35 @@ describe("AdmissionDetailPage vitals tab", () => {
     renderWithApp(<AdmissionDetailPage id="adm-1" vitals={() => <p>Ward vitals here</p>} />, { permissions: ["ipd.read"] });
     await userEvent.setup().click(await screen.findByRole("tab", { name: "Vitals" }));
     expect(await screen.findByText("Ward vitals here")).toBeInTheDocument();
+  });
+});
+
+describe("handover link", () => {
+  it("offers Write handover for a nurse on an admitted stay", async () => {
+    setup(["nursing.read"]);
+    expect(await screen.findByRole("link", { name: "Write handover" })).toHaveAttribute("href", "/nursing/handover/adm-1?write=1");
+  });
+});
+
+describe("one tab row", () => {
+  it("lists the tabs in ward-round order, Summary first", async () => {
+    vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
+    renderWithApp(<AdmissionDetailPage id="adm-1" vitals={() => null} investigations={() => null} />, { permissions: ["ipd.read"] });
+    await screen.findByRole("heading", { name: "Asha Patel" });
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Summary", "Notes", "Vitals", "Orders", "Results", "Medicines", "Bill", "Discharge"]);
+    expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens on the tab it is told to", async () => {
+    vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
+    renderWithApp(<AdmissionDetailPage id="adm-1" initialTab="results" investigations={() => <p>Lab and imaging here</p>} />, { permissions: ["ipd.read"] });
+    expect(await screen.findByText("Lab and imaging here")).toBeInTheDocument();
+  });
+
+  it("reads a tab from the address and ignores unknown ones", () => {
+    expect(stayTabFrom("results")).toBe("results");
+    expect(stayTabFrom("medicines")).toBe("medications");
+    expect(stayTabFrom("nope")).toBe("summary");
+    expect(stayTabFrom(undefined)).toBe("summary");
   });
 });

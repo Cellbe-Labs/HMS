@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AdmissionDetailPage } from "@/features/ipd";
+import { AdmissionDetailPage, stayTabFrom } from "@/features/ipd";
 import { PatientLabTab } from "@/features/lab";
 import { VitalsTab } from "@/features/patients";
 import { PatientImagingTab } from "@/features/radiology";
@@ -9,18 +9,21 @@ import { buttonClass } from "@/shared/components/button";
 import { RequirePermission } from "@/shared/components/require-permission";
 
 // Client component: the render props below are functions, which a server page cannot pass down.
-export function StayDetail({ id }: { id: string }) {
+export function StayDetail({ id, tab, next }: { id: string; tab?: string; next?: string }) {
+  // After an order is saved the order page returns here, on the tab that shows it.
+  const back = encodeURIComponent(`/ipd/${id}?tab=results`);
   return (<AdmissionDetailPage
       id={id}
+      initialTab={stayTabFrom(tab)}
       orders={() => (
         <>
           <RequirePermission permission="lab.orders.create" fallback={null}>
-            <Link href="/lab/orders/new" className={buttonClass("secondary", "md")}>
+            <Link href={`/lab/orders/new?returnTo=${back}`} className={buttonClass("secondary", "md")}>
               Order lab tests
             </Link>
           </RequirePermission>
           <RequirePermission permission="radiology.orders.create" fallback={null}>
-            <Link href="/radiology/orders/new" className={buttonClass("secondary", "md")}>
+            <Link href={`/radiology/orders/new?returnTo=${back}`} className={buttonClass("secondary", "md")}>
               Order imaging
             </Link>
           </RequirePermission>
@@ -33,7 +36,11 @@ export function StayDetail({ id }: { id: string }) {
       )}
       vitals={(admission) => (
         <RequirePermission permission="patients.read" fallback={<p className="text-label text-ink-muted">Your role cannot see vitals.</p>}>
-          <VitalsTab patientId={admission.patientId} />
+          <VitalsTab
+            patientId={admission.patientId}
+            recordOnOpen={tab === "vitals"}
+            next={next ? { href: `/ipd/${next}?tab=vitals&next=` } : undefined}
+          />
         </RequirePermission>
       )}
       investigations={(admission) => (
@@ -41,12 +48,12 @@ export function StayDetail({ id }: { id: string }) {
           {admission.status === "ADMITTED" && (
             <div className="flex flex-wrap gap-2">
               <RequirePermission permission="lab.orders.create" fallback={null}>
-                <Link href="/lab/orders/new" className={buttonClass("secondary", "md")}>
+                <Link href={`/lab/orders/new?returnTo=${back}`} className={buttonClass("secondary", "md")}>
                   Order lab tests
                 </Link>
               </RequirePermission>
               <RequirePermission permission="radiology.orders.create" fallback={null}>
-                <Link href="/radiology/orders/new" className={buttonClass("secondary", "md")}>
+                <Link href={`/radiology/orders/new?returnTo=${back}`} className={buttonClass("secondary", "md")}>
                   Order imaging
                 </Link>
               </RequirePermission>
