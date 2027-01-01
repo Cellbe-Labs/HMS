@@ -12011,6 +12011,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ipd/admissions/{id}/bill/charges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a charge to the running bill of a stay
+         * @description Permission: billing.bills.create. Adds one service of the service master (doctor visit, nursing, procedure, medicine, test) to the running bill, at the price of the bill's tariff. Only while the stay is open and the bill is a draft (422 ADMISSION_NOT_ACTIVE, NO_RUNNING_BILL, BILL_NOT_DRAFT). Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddIpdChargeInput"];
+                };
+            };
+            responses: {
+                /** @description The running bill as it stands now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["IpdRunningBillDetail"];
+                        };
+                    };
+                };
+                /** @description INVALID_SERVICE, INVALID_QUANTITY, ADMISSION_NOT_ACTIVE, NO_RUNNING_BILL or BILL_NOT_DRAFT. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ipd/admissions/{id}/bill/finalise": {
         parameters: {
             query?: never;
@@ -36598,6 +36652,13 @@ export interface components {
             samples: components["schemas"]["LabSampleDetail"][];
             /** @description Sample types still to collect, while some tests wait for their sample. Empty when all are collected. */
             pendingSampleTypes?: string[];
+        };
+        AddIpdChargeInput: {
+            /** Format: uuid */
+            serviceId: string;
+            quantity: number;
+            /** @description Shown in the audit entry, e.g. the doctor seen. */
+            note?: string;
         };
         /** @description Give at least one of testIds or packageIds. */
         CreateLabOrderInput: {

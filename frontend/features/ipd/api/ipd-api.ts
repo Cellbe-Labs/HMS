@@ -105,6 +105,10 @@ export const ipdApi = {
     return apiRequest<{ data: IpdDischargeSummaryDetail }>(`/ipd/admissions/${id}/discharge-summary`, { method: 'POST', body, idempotencyKey });
   },
 
+  addCharge(id: string, body: { serviceId: string; quantity: number; note?: string }, idempotencyKey?: string): Promise<{ data: IpdRunningBillDetail }> {
+    return apiRequest<{ data: IpdRunningBillDetail }>(`/ipd/admissions/${id}/bill/charges`, { method: 'POST', body, idempotencyKey });
+  },
+
   finaliseBill(id: string, version: number, idempotencyKey?: string): Promise<{ data: IpdRunningBillDetail }> {
     return apiRequest<{ data: IpdRunningBillDetail }>(`/ipd/admissions/${id}/bill/finalise`, { method: 'POST', body: { version }, idempotencyKey });
   },

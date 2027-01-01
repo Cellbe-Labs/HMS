@@ -1,4 +1,5 @@
 import { auditService } from '../../audit/index.ts';
+import { staffService } from '../staff/index.ts';
 import { AppError, businessRule } from '../../common/errors.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
@@ -8,8 +9,7 @@ import { ipdRepository as repo } from './ipd.repository.ts';
 import type {
   CreateIpdDischargeSummaryInput,
   DischargeIpdAdmissionInput,
-  FinaliseIpdBillInput,
-} from './ipd.schemas.ts';
+  FinaliseIpdBillInput, AddIpdChargeInput } from './ipd.schemas.ts';
 import {
   admissionOrThrow,
   assertOpen,
@@ -170,6 +170,21 @@ export const dischargeService = {
     return { bill, appliedNow };
   },
 
+  // A doctor visit, nursing, procedure or other service of the service master, added to the running
+  // bill by the desk while the stay is open, so it is on the final bill and not forgotten at discharge.
+  async addCharge(ctx: AuthedContext, id: string, input: AddIpdChargeInput) {
+    return prisma.$transaction(async (tx) => {
+      const admission = await admissionOrThrow(ctx, id, tx);
+      assertOpen(admission, 'Adding a charge');
+      await billingService.addCharge(
+        ctx,
+        { patientId: admission.patientId, admissionId: admission.id, serviceId: input.serviceId, quantity: input.quantity, note: input.note?.trim() || `Stay ${admission.admissionNumber}`, source: 'IPD' },
+        tx,
+      );
+      return { data: await this.billView(ctx, await admissionOrThrow(ctx, id, tx), tx) };
+    });
+  },
+
   // Step two of discharge: the final bill, with the deposit applied. Needs the signed summary.
   async finaliseBill(ctx: AuthedContext, id: string, input: FinaliseIpdBillInput) {
     return prisma.$transaction(async (tx) => {
@@ -215,6 +230,10 @@ export const dischargeService = {
   ) {
     const admission = await admissionOrThrow(ctx, admissionId);
     assertOpen(admission, 'Changing the discharge summary');
+    // The summary is a doctor's sign-off: only an active doctor's login can sign it.
+    if (!(await staffService.isDoctorLogin(ctx, ctx.user.id))) {
+      throw businessRule('DOCTOR_MUST_SIGN', 'Only the treating doctor can sign the discharge summary. Ask the doctor to sign in and sign it.');
+    }
 
     return prisma.$transaction(async (tx) => {
       const summary = await repo.upsertDischargeSummary(

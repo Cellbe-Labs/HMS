@@ -129,6 +129,14 @@ export type MarkIpdDoseErrorInput = z.infer<typeof markIpdDoseErrorSchema>;
 
 export const finaliseIpdBillSchema = z.object({ version });
 
+export const addIpdChargeSchema = z.object({
+  serviceId: z.string().uuid('Choose the service'),
+  quantity: z.number().int().min(1, 'Enter a quantity of 1 or more').max(999),
+  note: z.string().trim().max(200).optional(),
+});
+
+export type AddIpdChargeInput = z.infer<typeof addIpdChargeSchema>;
+
 export type FinaliseIpdBillInput = z.infer<typeof finaliseIpdBillSchema>;
 
 export const IPD_DISCHARGE_DISPOSITIONS = ['NORMAL', 'LAMA', 'REFERRED_OUT', 'DECEASED'] as const;

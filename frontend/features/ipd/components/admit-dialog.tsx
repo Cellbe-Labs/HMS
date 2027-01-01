@@ -91,7 +91,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
 // Rendered only while open, so doctors and beds are read when the desk asks for them.
 function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId = '', initialVisitId, initialBedId = '', asPage = false }: Omit<AdmitDialogProps, 'open'>) {
   const admit = useAdmit();
-  // The admitting doctor is a login (a user id): only doctors with a login can be chosen.
+  // Any active doctor can be chosen; the server stores their login when they have one.
   const [picked, setPicked] = useState<PickedPatient | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [bedStage, setBedStage] = useState<BedPickerStage>('floor');
@@ -206,12 +206,12 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
                 htmlFor="admit-doctor"
                 required
                 error={errors.admittingDoctorId?.message}
-                hint="Only doctors with a login can be chosen."
+                hint="Any active doctor."
               >
                 <Controller
                   control={control}
                   name="admittingDoctorId"
-                  render={({ field }) => <DoctorPicker id="admit-doctor" valueKind="user" invalid={!!errors.admittingDoctorId} {...field} />}
+                  render={({ field }) => <DoctorPicker id="admit-doctor" invalid={!!errors.admittingDoctorId} {...field} />}
                 />
               </Field>
               <Field

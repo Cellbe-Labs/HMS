@@ -6,6 +6,8 @@ export { ReceiptsPage } from "./components/receipts-page";
 export { BillPrintPage } from "./components/bill-print-page";
 export { ReceiptPrintPage } from "./components/receipt-print-page";
 export { PatientReceipts } from "./components/patient-receipts";
+export { ServicePicker } from "./components/bill-editor";
+export type { BillLineInput } from "./schemas/billing-schemas";
 export { PaymentDialog, type PaymentTarget } from "./components/payment-dialog";
 export { PatientBillingTab, PatientServicesTab } from "./components/patient-billing-tabs";
 export type { BillSummary, BillDetail, Payment, PatientAccount } from "./types";

@@ -2,6 +2,7 @@ import { authed } from '../../common/request-context.ts';
 import { validate } from '../../common/validate.ts';
 import { ipdService } from './ipd.service.ts';
 import {
+  addIpdChargeSchema,
   admissionEstimateQuery,
   createIpdAdmissionSchema,
   createIpdDischargeSummarySchema,
@@ -77,6 +78,10 @@ export const ipdController = {
 
   getRunningBill: validate({ params: idParams }, async (req, res) => {
     res.json(await ipdService.getRunningBill(authed(req.ctx), req.valid.params.id));
+  }),
+
+  addCharge: validate({ params: idParams, body: addIpdChargeSchema }, async (req, res) => {
+    res.json(await ipdService.addCharge(authed(req.ctx), req.valid.params.id, req.valid.body));
   }),
 
   finaliseBill: validate({ params: idParams, body: finaliseIpdBillSchema }, async (req, res) => {

@@ -40,11 +40,12 @@ export function useAdmissions(filter?: {
   search?: string;
   page?: number;
   pageSize?: number;
-}) {
+}, options?: { enabled?: boolean }) {
   const query = useQuery({
     queryKey: ipdKeys.list(filter),
     queryFn: () => ipdApi.listAdmissions(filter),
     placeholderData: keepPreviousData,
+    enabled: options?.enabled ?? true,
   });
 
   return {
@@ -183,6 +184,10 @@ export function useMarkDoseError(id: string) {
 
 export function useSaveDischargeSummary(id: string) {
   return useAdmissionMutation(id, (body: CreateIpdDischargeSummaryInput, key) => ipdApi.saveDischargeSummary(id, body, key));
+}
+
+export function useAddStayCharge(id: string) {
+  return useAdmissionMutation(id, (body: { serviceId: string; quantity: number; note?: string }, key) => ipdApi.addCharge(id, body, key));
 }
 
 export function useFinaliseStayBill(id: string) {

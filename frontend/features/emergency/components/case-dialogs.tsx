@@ -283,7 +283,7 @@ export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open
           <Controller
             control={control}
             name="admittingDoctorId"
-            render={({ field }) => <DoctorPicker id="er-doctor" valueKind="user" invalid={!!errors.admittingDoctorId} {...field} />}
+            render={({ field }) => <DoctorPicker id="er-doctor" invalid={!!errors.admittingDoctorId} {...field} />}
           />
         </Field>
         <div className="sm:col-span-2">

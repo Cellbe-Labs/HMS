@@ -14,6 +14,14 @@ vi.mock('../auth/index.ts', () => ({
   usersService: { names: vi.fn(async () => new Map([['doc-1', 'Dr. Rao']])) },
 }));
 
+vi.mock('../staff/index.ts', () => ({
+  staffService: {
+    isDoctorLogin: vi.fn(async () => true),
+    activeDoctor: vi.fn(async () => null),
+    names: vi.fn(async () => new Map()),
+  },
+}));
+
 import { auditService } from '../../audit/index.ts';
 import { publish } from '../../common/events.ts';
 import { bedsService } from '../beds/index.ts';
@@ -23,6 +31,7 @@ import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { ipdRepository as repo } from './ipd.repository.ts';
 import { ipdService } from './ipd.service.ts';
+import { staffService } from '../staff/index.ts';
 
 const ctx = makeCtx(['ipd.read', 'ipd.admit', 'ipd.discharge.clear']);
 
@@ -762,6 +771,15 @@ describe('discharge', () => {
 
     expect(billingService.finaliseRunningBill).not.toHaveBeenCalled();
     expect(bedsService.release).toHaveBeenCalled();
+  });
+
+  it('lets only a doctor sign the discharge summary', async () => {
+    vi.mocked(repo.findAdmissionById).mockResolvedValueOnce(admission());
+    vi.mocked(staffService.isDoctorLogin).mockResolvedValueOnce(false);
+    await expect(
+      ipdService.saveDischargeSummary(ctx, 'adm-1', { finalDiagnosis: 'a', treatmentGiven: 'b', conditionAtDischarge: 'c' }),
+    ).rejects.toMatchObject({ code: 'DOCTOR_MUST_SIGN' });
+    expect(repo.upsertDischargeSummary).not.toHaveBeenCalled();
   });
 
   it('does not change the summary after discharge', async () => {

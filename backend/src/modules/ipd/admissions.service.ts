@@ -3,7 +3,6 @@ import { businessRule, conflict } from '../../common/errors.ts';
 import { publish } from '../../common/events.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { prisma, type Db } from '../../database/client.ts';
-import { usersService } from '../auth/index.ts';
 import { bedsService } from '../beds/index.ts';
 import { billingService } from '../billing/index.ts';
 import { patientsService } from '../patients/index.ts';
@@ -22,6 +21,8 @@ import type {
 import {
   admissionOrThrow,
   assertOpen,
+  namesOfDoctors,
+  resolveAdmittingDoctor,
   rupees,
   scope,
   stamp,
@@ -70,6 +71,7 @@ export const admissionsService = {
           'PATIENT_DECEASED',
           `${patient.fullName} (${patient.mrn}) is recorded as deceased and cannot be admitted.`,
         );
+      const doctor = await resolveAdmittingDoctor(ctx, input.admittingDoctorId, tx);
       const admissionNumber = await settingsService.nextId(ctx, 'ipd_admission', tx);
 
       // The running bill: one open draft per admission. Room charges are added when it is finalised.
@@ -85,7 +87,7 @@ export const admissionsService = {
           ...stamp(ctx),
           admissionNumber,
           patientId: patient.id,
-          admittingDoctorId: input.admittingDoctorId,
+          admittingDoctorId: doctor.id,
           departmentId: input.departmentId ?? null,
           source: input.source ?? 'DIRECT',
           sourceVisitId: input.sourceVisitId ?? null,
@@ -151,7 +153,8 @@ export const admissionsService = {
           patientId: patient.id,
           wardId: bed?.wardId ?? '',
           bedId: input.bedId,
-          admittingDoctorId: input.admittingDoctorId,
+          // Only a login can be notified.
+          admittingDoctorId: doctor.login ? doctor.id : null,
           branchId: ctx.user.branchId,
           hospitalId: ctx.user.hospitalId,
         },
@@ -202,7 +205,7 @@ export const admissionsService = {
       bedsService
         .bedsBriefs(ctx.user.branchId, [admission.bedId])
         .then((m) => m.get(admission.bedId)),
-      usersService.names(ctx, [admission.admittingDoctorId]),
+      namesOfDoctors(ctx, [admission.admittingDoctorId]),
     ]);
     return {
       admissionId: admission.id,
@@ -235,7 +238,7 @@ export const admissionsService = {
   async detail(ctx: AuthedContext, admission: Admission) {
     const [patientMap, doctorNames, bedMap, departmentNames] = await Promise.all([
       patientsService.briefs(ctx, [admission.patientId]),
-      usersService.names(ctx, [admission.admittingDoctorId]),
+      namesOfDoctors(ctx, [admission.admittingDoctorId]),
       bedsService.bedsBriefs(ctx.user.branchId, [admission.bedId]),
       admission.departmentId
         ? settingsService.departmentNames(ctx, [admission.departmentId])
@@ -321,7 +324,7 @@ export const admissionsService = {
         ctx,
         data.map((a) => a.patientId),
       ),
-      usersService.names(
+      namesOfDoctors(
         ctx,
         data.map((a) => a.admittingDoctorId),
       ),
