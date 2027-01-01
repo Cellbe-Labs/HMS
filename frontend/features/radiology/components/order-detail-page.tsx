@@ -22,6 +22,7 @@ import { ApiError } from "@/shared/lib/api-client";
 import { formatDateTime } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
+import { OrderFilesCard } from "./order-files-card";
 import { useRadiologyAction, useRadiologyOrder } from "../hooks/use-radiology";
 import {
   addendumSchema,
@@ -388,6 +389,8 @@ function OrderView({ order }: { order: RadiologyOrder }) {
           )}
         </Card>
       )}
+
+      <OrderFilesCard orderId={order.id} canUpload={canWork && order.status !== "CANCELLED"} />
 
       {dialog === "schedule" && <ScheduleDialog order={order} onClose={() => setDialog(null)} />}
       {dialog === "cancel" && <CancelDialog order={order} onClose={() => setDialog(null)} />}

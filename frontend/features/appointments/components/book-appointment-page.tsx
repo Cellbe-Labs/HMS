@@ -261,6 +261,8 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
   const [picked, setPicked] = useState<PickedPatient | null>(null);
   const [entry, setEntry] = useState<"record" | "phone">("record");
   const [caller, setCaller] = useState<Guest | null>(null);
+  const canOverride = usePermission("appointments.session.manage");
+  const [afterHoursReason, setAfterHoursReason] = useState("");
   const fromRecord = usePatient(patientId ?? "");
   const who: Who | null = patientId ?? picked?.id ?? caller;
   const guest = caller !== null && !patientId && !picked;
@@ -296,7 +298,10 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
   const walkIn = kind === "WALK_IN" && !guest;
   const chosen = doctors.data?.find((d) => d.id === doctorId);
   const { hospital } = useSessionInfo();
-  const blocked = chosen ? (unavailable(chosen) ?? (walkIn && opdOver(chosen, hospital.timezone) ? "OPD is over for today" : null)) : null;
+  const opdIsOver = !!chosen && walkIn && !unavailable(chosen) && opdOver(chosen, hospital.timezone);
+  // A supervisor may add a walk-in after OPD hours by giving a reason; everyone else is blocked.
+  const overriding = opdIsOver && canOverride && afterHoursReason.trim() !== "";
+  const blocked = chosen ? (unavailable(chosen) ?? (opdIsOver && !overriding ? "OPD is over for today" : null)) : null;
   const canSeeFees = usePermission("staff.read");
   const staff = useStaffMember(canSeeFees ? doctorId : "");
   const feeFor = (t: VisitType) => staff.data?.fees.find((f) => f.visitType === t)?.feeMinor;
@@ -314,7 +319,7 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
   const submit = handleSubmit((values) => {
     if (!who) return setFormError("Choose the patient first.");
     setFormError(null);
-    book.mutate(bookingToBody(values, who), {
+    book.mutate({ ...bookingToBody(values, who), ...(overriding ? { afterHoursReason: afterHoursReason.trim() } : {}) }, {
       onSuccess: (a) => {
         toast(a.kind === "WALK_IN" ? `Token ${a.tokenNumber} with ${a.doctor.name}` : `Booked ${formatDay(a.date)} at ${a.time}, token ${a.tokenNumber}`);
         // Booked anyway; the desk still needs to tell the patient.
@@ -398,6 +403,11 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
             />
           )}
           {errors.doctorId && <p className="text-label text-critical">{errors.doctorId.message}</p>}
+          {chosen && opdIsOver && canOverride && (
+            <Field label="Reason to add after OPD hours (supervisor)" htmlFor="after-hours-reason" hint="Only a supervisor can do this. The reason is kept in the audit log.">
+              <Input id="after-hours-reason" value={afterHoursReason} onChange={(e) => setAfterHoursReason(e.target.value)} />
+            </Field>
+          )}
           {chosen && blocked && (
             <Alert tone="warning" title={`${chosen.fullName}: ${blocked.toLowerCase()}`}>
               Choose another day below to book a future visit with them.

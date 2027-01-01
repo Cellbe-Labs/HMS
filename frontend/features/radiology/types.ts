@@ -100,3 +100,13 @@ export interface RadiologyOrdersQuery {
   modality?: Modality;
   patientId?: string;
 }
+
+// An image or film file kept with an order (PDF, JPEG or PNG).
+export interface RadiologyOrderFile {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  uploadedBy: { id: string; name: string } | null;
+}

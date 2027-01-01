@@ -22,6 +22,7 @@ import {
   useAdmissionBill,
   useDischarge,
   useFinaliseStayBill,
+  useAdmissionMedications,
   useSaveDischargeSummary,
 } from '../hooks/use-ipd';
 import {
@@ -47,6 +48,8 @@ type Summary = NonNullable<IpdAdmissionDetail['dischargeSummary']>;
 
 function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
   const save = useSaveDischargeSummary(admission.id);
+  const { medications } = useAdmissionMedications(admission.id);
+  const running = medications.filter((m) => !m.isStopped);
   const [formError, setFormError] = useState<string | null>(null);
   const signed = admission.dischargeSummary;
   const {
@@ -144,6 +147,25 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
         htmlFor="discharge-medicines"
         error={errors.medicinesAdvice?.message}
       >
+        {running.length > 0 && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-caption text-ink-muted">{running.length} medicine{running.length === 1 ? '' : 's'} still running on this stay.</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setValue(
+                  'medicinesAdvice',
+                  running.map((m) => `${m.medicine} ${m.dose}, ${m.route}, ${m.frequency}${m.instructions ? ` (${m.instructions})` : ''}`).join('\n'),
+                  { shouldDirty: true },
+                )
+              }
+            >
+              Fill from this stay
+            </Button>
+          </div>
+        )}
         <textarea
           id="discharge-medicines"
           rows={2}
@@ -156,7 +178,7 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
         htmlFor="discharge-followup"
         error={errors.followUpAdvice?.message}
       >
-        <Input id="discharge-followup" {...register('followUpAdvice')} />
+        <Input id="discharge-followup" placeholder="For example: review in OPD after 7 days" {...register('followUpAdvice')} />
       </Field>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SignedBy summary={signed} />
@@ -220,7 +242,10 @@ function Clearance({
   const canSeeBill = usePermission('billing.read');
   const [formError, setFormError] = useState<string | null>(null);
   const [serverDue, setServerDue] = useState<number | null>(null);
-  const balanceDue = Math.max(bill.balanceDueMinor, serverDue ?? 0);
+  // The API's figure from a refused discharge can be more than the screen showed. It is kept only
+  // until the bill is read again, so a balance paid at billing stops showing as unpaid.
+  const [serverDueFor, setServerDueFor] = useState<number | null>(null);
+  const balanceDue = Math.max(bill.balanceDueMinor, serverDueFor === bill.balanceDueMinor ? (serverDue ?? 0) : 0);
   const signed = Boolean(admission.dischargeSummary);
   const billFinal = bill.billStatus === 'FINAL';
   const {
@@ -264,7 +289,10 @@ function Clearance({
         onSuccess: () => toast('Patient discharged. The bed is now being cleaned.'),
         onError: (error) => {
           const due = unpaidFrom(error);
-          if (due !== null) setServerDue(due);
+          if (due !== null) {
+            setServerDue(due);
+            setServerDueFor(bill.balanceDueMinor);
+          }
           setFormError(
             applyApiErrors(error, setError, ['unpaidReason', 'referralTo', 'dispositionNote']),
           );

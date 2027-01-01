@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { PatientHeader } from '@/features/patients';
 import { BedPicker } from '@/features/beds';
@@ -33,7 +33,7 @@ import { ReasonDialog } from './reason-dialog';
 import { StayBillPanel } from './stay-bill-panel';
 import { DatePicker } from "@/shared/components/date-picker";
 
-type Tab = 'notes' | 'medications' | 'bill' | 'discharge';
+type Tab = 'notes' | 'medications' | 'vitals' | 'investigations' | 'bill' | 'discharge';
 
 const textareaClass = 'w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-body text-ink';
 
@@ -533,7 +533,7 @@ function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail;
 }
 
 // One stay: the patient banner, where they are, and tabs for notes, medicines, bill and discharge.
-export function AdmissionDetailPage({ id }: { id: string }) {
+export function AdmissionDetailPage({ id, investigations, vitals }: { id: string; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
   const [tab, setTab] = useState<Tab>('notes');
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
@@ -612,6 +612,8 @@ export function AdmissionDetailPage({ id }: { id: string }) {
         tabs={[
           { key: 'notes', label: 'Notes', content: <NotesTab admission={admission} /> },
           { key: 'medications', label: 'Medicines', content: <MedicationsTab admission={admission} /> },
+          ...(vitals ? [{ key: 'vitals' as const, label: 'Vitals', content: vitals(admission) }] : []),
+          ...(investigations ? [{ key: 'investigations' as const, label: 'Investigations', content: investigations(admission) }] : []),
           { key: 'bill', label: 'Bill', content: <StayBillPanel admissionId={admission.id} /> },
           { key: 'discharge', label: 'Discharge', content: <DischargePanel admission={admission} /> },
         ]}

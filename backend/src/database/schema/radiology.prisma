@@ -160,3 +160,24 @@ model RadiologyAddendum {
   @@map("radiology_addendum")
   @@schema("radiology")
 }
+
+// An image or film file attached to an imaging order (PDF, JPEG or PNG), kept by storage key.
+model RadiologyOrderFile {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  hospitalId String    @map("hospital_id") @db.Uuid
+  branchId   String    @map("branch_id") @db.Uuid
+  orderId    String    @map("order_id") @db.Uuid
+  fileKey    String    @map("file_key")
+  fileName   String    @map("file_name")
+  mimeType   String    @map("mime_type")
+  sizeBytes  Int       @map("size_bytes")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedBy  String?   @map("updated_by") @db.Uuid
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([branchId, orderId])
+  @@map("radiology_order_file")
+  @@schema("radiology")
+}

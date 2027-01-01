@@ -370,3 +370,11 @@ describe('settingsService.createDepartment', () => {
     });
   });
 });
+
+describe('settingsService.createDepartment with the pg adapter', () => {
+  it('names the code field from the index name the adapter reports', async () => {
+    const clash = Object.assign(new Error('dup'), { code: 'P2002', meta: { driverAdapterError: { cause: { constraint: { index: 'settings_department_branch_id_code_key' } } } } });
+    vi.mocked(repo.createDepartment).mockRejectedValueOnce(clash);
+    await expect(settingsService.createDepartment(ctx, { code: 'ADMN', name: 'Admin', kind: 'SUPPORT' } as never)).rejects.toMatchObject({ details: [{ path: 'code' }] });
+  });
+});

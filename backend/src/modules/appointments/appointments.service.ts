@@ -519,8 +519,14 @@ export const appointmentsService = {
       if (input.kind === 'WALK_IN' && doctor.onLeave) throw businessRule('DOCTOR_ON_LEAVE', `${doctor.fullName} is on leave today.`);
       await assertSessionOpen(ctx, doctor.id, input.date, doctor.fullName, tx);
       // A walk-in joins today's queue, so it needs OPD time left: after the last session ends (hospital time) it is over.
-      if (input.kind === 'WALK_IN' && doctor.sessions.length > 0 && localParts(timezone, new Date()).time >= clock(Math.max(...doctor.sessions.map((s) => s.endMinute)))) {
-        throw businessRule('OPD_OVER', `${doctor.fullName}'s OPD is over for today. Book a time on another day.`);
+      // A supervisor (who can run any doctor's OPD) may still add one, with a written reason.
+      const opdIsOver = input.kind === 'WALK_IN' && doctor.sessions.length > 0 && localParts(timezone, new Date()).time >= clock(Math.max(...doctor.sessions.map((s) => s.endMinute)));
+      if (opdIsOver) {
+        if (input.afterHoursReason) {
+          if (!ctx.user.permissions.has('appointments.session.manage')) throw forbidden('Only a supervisor can add a patient after OPD hours.');
+        } else {
+          throw businessRule('OPD_OVER', `${doctor.fullName}'s OPD is over for today. Book a time on another day, or ask a supervisor to add the patient after hours.`);
+        }
       }
       // Overbooking cap (decision 0025): walk-ins per doctor per day, when the hospital sets one.
       if (input.kind === 'WALK_IN' && env.OPD_WALK_IN_LIMIT > 0 && (await repo.walkInCount(doctor.id, input.date, tx)) >= env.OPD_WALK_IN_LIMIT) {
@@ -572,7 +578,7 @@ export const appointmentsService = {
           patientId: patient?.id,
           summary:
             input.kind === 'WALK_IN'
-              ? `Added ${who} as walk-in, token ${tokenNumber}, for ${doctor.fullName}`
+              ? `Added ${who} as walk-in, token ${tokenNumber}, for ${doctor.fullName}${opdIsOver ? `, after OPD hours: ${input.afterHoursReason}` : ''}`
               : `Booked ${who} with ${doctor.fullName} on ${input.date} at ${input.time}, token ${tokenNumber}`,
         },
         tx,

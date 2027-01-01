@@ -8048,6 +8048,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/radiology/orders/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The image or film files kept with an imaging order
+         * @description Permission: radiology.read. Oldest first. Only names and sizes; open one with GET /radiology/orders/{id}/files/{fileId}.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RadiologyOrderFile"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /**
+         * Keep an image or film file (PDF, JPEG or PNG) with the order
+         * @description Permission: radiology.reports.write or radiology.orders.create. multipart/form-data, field file. The type is checked from the
+         *     contents (422 UNSUPPORTED_FILE_TYPE); 413 FILE_TOO_LARGE above the upload limit; 422 FILE_REQUIRED without a file; 409 for a
+         *     cancelled order. An order can hold several files; none is replaced or deleted. Audited. Returns the order's files.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Kept */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RadiologyOrderFile"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                413: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/radiology/orders/{id}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Open an image or film file
+         * @description Permission: radiology.read. Audited as a read of the patient record. Sent with Cache-Control: private, no-store. 404 when it does not exist.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description true to download instead of viewing in the browser */
+                    download?: "true" | "false";
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                    fileId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                        "image/jpeg": string;
+                        "image/png": string;
+                    };
+                };
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lab/orders/{id}/reports": {
         parameters: {
             query?: never;
@@ -11443,6 +11584,52 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: components["schemas"]["IpdAdmissionsSummaryResponse"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ipd/admissions/open-for-patient": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Is this patient admitted now (for lab and imaging order forms)
+         * @description Permission: ipd.read, lab.orders.create or radiology.orders.create. Answers only whether the patient has an open stay, so an order form can default to Admitted and charge the running bill. No clinical detail. Not audited as a read of the record.
+         */
+        get: {
+            parameters: {
+                query: {
+                    patientId: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                admitted: boolean;
+                                admissionNumber?: string | null;
+                            };
                         };
                     };
                 };
@@ -35978,6 +36165,8 @@ export interface components {
              * @default true
              */
             notifyPatient: boolean;
+            /** @description Supervisor override (appointments.session.manage, else 403): adds a walk-in after the doctor's OPD hours, with this reason, kept in the audit log. */
+            afterHoursReason?: string;
         };
         /**
          * @description How the booking came in. Walk-ins are always WALK_IN.
@@ -36620,6 +36809,20 @@ export interface components {
             packageName?: string | null;
             outsource?: components["schemas"]["LabOutsourceDetail"] | null;
             results: components["schemas"]["LabResultDetail"][];
+        };
+        RadiologyOrderFile: {
+            /** Format: uuid */
+            id: string;
+            fileName: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+            uploadedBy: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
         };
         LabOrderReport: {
             /** Format: uuid */

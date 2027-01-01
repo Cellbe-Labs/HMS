@@ -125,3 +125,21 @@ describe("dose chart corrections", () => {
     expect(mark).toHaveBeenCalledWith("adm-1", "ord-1", "dose-1", { reason: "Wrong patient" }, expect.any(String));
   });
 });
+
+describe("AdmissionDetailPage investigations tab", () => {
+  it("shows an Investigations tab with the slot the page passes in", async () => {
+    vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
+    renderWithApp(<AdmissionDetailPage id="adm-1" investigations={() => <p>Lab and imaging here</p>} />, { permissions: ["ipd.read"] });
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Investigations" }));
+    expect(await screen.findByText("Lab and imaging here")).toBeInTheDocument();
+  });
+});
+
+describe("AdmissionDetailPage vitals tab", () => {
+  it("shows a Vitals tab with the slot the page passes in", async () => {
+    vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
+    renderWithApp(<AdmissionDetailPage id="adm-1" vitals={() => <p>Ward vitals here</p>} />, { permissions: ["ipd.read"] });
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Vitals" }));
+    expect(await screen.findByText("Ward vitals here")).toBeInTheDocument();
+  });
+});

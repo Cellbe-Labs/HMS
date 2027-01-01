@@ -46,6 +46,8 @@ export type BookingFormInput = z.input<typeof bookingSchema>;
 export type BookingFormValues = z.output<typeof bookingSchema>;
 
 export interface BookingBody {
+  // A supervisor adding a walk-in after OPD hours says why.
+  afterHoursReason?: string;
   // A registered patient, or (phone booking) the caller's name and phone.
   patientId?: string;
   guestName?: string;

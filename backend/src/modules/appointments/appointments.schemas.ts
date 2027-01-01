@@ -55,6 +55,8 @@ export const createAppointmentBody = z
     videoLink: videoLink,
     // Queue an SMS confirmation to the patient's phone.
     notifyPatient: z.boolean().default(true),
+    // A supervisor adding a walk-in after OPD hours says why; it is kept in the audit log.
+    afterHoursReason: z.string().trim().min(1).max(300).optional(),
   })
   .superRefine((input, ctx) => {
     if (!input.patientId && !(input.guestName && input.guestPhone)) {

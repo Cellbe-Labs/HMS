@@ -1,5 +1,5 @@
-import { apiRequest, type Page } from "@/shared/lib/api-client";
-import type { Modality, Priority, RadiologyOrder, RadiologyOrderSummary, RadiologyOrdersQuery } from "../types";
+import { apiRequest, apiUrl, type Page } from "@/shared/lib/api-client";
+import type { Modality, Priority, RadiologyOrder, RadiologyOrderFile, RadiologyOrderSummary, RadiologyOrdersQuery } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 
@@ -26,5 +26,12 @@ export const radiologyApi = {
   cancel: (id: string, body: { version: number; reason: string }) => post(id, "cancel", body),
   saveReport: (id: string, body: { version: number; findings: string; impression: string; critical: boolean }) => post(id, "report", body),
   verify: (id: string, body: { version: number }) => post(id, "verify", body),
+  listFiles: (id: string) => apiRequest<{ data: RadiologyOrderFile[] }>(`/radiology/orders/${id}/files`).then(unwrap),
+  uploadFile: (id: string, file: File, idempotencyKey?: string) => {
+    const form = new FormData();
+    form.set("file", file);
+    return apiRequest<{ data: RadiologyOrderFile[] }>(`/radiology/orders/${id}/files`, { method: "POST", body: form, idempotencyKey }).then(unwrap);
+  },
+  fileUrl: (id: string, fileId: string) => apiUrl(`/radiology/orders/${id}/files/${fileId}`),
   addAddendum: (id: string, body: { version: number; text: string; reason: string | null }) => post(id, "addenda", body),
 };

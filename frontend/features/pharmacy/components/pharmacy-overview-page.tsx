@@ -85,7 +85,7 @@ export function PharmacyOverviewPage() {
       {o && o.expiredCount > 0 && (
         <Alert tone="critical" title={`${o.expiredCount} expired batch${o.expiredCount === 1 ? "" : "es"} still in stock`}>
           They can never be sold. Take them off the shelf so they cannot reach a patient.{" "}
-          <Link href="/pharmacy/expiry" className="font-medium underline">
+          <Link href="/pharmacy/near-expiry?view=expired" className="font-medium underline">
             See the expired batches
           </Link>
         </Alert>
@@ -115,13 +115,12 @@ export function PharmacyOverviewPage() {
           meta={o ? (o.lowStockCount === 0 ? "Everything above its reorder level" : "At or below their reorder level") : undefined}
         />
         <StatCard
-          label="Expiring"
+          label="Expired"
           icon={AlarmClock}
-          href="/pharmacy/expiry"
+          href="/pharmacy/near-expiry?view=expired"
           loading={overview.isPending}
-          // Same as the expiry report's 30-day window: expired batches count too.
-          value={o ? <CountUp value={o.nearExpiryCount + o.expiredCount} /> : "—"}
-          meta={o ? `${o.expiredCount} expired, ${o.nearExpiryCount} within 30 days` : undefined}
+          value={o ? <span className={o.expiredCount > 0 ? "text-critical" : undefined}><CountUp value={o.expiredCount} /></span> : "—"}
+          meta={o ? `${o.expiredCount > 0 ? "Remove from shelf. " : "None in stock. "}${o.nearExpiryCount} more expire within 30 days` : undefined}
         />
       </section>
       <Card title="Need to order" description="Medicines at or below their reorder level.">

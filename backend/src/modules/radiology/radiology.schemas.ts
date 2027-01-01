@@ -82,3 +82,6 @@ export type ReportInput = z.infer<typeof reportBody>;
 export type AddendumInput = z.infer<typeof addendumBody>;
 export type CancelInput = z.infer<typeof cancelBody>;
 export type Modality = (typeof MODALITIES)[number];
+
+export const fileParams = z.object({ id, fileId: id });
+export const openFileQuery = z.object({ download: z.enum(['true', 'false']).optional() });
