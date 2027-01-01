@@ -167,7 +167,8 @@ function statusPill(o: DietOrder) {
 }
 
 // The diet orders of one admission. `banner` is the patients feature's PatientBanner.
-export function AdmissionDietPage({ admissionId, banner }: { admissionId: string; banner?: ReactNode }) {
+// `embedded`: shown inside the stay, so the banner and header are dropped.
+export function AdmissionDietPage({ admissionId, banner, embedded }: { admissionId: string; banner?: ReactNode; embedded?: boolean }) {
   const { hospital } = useSessionInfo();
   const diet = useAdmissionDiet(admissionId);
   const canOrder = usePermission("diet.orders.manage");
@@ -180,8 +181,8 @@ export function AdmissionDietPage({ admissionId, banner }: { admissionId: string
 
   return (
     <div className="flex flex-col gap-4">
-      {banner}
-      <PageHeader backHref={`/ipd/${admissionId}`} title="Diet" description={`Admission ${admission.admissionNumber}, ${admission.wardName} bed ${admission.bedCode}`} />
+      {!embedded && banner}
+      {!embedded && <PageHeader backHref={`/ipd/${admissionId}`} title="Diet" description={`Admission ${admission.admissionNumber}, ${admission.wardName} bed ${admission.bedCode}`} />}
       {allergies.length > 0 && (
         <Alert tone="critical" title="Allergies">
           {allergies.join(", ")}

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { AdmissionDetailPage, stayTabFrom } from "@/features/ipd";
+import { AdmissionDietPage } from "@/features/diet";
 import { PatientLabTab, useLabOrders, type LabOrderSummary } from "@/features/lab";
+import { AdmissionHandoverPage, IntakeOutputPage } from "@/features/nursing";
 import { VitalsTab } from "@/features/patients";
 import { PatientImagingTab, useRadiologyOrders } from "@/features/radiology";
 import { buttonClass } from "@/shared/components/button";
@@ -32,11 +34,16 @@ function usePendingTests(admission: { patientId: string; admittedAt: string }): 
 // Client component: the render props below are functions, which a server page cannot pass down.
 export function StayDetail({ id, tab, next }: { id: string; tab?: string; next?: string }) {
   // After an order is saved the order page returns here, on the tab that shows it.
+  const canNursing = usePermission("nursing.read");
+  const canDiet = usePermission("diet.read");
   const back = encodeURIComponent(`/ipd/${id}?tab=results`);
   return (<AdmissionDetailPage
       id={id}
       usePendingTests={usePendingTests}
       initialTab={stayTabFrom(tab)}
+      handover={canNursing ? (a) => <AdmissionHandoverPage admissionId={a.id} embedded /> : undefined}
+      intake={canNursing ? (a) => <IntakeOutputPage admissionId={a.id} embedded /> : undefined}
+      diet={canDiet ? (a) => <AdmissionDietPage admissionId={a.id} embedded /> : undefined}
       orders={() => (
         <>
           <RequirePermission permission="lab.orders.create" fallback={null}>
@@ -47,11 +54,6 @@ export function StayDetail({ id, tab, next }: { id: string; tab?: string; next?:
           <RequirePermission permission="radiology.orders.create" fallback={null}>
             <Link href={`/radiology/orders/new?returnTo=${back}`} className={buttonClass("secondary", "md")}>
               Order imaging
-            </Link>
-          </RequirePermission>
-          <RequirePermission permission="diet.orders.manage" fallback={null}>
-            <Link href={`/diet/admissions/${id}`} className={buttonClass("secondary", "md")}>
-              Diet order
             </Link>
           </RequirePermission>
         </>

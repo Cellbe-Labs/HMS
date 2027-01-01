@@ -171,7 +171,8 @@ function HandoverCard({ h, onEdit }: { h: NursingHandover; onEdit: (h: NursingHa
 // sticky PatientBanner (patients feature), composed by the page so it shows before any handover.
 // `startWriting` (page reads ?write=1 from the stay's "Write handover" link) opens the form at once;
 // after saving, the nurse returns to the ward handover list.
-export function AdmissionHandoverPage({ admissionId, banner, startWriting }: { admissionId: string; banner?: ReactNode; startWriting?: boolean }) {
+// `embedded`: shown inside the stay (patient header and Back already there); Write handover stays here.
+export function AdmissionHandoverPage({ admissionId, banner, startWriting, embedded }: { admissionId: string; banner?: ReactNode; startWriting?: boolean; embedded?: boolean }) {
   const router = useRouter();
   const [page, setPage] = useState(1);
   const [writing, setWriting] = useState(startWriting ?? false);
@@ -200,19 +201,29 @@ export function AdmissionHandoverPage({ admissionId, banner, startWriting }: { a
   const first = rows[0];
   return (
     <div className="flex flex-col gap-6">
-      {banner}
-      <PageHeader
-        backHref={`/ipd/${admissionId}`}
-        title="Shift handover"
-        description={first ? `${first.wardName}, bed ${first.bedCode}` : "SBAR handover between shifts"}
-        actions={
-          canManage ? (
+      {!embedded && banner}
+      {embedded ? (
+        canManage && (
+          <div className="flex justify-end">
             <Button onClick={() => setWriting(true)}>
               <Plus size={18} aria-hidden /> Write handover
             </Button>
-          ) : undefined
-        }
-      />
+          </div>
+        )
+      ) : (
+        <PageHeader
+          backHref={`/ipd/${admissionId}`}
+          title="Shift handover"
+          description={first ? `${first.wardName}, bed ${first.bedCode}` : "SBAR handover between shifts"}
+          actions={
+            canManage ? (
+              <Button onClick={() => setWriting(true)}>
+                <Plus size={18} aria-hidden /> Write handover
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
       {rows.length === 0 ? (
         <div className="rounded-md border border-border p-8 text-center text-ink-muted">No handover written for this stay yet.{canManage ? " Use Write handover at the end of your shift." : ""}</div>
       ) : (
@@ -228,7 +239,7 @@ export function AdmissionHandoverPage({ admissionId, banner, startWriting }: { a
           key={editing?.id ?? "new"}
           admissionId={admissionId}
           editing={editing}
-          onWritten={startWriting ? () => router.push("/nursing/handover") : undefined}
+          onWritten={startWriting && !embedded ? () => router.push("/nursing/handover") : undefined}
           onClose={() => {
             setWriting(false);
             setEditing(null);

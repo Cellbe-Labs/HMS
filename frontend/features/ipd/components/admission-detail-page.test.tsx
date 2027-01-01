@@ -166,13 +166,6 @@ describe("AdmissionDetailPage vitals tab", () => {
   });
 });
 
-describe("handover link", () => {
-  it("offers Write handover for a nurse on an admitted stay", async () => {
-    setup(["nursing.read"]);
-    expect(await screen.findByRole("link", { name: "Write handover" })).toHaveAttribute("href", "/nursing/handover/adm-1?write=1");
-  });
-});
-
 describe("one tab row", () => {
   it("lists the tabs in ward-round order, Summary first", async () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
@@ -191,7 +184,29 @@ describe("one tab row", () => {
   it("reads a tab from the address and ignores unknown ones", () => {
     expect(stayTabFrom("results")).toBe("results");
     expect(stayTabFrom("medicines")).toBe("medications");
+    expect(stayTabFrom("handover")).toBe("handover");
+    expect(stayTabFrom("intake")).toBe("intake");
+    expect(stayTabFrom("diet")).toBe("diet");
     expect(stayTabFrom("nope")).toBe("summary");
     expect(stayTabFrom(undefined)).toBe("summary");
+  });
+
+  it("shows Handover, Intake/output and Diet tabs before Bill only when a slot is given", async () => {
+    vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
+    renderWithApp(
+      <AdmissionDetailPage id="adm-1" initialTab="handover" handover={() => <p>Handover here</p>} intake={() => <p>Chart here</p>} diet={() => <p>Diet here</p>} />,
+      { permissions: ["ipd.read"] },
+    );
+    expect(await screen.findByText("Handover here")).toBeInTheDocument();
+    const names = screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(names.slice(names.indexOf("Medicines") + 1)).toEqual(["Handover", "Intake/output", "Diet", "Bill", "Discharge"]);
+    expect(screen.queryByRole("link", { name: /Open shift handover|Open intake and output|Open diet orders/ })).toBeNull();
+  });
+
+  it("hides the tabs when no slot is given", async () => {
+    setup([]);
+    await screen.findByRole("heading", { name: "Asha Patel" });
+    expect(screen.queryByRole("tab", { name: "Handover" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Diet" })).toBeNull();
   });
 });
