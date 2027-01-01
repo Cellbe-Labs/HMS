@@ -44,7 +44,7 @@ describe('IPD Frontend Module', () => {
 
     renderWithApp(<AdmissionListPage />, { permissions: ['ipd.read', 'ipd.admit'] });
 
-    expect(screen.getByText('Inpatients')).toBeDefined();
+    expect(screen.getByText('Admitted patients')).toBeDefined();
     // The patient's name opens the stay; record numbers are not shown in the list.
     expect(screen.getByRole('link', { name: 'Ramesh Patel' })).toHaveAttribute('href', '/ipd/adm-1');
     expect(screen.queryByText('IPD-000001')).toBeNull();

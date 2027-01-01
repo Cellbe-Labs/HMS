@@ -16,6 +16,7 @@ vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => ne
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
     brief: vi.fn(async (_ctx: unknown, id: string) => ({ id, mrn: 'MRN-2026-000001', fullName: 'Asha Rao', phone: '9876543210', dateOfBirth: '1984-03-14', category: 'GENERAL', corporateName: null, insurerName: null })),
+    search: vi.fn(async () => ({ data: [{ id: 'patient-1' }], meta: {} })),
     briefs: vi.fn(async () => new Map([['patient-1', { id: 'patient-1', mrn: 'MRN-2026-000001', fullName: 'Asha Rao' }]])),
   },
 }));
@@ -24,6 +25,7 @@ vi.mock('./tariffs.service.ts', () => ({ resolveTariff: vi.fn(async () => null) 
 vi.mock('./billing.repository.ts', () => ({
   billingRepository: {
     findBill: vi.fn(),
+    listBills: vi.fn(async () => ({ rows: [], total: 0 })),
     createBill: vi.fn(),
     updateBill: vi.fn(),
     replaceItems: vi.fn(),
@@ -126,6 +128,11 @@ describe('priceLine', () => {
 });
 
 describe('bills', () => {
+  it('searches bills by bill number, patient name or MRN', async () => {
+    await billingService.listBills(cashier, { page: 1, pageSize: 20, search: 'Asha' } as never);
+    expect(repo.listBills).toHaveBeenCalledWith(cashier.user.branchId, expect.objectContaining({ search: 'Asha' }), expect.anything(), ['patient-1']);
+  });
+
   it('starts a draft with prices copied from the service master, and audits it for the patient', async () => {
     await billingService.createBill(cashier, { patientId: 'patient-1', note: null, discountReason: null, tariffId: null, tariffOverrideReason: null, items: [{ serviceId: consult.id, quantity: 1, discountMinor: 0 }, { serviceId: dressing.id, quantity: 1, discountMinor: 0 }] });
     const data = vi.mocked(repo.createBill).mock.calls[0]![0] as { totalMinor: number; items: { create: { unitPriceMinor: number; taxRateBasisPoints: number }[] } };

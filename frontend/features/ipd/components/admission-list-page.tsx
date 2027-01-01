@@ -95,7 +95,7 @@ export function AdmissionListPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Inpatients"
+        title="Admitted patients"
         description="Who is admitted, their notes and medicines, and discharge"
         actions={
           <div className="flex items-center gap-3">

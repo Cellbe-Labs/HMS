@@ -72,3 +72,18 @@ describe("PatientsPage filters", () => {
     await vi.waitFor(() => expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ gender: "FEMALE", bloodGroup: "O_POS", registeredFrom: "2026-12-01" })));
   });
 });
+
+describe("Register patient optional sections", () => {
+  it("starts closed, opens on click, and opens by itself for a prefilled value", async () => {
+    const user = userEvent.setup();
+    const { RegisterPatientPage } = await import("./register-patient-page");
+    renderWithApp(<RegisterPatientPage />, { permissions: ["patients.create"] });
+    const toggle = screen.getByRole("button", { name: /Emergency contact/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("Relation")).toBeVisible();
+    // Required sections have no toggle.
+    expect(screen.queryByRole("button", { name: /^Personal/ })).not.toBeInTheDocument();
+  });
+});

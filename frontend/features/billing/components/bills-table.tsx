@@ -30,7 +30,7 @@ export function BillsTable({
       header: "Bill",
       sortKey: "billNumber",
       cell: (b) => (
-        <Link href={`/billing/${b.id}`} className="font-mono text-primary hover:underline">
+        <Link href={`/billing/${b.id}`} className="font-mono whitespace-nowrap text-primary hover:underline">
           {b.billNumber ?? "Not numbered yet"}
         </Link>
       ),

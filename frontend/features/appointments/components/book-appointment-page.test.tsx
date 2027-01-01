@@ -111,6 +111,23 @@ describe("BookAppointmentPage", () => {
     }
   });
 
+  it("lists doctors still seeing patients first and labels those whose OPD is over", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-02T12:30:00Z")); // 18:00 in India
+    try {
+      const open = doctorDay({ id: "doc-3", fullName: "Dr Zoya Khan", sessions: [{ start: "09:00", end: "20:00", slotMinutes: 15, room: "OPD 1" }] });
+      const { user } = setup([doctorDay(), open]);
+      await pickPatient(user);
+      const list = await screen.findByRole("list", { name: "Doctors" });
+      const items = within(list).getAllByRole("listitem");
+      expect(items[0]).toHaveTextContent("Dr Zoya Khan");
+      expect(items[1]).toHaveTextContent("Dr Meera Iyer");
+      expect(items[1]).toHaveTextContent("OPD over");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not book a doctor whose OPD has ended for that day", async () => {
     const { user } = setup([doctorDay({ sessionStatus: "ENDED" })]);
     await pickPatient(user);

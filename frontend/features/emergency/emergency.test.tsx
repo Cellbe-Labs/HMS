@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import { todayIn } from "@/shared/lib/format";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { patientsApi } from "@/features/patients";
@@ -166,6 +167,13 @@ describe("NurseTasksPage", () => {
     expect(within(table).getByText("Overdue")).toBeInTheDocument();
     expect(within(table).getByText("Due now")).toBeInTheDocument();
     expect(within(table).getByText("09:00")).toBeInTheDocument();
+  });
+
+  it("starts the Day filter on today in the hospital's time zone", async () => {
+    vi.spyOn(emergencyApi, "nurseTasks").mockResolvedValue(nurseTasks);
+    renderWithApp(<NurseTasksPage />, { permissions: ["nursing.tasks.read"] });
+    await screen.findByRole("table", { name: "Tasks on General ward" });
+    expect(screen.getByLabelText("Day")).toHaveValue(todayIn("Asia/Kolkata"));
   });
 });
 

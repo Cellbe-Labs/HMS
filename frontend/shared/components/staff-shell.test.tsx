@@ -26,6 +26,18 @@ describe("StaffShell sidebar", () => {
     pathname = "/dashboard";
   });
 
+  it("searches the menu by label, opens the matching group, and Escape restores", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const box = within(nav()).getByRole("searchbox", { name: "Search menu" });
+    await user.type(box, "worklist");
+    expect(within(nav()).getByRole("link", { name: "Lab worklist" })).toBeInTheDocument();
+    expect(within(nav()).queryByRole("link", { name: "Bed board" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(box).toHaveValue("");
+    expect(within(nav()).queryByRole("link", { name: "Lab worklist" })).not.toBeInTheDocument();
+  });
+
   it("opens one group at a time: opening a group closes the one that was open", async () => {
     const user = userEvent.setup();
     renderShell();

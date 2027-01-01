@@ -320,7 +320,9 @@ export const billingService = {
 
   async listBills(ctx: AuthedContext, query: ListBillsQuery) {
     const range = await hospitalDayRange(ctx, query.from, query.to);
-    const { rows, total } = await repo.listBills(ctx.user.branchId, query, range);
+    // A search also finds the patient by name or MRN, besides the bill number.
+    const matches = query.search ? await patientsService.search(ctx, { search: query.search, page: 1, pageSize: 50, sort: undefined }) : null;
+    const { rows, total } = await repo.listBills(ctx.user.branchId, query, range, matches ? matches.data.map((p) => p.id) : undefined);
     const patients = await patientsService.briefs(ctx, rows.map((r) => r.patientId));
     if (query.patientId) {
       const patient = patients.get(query.patientId);

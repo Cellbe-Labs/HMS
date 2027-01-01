@@ -48,7 +48,7 @@ export function BillsPage() {
         emptyMessage={list.debouncedSearch || show ? "No bill matches." : "No bills yet. Start one from a patient's record or with New bill."}
         toolbar={
           <>
-            <SearchInput label="Search bills" placeholder="Bill number" value={list.search} onChange={list.setSearch} />
+            <SearchInput label="Search bills" placeholder="Search by bill number, patient name or MRN" value={list.search} onChange={list.setSearch} />
             <Select aria-label="Which bills" className="max-w-48" value={show} onChange={(e) => list.setFilter("show", e.target.value)}>
               <option value="">All bills</option>
               <option value="unpaid">With money due</option>

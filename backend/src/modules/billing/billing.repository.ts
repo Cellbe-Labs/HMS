@@ -16,7 +16,7 @@ const between = ({ start, end }: DateRange) => (start || end ? { gte: start, lt:
 export const billingRepository = {
   // ---- Bills ----
 
-  async listBills(branchId: string, query: ListBillsQuery, created: DateRange) {
+  async listBills(branchId: string, query: ListBillsQuery, created: DateRange, matchingPatientIds?: string[]) {
     const where: Prisma.BillingBillWhereInput = {
       branchId,
       patientId: query.patientId,
@@ -24,7 +24,15 @@ export const billingRepository = {
       createdAt: between(created),
       ...(query.unpaid ? { paidMinor: { lt: prisma.billingBill.fields.totalMinor } } : {}),
       ...(query.payerKind ? { payerKind: query.payerKind } : {}),
-      ...(query.search ? { billNumber: { contains: query.search, mode: 'insensitive' } } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { billNumber: { contains: query.search, mode: 'insensitive' } },
+              // Patients whose name or MRN matches the search.
+              ...(matchingPatientIds && matchingPatientIds.length > 0 ? [{ patientId: { in: matchingPatientIds } }] : []),
+            ],
+          }
+        : {}),
     };
     const [rows, total] = await prisma.$transaction([
       prisma.billingBill.findMany({

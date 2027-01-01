@@ -1,7 +1,7 @@
 "use client";
 
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
-import { ChevronDown, Menu, X } from "lucide-react";
+import { ChevronDown, Menu, Search, X } from "lucide-react";
 import { animate, stagger } from "motion";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import Link, { useLinkStatus } from "next/link";
@@ -113,6 +113,8 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
   const openGroup = useOpenGroup();
   const reduceMotion = useReducedMotion();
   const baseId = useId();
+  const [menuSearch, setMenuSearch] = useState("");
+  const term = menuSearch.trim().toLowerCase();
   const groups = useMemo(
     () =>
       orderNavigation(NAVIGATION, roleKeys)
@@ -120,8 +122,11 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
           ...group,
           items: group.items.filter((item) => !item.permission || permissions.has(item.permission)),
         }))
+        .filter((group) => group.items.length > 0)
+        // Searching keeps only the links whose label matches, so a match's group shows open.
+        .map((group) => (term ? { ...group, items: group.items.filter((item) => item.label.toLowerCase().includes(term)) } : group))
         .filter((group) => group.items.length > 0),
-    [permissions, roleKeys],
+    [permissions, roleKeys, term],
   );
   // The group holding the current page opens when you arrive on it, so the page is in view.
   // On Home (Home has no label) that is the role's first main group the user can open.
@@ -142,9 +147,24 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
   return (
     <LayoutGroup id={id}>
     <nav aria-label="Main" className="flex flex-col gap-1 px-2 py-3">
+      <div role="search" className="relative mb-1">
+        <Search size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-muted" />
+        <input
+          type="search"
+          aria-label="Search menu"
+          placeholder="Search menu"
+          value={menuSearch}
+          onChange={(e) => setMenuSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setMenuSearch("");
+          }}
+          className="h-8 w-full rounded-sm border border-border bg-surface pr-2 pl-8 text-[14px] text-ink placeholder:text-ink-muted focus:border-primary focus:outline-none"
+        />
+      </div>
+      {term && groups.length === 0 && <p className="px-3 py-2 text-label text-ink-muted">No menu item matches.</p>}
       {groups.map((group, index) => {
         const label = group.label;
-        const open = !label || isOpen(label);
+        const open = !label || Boolean(term) || isOpen(label);
         const listId = `${baseId}-group-${index}`;
         const renderLink = (item: (typeof group.items)[number], nested = false) => {
             const active = item.href === current;
@@ -156,8 +176,8 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
                 prefetch={false}
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
-                title={item.description}
-                className={`group relative flex min-h-9 items-center gap-2.5 rounded-sm ${nested ? "px-2" : "px-3"} text-[14px] transition-colors ${
+                title={`${item.label}: ${item.description}`}
+                className={`group relative flex min-h-9 items-center gap-2.5 rounded-sm py-1 ${nested ? "px-2" : "px-3"} text-[14px] transition-colors ${
                   active ? "font-semibold text-primary" : "text-ink hover:bg-surface hover:text-primary"
                 }`}
               >
@@ -168,7 +188,7 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
                   </motion.span>
                 )}
                 <Icon size={20} strokeWidth={1.75} aria-hidden className="relative shrink-0 transition-transform group-hover:scale-110" />
-                <span className="relative truncate">{item.label}</span>
+                <span className="relative min-w-0 break-words leading-tight">{item.label}</span>
                 <PendingDot />
               </Link>
             );
@@ -182,7 +202,7 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
             {plain.map((item) => renderLink(item))}
             {sectionNames.map((name) => {
               const key = `${label}/${name}`;
-              const sectionOpen = openSection === key;
+              const sectionOpen = Boolean(term) || openSection === key;
               const sectionId = `${baseId}-section-${index}-${name}`;
               const count = group.items.filter((item) => item.section === name).length;
               return (

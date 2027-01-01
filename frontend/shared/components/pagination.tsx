@@ -20,6 +20,7 @@ export function Pagination({ page, pageSize, total, onPageChange }: PaginationPr
         </span>{" "}
         of <span className="font-mono">{total}</span>
       </span>
+      {pages > 1 && (
       <div className="flex gap-2">
         <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
           <ChevronLeft size={16} aria-hidden /> Previous
@@ -28,6 +29,7 @@ export function Pagination({ page, pageSize, total, onPageChange }: PaginationPr
           Next <ChevronRight size={16} aria-hidden />
         </Button>
       </div>
+      )}
     </nav>
   );
 }

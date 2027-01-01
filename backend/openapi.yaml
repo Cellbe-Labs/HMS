@@ -2474,7 +2474,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/pageSize'
-        - { name: search, in: query, description: Bill number, schema: { type: string, maxLength: 100 } }
+        - { name: search, in: query, description: Bill number, patient name or MRN, schema: { type: string, maxLength: 100 } }
         - { name: sort, in: query, description: "Column to sort by, with a leading - for newest or largest first.", schema: { type: string, enum: [ createdAt, -createdAt, billNumber, -billNumber, totalMinor, -totalMinor ] } }
         - { name: patientId, in: query, schema: { type: string, format: uuid } }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/BillStatus' } }
