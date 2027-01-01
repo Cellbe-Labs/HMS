@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Alert } from "@/shared/components/alert";
 import { Card } from "@/shared/components/card";
 import { DataTable, type Column } from "@/shared/components/data-table";
@@ -9,11 +9,12 @@ import { DatePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
 import { ContentSkeleton } from "@/shared/components/skeleton";
 import { StatusPill } from "@/shared/components/status-pill";
-import { formatDateTime, formatDay } from "@/shared/lib/format";
+import { formatDateTime, formatDay, todayIn } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { useNurseTasks } from "../hooks/use-emergency";
 import { TASK_STATE, type NurseShift, type NurseTaskPatient, type NurseTasksQuery, type NurseTaskState } from "../types";
 
+const noSubscribe = () => () => {};
 const clock = (iso: string, timeZone: string) => formatDateTime(iso, timeZone).slice(-5);
 
 function Task({ time, state, children }: { time: string; state: NurseTaskState; children: ReactNode }) {
@@ -31,6 +32,8 @@ function Task({ time, state, children }: { time: string; state: NurseTaskState; 
 export function NurseTasksPage() {
   const { hospital } = useSessionInfo();
   const tz = hospital.timezone;
+  // The Day box starts on today; the clock is read in the browser only (Cache Components).
+  const today = useSyncExternalStore(noSubscribe, () => todayIn(tz), () => "");
   const [query, setQuery] = useState<NurseTasksQuery>({});
   const tasks = useNurseTasks(query);
   const t = tasks.data;
@@ -101,7 +104,7 @@ export function NurseTasksPage() {
           </Select>
         </Field>
         <Field label="Day" htmlFor="nt-date">
-          <DatePicker id="nt-date" value={query.date ?? ""} onChange={(e) => set({ date: e.target.value || undefined })} />
+          <DatePicker id="nt-date" value={query.date ?? today} onChange={(e) => set({ date: e.target.value || undefined })} />
         </Field>
         <Field label="Ward" htmlFor="nt-ward">
           <Select id="nt-ward" value={query.wardId ?? ""} onChange={(e) => set({ wardId: e.target.value || undefined })}>

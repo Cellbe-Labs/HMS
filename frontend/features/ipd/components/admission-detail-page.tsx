@@ -548,7 +548,7 @@ export function AdmissionDetailPage({ id }: { id: string }) {
   if (error || !admission) {
     return (
       <Alert tone="critical" title="The admission could not load">
-        {error ?? 'Go back to Inpatients and open it again.'}
+        {error ?? 'Go back to Admitted patients and open it again.'}
       </Alert>
     );
   }

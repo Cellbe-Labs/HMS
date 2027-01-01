@@ -1,7 +1,7 @@
 "use client";
 
-import { CreditCard, IdCard, PhoneCall, Phone, ShieldCheck, UserRound, UsersRound, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, CreditCard, IdCard, PhoneCall, Phone, ShieldCheck, UserRound, UsersRound, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useWatch, type Control, type FieldErrors, type UseFormRegister } from "react-hook-form";
 import { Field, Input, Select } from "@/shared/components/field";
 import { DatePicker } from "@/shared/components/date-picker";
@@ -53,22 +53,38 @@ interface Props {
   showPayment?: boolean;
 }
 
+// An optional section is a disclosure: closed until the user opens it, but open at once when one
+// of its fields has a value (editing) or an error. Its fields stay mounted while closed, so React
+// Hook Form still registers and submits them.
 function Section({
   id,
   variant,
   optional,
   description,
+  fields,
+  control,
+  errors,
   children,
 }: {
   id: (typeof PATIENT_FORM_SECTIONS)[number]["id"];
   variant: "page" | "dialog";
   optional?: boolean;
   description?: string;
+  fields?: readonly (keyof PatientDetailsForm)[];
+  control: Control<PatientDetailsForm>;
+  errors?: FieldErrors<PatientDetailsForm>;
   children: ReactNode;
 }) {
   const meta = PATIENT_FORM_SECTIONS.find((s) => s.id === id)!;
   const Icon = meta.icon;
   const headingId = `pt-section-${id}`;
+  const bodyId = `pt-body-${id}`;
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const values = useWatch({ control, name: (fields ?? []) as (keyof PatientDetailsForm)[] }) as unknown[];
+  const filled = values.some((v) => v !== undefined && v !== null && v !== "");
+  const failed = (fields ?? []).some((f) => !!errors?.[f]);
+  const collapsible = !!optional && !!fields && !!control;
+  const open = !collapsible || failed || (chosen ?? filled);
   return (
     <section
       id={`pt-sec-${id}`}
@@ -83,15 +99,33 @@ function Section({
         <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-md bg-primary-soft text-primary">
           <Icon size={18} />
         </span>
-        <div>
+        <div className="min-w-0 flex-1">
           <h2 id={headingId} className="text-section-title">
-            {meta.title}
-            {optional && <span className="ml-2 text-label font-normal text-ink-muted">Optional</span>}
+            {collapsible ? (
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={bodyId}
+                onClick={() => setChosen(!open)}
+                className="flex w-full cursor-pointer items-center gap-2 text-left outline-offset-4"
+              >
+                {meta.title}
+                <span className="text-label font-normal text-ink-muted">Optional</span>
+                <ChevronDown size={18} aria-hidden className={`ml-auto shrink-0 text-ink-muted transition-transform ${open ? "rotate-180" : ""}`} />
+              </button>
+            ) : (
+              <>
+                {meta.title}
+                {optional && <span className="ml-2 text-label font-normal text-ink-muted">Optional</span>}
+              </>
+            )}
           </h2>
           {description && <p className="text-label text-ink-muted">{description}</p>}
         </div>
       </header>
-      <div className="grid gap-x-4 gap-y-4 @md:grid-cols-2 @3xl:grid-cols-6">{children}</div>
+      <div id={bodyId} hidden={!open} className={open ? "grid gap-x-4 gap-y-4 @md:grid-cols-2 @3xl:grid-cols-6" : "hidden"}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -138,6 +172,11 @@ function Chips<T extends string>({
   );
 }
 
+const MORE_FIELDS = [
+  "maritalStatus", "occupation", "nationality", "preferredLanguage", "referredBy", "guardianName", "guardianRelation", "guardianPhone",
+  "emergency2Name", "emergency2Relation", "emergency2Phone", "staffNote",
+] as const;
+
 const BIRTH_OPTIONS = [
   { value: "dob", label: "Date of birth" },
   { value: "age", label: "Age only" },
@@ -155,7 +194,7 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
 
   return (
     <div className="flex flex-col gap-5">
-      <Section id="personal" variant={variant}>
+      <Section id="personal" variant={variant} control={control}>
         <Field label="First name" htmlFor="pt-firstName" required error={errors.firstName?.message} className={SPAN.third}>
           <Input autoComplete="off" autoFocus {...field("firstName")} />
         </Field>
@@ -188,7 +227,7 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
         </div>
       </Section>
 
-      <Section id="contact" variant={variant} description="The mobile number finds the patient later and receives reminders.">
+      <Section id="contact" variant={variant} control={control} description="The mobile number finds the patient later and receives reminders.">
         <Field label="Mobile number" htmlFor="pt-phone" required error={errors.phone?.message} className={SPAN.third}>
           <Input type="tel" autoComplete="off" className="font-mono" {...field("phone")} />
         </Field>
@@ -216,7 +255,7 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
       </Section>
 
       {showPayment && (
-        <Section id="payment" variant={variant} description="The category decides the price list used on bills.">
+        <Section id="payment" variant={variant} control={control} description="The category decides the price list used on bills.">
           <Field label="Patient category" htmlFor="pt-category" error={errors.category?.message} className={SPAN.third}>
             <Select {...field("category")}>
               {PATIENT_CATEGORIES.map((c) => (
@@ -258,6 +297,9 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
         id="abha"
         variant={variant}
         optional
+        fields={["abhaNumber", "abhaAddress"]}
+        control={control}
+        errors={errors}
         description="Ayushman Bharat Health Account. Type it from the patient's card or app. Creating one and Aadhaar checks start once the hospital connects to ABDM."
       >
         <Field label="ABHA number" htmlFor="pt-abhaNumber" hint="14 digits, like 12-3456-7890-1234" error={errors.abhaNumber?.message} className={SPAN.half}>
@@ -268,7 +310,7 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
         </Field>
       </Section>
 
-      <Section id="idproof" variant={variant} optional description="Stored encrypted. Only the last 4 characters are shown afterwards.">
+      <Section id="idproof" variant={variant} optional fields={["idProofType", "idProofNumber"]} control={control} errors={errors} description="Stored encrypted. Only the last 4 characters are shown afterwards.">
         <Field label="Type of ID" htmlFor="pt-idProofType" error={errors.idProofType?.message} className={SPAN.third}>
           <Select {...field("idProofType")}>
             <option value="">None</option>
@@ -298,7 +340,7 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
         )}
       </Section>
 
-      <Section id="emergency" variant={variant} optional description="Someone to call if the patient cannot be reached.">
+      <Section id="emergency" variant={variant} optional fields={["emergencyName", "emergencyRelation", "emergencyPhone"]} control={control} errors={errors} description="Someone to call if the patient cannot be reached.">
         <Field label="Name" htmlFor="pt-emergencyName" error={errors.emergencyName?.message} className={SPAN.third}>
           <Input autoComplete="off" {...field("emergencyName")} />
         </Field>
@@ -316,7 +358,7 @@ export function PatientDetailsFields({ register, control, errors, existingIdProo
         </Field>
       </Section>
 
-      <Section id="more" variant={variant} optional description="Helps the desk and the care team. None of this is needed to register.">
+      <Section id="more" variant={variant} optional fields={MORE_FIELDS} control={control} errors={errors} description="Helps the desk and the care team. None of this is needed to register.">
         <Field label="Marital status" htmlFor="pt-maritalStatus" error={errors.maritalStatus?.message} className={SPAN.third}>
           <Select {...field("maritalStatus")}>
             <option value="">Not recorded</option>

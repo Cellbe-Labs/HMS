@@ -143,12 +143,25 @@ function ChosenPatient({ name, detail, onChange }: { name: string; detail: React
   );
 }
 
-function DoctorList({ doctors, value, onChoose }: { doctors: DoctorDay[]; value: string; onChoose: (id: string) => void }) {
+// Doctors you can book first; those off or finished for the day last, OPD over at the very end.
+export function sortDoctors(doctors: DoctorDay[], reasonOf: (d: DoctorDay) => string | null) {
+  const rank = (d: DoctorDay) => {
+    const reason = reasonOf(d);
+    return !reason ? 0 : reason.startsWith("OPD") ? 2 : 1;
+  };
+  return doctors
+    .map((d, i) => [d, i] as const)
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1])
+    .map(([d]) => d);
+}
+
+function DoctorList({ doctors, value, onChoose, isToday, timeZone }: { doctors: DoctorDay[]; value: string; onChoose: (id: string) => void; isToday: boolean; timeZone: string }) {
+  const reasonOf = (d: DoctorDay) => unavailable(d) ?? (isToday && opdOver(d, timeZone) ? "OPD over" : null);
   const [search, setSearch] = useState("");
   const [department, setDepartment] = useState("");
   const departments = [...new Set(doctors.map((d) => d.department?.name ?? d.specialty).filter((n): n is string => !!n))].sort();
   const q = search.trim().toLowerCase();
-  const shown = doctors.filter(
+  const shown = sortDoctors(doctors, reasonOf).filter(
     (d) =>
       (!department || (d.department?.name ?? d.specialty) === department) &&
       (!q || [d.fullName, d.specialty, d.department?.name].some((t) => t?.toLowerCase().includes(q))),
@@ -175,7 +188,7 @@ function DoctorList({ doctors, value, onChoose }: { doctors: DoctorDay[]; value:
       ) : (
         <ul aria-label="Doctors" className="flex max-h-[26rem] flex-col gap-2 overflow-y-auto">
           {shown.map((d) => {
-            const reason = unavailable(d);
+            const reason = reasonOf(d);
             const chosen = d.id === value;
             return (
               <li key={d.id}>
@@ -372,6 +385,8 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
           ) : (
             <DoctorList
               doctors={doctors.data}
+              isToday={date === today}
+              timeZone={hospital.timezone}
               value={doctorId}
               onChoose={(id) => {
                 setValue("doctorId", id, { shouldValidate: !!errors.doctorId });

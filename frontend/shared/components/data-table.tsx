@@ -74,6 +74,8 @@ export interface DataTableProps<T> {
   actions?: (row: T) => ReactNode;
   actionsHeader?: string;
   rowHref?: (row: T) => string;
+  // Keeps the header row in view while the page scrolls (drops the table's own sideways scroll).
+  stickyHeader?: boolean;
   pagination?: { page: number; pageSize: number; total: number; onPageChange: (page: number) => void };
 }
 
@@ -115,6 +117,7 @@ export function DataTable<T>({
   actions,
   actionsHeader = "Actions",
   rowHref,
+  stickyHeader,
   pagination,
 }: DataTableProps<T>) {
   const router = useRouter();
@@ -162,7 +165,7 @@ export function DataTable<T>({
     <div className="flex flex-col gap-3">
       {toolbar && <div className="flex flex-wrap items-end gap-2">{toolbar}</div>}
 
-      <div className="relative overflow-x-auto rounded-sm border border-border bg-surface" aria-busy={loading || busy || undefined}>
+      <div className={`relative ${stickyHeader ? "" : "overflow-x-auto"} rounded-sm border border-border bg-surface`} aria-busy={loading || busy || undefined}>
         {busy && (
           <span aria-hidden className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden">
             <span className="block h-full w-1/3 animate-[table-busy_1s_ease-in-out_infinite] bg-primary motion-reduce:w-full motion-reduce:animate-none" />
@@ -179,7 +182,7 @@ export function DataTable<T>({
                     key={col.key}
                     scope="col"
                     aria-sort={col.sortKey ? (direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none") : undefined}
-                    className={`whitespace-nowrap border-b border-border bg-surface-sunken px-3 py-2 text-label font-medium text-ink-muted ${col.numeric ? "text-right" : "text-left"}`}
+                    className={`${stickyHeader ? "sticky top-[52px] z-[5] " : ""}whitespace-nowrap border-b border-border bg-surface-sunken px-3 py-2 text-label font-medium text-ink-muted ${col.numeric ? "text-right" : "text-left"}`}
                   >
                     {col.sortKey ? (
                       <button

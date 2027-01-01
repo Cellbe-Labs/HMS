@@ -97,7 +97,7 @@ export function OverviewPage() {
       key: "cost",
       header: "About",
       numeric: true,
-      cell: (r) => (r.estimatedCostMinor !== null ? <span className="font-mono">{formatMoney(r.estimatedCostMinor, hospital.currency)}</span> : <span className="text-ink-muted">No price yet</span>),
+      cell: (r) => (r.estimatedCostMinor !== null ? <span className="font-mono whitespace-nowrap">{formatMoney(r.estimatedCostMinor, hospital.currency)}</span> : <span className="whitespace-nowrap text-ink-muted">No price yet</span>),
     },
   ];
 

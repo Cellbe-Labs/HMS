@@ -136,6 +136,7 @@ export function DepartmentsPage() {
       {save.isError && editing === undefined && <Alert tone="critical" title="Not changed">{save.error.message}</Alert>}
       <DataTable
         caption="Departments"
+        stickyHeader
         columns={columns}
         rows={departments.data?.data}
         rowKey={(d) => d.id}

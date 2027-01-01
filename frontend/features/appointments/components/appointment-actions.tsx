@@ -46,9 +46,9 @@ import type { Appointment, StatusTarget } from "../types";
 import { SlotPicker } from "./slot-picker";
 import { VideoLinkDialog } from "./video-link-dialog";
 
-// A quiet square icon button for the extras next to a row's main step. Its name is the aria-label and the tooltip.
+// A quiet compact button (icon and a short word) for the extras next to a row's main step. Its name is the aria-label and the tooltip.
 const iconButton =
-  "inline-flex size-8 items-center justify-center rounded-sm text-ink-muted cursor-pointer hover:bg-primary-soft hover:text-primary disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-8 items-center justify-center gap-1 rounded-sm px-1.5 text-caption whitespace-nowrap text-ink-muted cursor-pointer hover:bg-primary-soft hover:text-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 const DONE_WORDS: Record<StatusTarget, string> = {
   CHECKED_IN: "checked in",
@@ -359,11 +359,11 @@ export function AppointmentActions({
         >
           {(
             [
-              ["FRONT", "Move to front", ChevronsUp],
-              ["UP", "Move up one", ArrowUp],
-              ["DOWN", "Move down one", ArrowDown],
+              ["FRONT", "Move to front", ChevronsUp, "Front"],
+              ["UP", "Move up one", ArrowUp, "Up"],
+              ["DOWN", "Move down one", ArrowDown, "Down"],
             ] as const
-          ).map(([m, label, Icon]) => (
+          ).map(([m, label, Icon, short]) => (
             <button
               key={m}
               type="button"
@@ -378,7 +378,7 @@ export function AppointmentActions({
                 )
               }
             >
-              <Icon size={16} aria-hidden />
+              <Icon size={16} aria-hidden /> {short}
             </button>
           ))}
         </span>
@@ -399,7 +399,7 @@ export function AppointmentActions({
           </Button>
         ) : null)}
 
-      {/* Quiet extras: icons with a name on hover and for screen readers. */}
+      {/* Quiet extras: compact icon + short word; the full name is the tooltip and accessible name. */}
       <span
         className="ml-1 flex items-center gap-0.5 border-l border-border pl-1.5"
         role="group"
@@ -415,7 +415,7 @@ export function AppointmentActions({
               title={a.videoLink ? "Edit video link" : "Set video link"}
               onClick={() => setEditingLink(true)}
             >
-              <Link2 size={16} aria-hidden />
+              <Link2 size={16} aria-hidden /> Link
             </button>
           )}
         {a.status !== "CANCELLED" && canBook && (
@@ -425,7 +425,7 @@ export function AppointmentActions({
             aria-label="Print slip"
             title="Print slip"
           >
-            <Printer size={16} aria-hidden />
+            <Printer size={16} aria-hidden /> Slip
           </Link>
         )}
         {a.status === "BOOKED" && canBook && (
@@ -446,7 +446,7 @@ export function AppointmentActions({
                 })
               }
             >
-              {a.remindedAt ? <BellRing size={16} aria-hidden /> : <Bell size={16} aria-hidden />}
+              {a.remindedAt ? <BellRing size={16} aria-hidden /> : <Bell size={16} aria-hidden />} Remind
             </button>
             {a.doctor.id && (
               <button
@@ -456,7 +456,7 @@ export function AppointmentActions({
                 title="Move to another time"
                 onClick={() => setMoving(true)}
               >
-                <CalendarClock size={16} aria-hidden />
+                <CalendarClock size={16} aria-hidden /> Move
               </button>
             )}
             {past && (
@@ -468,7 +468,7 @@ export function AppointmentActions({
                 title="Did not come"
                 onClick={() => step("NO_SHOW")}
               >
-                <UserX size={16} aria-hidden />
+                <UserX size={16} aria-hidden /> Not come
               </button>
             )}
           </>
@@ -481,7 +481,7 @@ export function AppointmentActions({
             title="Cancel appointment"
             onClick={() => setCancelling(true)}
           >
-            <X size={16} aria-hidden />
+            <X size={16} aria-hidden /> Cancel
           </button>
         )}
       </span>

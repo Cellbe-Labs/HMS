@@ -29,14 +29,30 @@ export function groupByFloor(beds: BedSummary[], floors: BedFloor[] = []): Floor
     if (!groups.has(key)) groups.set(key, { key, name: key === NO_FLOOR ? NO_FLOOR_NAME : (floors.find((f) => f.id === key)?.name ?? b.wardFloor ?? NO_FLOOR_NAME), beds: [] });
     groups.get(key)!.beds.push(b);
   }
-  const order = new Map(floors.map((f) => [f.id, f.sortOrder]));
   return [...groups.values()].sort((a, b) => {
     if (a.key === NO_FLOOR) return 1;
     if (b.key === NO_FLOOR) return -1;
-    const oa = order.get(a.key) ?? 1000;
-    const ob = order.get(b.key) ?? 1000;
-    return oa - ob || a.name.localeCompare(b.name, undefined, { numeric: true });
+    return compareFloorNames(a.name, b.name);
   });
+}
+
+const FLOOR_WORDS: Record<string, number> = { basement: -1, ground: 0, first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
+
+// Building order: Basement, Ground, First...Fifth ("1st floor" too). Names not recognised come last.
+export function floorRank(name: string): number | null {
+  const word = name.trim().toLowerCase().replace(/\s*floor$/, '');
+  if (word in FLOOR_WORDS) return FLOOR_WORDS[word]!;
+  const digits = /^(\d+)(st|nd|rd|th)?$/.exec(word);
+  return digits ? Number(digits[1]) : null;
+}
+
+export function compareFloorNames(a: string, b: string): number {
+  const ra = floorRank(a);
+  const rb = floorRank(b);
+  if (ra !== null && rb !== null) return ra - rb;
+  if (ra !== null) return -1;
+  if (rb !== null) return 1;
+  return a.localeCompare(b, undefined, { numeric: true });
 }
 
 export type BedPickerStage = 'floor' | 'room' | 'bed';

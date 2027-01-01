@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AdmissionListPage } from "@/features/ipd";
 import { RequirePermission } from "@/shared/components/require-permission";
 
-export const metadata: Metadata = { title: "Inpatients" };
+export const metadata: Metadata = { title: "Admitted patients" };
 
 export default function Page() {
   return (

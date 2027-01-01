@@ -62,6 +62,9 @@ describe("PharmacyOverviewPage", () => {
     expect(await screen.findByText("1 expired batch still in stock")).toBeInTheDocument();
     expect(await screen.findByText("₹8,500.00")).toBeInTheDocument();
     expect(await screen.findByText("B-2026-01")).toBeInTheDocument();
+    // The Expiring card counts expired batches too, like the expiry report it links to.
+    expect(screen.getByRole("link", { name: "See the expired batches" })).toHaveAttribute("href", "/pharmacy/expiry");
+    expect(await screen.findByText("1 expired, 3 within 30 days")).toBeInTheDocument();
   });
 });
 
