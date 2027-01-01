@@ -178,7 +178,7 @@ export const emrService = {
       ),
       soft('ipd', () => ipdService.listAdmissions(ctx, { page: 1, pageSize: SUMMARY_LIMIT.admissions, patientId })),
       soft('lab', async () => {
-        const orders = await labService.listOrders(ctx, { page: 1, pageSize: SUMMARY_LIMIT.labOrders, patientId, status: 'VERIFIED', search: undefined });
+        const orders = await labService.listOrders(ctx, { page: 1, pageSize: SUMMARY_LIMIT.labOrders, patientId, status: 'VERIFIED', search: undefined, sort: undefined });
         const details = await Promise.all(orders.data.map((o) => labService.getOrder(ctx, o.id)));
         return details.flatMap((o) =>
           o.items.flatMap((item) =>
