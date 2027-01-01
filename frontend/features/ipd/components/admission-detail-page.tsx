@@ -29,7 +29,7 @@ import {
   useTransferBed,
 } from '../hooks/use-ipd';
 import type { IpdAdmissionDetail, IpdDoseStatus, IpdNoteKind } from '../types';
-import { DischargePanel } from './discharge-panel';
+import { DischargePanel, type PendingTestsHook } from './discharge-panel';
 import { ReasonDialog } from './reason-dialog';
 import { StayBillPanel } from './stay-bill-panel';
 import { DatePicker } from "@/shared/components/date-picker";
@@ -542,7 +542,7 @@ function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail;
 }
 
 // One stay: the patient name and Back always on top, then one row of tabs.
-export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders }: { id: string; initialTab?: StayTab; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
+export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders, usePendingTests }: { id: string; usePendingTests?: PendingTestsHook; initialTab?: StayTab; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
@@ -660,7 +660,7 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
           ...(investigations ? [{ key: 'results' as const, label: 'Results', content: investigations(admission) }] : []),
           { key: 'medications', label: 'Medicines', content: <MedicationsTab admission={admission} /> },
           { key: 'bill', label: 'Bill', content: <StayBillPanel admissionId={admission.id} /> },
-          { key: 'discharge', label: 'Discharge', content: <DischargePanel admission={admission} /> },
+          { key: 'discharge', label: 'Discharge', content: <DischargePanel admission={admission} usePendingTests={usePendingTests} onJump={(t) => setTab(t === 'investigations' ? (investigations ? 'results' : 'bill') : t)} /> },
         ]}
       />
       {transferOpen && <TransferDialog admission={admission} onClose={() => setTransferOpen(false)} />}
