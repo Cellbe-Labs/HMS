@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useAdmissions } from "@/features/ipd";
 import { usePatientSearch } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
@@ -51,7 +52,11 @@ export function WalkInOrderPage() {
   const [selectedPackages, setSelectedPackages] = useState<LabPackage[]>([]);
 
   const createOrderMutation = useCreateLabOrder();
-  const [source, setSource] = useState<"WALK_IN" | "IPD">("WALK_IN");
+  const [chosenSource, setSource] = useState<"WALK_IN" | "IPD" | null>(null);
+  // An admitted patient's tests go on the running bill unless the desk says otherwise.
+  const stay = useAdmissions({ status: "ADMITTED", patientId: selectedPatient?.id, pageSize: 1 }, { enabled: !!selectedPatient });
+  const isAdmitted = !!selectedPatient && stay.admissions.length > 0;
+  const source: "WALK_IN" | "IPD" = chosenSource ?? (isAdmitted ? "IPD" : "WALK_IN");
 
   const activeTests = testsQuery.data?.data ?? [];
   const activePackages = packagesQuery.data?.data ?? [];

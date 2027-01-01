@@ -3,7 +3,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Wallet } from 'lucide-react';
 import { useState } from 'react';
-import { PatientReceipts, PaymentDialog, type PaymentTarget } from '@/features/billing';
+import { PatientReceipts, PaymentDialog, ServicePicker, type PaymentTarget } from '@/features/billing';
+import { toast } from '@/shared/lib/toast';
 import { Alert } from '@/shared/components/alert';
 import { Button } from '@/shared/components/button';
 import { usePermission } from '@/shared/hooks/use-permission';
@@ -11,7 +12,7 @@ import { ContentSkeleton } from '@/shared/components/skeleton';
 import { StatusPill } from '@/shared/components/status-pill';
 import { formatDay, formatMoney } from '@/shared/lib/format';
 import { useSessionInfo } from '@/shared/lib/session-context';
-import { ipdKeys, useAdmissionBill } from '../hooks/use-ipd';
+import { ipdKeys, useAddStayCharge, useAdmissionBill } from '../hooks/use-ipd';
 import type { IpdRunningBillDetail } from '../types';
 
 const cell = 'px-3 py-2';
@@ -66,6 +67,8 @@ export function StayBillPanel({ admissionId }: { admissionId: string }) {
   const canTake = usePermission('billing.payments.record');
   const queryClient = useQueryClient();
   const [paying, setPaying] = useState<PaymentTarget | null>(null);
+  const addCharge = useAddStayCharge(admissionId);
+  const canCharge = usePermission('billing.bills.create');
 
   if (loading) return <ContentSkeleton />;
   if (error || !bill) {
@@ -96,6 +99,26 @@ export function StayBillPanel({ admissionId }: { admissionId: string }) {
         </div>
         <StatusPill tone={status.tone}>{status.label}</StatusPill>
       </div>
+      {canCharge && bill.billStatus === 'DRAFT' && (
+        <div className="flex flex-col gap-2 rounded-sm border border-border p-3">
+          <ServicePicker
+            onPick={(line) =>
+              line.serviceId &&
+              addCharge.mutate(
+                { serviceId: line.serviceId, quantity: 1, note: line.name },
+                { onSuccess: () => toast(`${line.name} added to the bill`) },
+              )
+            }
+          />
+          <p className="text-caption text-ink-muted">Doctor visit, nursing, procedure, medicine or test. One is added each time; it goes on the final bill.</p>
+          {addCharge.isPending && <p className="text-caption text-ink-muted">Adding…</p>}
+          {addCharge.error && (
+            <Alert tone="critical" title="Not added">
+              {addCharge.error.message}
+            </Alert>
+          )}
+        </div>
+      )}
 
       {bill.roomCharges.some((r) => r.tariffMissing) && (
         <Alert tone="warning" title="A bed type has no room tariff">

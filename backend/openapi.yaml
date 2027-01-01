@@ -6306,6 +6306,30 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/IpdRunningBillDetail' }
 
+  /ipd/admissions/{id}/bill/charges:
+    post:
+      tags: [ IPD ]
+      summary: Add a charge to the running bill of a stay
+      description: 'Permission: billing.bills.create. Adds one service of the service master (doctor visit, nursing, procedure, medicine, test) to the running bill, at the price of the bill''s tariff. Only while the stay is open and the bill is a draft (422 ADMISSION_NOT_ACTIVE, NO_RUNNING_BILL, BILL_NOT_DRAFT). Audited.'
+      parameters:
+        - $ref: '#/components/parameters/id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddIpdChargeInput' }
+      responses:
+        '200':
+          description: The running bill as it stands now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/IpdRunningBillDetail' }
+        '422': { description: 'INVALID_SERVICE, INVALID_QUANTITY, ADMISSION_NOT_ACTIVE, NO_RUNNING_BILL or BILL_NOT_DRAFT.' }
+
   /ipd/admissions/{id}/bill/finalise:
     post:
       tags: [ IPD ]
@@ -19742,6 +19766,14 @@ components:
               type: array
               description: 'Sample types still to collect, while some tests wait for their sample. Empty when all are collected.'
               items: { type: string }
+
+    AddIpdChargeInput:
+      type: object
+      required: [ serviceId, quantity ]
+      properties:
+        serviceId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1, maximum: 999 }
+        note: { type: string, maxLength: 200, description: 'Shown in the audit entry, e.g. the doctor seen.' }
 
     CreateLabOrderInput:
       type: object

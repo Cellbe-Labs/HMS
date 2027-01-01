@@ -108,6 +108,12 @@ export const staffService = {
     return Boolean(staff && staff.isActive && staff.staffType === 'DOCTOR');
   },
 
+  // An active doctor by staff id, or null: a doctor without a login can still be named on an admission.
+  async activeDoctor(ctx: AuthedContext, id: string, db: Db = prisma) {
+    const staff = await repo.find(ctx.user.hospitalId, id, db);
+    return staff && staff.isActive && staff.staffType === 'DOCTOR' ? { id: staff.id, fullName: staff.fullName, userId: staff.userId ?? null } : null;
+  },
+
   // The pharmacist behind this login with their council registration, or null when the login is not a pharmacist with one: printed on pharmacy invoices.
   async pharmacistFor(ctx: AuthedContext, userId: string, db: Db = prisma) {
     const staff = await repo.findByUserId(ctx.user.hospitalId, userId, db);

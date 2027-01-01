@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { billingApi } from '../../billing/api/billing-api';
 import { renderWithApp } from '@/shared/test/render';
 import { payment } from '../../billing/test-fixtures';
+// eslint-disable-next-line no-restricted-imports -- the test replaces the settings API the picker reads through
+import { settingsApi } from '@/features/settings/api/settings-api';
 import { ipdApi } from '../api/ipd-api';
 import { stayBill } from '../test-fixtures';
 import { StayBillPanel } from './stay-bill-panel';
@@ -53,5 +55,22 @@ describe('StayBillPanel receipts', () => {
     setup();
     expect(await screen.findByText('RCPT-26-27-000001')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Print receipt RCPT-26-27-000001' })).toHaveAttribute('href', '/billing/payments/pay-1/print');
+  });
+});
+
+describe('StayBillPanel add a charge', () => {
+  it('adds a service of the master to the running bill', async () => {
+    const user = setup(stayBill(), ['ipd.read', 'billing.bills.create']);
+    vi.spyOn(settingsApi, 'listServices').mockResolvedValue({ data: [{ id: 'svc-visit', code: 'DRVISIT', name: 'Doctor visit', priceMinor: 50000, tax: null, isActive: true, category: 'CONSULTATION' }], meta: { page: 1, pageSize: 20, total: 1 } } as never);
+    const add = vi.spyOn(ipdApi, 'addCharge').mockResolvedValue({ data: stayBill() });
+    await user.click(await screen.findByRole('combobox', { name: /add a service/i }));
+    await user.click(await screen.findByRole('option', { name: /Doctor visit/ }));
+    await vi.waitFor(() => expect(add).toHaveBeenCalledWith('adm-1', expect.objectContaining({ serviceId: 'svc-visit', quantity: 1 }), expect.any(String)));
+  });
+
+  it('is hidden without the billing permission', async () => {
+    setup(stayBill(), ['ipd.read']);
+    await screen.findByText('Running bill');
+    expect(screen.queryByRole('combobox', { name: /add a service/i })).not.toBeInTheDocument();
   });
 });

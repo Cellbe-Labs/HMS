@@ -160,6 +160,7 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
       </Field>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SignedBy summary={signed} />
+        <p className="text-caption text-ink-muted">Only the treating doctor can sign.</p>
         <Button type="submit" disabled={save.isPending}>
           {save.isPending ? 'Signing…' : signed ? 'Sign the changed summary' : 'Sign summary'}
         </Button>

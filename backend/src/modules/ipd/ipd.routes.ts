@@ -36,6 +36,7 @@ r.post('/ipd/admissions/:id/medications/:orderId/doses/:doseId/error', medGive, 
 
 // Running Bill
 r.get('/ipd/admissions/:id/bill', read, c.getRunningBill);
+r.post('/ipd/admissions/:id/bill/charges', { permission: 'billing.bills.create' }, c.addCharge);
 r.post('/ipd/admissions/:id/bill/finalise', dischargeClear, c.finaliseBill);
 
 // Discharge
