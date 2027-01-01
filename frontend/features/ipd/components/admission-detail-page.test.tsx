@@ -167,9 +167,10 @@ describe("AdmissionDetailPage vitals tab", () => {
 });
 
 describe("handover link", () => {
-  it("offers Write handover for a nurse on an admitted stay", async () => {
+  it("offers one shift handover link for a nurse and no separate write link", async () => {
     setup(["nursing.read"]);
-    expect(await screen.findByRole("link", { name: "Write handover" })).toHaveAttribute("href", "/nursing/handover/adm-1?write=1");
+    expect(await screen.findByRole("link", { name: "Open shift handover" })).toHaveAttribute("href", "/nursing/handover/adm-1");
+    expect(screen.queryByRole("link", { name: "Write handover" })).not.toBeInTheDocument();
   });
 });
 

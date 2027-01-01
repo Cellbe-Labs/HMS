@@ -619,11 +619,6 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
                         Open ICU chart
                       </Link>
                     )}
-                    {canNursing && admitted && (
-                      <Link href={`/nursing/handover/${admission.id}?write=1`} className={buttonClass('secondary')}>
-                        Write handover
-                      </Link>
-                    )}
                     {canDiet && (
                       <Link href={`/diet/admissions/${admission.id}`} className={buttonClass('ghost')}>
                         Open diet orders
