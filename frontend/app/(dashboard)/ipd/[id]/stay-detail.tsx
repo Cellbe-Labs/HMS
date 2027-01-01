@@ -2,11 +2,32 @@
 
 import Link from "next/link";
 import { AdmissionDetailPage, stayTabFrom } from "@/features/ipd";
-import { PatientLabTab } from "@/features/lab";
+import { PatientLabTab, useLabOrders, type LabOrderSummary } from "@/features/lab";
 import { VitalsTab } from "@/features/patients";
-import { PatientImagingTab } from "@/features/radiology";
+import { PatientImagingTab, useRadiologyOrders } from "@/features/radiology";
 import { buttonClass } from "@/shared/components/button";
 import { RequirePermission } from "@/shared/components/require-permission";
+import { usePermission } from "@/shared/hooks/use-permission";
+
+const LAB_DONE: LabOrderSummary["status"][] = ["VERIFIED", "CANCELLED"];
+
+// Lab and imaging orders of this stay not yet resulted. Null when the role cannot see them
+// (the API still decides at discharge) or while loading.
+function usePendingTests(admission: { patientId: string; admittedAt: string }): number | null {
+  const canLab = usePermission("lab.read");
+  const canImaging = usePermission("radiology.read");
+  const since = Date.parse(admission.admittedAt);
+  const lab = useLabOrders({ page: 1, pageSize: 100, patientId: admission.patientId }, { enabled: canLab });
+  const imaging = useRadiologyOrders({ page: 1, pageSize: 100, patientId: admission.patientId, status: "OPEN" }, { enabled: canImaging });
+  if ((canLab && !lab.data) || (canImaging && !imaging.data)) return null;
+  const labPending = canLab
+    ? (lab.data?.data ?? []).filter((o) => Date.parse(o.createdAt) >= since && !LAB_DONE.includes(o.status)).length
+    : 0;
+  const imagingPending = canImaging
+    ? (imaging.data?.data ?? []).filter((o) => Date.parse(o.createdAt) >= since).length
+    : 0;
+  return labPending + imagingPending;
+}
 
 // Client component: the render props below are functions, which a server page cannot pass down.
 export function StayDetail({ id, tab, next }: { id: string; tab?: string; next?: string }) {
@@ -14,6 +35,7 @@ export function StayDetail({ id, tab, next }: { id: string; tab?: string; next?:
   const back = encodeURIComponent(`/ipd/${id}?tab=results`);
   return (<AdmissionDetailPage
       id={id}
+      usePendingTests={usePendingTests}
       initialTab={stayTabFrom(tab)}
       orders={() => (
         <>
