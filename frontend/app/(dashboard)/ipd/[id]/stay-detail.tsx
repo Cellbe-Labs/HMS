@@ -9,7 +9,7 @@ import { buttonClass } from "@/shared/components/button";
 import { RequirePermission } from "@/shared/components/require-permission";
 
 // Client component: the render props below are functions, which a server page cannot pass down.
-export function StayDetail({ id, tab }: { id: string; tab?: string }) {
+export function StayDetail({ id, tab, next }: { id: string; tab?: string; next?: string }) {
   // After an order is saved the order page returns here, on the tab that shows it.
   const back = encodeURIComponent(`/ipd/${id}?tab=results`);
   return (<AdmissionDetailPage
@@ -36,7 +36,11 @@ export function StayDetail({ id, tab }: { id: string; tab?: string }) {
       )}
       vitals={(admission) => (
         <RequirePermission permission="patients.read" fallback={<p className="text-label text-ink-muted">Your role cannot see vitals.</p>}>
-          <VitalsTab patientId={admission.patientId} />
+          <VitalsTab
+            patientId={admission.patientId}
+            recordOnOpen={tab === "vitals"}
+            next={next ? { href: `/ipd/${next}?tab=vitals&next=` } : undefined}
+          />
         </RequirePermission>
       )}
       investigations={(admission) => (

@@ -1,11 +1,12 @@
 import { screen } from '@testing-library/react';
 import { renderWithApp } from '@/shared/test/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { staffApi } from "@/features/staff";
 import userEvent from "@testing-library/user-event";
 import { AdmissionListPage } from './components/admission-list-page';
 import * as useIpdModule from './hooks/use-ipd';
 
+const myStaff = vi.hoisted(() => ({ data: null as unknown }));
+vi.mock("@/features/staff", () => ({ useMyStaffProfile: () => ({ data: myStaff.data, isPending: false }) }));
 vi.mock('./hooks/use-ipd', () => ({
   useAdmissions: vi.fn(),
   useAdmissionsSummary: () => ({ summary: { admitted: 1, discharged: 0 }, loading: false }),
@@ -44,7 +45,7 @@ describe('IPD Frontend Module', () => {
       refresh: vi.fn(),
     });
 
-    vi.spyOn(staffApi, 'mine').mockResolvedValue(null);
+    myStaff.data = null;
     renderWithApp(<AdmissionListPage />, { permissions: ['ipd.read', 'ipd.admit'] });
 
     expect(screen.getByText('Admitted patients')).toBeDefined();
@@ -57,7 +58,7 @@ describe('IPD Frontend Module', () => {
   });
 
   it("shows a doctor their own patients first, with a switch to all", async () => {
-    vi.spyOn(staffApi, "mine").mockResolvedValue({ id: "staff-9", staffType: "DOCTOR" } as never);
+    myStaff.data = { id: "staff-9", staffType: "DOCTOR" };
     const list = vi.mocked(useIpdModule.useAdmissions);
     list.mockReturnValue({ admissions: [], total: 0, busy: false, loading: false, error: null, refresh: vi.fn() } as never);
     renderWithApp(<AdmissionListPage />, { permissions: ["ipd.read"] });

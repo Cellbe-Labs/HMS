@@ -9,8 +9,8 @@ export const metadata: Metadata = { title: "Inpatient stay" };
 // The id is only known at request time, so it is read inside Suspense.
 async function Detail({ params, searchParams }: { params: PageProps<"/ipd/[id]">["params"]; searchParams: PageProps<"/ipd/[id]">["searchParams"] }) {
   const { id } = await params;
-  const { tab } = await searchParams;
-  return <StayDetail id={id} tab={typeof tab === "string" ? tab : undefined} />;
+  const { tab, next } = await searchParams;
+  return <StayDetail id={id} tab={typeof tab === "string" ? tab : undefined} next={typeof next === "string" ? next : undefined} />;
 }
 
 export default function Page({ params, searchParams }: PageProps<"/ipd/[id]">) {

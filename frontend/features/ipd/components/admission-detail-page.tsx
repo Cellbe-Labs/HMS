@@ -40,6 +40,7 @@ const STAY_TABS: StayTab[] = ['summary', 'notes', 'vitals', 'orders', 'results',
 
 // A ?tab= value from the address, e.g. when an order page sends the doctor back to Results.
 export function stayTabFrom(value: string | undefined): StayTab {
+  if (value === 'medicines') return 'medications';
   return STAY_TABS.find((t) => t === value) ?? 'summary';
 }
 
@@ -616,6 +617,11 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
                     {canIcu && admission.bedType === 'ICU' && (
                       <Link href={`/icu/${admission.id}`} className={buttonClass('ghost')}>
                         Open ICU chart
+                      </Link>
+                    )}
+                    {canNursing && admitted && (
+                      <Link href={`/nursing/handover/${admission.id}?write=1`} className={buttonClass('secondary')}>
+                        Write handover
                       </Link>
                     )}
                     {canDiet && (

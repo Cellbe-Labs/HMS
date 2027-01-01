@@ -166,6 +166,13 @@ describe("AdmissionDetailPage vitals tab", () => {
   });
 });
 
+describe("handover link", () => {
+  it("offers Write handover for a nurse on an admitted stay", async () => {
+    setup(["nursing.read"]);
+    expect(await screen.findByRole("link", { name: "Write handover" })).toHaveAttribute("href", "/nursing/handover/adm-1?write=1");
+  });
+});
+
 describe("one tab row", () => {
   it("lists the tabs in ward-round order, Summary first", async () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
@@ -183,6 +190,7 @@ describe("one tab row", () => {
 
   it("reads a tab from the address and ignores unknown ones", () => {
     expect(stayTabFrom("results")).toBe("results");
+    expect(stayTabFrom("medicines")).toBe("medications");
     expect(stayTabFrom("nope")).toBe("summary");
     expect(stayTabFrom(undefined)).toBe("summary");
   });
