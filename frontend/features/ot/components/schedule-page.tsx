@@ -64,8 +64,23 @@ function DoctorPicker({ id, value, onChange, onBlur, invalid }: { id: string; va
   );
 }
 
+// The start a new booking opens with: 09:00 on a later day, or the next half hour when the day is
+// today and 09:00 has gone (a start in the past is refused).
+export function defaultStart(day: string, timeZone: string, now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(now);
+  const get = (t: string) => parts.find((x) => x.type === t)!.value;
+  const today = `${get("year")}-${get("month")}-${get("day")}`;
+  if (day !== today) return `${day}T09:00`;
+  const minutes = Number(get("hour")) * 60 + Number(get("minute"));
+  if (minutes < 9 * 60) return `${day}T09:00`;
+  const next = Math.ceil((minutes + 1) / 30) * 30;
+  if (next >= 24 * 60) return `${day}T23:30`;
+  return `${day}T${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`;
+}
+
 function BookSurgeryDialog({ open, onClose, day }: { open: boolean; onClose: () => void; day: string }) {
   const router = useRouter();
+  const { hospital } = useSessionInfo();
   const book = useBookSurgery();
   const theatres = useTheatres();
   const [patient, setPatient] = useState<PickedPatient | null>(null);
@@ -78,7 +93,7 @@ function BookSurgeryDialog({ open, onClose, day }: { open: boolean; onClose: () 
     formState: { errors },
   } = useForm<BookingFormInput, unknown, BookingFormValues>({
     resolver: zodResolver(bookingSchema),
-    defaultValues: { theatreId: "", surgeonId: "", anaesthetistId: "", procedureName: "", anaesthesiaType: "", priority: "ELECTIVE", plannedStart: `${day}T09:00`, plannedMinutes: "60" },
+    defaultValues: { theatreId: "", surgeonId: "", anaesthetistId: "", procedureName: "", anaesthesiaType: "", priority: "ELECTIVE", plannedStart: defaultStart(day, hospital.timezone), plannedMinutes: "60" },
   });
 
   const submit = handleSubmit((values) => {
