@@ -111,7 +111,7 @@ const registration = {
 
 beforeEach(() => {
   vi.mocked(repo.findProfile).mockResolvedValue(profileRow() as never);
-  vi.mocked(repo.create).mockResolvedValue({ id: 'p1', fullName: 'Anita Sharma' } as never);
+  vi.mocked(repo.create).mockResolvedValue(profileRow() as never);
 });
 
 describe('patientsService.register', () => {

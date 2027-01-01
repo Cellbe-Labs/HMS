@@ -90,8 +90,10 @@ export const patientsRepository = {
         OR: [
           ...(probe.idProofHash ? [{ idProofHash: probe.idProofHash }] : []),
           ...(probe.abhaNumber ? [{ abhaNumber: probe.abhaNumber }] : []),
-          // Last 10 digits: the same number with or without the trunk 0.
-          { phone: { endsWith: probe.phone.slice(-10) } },
+          // Last 10 digits: the same number with or without the trunk 0. Phones are stored as digits
+          // only (10, or 11 with the 0), so an exact match on both forms uses the (hospital, phone)
+          // index instead of scanning every patient.
+          { phone: { in: [probe.phone.slice(-10), `0${probe.phone.slice(-10)}`] } },
           { fullName: { equals: probe.fullName, mode: 'insensitive' }, dateOfBirth: { gte: yearStart, lt: yearEnd } },
         ],
       },
