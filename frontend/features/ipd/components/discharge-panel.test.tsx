@@ -86,6 +86,49 @@ describe('DischargePanel', () => {
     );
   });
 
+  it('lists other unpaid bills, adds them to the balance and links them with billing.read', async () => {
+    const other = {
+      id: 'bill-9',
+      billNumber: 'BILL-26-27-00005',
+      source: 'OPD' as const,
+      note: 'Lab order LAB-1',
+      dueMinor: 110000,
+      createdAt: '2026-11-02T05:00:00Z',
+    };
+    setup(
+      stayBill({
+        billStatus: 'FINAL',
+        billNumber: 'BILL-1',
+        stayBalanceDueMinor: 0,
+        otherUnpaidBills: [other],
+        otherUnpaidMinor: 110000,
+        balanceDueMinor: 110000,
+      }),
+      complete(),
+      [...clearer, 'billing.read'],
+    );
+    const list = await screen.findByRole('region', { name: 'Other unpaid bills' });
+    expect(within(list).getByRole('link', { name: 'BILL-26-27-00005' })).toHaveAttribute('href', '/billing/bill-9');
+    expect(within(list).getByText('Walk-in lab order')).toBeInTheDocument();
+    expect(within(list).getByText('₹1,100.00')).toBeInTheDocument();
+    expect(screen.getByText('₹1,100.00 is still unpaid')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pay BILL-26-27-00005' })).toHaveAttribute('href', '/billing/bill-9');
+    expect(screen.getByRole('button', { name: 'Discharge patient' })).toBeDisabled();
+  });
+
+  it('shows the other bill number without a link when the user cannot read billing', async () => {
+    setup(
+      stayBill({
+        otherUnpaidBills: [{ id: 'bill-9', billNumber: 'BILL-9', source: 'PHARMACY', note: null, dueMinor: 5000, createdAt: '2026-11-02T05:00:00Z' }],
+        otherUnpaidMinor: 5000,
+        balanceDueMinor: 155000,
+      }),
+    );
+    const list = await screen.findByRole('region', { name: 'Other unpaid bills' });
+    expect(within(list).getByText('BILL-9')).toBeInTheDocument();
+    expect(within(list).queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('discharges a paid stay without asking for a reason', async () => {
     const user = setup(
       stayBill({

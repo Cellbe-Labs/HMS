@@ -38,7 +38,7 @@ import {
   type IpdAdmissionDetail,
   type IpdRunningBillDetail,
 } from '../types';
-import { StayBillTotals } from './stay-bill-panel';
+import { OtherUnpaidBills, StayBillTotals } from './stay-bill-panel';
 import { AfterDischarge } from './after-discharge';
 import { DischargeChecklist, checklistReady, type ChecklistItem } from './discharge-checklist';
 
@@ -357,7 +357,17 @@ function Clearance({
           : unpaidReason?.trim()
             ? 'Cleared with a reason'
             : `${formatMoney(balanceDue, hospital.currency)} unpaid`,
-      action: onJump && <LinkButton onClick={() => onJump('bill')}>Open the bill</LinkButton>,
+      action: (
+        <>
+          {onJump && <LinkButton onClick={() => onJump('bill')}>Open the bill</LinkButton>}
+          {canSeeBill &&
+            bill.otherUnpaidBills.map((b) => (
+              <Link key={b.id} href={`/billing/${b.id}`} className="text-label font-medium text-primary underline">
+                Pay {b.billNumber}
+              </Link>
+            ))}
+        </>
+      ),
     },
   ];
   const ready = checklistReady(items);
@@ -405,6 +415,8 @@ function Clearance({
       <DischargeChecklist items={items} />
 
       <StayBillTotals bill={bill} />
+
+      <OtherUnpaidBills bill={bill} />
 
       <StayHeadSummary bill={bill} />
 
@@ -641,6 +653,7 @@ export function DischargePanel({
         ) : (
           <>
             <StayBillTotals bill={bill} />
+            <OtherUnpaidBills bill={bill} />
             <StayHeadSummary bill={bill} />
             <p className="text-caption text-ink-muted">
               Billing or the ward in-charge makes the final bill and clears the patient.

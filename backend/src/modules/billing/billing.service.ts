@@ -765,6 +765,20 @@ export const billingService = {
     return repo.depositBalance(ctx.user.branchId, patientId, db);
   },
 
+  // Other final bills of the patient with money still due (walk-in lab or imaging, pharmacy ...),
+  // never the running bill of a stay. Lean rows for the discharge screen and check.
+  async unpaidBillsForPatient(ctx: AuthedContext, patientId: string, excludeBillId: string | null, db: Db = prisma) {
+    const rows = await repo.unpaidFinalBills(ctx.user.branchId, patientId, excludeBillId, db);
+    return rows.map((b) => ({
+      id: b.id,
+      billNumber: b.billNumber ?? '',
+      source: b.source,
+      note: b.note,
+      dueMinor: b.totalMinor - b.creditedMinor - b.paidMinor,
+      createdAt: b.createdAt,
+    }));
+  },
+
   // The bill with its live lines, what was paid and how much of that came from the deposit.
   // The caller audits the read of the patient record.
   async runningBill(ctx: AuthedContext, billId: string, db: Db = prisma) {

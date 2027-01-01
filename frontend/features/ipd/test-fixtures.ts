@@ -79,6 +79,9 @@ export function stayBill(over: Partial<IpdRunningBillDetail> = {}): IpdRunningBi
     paidMinor: 0,
     depositBalanceMinor: 300000,
     depositAppliedMinor: 300000,
+    stayBalanceDueMinor: 150000,
+    otherUnpaidBills: [],
+    otherUnpaidMinor: 0,
     balanceDueMinor: 150000,
     heads: [
       {

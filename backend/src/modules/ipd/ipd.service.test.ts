@@ -134,6 +134,7 @@ beforeEach(() => {
   vi.mocked(bedsService.chargeableDays).mockResolvedValue(rooms);
   vi.mocked(settingsService.nextId).mockResolvedValue('IPD-000001');
   vi.mocked(billingService.createRunningBill).mockResolvedValue('bill-1');
+  vi.mocked(billingService.unpaidBillsForPatient).mockResolvedValue([]);
   vi.mocked(repo.createAdmission).mockResolvedValue(admission());
   vi.mocked(repo.findAdmissionById).mockResolvedValue(admission());
   vi.mocked(repo.claimOpenAdmission).mockResolvedValue(true);
@@ -736,6 +737,45 @@ describe('discharge', () => {
     });
     expect(bedsService.release).not.toHaveBeenCalled();
     expect(repo.updateAdmission).not.toHaveBeenCalled();
+  });
+
+  describe('other unpaid bills of the patient', () => {
+    const walkIn = { id: 'bill-9', billNumber: 'BILL-9', source: 'OPD', note: 'Lab order L1', dueMinor: 110_000, createdAt: new Date() } as any;
+    beforeEach(() => {
+      vi.mocked(billingService.runningBill).mockResolvedValue(bill());
+      vi.mocked(billingService.applyDeposit).mockResolvedValue(0);
+      vi.mocked(billingService.unpaidBillsForPatient).mockResolvedValue([walkIn]);
+    });
+
+    it('adds them to the balance due shown on the stay', async () => {
+      const { data } = await ipdService.getRunningBill(ctx, 'adm-1');
+      expect(data.otherUnpaidMinor).toBe(110_000);
+      expect(data.stayBalanceDueMinor).toBe(0);
+      expect(data.balanceDueMinor).toBe(110_000);
+      expect(data.otherUnpaidBills[0]).toMatchObject({ billNumber: 'BILL-9', dueMinor: 110_000 });
+    });
+
+    it('blocks discharge without a reason, even when the stay bill is paid', async () => {
+      await expect(ipdService.discharge(ctx, 'adm-1', { version: 3 })).rejects.toMatchObject({
+        code: 'UNPAID_BALANCE',
+        details: expect.objectContaining({ dueMinor: 110_000 }),
+      });
+      expect(bedsService.release).not.toHaveBeenCalled();
+    });
+
+    it('allows discharge with a reason and audits the bills', async () => {
+      await ipdService.discharge(ctx, 'adm-1', { version: 3, unpaidReason: 'Family will pay tomorrow' });
+      expect(repo.updateAdmission).toHaveBeenCalledWith(
+        'adm-1',
+        expect.objectContaining({ status: 'DISCHARGED', dischargeReason: 'Family will pay tomorrow' }),
+        tx,
+      );
+      expect(auditService.record).toHaveBeenCalledWith(
+        ctx,
+        expect.objectContaining({ summary: expect.stringContaining('BILL-9') }),
+        tx,
+      );
+    });
   });
 
   it('clears an unpaid balance with a recorded reason, audited, and releases the bed', async () => {

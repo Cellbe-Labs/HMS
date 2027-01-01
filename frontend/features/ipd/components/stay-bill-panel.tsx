@@ -2,8 +2,9 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { Wallet } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
-import { PatientReceipts, PaymentDialog, ServicePicker, type PaymentTarget } from '@/features/billing';
+import { billSourceLabel, PatientReceipts, PaymentDialog, ServicePicker, type PaymentTarget } from '@/features/billing';
 import { toast } from '@/shared/lib/toast';
 import { Alert } from '@/shared/components/alert';
 import { Button } from '@/shared/components/button';
@@ -55,6 +56,36 @@ export function StayBillTotals({ bill }: { bill: IpdRunningBillDetail }) {
         <dd className={`font-mono ${bill.balanceDueMinor > 0 ? 'text-critical' : ''}`}>{money(bill.balanceDueMinor)}</dd>
       </div>
     </dl>
+  );
+}
+
+// Other final bills of the patient still unpaid (walk-in lab or imaging ...). They are part of the
+// balance due and must be paid, or cleared with a reason, before discharge. The link needs billing.read.
+export function OtherUnpaidBills({ bill }: { bill: IpdRunningBillDetail }) {
+  const { hospital } = useSessionInfo();
+  const canReadBilling = usePermission('billing.read');
+  if (bill.otherUnpaidBills.length === 0) return null;
+  return (
+    <section aria-label="Other unpaid bills" className="flex flex-col gap-2">
+      <h3 className="text-label font-semibold">Other unpaid bills</h3>
+      <ul className="grid gap-1 text-body">
+        {bill.otherUnpaidBills.map((b) => (
+          <li key={b.id} className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {canReadBilling ? (
+                <Link href={`/billing/${b.id}`} className="font-mono font-medium text-primary underline">
+                  {b.billNumber}
+                </Link>
+              ) : (
+                <span className="font-mono">{b.billNumber}</span>
+              )}{' '}
+              <span className="text-ink-muted">{billSourceLabel(b)}</span>
+            </span>
+            <span className="font-mono text-critical">{formatMoney(b.dueMinor, hospital.currency)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -177,6 +208,7 @@ export function StayBillPanel({ admissionId }: { admissionId: string }) {
 
       <div className="ml-auto flex w-full max-w-sm flex-col gap-3">
         <StayBillTotals bill={bill} />
+        <OtherUnpaidBills bill={bill} />
         {showRecord && (
           <div className="flex flex-col gap-1">
             <Button variant="primary" onClick={record}>
