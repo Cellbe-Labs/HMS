@@ -143,11 +143,13 @@ function ChosenPatient({ name, detail, onChange }: { name: string; detail: React
   );
 }
 
-// Doctors you can book first; those off or finished for the day last, OPD over at the very end.
+// Doctors in the hospital and bookable first; then bookable ones not in yet or already left;
+// then those off or finished for the day; OPD over at the very end.
 export function sortDoctors(doctors: DoctorDay[], reasonOf: (d: DoctorDay) => string | null) {
   const rank = (d: DoctorDay) => {
     const reason = reasonOf(d);
-    return !reason ? 0 : reason.startsWith("OPD") ? 2 : 1;
+    if (reason) return reason.startsWith("OPD") ? 3 : 2;
+    return d.presence === "NOT_IN_YET" || d.presence === "LEFT" || d.presence === "ON_LEAVE" ? 1 : 0;
   };
   return doctors
     .map((d, i) => [d, i] as const)

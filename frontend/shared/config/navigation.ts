@@ -106,11 +106,11 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-// Sidebar groups in the order staff move through the hospital: Home, patient care (patients,
-// front desk, emergency with ambulance and mortuary, inpatient care), the people (staff and
-// access, HR), wards and beds (with housekeeping and the kitchen), diagnostics (lab, imaging,
-// blood bank), pharmacy, store, equipment, money (billing with insurance, accounts), patient
-// relations, quality, reports, and last the admin groups (hospital setup, system).
+// Sidebar groups in the order a patient moves through the hospital: Home, front desk, patients,
+// emergency (with ambulance and mortuary), in-patient care, wards and beds (with housekeeping and
+// the kitchen), diagnostics (lab, imaging, blood bank), pharmacy, store, billing (with insurance),
+// accounts, patient relations, reports, quality, equipment, and last the people and admin groups
+// (staff and access, HR, hospital setup, system).
 // Within a group: daily work first, setup and master lists last. An action the page already
 // offers as a button (New bill, Order lab tests, Order imaging, Steriliser cycles, Medicine
 // batches) is not repeated here. Labels stay within one line of the 208px sidebar (about 17
@@ -120,20 +120,6 @@ export const NAVIGATION: NavGroup[] = [
   {
     items: [
       { href: "/dashboard", label: "Home", icon: Home, description: "Today at a glance" },
-    ],
-  },
-  {
-    label: "Patients",
-    items: [
-      { href: "/patients", label: "Patients", icon: UsersRound, description: "Find a patient, see history, vitals and documents", permission: "patients.read" },
-      { href: "/emr", label: "Clinical summary", icon: NotebookText, description: "A patient's allergies, problems, visits, results and vitals", permission: "emr.read" },
-      { href: "/patients/new", label: "Register patient", icon: UserPlus, description: "Give a new patient an MRN and card", permission: "patients.create" },
-      { href: "/appointments/new", label: "Book a visit", icon: CalendarPlus, description: "A time with a doctor, or a walk-in for today", permission: "appointments.book" },
-      { href: "/appointments/quick", label: "Quick booking", icon: Phone, description: "Phone bookings without a record; register them on arrival", permission: "appointments.book" },
-      { href: "/appointments/my-opd", label: "My OPD", icon: Stethoscope, description: "Start, pause or end your OPD for today", permission: "appointments.session.run" },
-      { href: "/appointments", label: "Today's queue", icon: ListOrdered, description: "Appointments and walk-ins in token order, check in and call in", permission: "appointments.read" },
-      { href: "/opd", label: "OPD visits", icon: ClipboardCheck, description: "Consultations, prescriptions, orders and bills", permission: "opd.visits.list" },
-      { href: "/patients/duplicates", label: "Duplicate records", icon: Copy, description: "Records that may be the same person, and merging them", permission: "patients.merge" },
     ],
   },
   {
@@ -148,6 +134,20 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/frontdesk/shift-cash", label: "Shift cash", icon: Wallet, description: "End-of-shift handover: what you collected, to count against the cash drawer", permission: "billing.payments.record" },
       { href: "/queue-display", label: "Token screen", icon: MonitorPlay, description: "Token numbers for the TV in the waiting area", permission: "appointments.queue.display" },
       { href: "/portal/family-links", label: "Family links", icon: Users, description: "Approve portal users seeing a family member's records", permission: "portal.links.approve" },
+    ],
+  },
+  {
+    label: "Patients",
+    items: [
+      { href: "/patients", label: "Patients", icon: UsersRound, description: "Find a patient, see history, vitals and documents", permission: "patients.read" },
+      { href: "/emr", label: "Clinical summary", icon: NotebookText, description: "A patient's allergies, problems, visits, results and vitals", permission: "emr.read" },
+      { href: "/patients/new", label: "Register patient", icon: UserPlus, description: "Give a new patient an MRN and card", permission: "patients.create" },
+      { href: "/appointments/new", label: "Book a visit", icon: CalendarPlus, description: "A time with a doctor, or a walk-in for today", permission: "appointments.book" },
+      { href: "/appointments/quick", label: "Quick booking", icon: Phone, description: "Phone bookings without a record; register them on arrival", permission: "appointments.book" },
+      { href: "/appointments/my-opd", label: "My OPD", icon: Stethoscope, description: "Start, pause or end your OPD for today", permission: "appointments.session.run" },
+      { href: "/appointments", label: "Today's queue", icon: ListOrdered, description: "Appointments and walk-ins in token order, check in and call in", permission: "appointments.read" },
+      { href: "/opd", label: "OPD visits", icon: ClipboardCheck, description: "Consultations, prescriptions, orders and bills", permission: "opd.visits.list" },
+      { href: "/patients/duplicates", label: "Duplicate records", icon: Copy, description: "Records that may be the same person, and merging them", permission: "patients.merge" },
     ],
   },
   {
@@ -177,26 +177,6 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/specialty", label: "Specialty clinics", icon: Stethoscope, description: "Antenatal care, dialysis sessions and physiotherapy plans", permission: "specialty.read" },
       { href: "/cssd", label: "Instrument sets", icon: SprayCan, description: "Sterile sets on the shelf, issued, returned and in cycle", permission: "cssd.read" },
       { href: "/ot/theatres", label: "OT setup", icon: Wrench, description: "Operation theatres that can be booked", permission: "ot.theatres.manage" },
-    ],
-  },
-  {
-    label: "Staff and access",
-    items: [
-      { href: "/staff", label: "Staff", icon: Stethoscope, description: "Doctors, nurses and everyone else: profile, login, roles, schedules, fees and leave", permission: "staff.read" },
-      { href: "/settings/users", label: "Users", icon: UserCog, description: "Login accounts, their roles, and who is logged in", permission: "users.read" },
-      { href: "/settings/roles", label: "Roles", icon: ShieldCheck, description: "What each role can see and do", permission: "roles.read" },
-      { href: "/settings/audit-log", label: "Audit log", icon: ScrollText, description: "Who did what, and when", permission: "audit.read" },
-    ],
-  },
-  {
-    label: "HR",
-    items: [
-      { href: "/hr/me", label: "My attendance", icon: Fingerprint, description: "Check in and out, your month, apply for leave", permission: "hr.attendance.self" },
-      { href: "/hr/roster", label: "Duty roster", icon: CalendarClock, description: "Shifts and the weekly roster by department", permission: "hr.read" },
-      { href: "/hr/attendance", label: "Attendance", icon: CalendarDays, description: "Mark check-in and check-out, monthly view per staff", permission: "hr.read" },
-      { href: "/hr/leave", label: "Leave", icon: CalendarOff, description: "Leave applications to approve, leave types", permission: "hr.read" },
-      { href: "/hr/credentials", label: "Credentials", icon: IdCard, description: "Licences and registrations, and what expires soon", permission: "hr.read" },
-      { href: "/hr/payroll", label: "Payroll", icon: Wallet, description: "Salary structures, monthly payroll runs and payslips", permission: "hr.payroll.read" },
     ],
   },
   {
@@ -271,14 +251,6 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    label: "Equipment",
-    items: [
-      { href: "/assets", label: "Asset register", icon: Wrench, description: "Equipment and assets, warranty, AMC and book value", permission: "assets.read" },
-      { href: "/assets/maintenance", label: "Maintenance due", icon: CalendarCheck, description: "Preventive maintenance due and overdue", permission: "assets.read" },
-      { href: "/assets/breakdowns", label: "Breakdowns", icon: TriangleAlert, description: "Report a faulty asset and follow the repair", permission: "assets.report" },
-    ],
-  },
-  {
     // Insurance (pre-auths, claims, TPAs) sits with billing: the same desk settles both.
     label: "Billing",
     items: [
@@ -315,6 +287,13 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
+    label: "Reports",
+    items: [
+      { href: "/reports", label: "Reports", icon: BarChart3, description: "Daily summary, revenue, beds, pharmacy and dues, with Excel export", permission: "reports.read" },
+      { href: "/mis", label: "MIS dashboard", icon: Gauge, description: "Hospital KPIs against the previous period, doctor performance, disease statistics", permission: "mis.read" },
+    ],
+  },
+  {
     label: "Quality",
     items: [
       { href: "/quality", label: "Quality overview", icon: ShieldCheck, description: "Open incidents by severity, overdue actions, indicators off target", permission: "quality.read" },
@@ -325,10 +304,31 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    label: "Reports",
+    label: "Equipment",
     items: [
-      { href: "/reports", label: "Reports", icon: BarChart3, description: "Daily summary, revenue, beds, pharmacy and dues, with Excel export", permission: "reports.read" },
-      { href: "/mis", label: "MIS dashboard", icon: Gauge, description: "Hospital KPIs against the previous period, doctor performance, disease statistics", permission: "mis.read" },
+      { href: "/assets", label: "Asset register", icon: Wrench, description: "Equipment and assets, warranty, AMC and book value", permission: "assets.read" },
+      { href: "/assets/maintenance", label: "Maintenance due", icon: CalendarCheck, description: "Preventive maintenance due and overdue", permission: "assets.read" },
+      { href: "/assets/breakdowns", label: "Breakdowns", icon: TriangleAlert, description: "Report a faulty asset and follow the repair", permission: "assets.report" },
+    ],
+  },
+  {
+    label: "Staff and access",
+    items: [
+      { href: "/staff", label: "Staff", icon: Stethoscope, description: "Doctors, nurses and everyone else: profile, login, roles, schedules, fees and leave", permission: "staff.read" },
+      { href: "/settings/users", label: "Users", icon: UserCog, description: "Login accounts, their roles, and who is logged in", permission: "users.read" },
+      { href: "/settings/roles", label: "Roles", icon: ShieldCheck, description: "What each role can see and do", permission: "roles.read" },
+      { href: "/settings/audit-log", label: "Audit log", icon: ScrollText, description: "Who did what, and when", permission: "audit.read" },
+    ],
+  },
+  {
+    label: "HR",
+    items: [
+      { href: "/hr/me", label: "My attendance", icon: Fingerprint, description: "Check in and out, your month, apply for leave", permission: "hr.attendance.self" },
+      { href: "/hr/roster", label: "Duty roster", icon: CalendarClock, description: "Shifts and the weekly roster by department", permission: "hr.read" },
+      { href: "/hr/attendance", label: "Attendance", icon: CalendarDays, description: "Mark check-in and check-out, monthly view per staff", permission: "hr.read" },
+      { href: "/hr/leave", label: "Leave", icon: CalendarOff, description: "Leave applications to approve, leave types", permission: "hr.read" },
+      { href: "/hr/credentials", label: "Credentials", icon: IdCard, description: "Licences and registrations, and what expires soon", permission: "hr.read" },
+      { href: "/hr/payroll", label: "Payroll", icon: Wallet, description: "Salary structures, monthly payroll runs and payslips", permission: "hr.payroll.read" },
     ],
   },
   {

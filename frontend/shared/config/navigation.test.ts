@@ -85,3 +85,10 @@ describe("orderNavigation", () => {
     }
   });
 });
+
+describe("sidebar order", () => {
+  it("follows the patient journey for admin", () => {
+    expect(labels(["admin"]).slice(0, 9)).toEqual([undefined, "Front desk", "Patients", "Emergency", "In-patient care", "Wards and beds", "Diagnostics", "Pharmacy", "Store"]);
+    expect(labels(["admin"]).slice(-4)).toEqual(["Staff and access", "HR", "Hospital setup", "System"]);
+  });
+});
