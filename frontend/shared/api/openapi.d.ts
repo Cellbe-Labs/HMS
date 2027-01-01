@@ -12324,7 +12324,7 @@ export interface paths {
         put?: never;
         /**
          * Create or update doctor discharge summary
-         * @description Permission: ipd.discharge.summary. Final diagnosis, treatment given, condition at discharge, advice.
+         * @description Permission: ipd.discharge.summary. Final diagnosis, treatment given, condition at discharge, advice. 422 DISCHARGE_MEDICINES_REQUIRED or DISCHARGE_FOLLOWUP_REQUIRED when the medicines (or noMedicinesNeeded) or follow-up advice are blank.
          */
         post: {
             parameters: {
@@ -38675,7 +38675,10 @@ export interface components {
             treatmentGiven: string;
             conditionAtDischarge: string;
             followUpAdvice?: string | null;
+            /** @description Required unless noMedicinesNeeded is true */
             medicinesAdvice?: string | null;
+            /** @description The doctor confirms no medicines are needed; medicinesAdvice is then saved as No medicines needed */
+            noMedicinesNeeded?: boolean;
         };
         DischargeIpdAdmissionInput: {
             version: number;

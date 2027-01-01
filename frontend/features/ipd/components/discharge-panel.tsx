@@ -59,6 +59,7 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
     handleSubmit,
     setError,
     setValue,
+    control,
     formState: { errors },
   } = useForm<DischargeSummaryFormInput, unknown, DischargeSummaryFormValues>({
     resolver: zodResolver(dischargeSummaryFormSchema),
@@ -68,8 +69,17 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
       conditionAtDischarge: signed?.conditionAtDischarge ?? '',
       medicinesAdvice: signed?.medicinesAdvice ?? '',
       followUpAdvice: signed?.followUpAdvice ?? '',
+      noMedicinesNeeded: false,
     },
   });
+  const [medicines, followUp, noMedicines] = useWatch({
+    control,
+    name: ['medicinesAdvice', 'followUpAdvice', 'noMedicinesNeeded'],
+  });
+  const missing = [
+    ...(!noMedicines && !medicines?.trim() ? ['medicines to continue'] : []),
+    ...(!followUp?.trim() ? ['follow-up advice'] : []),
+  ];
 
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
@@ -147,6 +157,7 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
       <Field
         label="Medicines to continue"
         htmlFor="discharge-medicines"
+        required
         error={errors.medicinesAdvice?.message}
       >
         {running.length > 0 && (
@@ -172,12 +183,18 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
           id="discharge-medicines"
           rows={2}
           className={textareaClass}
+          disabled={Boolean(noMedicines)}
           {...register('medicinesAdvice')}
         />
+        <label className="flex items-center gap-2 text-caption text-ink-muted">
+          <input type="checkbox" {...register('noMedicinesNeeded')} />
+          No medicines needed at discharge
+        </label>
       </Field>
       <Field
         label="Follow-up advice"
         htmlFor="discharge-followup"
+        required
         error={errors.followUpAdvice?.message}
       >
         <Input id="discharge-followup" placeholder="For example: review in OPD after 7 days" {...register('followUpAdvice')} />
@@ -185,7 +202,10 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SignedBy summary={signed} />
         <p className="text-caption text-ink-muted">{isDoctor ? 'Only the treating doctor can sign.' : 'Only a doctor can sign. Ask the treating doctor to sign in and sign it.'}</p>
-        <Button type="submit" disabled={save.isPending || !isDoctor}>
+        {missing.length > 0 && (
+          <p className="text-caption text-ink-muted">Fill in {missing.join(' and ')} to sign.</p>
+        )}
+        <Button type="submit" disabled={save.isPending || !isDoctor || missing.length > 0}>
           {save.isPending ? 'Signing…' : signed ? 'Sign the changed summary' : 'Sign summary'}
         </Button>
       </div>

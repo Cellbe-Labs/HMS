@@ -782,6 +782,19 @@ describe('discharge', () => {
     expect(repo.upsertDischargeSummary).not.toHaveBeenCalled();
   });
 
+  it('refuses to sign with medicines or follow-up blank', async () => {
+    const base = { finalDiagnosis: 'a', treatmentGiven: 'b', conditionAtDischarge: 'c' };
+    vi.mocked(repo.findAdmissionById).mockResolvedValue(admission());
+    vi.mocked(staffService.isDoctorLogin).mockResolvedValue(true);
+    await expect(
+      ipdService.saveDischargeSummary(ctx, 'adm-1', { ...base, followUpAdvice: 'OPD in 7 days' }),
+    ).rejects.toMatchObject({ code: 'DISCHARGE_MEDICINES_REQUIRED' });
+    await expect(
+      ipdService.saveDischargeSummary(ctx, 'adm-1', { ...base, noMedicinesNeeded: true, followUpAdvice: '  ' }),
+    ).rejects.toMatchObject({ code: 'DISCHARGE_FOLLOWUP_REQUIRED' });
+    expect(repo.upsertDischargeSummary).not.toHaveBeenCalled();
+  });
+
   it('does not change the summary after discharge', async () => {
     vi.mocked(repo.findAdmissionById).mockResolvedValueOnce(admission({ status: 'DISCHARGED' }));
     await expect(

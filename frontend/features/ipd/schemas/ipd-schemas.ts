@@ -110,6 +110,7 @@ export const dischargeSummaryFormSchema = z.object({
   conditionAtDischarge: z.string().trim().min(1, 'Enter the condition at discharge').max(1000),
   medicinesAdvice: optionalText(5000),
   followUpAdvice: optionalText(2000),
+  noMedicinesNeeded: z.boolean().optional(),
 });
 
 export type DischargeSummaryFormInput = z.input<typeof dischargeSummaryFormSchema>;

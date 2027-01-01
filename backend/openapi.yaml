@@ -6456,7 +6456,7 @@ paths:
     post:
       tags: [ IPD ]
       summary: Create or update doctor discharge summary
-      description: 'Permission: ipd.discharge.summary. Final diagnosis, treatment given, condition at discharge, advice.'
+      description: 'Permission: ipd.discharge.summary. Final diagnosis, treatment given, condition at discharge, advice. 422 DISCHARGE_MEDICINES_REQUIRED or DISCHARGE_FOLLOWUP_REQUIRED when the medicines (or noMedicinesNeeded) or follow-up advice are blank.'
       parameters:
         - $ref: '#/components/parameters/id'
       requestBody:
@@ -21586,7 +21586,8 @@ components:
         treatmentGiven: { type: string, minLength: 1 }
         conditionAtDischarge: { type: string, minLength: 1 }
         followUpAdvice: { type: string, nullable: true }
-        medicinesAdvice: { type: string, nullable: true }
+        medicinesAdvice: { type: string, nullable: true, description: 'Required unless noMedicinesNeeded is true' }
+        noMedicinesNeeded: { type: boolean, description: 'The doctor confirms no medicines are needed; medicinesAdvice is then saved as No medicines needed' }
 
     DischargeIpdAdmissionInput:
       type: object
