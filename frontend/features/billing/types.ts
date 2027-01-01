@@ -441,3 +441,8 @@ export interface PaymentLink {
   createdBy: Person | null;
   version: number;
 }
+
+// A walk-in lab order is billed as a visit bill whose note names the lab order; say so instead of "OPD visit".
+export function billSourceLabel(b: { source: BillSource; note?: string | null }) {
+  return b.source === "OPD" && b.note?.startsWith("Lab order") ? "Walk-in lab order" : BILL_SOURCE_LABELS[b.source];
+}

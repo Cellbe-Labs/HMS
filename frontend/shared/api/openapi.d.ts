@@ -8048,6 +8048,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lab/orders/{id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The lab machine reports kept with an order
+         * @description Permission: lab.read. Oldest first. Only names and sizes; open a file with GET /lab/orders/{id}/reports/{reportId}.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["LabOrderReport"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /**
+         * Keep the printout from the lab machine (PDF, JPEG or PNG) with the order
+         * @description Permission: lab.results.enter. multipart/form-data, field file. The type is checked from the contents (422 UNSUPPORTED_FILE_TYPE);
+         *     413 FILE_TOO_LARGE above the upload limit; 422 FILE_REQUIRED without a file; 409 for a cancelled order. An order can hold several
+         *     reports; none is replaced or deleted. Results are not changed. Audited. Returns the order's reports.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Kept */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["LabOrderReport"][];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                413: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lab/orders/{id}/reports/{reportId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+                reportId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Open a lab machine report
+         * @description Permission: lab.read. Audited as a read of the patient record. Sent with Cache-Control: private, no-store. 404 when it does not exist.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description true to download instead of viewing in the browser */
+                    download?: "true" | "false";
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                    reportId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                        "image/jpeg": string;
+                        "image/png": string;
+                    };
+                };
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lab/orders/{id}/items/{itemId}/outside-report": {
         parameters: {
             query?: never;
@@ -33679,7 +33820,8 @@ export interface paths {
                     page?: components["parameters"]["page"];
                     pageSize?: components["parameters"]["pageSize"];
                     search?: components["parameters"]["search"];
-                    status?: components["schemas"]["PantryOrderStatus"];
+                    /** @description OPEN is placed and preparing orders together. */
+                    status?: "OPEN" | "PLACED" | "PREPARING" | "DELIVERED" | "CANCELLED";
                     admissionId?: string;
                     sort?: "createdAt" | "-createdAt" | "bedCode" | "-bedCode";
                 };
@@ -36425,6 +36567,20 @@ export interface components {
             outsource?: components["schemas"]["LabOutsourceDetail"] | null;
             results: components["schemas"]["LabResultDetail"][];
         };
+        LabOrderReport: {
+            /** Format: uuid */
+            id: string;
+            fileName: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+            uploadedBy: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
+        };
         LabOrderDetail: components["schemas"]["LabOrderSummary"] & {
             version: number;
             patient: {
@@ -36440,6 +36596,8 @@ export interface components {
             chargeNote?: string | null;
             items: components["schemas"]["LabOrderItemDetail"][];
             samples: components["schemas"]["LabSampleDetail"][];
+            /** @description Sample types still to collect, while some tests wait for their sample. Empty when all are collected. */
+            pendingSampleTypes?: string[];
         };
         /** @description Give at least one of testIds or packageIds. */
         CreateLabOrderInput: {

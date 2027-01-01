@@ -122,6 +122,11 @@ export const labOrdersService = {
       }
     }
 
+    // Sample types still to collect: a panel of blood and urine tests is collected in two steps.
+    const waitingItems = order.items.filter((i) => i.status === 'ORDERED');
+    const waitingTests = waitingItems.length ? await repo.findTestsByIds(ctx.user.branchId, [...new Set(waitingItems.map((i) => i.testId))]) : [];
+    const pendingSampleTypes = [...new Set(waitingTests.map((t) => t.sampleType))];
+
     const visibleOrderResults = allowUnverified ? currentResults(order.results) : [];
     const valueById = new Map(order.results.map((r) => [r.id, r.value]));
 
@@ -153,6 +158,7 @@ export const labOrdersService = {
       cancelReason: order.cancelReason,
       cancelledAt: order.cancelledAt?.toISOString() ?? null,
       samples: Array.from(sampleMap.values()),
+      pendingSampleTypes,
       items: order.items.map((item) => {
         // Only the results in force; replaced ones stay in the table as history.
         const visibleResults = allowUnverified ? currentResults(item.results) : [];
@@ -323,17 +329,26 @@ export const labOrdersService = {
     return labOrdersService.getOrder(ctx, id);
   },
 
+  // One sample covers only the tests that need that sample type. A panel of blood and urine tests
+  // is collected in two steps; the order stays open for collection until every test has its sample.
   async collectSample(ctx: AuthedContext, id: string, input: CollectSampleInput) {
     await prisma.$transaction(async (tx) => {
       const order = await orderForUpdate(ctx, id, input.version, tx);
-      if (order.status !== 'ORDERED') {
+      const waiting = order.items.filter((i) => i.status === 'ORDERED');
+      if ((order.status !== 'ORDERED' && order.status !== 'COLLECTED') || waiting.length === 0) {
         throw conflict('The sample for this order has already been collected, or the order was cancelled.');
+      }
+      const tests = new Map((await repo.findTestsByIds(ctx.user.branchId, [...new Set(waiting.map((i) => i.testId))], tx)).map((t) => [t.id, t]));
+      const covered = waiting.filter((i) => (tests.get(i.testId)?.sampleType ?? input.sampleType) === input.sampleType);
+      if (covered.length === 0) {
+        const needs = [...new Set(waiting.map((i) => tests.get(i.testId)?.sampleType).filter(Boolean))].join(', ');
+        throw businessRule('WRONG_SAMPLE_TYPE', `No test still waiting on this order needs a ${input.sampleType} sample. Still to collect: ${needs}.`);
       }
 
       const sampleNumber = await settingsService.nextId(ctx, 'lab_sample', tx);
       await repo.createSample(
         { ...scope(ctx), ...stamp(ctx), sampleNumber, sampleType: input.sampleType, collectedBy: ctx.user.id, collectedAt: new Date() },
-        order.items.filter((i) => i.status !== 'CANCELLED').map((i) => i.id),
+        covered.map((i) => i.id),
         tx,
       );
       await repo.updateOrder(id, { status: 'COLLECTED', updatedBy: ctx.user.id }, input.version, tx);

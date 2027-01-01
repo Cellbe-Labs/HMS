@@ -24,7 +24,7 @@ import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useBill, useCancelBill, useFinaliseBill, useIssueCreditNote, usePatientAccount, useUpdateBill, useWriteOffBalance } from "../hooks/use-billing";
 import { cancelSchema, creditNoteSchema, writeOffSchema, type CreditNoteFormInput, type CreditNoteFormValues, type WriteOffFormValues } from "../schemas/billing-schemas";
-import { BILL_SOURCE_LABELS, BILL_STATUS, PAYER_KIND_LABELS, type BillDetail, type BillItem } from "../types";
+import { billSourceLabel, BILL_STATUS, PAYER_KIND_LABELS, type BillDetail, type BillItem } from "../types";
 import { BillEditor, linesOf } from "./bill-editor";
 import { BillTotals } from "./bill-totals";
 import { BillHeadSummary, groupByHead } from "./bill-head-summary";
@@ -445,7 +445,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
       />
       <p className="flex flex-wrap items-center gap-2">
         <StatusPill tone={running ? "info" : status.tone}>{running ? "Running" : status.label}</StatusPill>
-        <StatusPill tone="neutral">{BILL_SOURCE_LABELS[b.source]}</StatusPill>
+        <StatusPill tone="neutral">{billSourceLabel(b)}</StatusPill>
         {b.payer.kind !== "SELF" && <StatusPill tone="info">{b.payer.name ?? PAYER_KIND_LABELS[b.payer.kind]} pays {formatMoney(b.payer.shareMinor, hospital.currency)}</StatusPill>}
         {b.status === "FINAL" && b.dueMinor > 0 && <StatusPill tone="warning">{formatMoney(b.dueMinor, hospital.currency)} due</StatusPill>}
         {b.status === "FINAL" && b.dueMinor === 0 && <StatusPill tone="success">Paid in full</StatusPill>}

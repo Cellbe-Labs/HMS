@@ -217,6 +217,8 @@ export interface LabOrderSummary {
 }
 
 export interface LabOrderDetail extends LabOrderSummary {
+  /** Sample types still to collect while some tests wait for their sample. */
+  pendingSampleTypes?: string[];
   version: number;
   patient: {
     gender: "MALE" | "FEMALE" | "OTHER" | "UNKNOWN";
