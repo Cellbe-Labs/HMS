@@ -24,17 +24,15 @@ export function IndentPatient({
               MRN <span className="font-mono text-ink">{patient.uhid}</span>
             </span>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {patient.allergies.length > 0 ? (
-              patient.allergies.map((a) => (
+          {patient.allergies.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {patient.allergies.map((a) => (
                 <StatusPill key={a} tone="critical">
                   Allergy: {a}
                 </StatusPill>
-              ))
-            ) : (
-              <StatusPill tone="neutral">No allergies recorded</StatusPill>
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
       <p className="text-label text-ink-muted">

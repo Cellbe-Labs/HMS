@@ -171,6 +171,16 @@ describe("VisitDetailPage", () => {
     expect(screen.queryByRole("button", { name: /Finish visit/i })).not.toBeInTheDocument();
   });
 
+  it("does not offer Make bill or say Completed on an unfinished visit seen without consult rights", async () => {
+    vi.spyOn(opdApi, "get").mockResolvedValue(FIXTURE_OPD_VISIT);
+    vi.spyOn(patientsApi, "get").mockResolvedValue(mockPatient);
+    renderWithApp(<VisitDetailPage visitId="visit-1" />, { permissions: ["opd.read", "opd.visits.bill", "patients.read"] });
+    expect(await screen.findByRole("heading", { name: "OPD-2026-0001" })).toBeInTheDocument();
+    expect(screen.getByText("In progress")).toBeInTheDocument();
+    expect(screen.queryByText("Completed")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make bill" })).not.toBeInTheDocument();
+  });
+
   it("alerts in real time when a prescribed medicine matches a patient drug allergy and applies prescription templates", async () => {
     vi.spyOn(opdApi, "get").mockResolvedValue({ ...FIXTURE_OPD_VISIT, medicines: [] });
     vi.spyOn(patientsApi, "get").mockResolvedValue({

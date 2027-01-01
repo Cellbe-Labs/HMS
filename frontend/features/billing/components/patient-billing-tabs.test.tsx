@@ -19,7 +19,7 @@ function setup(permissions: string[], acc = account()) {
 describe("PatientBillingTab", () => {
   it("shows what is due, paid and held, with every bill and receipt", async () => {
     setup(["billing.read"]);
-    expect(await screen.findByText("₹536.00")).toBeInTheDocument();
+    expect((await screen.findAllByText("₹536.00")).length).toBeGreaterThan(0);
     expect(screen.getByText("1 bill not fully paid")).toBeInTheDocument();
     const bills = screen.getByRole("table", { name: "Bills of this patient" });
     expect(await within(bills).findByRole("link", { name: "BILL-26-27-00001" })).toHaveAttribute("href", "/billing/bill-1");
@@ -29,6 +29,22 @@ describe("PatientBillingTab", () => {
     // Read-only staff see no money actions.
     expect(screen.queryByRole("link", { name: /New bill/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Take deposit/ })).not.toBeInTheDocument();
+  });
+
+  it("shows a Due column for final bills", async () => {
+    setup(["billing.read"]);
+    const bills = screen.getByRole("table", { name: "Bills of this patient" });
+    const row = await within(bills).findByRole("row", { name: /BILL-26-27-00001/ });
+    expect(within(bills).getByRole("columnheader", { name: "Due" })).toBeInTheDocument();
+    expect(within(row).getAllByText("₹536.00").length).toBeGreaterThan(0);
+  });
+
+  it("marks a draft inpatient bill as running", async () => {
+    vi.spyOn(billingApi, "getPatientAccount").mockResolvedValue(account());
+    vi.spyOn(billingApi, "listBills").mockResolvedValue(page([bill({ id: "bill-9", source: "IPD", status: "DRAFT", billNumber: null, dueMinor: 0 })]));
+    vi.spyOn(billingApi, "listPayments").mockResolvedValue(page([]));
+    renderWithApp(<PatientBillingTab patientId="patient-1" />, { permissions: ["billing.read"] });
+    expect(await screen.findByText("Running")).toBeInTheDocument();
   });
 
   it("starts a bill for this patient and takes a deposit", async () => {

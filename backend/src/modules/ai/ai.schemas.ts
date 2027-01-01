@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { paginationQuery } from '../../common/pagination.ts';
 
-export const AI_FEATURES = ['DISCHARGE_SUMMARY', 'CONSULT_NOTE', 'LAB_EXPLANATION'] as const;
+export const AI_FEATURES = ['DISCHARGE_SUMMARY', 'CONSULT_NOTE', 'LAB_EXPLANATION', 'LAB_REPORT_READ'] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 export const AI_LANGUAGES = ['en', 'hi'] as const;
 
@@ -21,6 +21,9 @@ export const labExplanationDraftBody = z.object({
   language: z.enum(AI_LANGUAGES).default('en'),
 });
 
+// multipart/form-data: the report is the "file" part, the order is this field.
+export const labResultsDraftBody = z.object({ labOrderId: id });
+
 export const listRequestsQuery = paginationQuery.extend({
   feature: z.enum(AI_FEATURES).optional(),
   from: day.optional(),
@@ -29,6 +32,7 @@ export const listRequestsQuery = paginationQuery.extend({
 
 export const usageQuery = z.object({ from: day.optional(), to: day.optional() });
 
+export type LabResultsDraftInput = z.infer<typeof labResultsDraftBody>;
 export type ConsultNoteDraftInput = z.infer<typeof consultNoteDraftBody>;
 export type LabExplanationDraftInput = z.infer<typeof labExplanationDraftBody>;
 export type ListRequestsQuery = z.infer<typeof listRequestsQuery>;
@@ -78,3 +82,17 @@ export const labExplanationSchema = {
   properties: { explanation: { type: 'string' } },
 } as const;
 export const labExplanation = z.object({ explanation: z.string().max(8000) });
+
+// Values read off an uploaded report: each answer names a parameter by the short key it was given.
+export const labResultsSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['results'],
+  properties: {
+    results: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: false, required: ['key', 'value'], properties: { key: { type: 'string' }, value: { type: 'string' } } },
+    },
+  },
+} as const;
+export const labResults = z.object({ results: z.array(z.object({ key: z.string(), value: z.string() })).max(400) });

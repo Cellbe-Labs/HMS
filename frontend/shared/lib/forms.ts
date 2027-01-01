@@ -13,6 +13,7 @@ export function applyApiErrors<T extends FieldValues>(error: unknown, setError: 
       matched = true;
     }
   }
+  if (matched && (error.code === "VALIDATION_ERROR" || error.code === "CONFLICT")) return null;
   if (error.code === "CONFLICT") return "A record with the same code or name already exists.";
-  return matched && error.code === "VALIDATION_ERROR" ? null : error.message;
+  return error.message;
 }

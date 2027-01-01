@@ -78,8 +78,8 @@ export function PantryQueuePage() {
   const { hospital } = useSessionInfo();
   const canManage = usePermission("diet.pantry.manage");
   const canOrder = usePermission("diet.pantry.order");
-  const list = useListState({ filters: { status: "PLACED" } });
-  const orders = usePantryOrders({ ...list.query, status: (list.filters.status || undefined) as PantryOrderStatus | undefined });
+  const list = useListState({ filters: { status: "OPEN" } });
+  const orders = usePantryOrders({ ...list.query, status: (list.filters.status || undefined) as PantryOrderStatus | "OPEN" | undefined });
   const move = useMovePantryOrder();
   const [cancelling, setCancelling] = useState<PantryOrder | null>(null);
 
@@ -182,6 +182,7 @@ export function PantryQueuePage() {
             <Field label="Status" htmlFor="pantry-filter-status">
               <Select id="pantry-filter-status" value={list.filters.status} onChange={(e) => list.setFilter("status", e.target.value)}>
                 <option value="">All</option>
+                <option value="OPEN">Open (placed and preparing)</option>
                 {PANTRY_ORDER_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {PANTRY_STATUS_LABELS[s]}

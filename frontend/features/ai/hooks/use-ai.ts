@@ -28,6 +28,11 @@ export function useLabExplanationDraft() {
   return useMutation({ mutationFn: ({ labOrderId, language }: { labOrderId: string; language: AiLanguage }) => aiApi.labExplanation(labOrderId, language) });
 }
 
+// Reads an uploaded lab report into values for the results form. Saves nothing.
+export function useLabResultsFromReport() {
+  return useMutation({ mutationFn: ({ labOrderId, file }: { labOrderId: string; file: File }) => aiApi.labResults(labOrderId, file) });
+}
+
 export function useAiRequests(query: AiRequestsQuery) {
   return useQuery({ queryKey: aiKeys.requests(query), queryFn: () => aiApi.listRequests(query), placeholderData: keepPreviousData });
 }

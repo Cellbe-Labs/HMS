@@ -103,6 +103,14 @@ afterEach(() => {
 });
 
 describe('quick registration', () => {
+  it('refuses a second open case for a patient already in Emergency', async () => {
+    vi.mocked(repo.findOpenForPatient).mockResolvedValueOnce(emergencyCase());
+    await expect(
+      emergencyService.createCase(ctx, { patientId: 'patient-1', newPatient: null, chiefComplaint: 'Fever', triageLevel: 3, triageNotes: null }),
+    ).rejects.toMatchObject({ code: 'ALREADY_IN_EMERGENCY' });
+    expect(repo.createCase).not.toHaveBeenCalled();
+  });
+
   it('registers an unconscious patient with no name or phone, and records the details as incomplete', async () => {
     await emergencyService.createCase(ctx, {
       patientId: null,

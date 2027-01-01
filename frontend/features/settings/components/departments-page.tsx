@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
+import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
@@ -109,6 +110,8 @@ export function DepartmentsPage() {
   const departments = useDepartments({ ...list.query, kind: (list.filters.kind as DepartmentKind) || undefined });
   const save = useSaveDepartment();
   const [editing, setEditing] = useState<Department | null | undefined>(undefined);
+  const [deactivating, setDeactivating] = useState<Department | null>(null);
+  const toggle = (d: Department) => save.mutate({ id: d.id, body: { isActive: !d.isActive }, version: d.version });
 
   const columns: Column<Department>[] = [
     { key: "name", header: "Name", sortKey: "name", cell: (d) => <span className="font-semibold">{d.name}</span> },
@@ -150,7 +153,7 @@ export function DepartmentsPage() {
                   <Button variant="ghost" size="sm" onClick={() => setEditing(d)}>
                     Edit
                   </Button>
-                  <Button variant="ghost" size="sm" disabled={save.isPending} onClick={() => save.mutate({ id: d.id, body: { isActive: !d.isActive }, version: d.version })}>
+                  <Button variant="ghost" size="sm" disabled={save.isPending} onClick={() => (d.isActive ? setDeactivating(d) : toggle(d))}>
                     {d.isActive ? "Deactivate" : "Reactivate"}
                   </Button>
                 </div>
@@ -171,6 +174,20 @@ export function DepartmentsPage() {
           </>
         }
       />
+      <ConfirmDialog
+        open={deactivating !== null}
+        onClose={() => setDeactivating(null)}
+        title={`Deactivate ${deactivating?.name ?? "department"}?`}
+        confirmLabel="Deactivate department"
+        tone="danger"
+        pending={save.isPending}
+        onConfirm={() => {
+          if (deactivating) toggle(deactivating);
+          setDeactivating(null);
+        }}
+      >
+        It will no longer be offered when choosing a department. Existing records keep it, and you can reactivate it later.
+      </ConfirmDialog>
       <DepartmentDialog department={editing ?? null} open={editing !== undefined} onClose={() => setEditing(undefined)} />
     </>
   );

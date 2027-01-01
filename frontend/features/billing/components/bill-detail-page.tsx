@@ -31,6 +31,7 @@ import { BillHeadSummary, groupByHead } from "./bill-head-summary";
 import { BillPackageControl } from "./packages-page";
 import { PaymentLinksCard } from "./payment-links-card";
 import { PaymentDialog, type PaymentTarget } from "./payment-dialog";
+import { PatientReceipts } from "./patient-receipts";
 import { PaymentsTable } from "./payments-table";
 
 function CancelDialog({ bill, open, onClose }: { bill: BillDetail; open: boolean; onClose: () => void }) {
@@ -370,7 +371,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
   const [writingOff, setWritingOff] = useState(false);
   const [paying, setPaying] = useState<PaymentTarget | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const account = usePatientAccount(bill.data?.patient.id ?? "", bill.data?.status === "FINAL");
+  const account = usePatientAccount(bill.data?.patient.id ?? "", bill.data?.status === "FINAL" || bill.data?.source === "IPD");
 
   if (showLoading || bill.isPending) return <PageSkeleton />;
   if (bill.isError) {
@@ -390,16 +391,25 @@ export function BillDetailPage({ billId }: { billId: string }) {
     bill: { id: b.id, billNumber: b.billNumber, dueMinor: b.dueMinor, paidMinor: b.paidMinor },
     depositBalanceMinor: account.data?.depositBalanceMinor ?? 0,
   });
+  // A running inpatient bill takes no payment of its own: what the family pays during the stay is held as
+  // the patient's deposit and used on this bill at discharge.
+  const running = b.source === "IPD" && b.status === "DRAFT";
+  const depositTarget: PaymentTarget = { kind: "DEPOSIT", patientId: b.patient.id, bill: null, depositBalanceMinor: account.data?.depositBalanceMinor ?? 0 };
   const canCancel = b.source !== "IPD" && (b.status === "DRAFT" ? canMake : b.status === "FINAL" && canCancelFinal && b.paidMinor === 0);
 
   return (
     <>
       <PatientHeader patientId={b.patient.id} />
       <PageHeader
-        title={b.billNumber ?? "Draft bill"}
+        title={b.billNumber ?? "New bill"}
         description={`${b.patient.fullName} · ${b.patient.mrn} · started ${formatDateTime(b.createdAt, hospital.timezone)}`}
         actions={
           <>
+            {running && canTake && (
+              <Button onClick={() => setPaying(depositTarget)}>
+                <Wallet size={18} aria-hidden /> Record payment
+              </Button>
+            )}
             {b.status === "FINAL" && canTake && b.dueMinor > 0 && (
               <Button onClick={() => setPaying(target("PAYMENT"))}>
                 <Wallet size={18} aria-hidden /> Take payment
@@ -420,9 +430,9 @@ export function BillDetailPage({ billId }: { billId: string }) {
                 <FileMinus size={18} aria-hidden /> Write off balance
               </Button>
             )}
-            {b.status !== "DRAFT" && (
+            {(b.status !== "DRAFT" || running) && (
               <Link href={`/billing/${b.id}/print`} className={buttonClass("secondary")}>
-                <Printer size={18} aria-hidden /> Print bill
+                <Printer size={18} aria-hidden /> {running ? "Print interim bill" : "Print bill"}
               </Link>
             )}
             {canCancel && (
@@ -434,7 +444,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
         }
       />
       <p className="flex flex-wrap items-center gap-2">
-        <StatusPill tone={status.tone}>{status.label}</StatusPill>
+        <StatusPill tone={running ? "info" : status.tone}>{running ? "Running" : status.label}</StatusPill>
         <StatusPill tone="neutral">{BILL_SOURCE_LABELS[b.source]}</StatusPill>
         {b.payer.kind !== "SELF" && <StatusPill tone="info">{b.payer.name ?? PAYER_KIND_LABELS[b.payer.kind]} pays {formatMoney(b.payer.shareMinor, hospital.currency)}</StatusPill>}
         {b.status === "FINAL" && b.dueMinor > 0 && <StatusPill tone="warning">{formatMoney(b.dueMinor, hospital.currency)} due</StatusPill>}
@@ -447,7 +457,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
       </p>
       {b.source === "IPD" && b.status === "DRAFT" && (
         <Alert tone="info" title="Running bill of an inpatient stay">
-          It is finalised at discharge, from the admission, with the room charges.
+          It is finalised at discharge, from the admission, with the room charges. Money the family pays meanwhile is recorded with Record payment, held as a deposit and used on this bill at discharge.
         </Alert>
       )}
       {b.status === "CANCELLED" && (
@@ -458,6 +468,11 @@ export function BillDetailPage({ billId }: { billId: string }) {
       )}
       {b.status === "DRAFT" && canMake ? <DraftBill bill={b} /> : <BillLines bill={b} />}
       {b.status === "DRAFT" && !canMake && canApproveDiscount && b.source !== "IPD" && <FinaliseDraft bill={b} />}
+      {running && (
+        <Card title="Receipts" description="Every deposit and payment taken for this patient, on any day. Each one has its own receipt to print.">
+          <PatientReceipts patientId={b.patient.id} />
+        </Card>
+      )}
       {b.status !== "DRAFT" && (
         <Card title="Receipts" description="Payments and refunds on this bill. Receipts are never edited; a mistake is put right with a refund.">
           <PaymentsTable caption="Receipts on this bill" payments={b.payments} />

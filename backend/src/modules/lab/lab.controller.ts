@@ -11,6 +11,7 @@ import {
   enterResultsBody,
   idParams,
   openFileQuery,
+  reportParams,
   orderItemParams,
   listLabOrdersQuery,
   listLabPackagesQuery,
@@ -87,6 +88,21 @@ export const labController = {
 
   openOutsideReport: validate({ params: orderItemParams, query: openFileQuery }, async (req, res) => {
     const file = await labService.openOutsideReport(authed(req.ctx), req.valid.params.id, req.valid.params.itemId);
+    setFileHeaders(res, file, { download: req.valid.query.download === 'true' });
+    file.stream.pipe(res);
+  }),
+
+  listOrderReports: validate({ params: idParams }, async (req, res) => {
+    res.json({ data: await labService.listOrderReports(authed(req.ctx), req.valid.params.id) });
+  }),
+
+  // multipart/form-data: file "file" (parsed by multer in the route).
+  uploadOrderReport: validate({ params: idParams }, async (req, res) => {
+    res.status(201).json({ data: await labService.uploadOrderReport(authed(req.ctx), req.valid.params.id, req.file) });
+  }),
+
+  openOrderReport: validate({ params: reportParams, query: openFileQuery }, async (req, res) => {
+    const file = await labService.openOrderReport(authed(req.ctx), req.valid.params.id, req.valid.params.reportId);
     setFileHeaders(res, file, { download: req.valid.query.download === 'true' });
     file.stream.pipe(res);
   }),

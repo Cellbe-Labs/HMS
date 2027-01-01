@@ -20,6 +20,7 @@ import {
   useAdmission,
   useAdmissionMedications,
   useAdmissionNotes,
+  useMarkDoseError,
   useMarkNoteError,
   useOrderMedication,
   useRecordDose,
@@ -130,13 +131,17 @@ function NotesTab({ admission }: { admission: IpdAdmissionDetail }) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-section-title">Rounds and notes</h2>
-        {editable && <Button onClick={() => setOpen(true)}>Add note</Button>}
+        {editable && (
+          <Button
+            onClick={() => {
+              setError(null);
+              setOpen(true);
+            }}
+          >
+            Add note
+          </Button>
+        )}
       </div>
-      {error && (
-        <Alert tone="critical" title="The note was not saved">
-          {error}
-        </Alert>
-      )}
       {notes.length === 0 ? (
         <p className="rounded-md border border-dashed border-border p-6 text-center text-ink-muted">No notes yet for this stay.</p>
       ) : (
@@ -181,6 +186,11 @@ function NotesTab({ admission }: { admission: IpdAdmissionDetail }) {
 
       <Dialog open={open} onClose={() => setOpen(false)} title="Add note">
         <form onSubmit={save} className="flex flex-col gap-4">
+          {error && (
+            <Alert tone="critical" title="The note was not saved">
+              {error}
+            </Alert>
+          )}
           <Field label="Kind of note" htmlFor="note-kind">
             <Select id="note-kind" value={kind} onChange={(e) => setKind(e.target.value as IpdNoteKind)}>
               {Object.entries(NOTE_KINDS).map(([value, label]) => (
@@ -215,6 +225,12 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
   const order = useOrderMedication(admission.id);
   const stop = useStopMedication(admission.id);
   const recordDose = useRecordDose(admission.id);
+  const markDose = useMarkDoseError(admission.id);
+  const [wrongDose, setWrongDose] = useState<{ orderId: string; doseId: string; medicine: string } | null>(null);
+  const closeWrongDose = () => {
+    markDose.reset();
+    setWrongDose(null);
+  };
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ medicine: '', dose: '', route: 'Oral', frequency: 'TDS', instructions: '', startDate: '' });
@@ -245,7 +261,8 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
 
   // A held or missed dose needs its reason (the API refuses it without notes), so those open a dialog.
   const [skipping, setSkipping] = useState<{ id: string; medicine: string; status: 'HELD' | 'MISSED' } | null>(null);
-  const chart = (orderId: string, status: IpdDoseStatus, notes?: string) =>
+  const chart = (orderId: string, status: IpdDoseStatus, notes?: string) => {
+    setError(null);
     recordDose.mutate(
       { orderId, dueTime: new Date().toISOString(), status, notes: notes ?? null },
       {
@@ -258,6 +275,7 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
         },
       },
     );
+  };
   const closeSkip = () => {
     recordDose.reset();
     setSkipping(null);
@@ -290,6 +308,7 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
         {admitted && canOrder && (
           <Button
             onClick={() => {
+              setError(null);
               setForm((f) => ({ ...f, startDate: f.startDate || todayIn(hospital.timezone) }));
               setOpen(true);
             }}
@@ -298,7 +317,7 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
           </Button>
         )}
       </div>
-      {error && (
+      {error && !open && (
         <Alert tone="critical" title="The chart was not updated">
           {error}
         </Alert>
@@ -329,7 +348,7 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
               {m.isStopped && m.stopReason && <p className="mt-1 text-caption text-ink-muted">Stopped: {m.stopReason}</p>}
               {!m.isStopped && admitted && canGive && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => chart(m.id, 'GIVEN')}>
+                  <Button size="sm" disabled={recordDose.isPending} onClick={() => chart(m.id, 'GIVEN')}>
                     Record given
                   </Button>
                   <Button size="sm" variant="secondary" onClick={() => setSkipping({ id: m.id, medicine: m.medicine, status: 'HELD' })}>
@@ -343,12 +362,19 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
               {(m.doses ?? []).length > 0 && (
                 <ul className="mt-3 flex flex-wrap gap-2" aria-label={`Doses of ${m.medicine}`}>
                   {(m.doses ?? []).map((d) => (
-                    <li key={d.id} className="flex items-center gap-2 rounded-sm border border-border px-2 py-1 text-label">
+                    <li key={d.id} className="flex flex-wrap items-center gap-2 rounded-sm border border-border px-2 py-1 text-label">
                       <span className="font-mono">{clock(d.dueTime, hospital.timezone)}</span>
                       <StatusPill tone={d.isEnteredInError ? 'neutral' : DOSE_TONES[d.status as IpdDoseStatus].tone}>
                         {d.isEnteredInError ? 'Entered in error' : DOSE_TONES[d.status as IpdDoseStatus].label}
                       </StatusPill>
                       {d.givenByName && <span className="text-ink-muted">{d.givenByName}</span>}
+                      {d.notes && <span className="text-ink-muted">Reason: {d.notes}</span>}
+                      {d.isEnteredInError && d.errorReason && <span className="text-ink-muted">Error: {d.errorReason}</span>}
+                      {!d.isEnteredInError && admitted && canGive && (
+                        <Button variant="ghost" size="sm" onClick={() => setWrongDose({ orderId: m.id, doseId: d.id, medicine: m.medicine })}>
+                          Mark entered in error
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -371,6 +397,29 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
           onClose={closeStop}
         />
       )}
+      {wrongDose && (
+        <ReasonDialog
+          id="ipd-dose-error"
+          title={`Mark this ${wrongDose.medicine} dose entered in error?`}
+          description="The dose stays on the chart, struck out, with your reason. It can then be charted again."
+          label="Why is the dose record wrong?"
+          confirm="Mark entered in error"
+          pending={markDose.isPending}
+          error={markDose.error ? errorText(markDose.error) : null}
+          onConfirm={(reason) =>
+            markDose.mutate(
+              { orderId: wrongDose.orderId, doseId: wrongDose.doseId, reason },
+              {
+                onSuccess: () => {
+                  toast('Dose marked entered in error');
+                  closeWrongDose();
+                },
+              },
+            )
+          }
+          onClose={closeWrongDose}
+        />
+      )}
       {skipping && (
         <ReasonDialog
           id="ipd-skip-dose"
@@ -387,6 +436,13 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
 
       <Dialog open={open} onClose={() => setOpen(false)} title="Order medicine">
         <form onSubmit={save} className="grid gap-4 sm:grid-cols-2">
+          {error && (
+            <div className="sm:col-span-2">
+              <Alert tone="critical" title="The medicine was not ordered">
+                {error}
+              </Alert>
+            </div>
+          )}
           <Field label="Medicine" htmlFor="order-medicine" required className="sm:col-span-2">
             <Input id="order-medicine" required {...field('medicine')} />
           </Field>

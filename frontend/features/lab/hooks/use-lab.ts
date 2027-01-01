@@ -102,6 +102,28 @@ export function useUploadOutsideReport() {
   );
 }
 
+// Stored machine reports. The list is best-effort: if it fails the card hides itself.
+export function useLabOrderReports(orderId: string) {
+  return useQuery({
+    queryKey: [...labKeys.orderDetail(orderId), "reports"] as const,
+    queryFn: () => labApi.listOrderReports(orderId),
+    retry: false,
+  });
+}
+
+export function useUploadLabOrderReport(orderId: string) {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (file: File) =>
+      labApi.uploadOrderReport(orderId, file, idem.keyFor({ orderId, name: file.name, size: file.size, lastModified: file.lastModified })),
+    onSuccess: (reports) => {
+      idem.reset();
+      queryClient.setQueryData([...labKeys.orderDetail(orderId), "reports"], reports);
+    },
+  });
+}
+
 // Test Master hooks
 export function useLabTests(query: LabTestsQuery, { enabled = true } = {}) {
   return useQuery({

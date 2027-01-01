@@ -365,6 +365,8 @@ export function MedicinesPage() {
       cell: (m) =>
         !m.isActive ? (
           <StatusPill tone="neutral">Inactive</StatusPill>
+        ) : m.quantityOnHand <= 0 ? (
+          <StatusPill tone="critical">Out of stock</StatusPill>
         ) : m.quantityOnHand <= m.reorderLevel ? (
           <StatusPill tone="warning">Low stock</StatusPill>
         ) : (

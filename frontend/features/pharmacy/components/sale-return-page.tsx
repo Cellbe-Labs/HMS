@@ -39,6 +39,20 @@ export function SaleReturnPage({ saleId }: { saleId: string }) {
     );
   }
   if (!sale.data) return <PageSkeleton variant="patient" />;
+  if (sale.data.status === "CANCELLED") {
+    return (
+      <div className="flex flex-col gap-4">
+        <Alert tone="warning" title={`${sale.data.saleNumber} was cancelled`}>
+          Nothing can be returned on a cancelled sale. Its medicines already went back into stock.
+        </Alert>
+        <div>
+          <Link href={`/pharmacy/sales/${sale.data.id}`} className={buttonClass("secondary")}>
+            Open the sale
+          </Link>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-6">
       {sale.data.patientId && canReadPatients && <PatientHeader patientId={sale.data.patientId} />}
@@ -171,6 +185,11 @@ export function ReturnForm({ sale, doneHref, ward = false }: { sale: PharmacySal
           {formError.message}
         </Alert>
       )}
+      {sale.lines.every((l) => returnableOf(l) === 0) && (
+        <Alert tone="info" title="Everything on this sale has been returned">
+          There is nothing left to return.
+        </Alert>
+      )}
       <DataTable caption={`Lines on ${sale.saleNumber}`} columns={columns} rows={sale.lines} rowKey={(l) => l.id} />
       {errors.items?.message && <p className="text-label font-medium text-critical">{errors.items.message}</p>}
 
@@ -198,7 +217,7 @@ export function ReturnForm({ sale, doneHref, ward = false }: { sale: PharmacySal
             {ward ? "Taken off the patient's running bill while the stay is open." : "Paid out by the cashier through billing."}
           </span>
         </p>
-        <Button type="submit" disabled={createReturn.isPending}>
+        <Button type="submit" disabled={createReturn.isPending || sale.lines.every((l) => returnableOf(l) === 0)}>
           {createReturn.isPending ? "Recording return…" : "Record return"}
         </Button>
       </div>

@@ -38,22 +38,23 @@ test("admit to discharge", async ({ page }) => {
   const patient = created.body.data;
 
   // Admit with a ₹1 deposit.
-  await page.goto("/ipd");
-  await page.getByRole("button", { name: "Admit Patient" }).click();
-  const admit = page.getByRole("dialog", { name: "Admit patient" });
-  await admit.getByLabel("Find the patient").fill(patient.mrn);
-  await admit.getByRole("button", { name: new RegExp(patient.fullName) }).click();
-  await admit.getByLabel(/Admitting doctor/).selectOption({ index: 1 });
-  await admit.getByLabel(/^Bed/).selectOption({ index: 1 });
-  const bedId = await admit.getByLabel(/^Bed/).inputValue();
-  await admit.getByLabel(/Reason for admission/).fill("Observation (end-to-end test)");
-  await admit.getByLabel(/Advance deposit/).fill("1");
-  await admit.getByLabel(/Deposit paid by/).selectOption("CASH");
-  await admit.getByRole("button", { name: "Admit patient" }).click();
-  await expect(admit).toBeHidden();
+  await page.goto("/ipd/admit");
+  await page.getByLabel("Find the patient").fill(patient.mrn);
+  await page.getByRole("button", { name: new RegExp(patient.fullName) }).click();
+  // Bed: first floor with a free bed, then first room, then first free bed.
+  await page.getByRole("group", { name: "Floor" }).getByRole("button", { name: /\d+ free/ }).first().click();
+  await page.getByRole("button", { name: /\d+ (of \d+ )?free/ }).first().click();
+  await page.getByRole("radio", { name: /Free|Available/i }).first().click();
+  await page.getByLabel(/Admitting doctor/).selectOption({ index: 1 });
+  await page.getByLabel(/Reason for admission/).fill("Observation (end-to-end test)");
+  await page.getByLabel(/Advance deposit/).fill("1");
+  await page.getByLabel(/Deposit paid by/).selectOption("CASH");
+  await page.getByRole("button", { name: "Admit patient" }).click();
+  await expect(page.getByLabel("Find the patient")).toBeHidden();
 
-  const list = await api<{ data: { id: string }[] }>(page, "GET", `/ipd/admissions?patientId=${patient.id}`);
+  const list = await api<{ data: { id: string; bedId: string }[] }>(page, "GET", `/ipd/admissions?patientId=${patient.id}`);
   const admissionId = list.body.data[0].id;
+  const bedId = list.body.data[0].bedId;
 
   // The doctor signs the discharge summary.
   await page.goto(`/ipd/${admissionId}`);

@@ -296,6 +296,24 @@ describe('pharmacyService', () => {
       ).rejects.toThrow(/Choose an active supplier/);
     });
 
+    it('refuses to receive a batch that has already expired', async () => {
+      vi.mocked(repo.findMedicinesByIds).mockResolvedValue([{ id: 'med-1', name: 'Paracetamol' }] as never);
+      await expect(
+        pharmacyService.createPurchase(pharmacist, {
+          supplierId: 'supp-1',
+          supplierInvoiceNumber: null,
+          invoiceDate: null,
+          note: null,
+          purchaseOrderId: null,
+          storeId: null,
+          freightMinor: 0,
+          invoiceTotalMinor: null,
+          acceptMismatch: false,
+          lines: [{ medicineId: 'med-1', batchNumber: 'OLD', expiryDate: '2020-01-01', quantity: 10, freeQuantity: 0, unitCostMinor: 1000, mrpMinor: 1500, discountMinor: 0, taxPercent: 0 }],
+        }),
+      ).rejects.toMatchObject({ code: 'EXPIRED_ON_RECEIPT' });
+    });
+
     it('reads the new purchase back inside its own transaction, before it is committed', async () => {
       const line = { medicineId: 'med-1', batchNumber: 'B1', expiryDate: new Date('2027-12-31'), quantity: 10, unitCostMinor: 1000, mrpMinor: 1500, lineTotalMinor: 10000 };
       vi.mocked(repo.findMedicinesByIds).mockResolvedValue([{ id: 'med-1' }] as never);
@@ -732,6 +750,12 @@ describe('pharmacyService', () => {
       await pharmacyService.createReturn(pharmacist, body(3));
       expect(vi.mocked(repo.createReturn).mock.calls[0]![1][0]).toMatchObject({ quantity: 3, refundMinor: 6300 });
       expect(repo.changeStock).toHaveBeenCalledWith('med-1', 'batch-1', 3, expect.anything());
+    });
+
+    it('refuses a return against a cancelled sale, whose stock is already back', async () => {
+      vi.mocked(repo.findSaleById).mockResolvedValue({ ...sale, status: 'CANCELLED' } as never);
+      await expect(pharmacyService.createReturn(pharmacist, body(1))).rejects.toMatchObject({ code: 'SALE_CANCELLED' });
+      expect(repo.changeStock).not.toHaveBeenCalled();
     });
 
     it('records the refund but keeps expired stock off the shelf', async () => {

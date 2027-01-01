@@ -104,6 +104,15 @@ describe("BillPrintPage", () => {
     expect(await screen.findByText("Draft bills are not printed")).toBeInTheDocument();
   });
 
+  it("prints a running inpatient bill as an interim bill, not a tax invoice", async () => {
+    vi.spyOn(billingApi, "getBill").mockResolvedValue(bill({ source: "IPD", status: "DRAFT", billNumber: null }));
+    renderWithApp(<BillPrintPage billId="bill-1" />, { permissions: ["billing.read"] });
+    expect((await screen.findAllByText("Interim bill")).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Not final: charges so far/)).toBeInTheDocument();
+    expect(screen.getByText("Not numbered yet")).toBeInTheDocument();
+    expect(screen.queryByText("Tax invoice")).not.toBeInTheDocument();
+  });
+
   it("calls a bill with no tax a bill of supply", async () => {
     const b = bill();
     vi.spyOn(billingApi, "getBill").mockResolvedValue(bill({ items: [b.items[0]!], taxMinor: 0, subtotalMinor: 50000, totalMinor: 50000 }));

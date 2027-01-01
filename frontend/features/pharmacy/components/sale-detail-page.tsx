@@ -404,6 +404,8 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
 
 // Money received later on a sale on account, up to what is outstanding.
 function ReceivePaymentDialog({ sale, open, onClose }: { sale: PharmacySaleDetail; open: boolean; onClose: () => void }) {
+  const { hospital } = useSessionInfo();
+  const currency = hospital.currency;
   const settle = useSettleCredit(sale.id);
   const outstanding = sale.credit?.outstandingMinor ?? 0;
   const {
@@ -412,8 +414,12 @@ function ReceivePaymentDialog({ sale, open, onClose }: { sale: PharmacySaleDetai
     reset,
     formState: { errors },
   } = useForm<SettleCreditInput, unknown, SettleCreditValues>({ resolver: zodResolver(settleCreditSchema(outstanding)), defaultValues: { amount: minorToInput(outstanding), mode: "CASH", reference: "" } });
+  // The amount offered is what is still outstanding, also after a part payment.
+  useEffect(() => {
+    if (open) reset({ amount: minorToInput(outstanding), mode: "CASH", reference: "" });
+  }, [open, outstanding, reset]);
   const close = () => {
-    reset();
+    settle.reset();
     onClose();
   };
   const onSubmit = handleSubmit((values) =>
@@ -429,7 +435,7 @@ function ReceivePaymentDialog({ sale, open, onClose }: { sale: PharmacySaleDetai
       open={open}
       onClose={close}
       title={`Receive payment from ${sale.credit?.clientName ?? "the client"}`}
-      description={`Outstanding ${formatMoney(outstanding)}. Part payments are fine.`}
+      description={`Outstanding ${formatMoney(outstanding, currency)}. Part payments are fine.`}
       footer={
         <>
           <Button variant="secondary" onClick={close}>

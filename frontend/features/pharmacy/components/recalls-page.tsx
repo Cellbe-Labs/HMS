@@ -64,6 +64,7 @@ export function RecallsPage() {
   const submit = () => {
     setError(null);
     if (!batchId || !reason.trim()) return setError("Choose a batch and give the reason.");
+    if (mode === "recall" && !recallDate) return setError("Enter the recall date.");
     const fail = (e: Error) => setError(e.message);
     if (mode === "hold") {
       hold.mutate({ id: batchId, reason: reason.trim() }, { onSuccess: () => (toast("Batch put on hold"), close()), onError: fail });

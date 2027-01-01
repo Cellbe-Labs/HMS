@@ -153,7 +153,8 @@ export const dietRepository = {
 
   async listPantryOrders(branchId: string, query: ListPantryOrdersQuery) {
     const where: Prisma.PantryOrderWhereInput = { branchId };
-    if (query.status) where.status = query.status;
+    if (query.status === 'OPEN') where.status = { in: ['PLACED', 'PREPARING'] };
+    else if (query.status) where.status = query.status;
     if (query.admissionId) where.admissionId = query.admissionId;
     if (query.search) {
       where.OR = [

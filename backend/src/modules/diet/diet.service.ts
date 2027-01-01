@@ -289,6 +289,18 @@ export const dietService = {
       const firstOfDay = (await repo.countServingsOn(order.admissionId, mealDate, tx)) === 0;
       const dietType = firstOfDay ? await repo.findType(ctx.user.branchId, order.dietTypeId, tx) : null;
       // A stay whose bill is already final still gets its meal; the charge is left to billing.
+      if (dietType && !dietType.serviceId && dietType.dailyChargeMinor && dietType.dailyChargeMinor > 0 && admission.billId) {
+        // A diet with a flat daily charge typed in (no linked service): one line on the running bill.
+        await billingService.changeRunningBill(
+          ctx,
+          admission.billId,
+          {
+            summary: `${dietType.name} diet on ${input.date}`,
+            add: [{ code: 'DIET', name: `${dietType.name} diet on ${input.date}`, quantity: 1, unitPriceMinor: dietType.dailyChargeMinor, tax: null, category: 'DIET' }],
+          },
+          tx,
+        );
+      }
       if (dietType?.serviceId) {
         await billingService
           .addCharge(

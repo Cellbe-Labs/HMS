@@ -130,6 +130,12 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
   useEffect(() => {
     if (activeGroup) setOpenGroup(activeGroup);
   }, [activeGroup]);
+  // Nested sections inside a group (Pharmacy: Selling, Stock, Buying). The section holding the current page is
+  // open; clicking another opens it instead. Moving to a new page goes back to that page's section.
+  const activeSection = groups.flatMap((g) => g.items.filter((i) => i.href === current && i.section).map((i) => `${g.label}/${i.section}`))[0] ?? null;
+  const [picked, setPicked] = useState<{ path: string; key: string | null } | null>(null);
+  const openSection = picked && picked.path === pathname ? picked.key : activeSection;
+  const toggleSection = (key: string) => setPicked({ path: pathname, key: openSection === key ? null : key });
   const isOpen = (label: string) => label === openGroup;
   const toggle = (label: string) => setOpenGroup(openGroup === label ? null : label);
 
@@ -140,7 +146,7 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
         const label = group.label;
         const open = !label || isOpen(label);
         const listId = `${baseId}-group-${index}`;
-        const links = group.items.map((item) => {
+        const renderLink = (item: (typeof group.items)[number], nested = false) => {
             const active = item.href === current;
             const Icon = item.icon;
             return (
@@ -151,7 +157,7 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 title={item.description}
-                className={`group relative flex min-h-9 items-center gap-2.5 rounded-sm px-3 text-[14px] transition-colors ${
+                className={`group relative flex min-h-9 items-center gap-2.5 rounded-sm ${nested ? "px-2" : "px-3"} text-[14px] transition-colors ${
                   active ? "font-semibold text-primary" : "text-ink hover:bg-surface hover:text-primary"
                 }`}
               >
@@ -166,7 +172,54 @@ function Sidebar({ id, onNavigate }: { id: string; onNavigate?: () => void }) {
                 <PendingDot />
               </Link>
             );
-          });
+          };
+
+        // Links without a section first, then each section as a folded sub-heading with its links indented.
+        const plain = group.items.filter((item) => !item.section);
+        const sectionNames = [...new Set(group.items.flatMap((item) => (item.section ? [item.section] : [])))];
+        const links = (
+          <>
+            {plain.map((item) => renderLink(item))}
+            {sectionNames.map((name) => {
+              const key = `${label}/${name}`;
+              const sectionOpen = openSection === key;
+              const sectionId = `${baseId}-section-${index}-${name}`;
+              const count = group.items.filter((item) => item.section === name).length;
+              return (
+                <div key={name} className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    aria-expanded={sectionOpen}
+                    aria-controls={sectionId}
+                    onClick={() => toggleSection(key)}
+                    className={`flex min-h-9 w-full items-center gap-2 rounded-sm px-3 text-left text-[14px] font-medium hover:bg-surface hover:text-primary ${sectionOpen ? "text-primary" : "text-ink"}`}
+                  >
+                    <span className="flex-1 truncate">{name}</span>
+                    <span className="text-caption font-normal text-ink-muted">{count}</span>
+                    <motion.span aria-hidden className="flex shrink-0" initial={false} animate={{ rotate: sectionOpen ? 0 : -90 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: EASE_OUT }}>
+                      <ChevronDown size={16} strokeWidth={1.75} />
+                    </motion.span>
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {sectionOpen && (
+                      <motion.div
+                        key="section-items"
+                        id={sectionId}
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: EASE_OUT }}
+                        className="ml-3 flex flex-col gap-0.5 overflow-hidden border-l border-border pl-2"
+                      >
+                        {group.items.filter((item) => item.section === name).map((item) => renderLink(item, true))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })}
+          </>
+        );
         return (
           <div key={label ?? "top"} className={`flex flex-col gap-0.5 ${index > 0 ? "mt-2 border-t border-border pt-2" : ""}`}>
             {label ? (

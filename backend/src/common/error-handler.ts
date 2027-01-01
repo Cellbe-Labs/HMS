@@ -71,6 +71,17 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     return;
   }
 
+  // A transaction that ran out of time or could not start: nothing was saved, so it is safe to try again.
+  if (err instanceof Prisma.PrismaClientKnownRequestError && (err.code === 'P2028' || err.code === 'P2034')) {
+    logger.error({ code: err.code, requestId: req.ctx?.requestId }, 'Transaction timed out or conflicted');
+    res.status(503).json({
+      code: 'TRY_AGAIN',
+      message: 'That took too long and nothing was saved. Try again.',
+      details: { requestId: req.ctx?.requestId ?? null },
+    });
+    return;
+  }
+
   // An update whose where (id + version) no longer matches: someone saved first.
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
     res.status(409).json({

@@ -8,8 +8,8 @@ import { useServices } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Field, Input } from "@/shared/components/field";
-import { SearchInput } from "@/shared/components/search-input";
-import { useDebouncedValue } from "@/shared/hooks/use-debounced-value";
+import { Combobox } from "@/shared/components/combobox";
+import { PICKER_PAGE_SIZE, useAsyncPicker } from "@/shared/hooks/use-async-picker";
 import { formatMoney, formatRate, minorToInput } from "@/shared/lib/format";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
@@ -17,46 +17,34 @@ import { billFormToBody, billSchema, previewTotals, type BillBody, type BillForm
 import type { BillDetail } from "../types";
 import { BillTotals } from "./bill-totals";
 
-// Finds services in the service master as the user types; a click adds one to the bill.
+// A dropdown of the service master: opens on click with the first services, and typing searches by name or
+// code. Choosing one adds it to the bill; the box then empties, ready for the next.
 export function ServicePicker({ onPick, rates }: { onPick: (line: BillLineInput) => void; rates?: Map<string, number> }) {
   const { hospital } = useSessionInfo();
-  const [search, setSearch] = useState("");
-  const term = useDebouncedValue(search.trim());
-  const services = useServices({ page: 1, pageSize: 8, search: term || undefined, isActive: true });
+  const picker = useAsyncPicker();
+  const [chosen, setChosen] = useState("");
+  const services = useServices({ page: 1, pageSize: PICKER_PAGE_SIZE, search: picker.term || undefined, isActive: true }, { enabled: picker.opened });
   const rows = services.data?.data ?? [];
+  const priceOf = (s: (typeof rows)[number]) => rates?.get(s.id) ?? s.priceMinor;
+  const options = rows.map((s) => ({ value: s.id, label: s.name, caption: `${s.code} · ${formatMoney(priceOf(s), hospital.currency)}${s.tax ? ` + ${s.tax.name}` : ""}` }));
   return (
-    <div className="flex flex-col gap-2">
-      <SearchInput label="Find a service" placeholder="Service name or code" value={search} onChange={setSearch} />
-      {term && (
-        <ul aria-label="Services found" className="flex flex-col divide-y divide-border rounded-sm border border-border bg-surface">
-          {rows.length === 0 && !services.isPending && <li className="px-3 py-2 text-ink-muted">No service matches. Services are set up in Hospital setup.</li>}
-          {rows.map((s) => {
-            const price = rates?.get(s.id) ?? s.priceMinor;
-            return (
-            <li key={s.id}>
-              <button
-                type="button"
-                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-sunken"
-                onClick={() => {
-                  onPick({ serviceId: s.id, name: s.name, unitPriceMinor: price, taxRateBasisPoints: s.tax?.rateBasisPoints ?? 0, quantity: "1", discount: "" });
-                  setSearch("");
-                }}
-              >
-                <span>
-                  <span className="font-medium">{s.name}</span>
-                </span>
-                <span className="font-mono text-label">
-                  {formatMoney(price, hospital.currency)}
-                  {price !== s.priceMinor && <span className="font-sans text-caption text-ink-muted"> tariff, master {formatMoney(s.priceMinor, hospital.currency)}</span>}
-                  {s.tax ? <span className="font-sans text-caption text-ink-muted"> + {s.tax.name}</span> : null}
-                </span>
-              </button>
-            </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+    <Field label="Add a service" htmlFor="bill-service" hint="Open the list, or type a name or code.">
+      <Combobox
+        id="bill-service"
+        value={chosen}
+        options={options}
+        loading={services.isFetching && rows.length === 0}
+        placeholder="Choose a service"
+        emptyMessage="No service matches. Services are set up in Hospital setup."
+        {...picker.comboProps}
+        onChange={(id) => {
+          const s = rows.find((r) => r.id === id);
+          if (!s) return;
+          onPick({ serviceId: s.id, name: s.name, unitPriceMinor: priceOf(s), taxRateBasisPoints: s.tax?.rateBasisPoints ?? 0, quantity: "1", discount: "" });
+          setChosen("");
+        }}
+      />
+    </Field>
   );
 }
 

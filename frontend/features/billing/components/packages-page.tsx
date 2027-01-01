@@ -116,7 +116,7 @@ function PackageDialog({ pkg, onClose }: { pkg: BillingPackage | null; onClose: 
             }}
           />
           {errors.services?.root?.message && <p className="text-label font-medium text-critical">{errors.services.root.message}</p>}
-          {services.fields.length === 0 && <p className="text-ink-muted">No services yet. Find one above to include it.</p>}
+          {services.fields.length === 0 && <p className="text-ink-muted">No services yet. Choose one above to include it.</p>}
           {services.fields.map((field, index) => (
             <div key={field.id} className="grid items-end gap-3 rounded-md border border-border bg-ground p-3 sm:grid-cols-[1fr_8rem_auto]">
               <span className="self-center font-medium">{watched[index]?.name ?? field.name}</span>

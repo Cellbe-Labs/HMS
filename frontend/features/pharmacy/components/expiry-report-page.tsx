@@ -46,7 +46,7 @@ export function ExpiryReportPage() {
     {
       key: "status",
       header: "Status",
-      cell: (r) => (r.isExpired ? <StatusPill tone="critical">Expired</StatusPill> : <StatusPill tone="warning">In {r.daysToExpiry} days</StatusPill>),
+      cell: (r) => (r.isExpired ? <StatusPill tone="critical">Expired</StatusPill> : <StatusPill tone="warning">{r.daysToExpiry === 0 ? "Expires today" : `In ${r.daysToExpiry} days`}</StatusPill>),
     },
     { key: "qty", header: "In stock", numeric: true, cell: (r) => r.quantity },
     { key: "cost", header: "Unit cost", numeric: true, cell: (r) => money(r.unitCostMinor) },

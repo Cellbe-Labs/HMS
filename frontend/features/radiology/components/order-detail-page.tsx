@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CalendarClock, CheckCircle2, ExternalLink, ScanLine } from "lucide-react";
+import { CalendarClock, CheckCircle2, ExternalLink, Printer, ScanLine } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -125,7 +125,7 @@ function CancelDialog({ order, onClose }: { order: RadiologyOrder; onClose: () =
       open
       onClose={onClose}
       title={`Cancel ${order.accessionNumber}?`}
-      description="The order is kept with your reason. A walk-in bill must be cancelled in Billing."
+      description="The order is kept with your reason. An unpaid walk-in bill is cancelled with it; a bill already paid stays for Billing to refund."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -283,6 +283,11 @@ function OrderView({ order }: { order: RadiologyOrder }) {
               <a href={order.viewerUrl} target="_blank" rel="noreferrer" className={buttonClass("secondary")}>
                 <ExternalLink size={18} aria-hidden /> Open images
               </a>
+            )}
+            {order.status === "VERIFIED" && order.report && (
+              <Link href={`/radiology/orders/${order.id}/report`} className={buttonClass("primary")}>
+                <Printer size={18} aria-hidden /> Print report
+              </Link>
             )}
             {open && canWork && (
               <Button variant="secondary" onClick={() => setDialog("schedule")}>

@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { BedPicker, type BedPickerStage } from '@/features/beds';
@@ -11,6 +12,7 @@ import { Alert } from '@/shared/components/alert';
 import { Button } from '@/shared/components/button';
 import { DateTimePicker } from '@/shared/components/date-picker';
 import { Dialog } from '@/shared/components/dialog';
+import { PageHeader } from '@/shared/components/page-header';
 import { Field, Input, Select, Textarea } from '@/shared/components/field';
 import { Skeleton } from '@/shared/components/skeleton';
 import { applyApiErrors } from '@/shared/lib/forms';
@@ -27,6 +29,8 @@ interface AdmitDialogProps {
   initialVisitId?: string;
   // A free bed chosen on the bed board: the bed steps open on it.
   initialBedId?: string;
+  // Show as a full page (two columns and a Save bar) instead of a dialog.
+  asPage?: boolean;
 }
 
 const SOURCES: Record<AdmitFormInput['source'], string> = {
@@ -85,7 +89,7 @@ function Section({ n, title, children }: { n: number; title: string; children: R
 }
 
 // Rendered only while open, so doctors and beds are read when the desk asks for them.
-function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId = '', initialVisitId, initialBedId = '' }: Omit<AdmitDialogProps, 'open'>) {
+function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId = '', initialVisitId, initialBedId = '', asPage = false }: Omit<AdmitDialogProps, 'open'>) {
   const admit = useAdmit();
   // The admitting doctor is a login (a user id): only doctors with a login can be chosen.
   const [picked, setPicked] = useState<PickedPatient | null>(null);
@@ -141,30 +145,13 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
   const patientName = picked?.fullName ?? patient.data?.fullName;
   const patientMrn = picked?.mrn ?? patient.data?.mrn;
 
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title="Admit patient"
-      description="Patient, then floor, room and bed, then the admission details. Takes the bed and opens the running bill."
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="ipd-admit" disabled={admit.isPending}>
-            {admit.isPending ? 'Admitting…' : 'Admit patient'}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <StepList current={current} />
-        {formError && (
-          <Alert tone="critical" title="Not admitted">
-            {formError}
-          </Alert>
-        )}
+  const errorAlert = formError && (
+    <Alert tone="critical" title="Not admitted">
+      {formError}
+    </Alert>
+  );
+  const patientAndBed = (
+    <>
         {/* Outside the form, so Enter in the search box does not submit the admission. */}
         <Section n={1} title="Registered patient">
           {patientId ? (
@@ -204,6 +191,10 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
           />
         </Section>
 
+    </>
+  );
+  const details = (
+    <>
         <form id="ipd-admit" onSubmit={onSubmit} noValidate>
           <Section n={3} title="Admission details">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -259,6 +250,53 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
             </div>
           </Section>
         </form>
+    </>
+  );
+
+  if (asPage) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Admit patient" description="Patient, then floor, room and bed, then the admission details. Takes the bed and opens the running bill." />
+        <StepList current={current} />
+        {errorAlert}
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+          <div className="flex flex-col gap-4">{patientAndBed}</div>
+          <div className="flex flex-col gap-4">{details}</div>
+        </div>
+        <div className="sticky bottom-0 flex items-center justify-end gap-3 border-t border-border bg-surface px-1 py-3">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="ipd-admit" disabled={admit.isPending}>
+            {admit.isPending ? 'Admitting…' : 'Admit patient'}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Admit patient"
+      description="Patient, then floor, room and bed, then the admission details. Takes the bed and opens the running bill."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="ipd-admit" disabled={admit.isPending}>
+            {admit.isPending ? 'Admitting…' : 'Admit patient'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <StepList current={current} />
+        {errorAlert}
+        {patientAndBed}
+        {details}
       </div>
     </Dialog>
   );
@@ -266,4 +304,10 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
 
 export function AdmitDialog({ open, ...props }: AdmitDialogProps) {
   return open ? <AdmitForm {...props} /> : null;
+}
+
+// The admission on a page of its own, opened from the inpatients list, the patient record and the bed board.
+export function AdmitPage({ initialPatientId, initialBedId, initialVisitId, initialDoctorId, returnTo = '/ipd' }: Pick<AdmitDialogProps, 'initialPatientId' | 'initialBedId' | 'initialVisitId' | 'initialDoctorId'> & { returnTo?: string }) {
+  const router = useRouter();
+  return <AdmitForm asPage initialPatientId={initialPatientId} initialBedId={initialBedId} initialVisitId={initialVisitId} initialDoctorId={initialDoctorId} onClose={() => router.push(returnTo)} onAdmitted={() => router.push(returnTo)} />;
 }

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { PatientHeader, PatientPicker, usePatient, type PickedPatient } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
+import { StatusPill } from "@/shared/components/status-pill";
 import { Button } from "@/shared/components/button";
 import { Checkbox, Field, Input, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
@@ -73,9 +74,12 @@ export function NewSalePage() {
   const [patient, setPatient] = useState<PickedPatient | null>(null);
   const [resume, setResume] = useState<PharmacyHeldSale | null>(null);
   const [formKey, setFormKey] = useState(0);
+  // Most sales are walk-ins, so the patient search stays folded away until asked for.
+  const [finding, setFinding] = useState(false);
 
   // A held sale put back: its patient, then its lines.
   const onResume = (held: PharmacyHeldSale) => {
+    setFinding(false);
     setPatient(held.patientId ? { id: held.patientId, mrn: "", fullName: held.patientName ?? "" } : null);
     setResume(held);
     setFormKey((k) => k + 1);
@@ -95,7 +99,24 @@ export function NewSalePage() {
           </div>
         </div>
       ) : canPickPatient ? (
-        <PatientPicker title="For a registered patient? (leave empty for walk-in)" onPick={setPatient} />
+        finding ? (
+          <div className="flex flex-col gap-2">
+            <PatientPicker title="Who is the sale for?" onPick={(p) => { setPatient(p); setFinding(false); }} />
+            <div className="mx-auto w-full max-w-3xl">
+              <Button variant="ghost" size="sm" type="button" onClick={() => setFinding(false)}>
+                Keep it a walk-in sale
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-surface px-4 py-3">
+            <StatusPill tone="neutral">Walk-in sale</StatusPill>
+            <p className="text-label text-ink-muted">No patient on this bill. Add one to see allergies and keep the sale in their record.</p>
+            <Button variant="secondary" size="sm" type="button" className="ml-auto" onClick={() => setFinding(true)}>
+              Find a registered patient
+            </Button>
+          </div>
+        )
       ) : null}
 
       {patient ? (

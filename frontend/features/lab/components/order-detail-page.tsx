@@ -1,5 +1,6 @@
 "use client";
 
+import { LabReportsCard } from "./lab-reports-card";
 import Link from "next/link";
 import { useState } from "react";
 import { Alert } from "@/shared/components/alert";
@@ -19,7 +20,6 @@ import {
   useCancelLabOrder,
   useCollectSample,
   useCorrectResult,
-  useEnterResults,
   useLabOrder,
   useVerifyLabOrder,
 } from "../hooks/use-lab";
@@ -40,7 +40,6 @@ import {
   ReceiveOutsourcedDialog,
   UploadOutsideReportDialog,
 } from "./outsource-dialogs";
-import { ResultsEntryForm } from "./results-entry-form";
 import { SampleBarcodeDialog } from "./sample-barcode-dialog";
 
 // Titles for the refusals staff can act on; anything else shows the server's message.
@@ -80,7 +79,6 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [reportUploadOpen, setReportUploadOpen] = useState(false);
   const [barcodeOpen, setBarcodeOpen] = useState(false);
-  const [resultsEntryOpen, setResultsEntryOpen] = useState(false);
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
@@ -96,7 +94,6 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   // Mutations
   const collectMutation = useCollectSample();
   const cancelMutation = useCancelLabOrder();
-  const enterMutation = useEnterResults();
   const verifyMutation = useVerifyLabOrder();
   const correctMutation = useCorrectResult();
 
@@ -213,9 +210,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             )}
 
             {(order.status === "COLLECTED" || order.status === "RESULT_ENTERED") && canEnter && (
-              <Button variant="primary" onClick={() => setResultsEntryOpen(true)}>
+              <Link href={`/lab/orders/${order.id}/results`} className={buttonClass("primary", "md")}>
                 {order.status === "RESULT_ENTERED" ? "Edit results" : "Enter results"}
-              </Button>
+              </Link>
             )}
 
             {canOutsource && outsourceCandidates(order).length > 0 && (
@@ -521,35 +518,6 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         isCollecting={collectMutation.isPending}
       />
 
-      {/* Results Entry Dialog */}
-      <Dialog
-        open={resultsEntryOpen}
-        onClose={() => setResultsEntryOpen(false)}
-        title="Enter results"
-      >
-        <ActionError error={enterMutation.error} fallbackTitle="Could not save the results" />
-        <ResultsEntryForm
-          order={order}
-          onCancel={() => setResultsEntryOpen(false)}
-          isSubmitting={enterMutation.isPending}
-          onSubmit={(results) => {
-            enterMutation.mutate(
-              {
-                id: order.id,
-                version: order.version,
-                body: { results },
-              },
-              {
-                onSuccess: () => {
-                  setResultsEntryOpen(false);
-                  toast("Results saved");
-                },
-              },
-            );
-          }}
-        />
-      </Dialog>
-
       {/* Verify dialog: releasing results makes them the official report */}
       <Dialog
         open={verifyOpen}
@@ -702,6 +670,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           </div>
         )}
       </Dialog>
+      <LabReportsCard orderId={order.id} canUpload={canEnter && order.status !== "CANCELLED"} />
     </div>
   );
 }

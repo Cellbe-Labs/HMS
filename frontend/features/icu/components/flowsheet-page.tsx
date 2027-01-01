@@ -310,7 +310,7 @@ export function FlowsheetPage({ admissionId, renderPatient }: { admissionId: str
             </thead>
             {groups.map((g) => {
               const rows = FLOWSHEET_ROWS.filter((r) => r.group === g.key);
-              if (g.key === "ventilator" && !entries.some((e) => e.ventMode)) return null;
+              if (g.key === "ventilator" && !entries.some((e) => e.ventMode || e.fio2 !== null || e.peep !== null || e.tidalVolumeMl !== null || e.ventRate !== null)) return null;
               return (
                 <tbody key={g.key} className="border-b border-border last:border-b-0">
                   <tr>

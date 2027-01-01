@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
+import { FileDrop } from "@/shared/components/file-drop";
 import { PageHeader } from "@/shared/components/page-header";
 import { StatusPill } from "@/shared/components/status-pill";
 import { toast } from "@/shared/lib/toast";
@@ -18,7 +19,7 @@ import type { PharmacyMedicineImportResult, PharmacyMedicineImportRow } from "..
 // check only (dry run), and nothing is added until the check passes and the user confirms.
 export function MedicineImportPage() {
   const run = useImportMedicines();
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [checked, setChecked] = useState<PharmacyMedicineImportResult | null>(null);
@@ -30,13 +31,13 @@ export function MedicineImportPage() {
     run.reset();
   };
 
-  const onFile = async (file: File | undefined) => {
+  const onFile = async (picked: File | null) => {
     reset();
     setText(null);
     setFileError(null);
-    setFileName(file?.name ?? null);
-    if (!file) return;
-    const content = await file.text();
+    setFile(picked ?? null);
+    if (!picked) return;
+    const content = await picked.text();
     const problem = checkImportText(content);
     if (problem) setFileError(problem);
     else setText(content);
@@ -85,8 +86,8 @@ export function MedicineImportPage() {
         <label htmlFor="import-file" className="text-label font-semibold">
           CSV file
         </label>
-        <input id="import-file" type="file" accept=".csv,text/csv" className="text-body" onChange={(e) => void onFile(e.target.files?.[0])} />
-        {fileName && !fileError && text && <p className="text-caption text-ink-muted">{fileName} is ready to check.</p>}
+        <FileDrop id="import-file" file={file} onPick={(f) => void onFile(f)} accept={[".csv", "text/csv"]} title="Upload the medicine list" hint="Click to choose a CSV file, or drop it here" />
+        {file && !fileError && text && <p className="text-caption text-ink-muted">{file.name} is ready to check.</p>}
         {fileError && (
           <Alert tone="critical" title="This file cannot be used">
             {fileError}

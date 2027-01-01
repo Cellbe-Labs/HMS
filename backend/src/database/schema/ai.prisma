@@ -7,6 +7,7 @@ enum AiFeature {
   DISCHARGE_SUMMARY
   CONSULT_NOTE
   LAB_EXPLANATION
+  LAB_REPORT_READ
 
   @@map("ai_feature")
   @@schema("ai")

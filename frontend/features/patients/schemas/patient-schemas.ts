@@ -107,16 +107,13 @@ export const patientDetailsSchema = z
     insurancePolicyNumber: z.string().trim().max(60),
     insuranceValidUntil: z.string(),
   })
+  .refine((v) => v.birthMode !== "dob" || /^\d{4}-\d{2}-\d{2}$/.test(v.dateOfBirth), { path: ["dateOfBirth"], message: "Enter the date of birth", when: () => true })
+  .refine((v) => v.birthMode !== "dob" || !/^\d{4}-\d{2}-\d{2}$/.test(v.dateOfBirth) || new Date(`${v.dateOfBirth}T00:00:00`) <= new Date(), { path: ["dateOfBirth"], message: "Date of birth cannot be in the future", when: () => true })
+  .refine((v) => v.birthMode !== "age" || (/^\d{1,3}$/.test(v.ageYears) && Number(v.ageYears) <= 130), { path: ["ageYears"], message: "Enter the age in years", when: () => true })
   .superRefine((v, ctx) => {
     if (SCHEME_CATEGORIES.includes(v.category) && !v.categoryCardNumber) ctx.addIssue({ code: "custom", path: ["categoryCardNumber"], message: "Enter the scheme card number" });
     if (v.category === "CORPORATE" && !v.corporateName) ctx.addIssue({ code: "custom", path: ["corporateName"], message: "Enter the company name" });
     if ((v.insurancePolicyNumber || v.insuranceValidUntil) && !v.insurerName) ctx.addIssue({ code: "custom", path: ["insurerName"], message: "Enter the insurance company" });
-    if (v.birthMode === "dob") {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(v.dateOfBirth)) ctx.addIssue({ code: "custom", path: ["dateOfBirth"], message: "Enter the date of birth" });
-      else if (new Date(`${v.dateOfBirth}T00:00:00`) > new Date()) ctx.addIssue({ code: "custom", path: ["dateOfBirth"], message: "Date of birth cannot be in the future" });
-    } else if (!/^\d{1,3}$/.test(v.ageYears) || Number(v.ageYears) > 130) {
-      ctx.addIssue({ code: "custom", path: ["ageYears"], message: "Enter the age in years" });
-    }
     if (v.idProofType && v.idProofNumber) {
       const format = ID_FORMATS[v.idProofType];
       const number = normalizeId(v.idProofNumber);

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { auditService, diffChanges } from '../../audit/index.ts';
-import { businessRule, notFound } from '../../common/errors.ts';
+import { businessRule, conflict, notFound } from '../../common/errors.ts';
 import { detectFileType, fileStorage } from '../../common/file-storage.ts';
 import { assertVersion } from '../../common/optimistic-lock.ts';
 import { toPage } from '../../common/pagination.ts';
@@ -105,6 +105,15 @@ function toIdFormat(row: { id: string; version: number; key: string; label: stri
   return { id, version, key, label, prefix, includeYear, padding, resetRule, nextValue, currentPeriod, lastIssuedAt };
 }
 
+// A department code already taken in the branch: a 409 that names the field, so the form can mark it.
+function departmentCodeClash(error: unknown): never {
+  const target = (error as { code?: string; meta?: { target?: unknown } })?.meta?.target;
+  if ((error as { code?: string })?.code === 'P2002' && String(target).includes('code')) {
+    throw conflict('That department code is already in use.', [{ path: 'code', message: 'This code is already used by another department' }]);
+  }
+  throw error;
+}
+
 export const settingsService = {
   // ---- Hospital profile ----
 
@@ -197,15 +206,18 @@ export const settingsService = {
   },
 
   async createDepartment(ctx: AuthedContext, input: CreateDepartmentInput) {
-    return prisma.$transaction(async (tx) => {
-      const department = await repo.createDepartment({ ...input, ...stamp(ctx), branchId: ctx.user.branchId }, tx);
-      await auditService.record(ctx, { action: 'create', entity: 'department', entityId: department.id, summary: `Created department ${department.name}` }, tx);
-      return department;
-    });
+    return prisma
+      .$transaction(async (tx) => {
+        const department = await repo.createDepartment({ ...input, ...stamp(ctx), branchId: ctx.user.branchId }, tx);
+        await auditService.record(ctx, { action: 'create', entity: 'department', entityId: department.id, summary: `Created department ${department.name}` }, tx);
+        return department;
+      })
+      .catch(departmentCodeClash);
   },
 
   async updateDepartment(ctx: AuthedContext, id: string, input: UpdateDepartmentInput) {
-    return prisma.$transaction(async (tx) => {
+    return prisma
+      .$transaction(async (tx) => {
       const before = await repo.findDepartment(ctx.user.branchId, id, tx);
       if (!before) throw notFound('Department');
       const { version, ...fields } = input;
@@ -216,7 +228,8 @@ export const settingsService = {
         await auditService.record(ctx, { action: activityAction(before, after), entity: 'department', entityId: id, summary: `Updated department ${after.name}`, changes }, tx);
       }
       return after;
-    });
+    })
+      .catch(departmentCodeClash);
   },
 
   // For other modules: a department of the user's branch, or null.

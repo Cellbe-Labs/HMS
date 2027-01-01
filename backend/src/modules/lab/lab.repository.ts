@@ -320,13 +320,14 @@ export const labRepository = {
       branchId,
       ...(query.status ? { status: query.status } : {}),
       ...(query.patientId ? { patientId: query.patientId } : {}),
-      ...(matchingPatientIds ? { patientId: { in: matchingPatientIds } } : {}),
       ...(query.source ? { source: query.source } : {}),
       ...(dateFilter ? { createdAt: dateFilter } : {}),
       ...(query.search
         ? {
             OR: [
               { orderNumber: { contains: query.search, mode: 'insensitive' } },
+              // Patients whose name or MRN matches the search.
+              ...(matchingPatientIds && matchingPatientIds.length > 0 ? [{ patientId: { in: matchingPatientIds } }] : []),
               {
                 items: {
                   some: {
@@ -387,6 +388,18 @@ export const labRepository = {
     db: Db,
   ) {
     return db.labOrderItem.updateMany({ where: { id: { in: itemIds } }, data });
+  },
+
+  async createReport(data: Prisma.LabOrderReportUncheckedCreateInput, db: Db) {
+    return db.labOrderReport.create({ data });
+  },
+
+  async listReports(branchId: string, orderId: string, db: Db = prisma) {
+    return db.labOrderReport.findMany({ where: { branchId, orderId, deletedAt: null }, orderBy: { createdAt: 'asc' } });
+  },
+
+  async findReport(branchId: string, orderId: string, id: string, db: Db = prisma) {
+    return db.labOrderReport.findFirst({ where: { id, branchId, orderId, deletedAt: null } });
   },
 
   async setOutsideReport(

@@ -108,6 +108,7 @@ export const purchaseSchema = z.object({
         expiryDate: z
           .string()
           .trim()
+          .refine((value) => value === "" || value >= receiptToday(), "Expiry date is already past")
           .transform((value) => value || null),
         quantity: positiveQuantity,
         unitCost: z
@@ -164,6 +165,12 @@ export type LocationFormInput = z.input<typeof locationSchema>;
 export type LocationBody = z.output<typeof locationSchema>;
 
 // ---- Stock adjustments: one form per kind, each turned into the API's body ----
+
+// Today as YYYY-MM-DD in the browser's time zone, to refuse expired stock on receipt.
+function receiptToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 export const addStockSchema = z.object({
   reason: z.enum(ADD_REASONS, "Choose a reason"),

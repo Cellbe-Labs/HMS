@@ -10,7 +10,7 @@ describe("orderNavigation", () => {
 
   it("merges several roles in role order without duplicates, then the rest in the usual order", () => {
     const order = labels(["pharmacist", "billing", "insurance_desk"]);
-    expect(order.slice(0, 5)).toEqual([undefined, "Pharmacy", "Pharmacy stock", "Pharmacy buying", "Patients"]);
+    expect(order.slice(0, 3)).toEqual([undefined, "Pharmacy", "Patients"]);
     expect(order).toHaveLength(NAVIGATION.length);
     const placed = new Set(["pharmacist", "billing", "insurance_desk"].flatMap((r) => ROLE_HOME_GROUPS[r]));
     const rest = NAVIGATION.map((g) => g.label).filter((l) => l && !placed.has(l));
@@ -57,6 +57,18 @@ describe("orderNavigation", () => {
     expect(hrefs("System")).toContain("/ai");
   });
 
+  it("keeps all of pharmacy in one group, in three nested sections", () => {
+    const groupLabels = NAVIGATION.map((g) => g.label);
+    expect(groupLabels).not.toContain("Pharmacy stock");
+    expect(groupLabels).not.toContain("Pharmacy buying");
+    const pharmacy = NAVIGATION.find((g) => g.label === "Pharmacy")!.items;
+    expect(pharmacy.filter((i) => !i.section).map((i) => i.label)).toEqual(["Pharmacy", "Pharmacy reports"]);
+    expect([...new Set(pharmacy.flatMap((i) => (i.section ? [i.section] : [])))]).toEqual(["Selling", "Stock", "Buying"]);
+    expect(pharmacy.find((i) => i.href === "/pharmacy/suppliers")?.section).toBe("Buying");
+    expect(pharmacy.find((i) => i.href === "/pharmacy/dispense")?.section).toBe("Selling");
+    expect(pharmacy).toHaveLength(25);
+  });
+
   it("does not repeat actions the page itself offers as a button", () => {
     const all = NAVIGATION.flatMap((g) => g.items.map((i) => i.href));
     for (const href of ["/billing/new", "/lab/orders/new", "/radiology/orders/new", "/cssd/cycles", "/pharmacy/batches"]) expect(all).not.toContain(href);
@@ -66,7 +78,8 @@ describe("orderNavigation", () => {
 
   it("keeps groups short, labels on one line and no link twice in a group", () => {
     for (const group of NAVIGATION) {
-      expect(group.items.length).toBeLessThanOrEqual(10);
+      // A group with nested sections may be longer: its links are folded under the section headings.
+      if (!group.items.some((i) => i.section)) expect(group.items.length).toBeLessThanOrEqual(10);
       expect(new Set(group.items.map((i) => i.href)).size).toBe(group.items.length);
       for (const item of group.items) expect(item.label.length).toBeLessThanOrEqual(17);
     }

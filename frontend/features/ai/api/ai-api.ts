@@ -1,5 +1,5 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
-import type { AiDraftResult, AiFeature, AiLanguage, AiRequestLog, AiStatus, AiUsage, ConsultNoteDraft, DischargeSummaryDraft, LabExplanationDraft } from "../types";
+import type { AiDraftResult, AiFeature, AiLanguage, AiRequestLog, AiStatus, AiUsage, ConsultNoteDraft, DischargeSummaryDraft, LabExplanationDraft, LabResultsDraft } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 
@@ -19,6 +19,12 @@ export const aiApi = {
     apiRequest<{ data: AiDraftResult<ConsultNoteDraft> }>("/ai/drafts/consult-note", { method: "POST", body: { text, patientId } }).then(unwrap),
   labExplanation: (labOrderId: string, language: AiLanguage) =>
     apiRequest<{ data: AiDraftResult<LabExplanationDraft> }>("/ai/drafts/lab-explanation", { method: "POST", body: { labOrderId, language } }).then(unwrap),
+  labResults: (labOrderId: string, file: File) => {
+    const form = new FormData();
+    form.set("labOrderId", labOrderId);
+    form.set("file", file);
+    return apiRequest<{ data: AiDraftResult<LabResultsDraft> }>("/ai/drafts/lab-results", { method: "POST", body: form }).then(unwrap);
+  },
   listRequests: (query: AiRequestsQuery) => apiRequest<Page<AiRequestLog>>("/ai/requests", { query: { ...query } }),
   usage: (query: { from?: string; to?: string }) => apiRequest<{ data: AiUsage }>("/ai/usage", { query: { ...query } }).then(unwrap),
 };

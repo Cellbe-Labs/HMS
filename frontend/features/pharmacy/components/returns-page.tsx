@@ -3,6 +3,7 @@
 import { DataTable } from "@/shared/components/data-table";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
+import { StatusPill } from "@/shared/components/status-pill";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { formatDateTime, formatMoney } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
@@ -34,6 +35,7 @@ export function ReturnsPage() {
           { key: "saleNumber", header: "Sale no.", cell: (r) => <span className="font-mono font-medium">{r.saleNumber}</span> },
           { key: "patient", header: "Patient", cell: (r) => r.patientName ?? "Walk-in customer" },
           { key: "date", header: "Date", cell: (r) => <span className="font-mono">{formatDateTime(r.createdAt, hospital.timezone)}</span> },
+          { key: "status", header: "Status", cell: (r) => (r.status === "CANCELLED" ? <StatusPill tone="neutral">Cancelled</StatusPill> : <StatusPill tone="success">Completed</StatusPill>) },
           { key: "total", header: "Total", numeric: true, cell: (r) => <span className="font-mono">{formatMoney(r.totalMinor, hospital.currency)}</span> },
         ]}
       />

@@ -49,4 +49,11 @@ describe("FrontdeskHomePage", () => {
     expect(useAppointments.mock.calls.every(([, opts]) => opts.enabled === false)).toBe(true);
     expect(useAppointmentSummary.mock.calls.every(([, opts]) => opts.enabled === false)).toBe(true);
   });
+
+  it("links Admit patient to the admit page for roles that may admit", () => {
+    useAppointments.mockReturnValue({ isPending: true, isError: false, data: undefined });
+    useAppointmentSummary.mockReturnValue({ isPending: true, data: undefined });
+    renderWithApp(<FrontdeskHomePage />, { permissions: ["ipd.admit"] });
+    expect(screen.getByRole("link", { name: "Admit patient" })).toHaveAttribute("href", "/ipd/admit");
+  });
 });

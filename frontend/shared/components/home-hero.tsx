@@ -13,6 +13,18 @@ import { useSessionInfo } from "@/shared/lib/session-context";
 
 const noSubscribe = () => () => {};
 
+// Titles that are never a name on their own: "Dr." or "Sister" alone would read as a greeting to nobody.
+const TITLES = /^(dr|prof|sister|sr|nurse|mr|mrs|ms|miss|mx)\.?$/i;
+
+// The name the greeting uses: a title and the name after it stay whole ("Dr. Rajesh Sharma", "Sister Anita");
+// anyone else is greeted by first name. A name that is only a title is not used.
+export function greetingName(userName: string) {
+  const parts = userName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "";
+  if (!TITLES.test(parts[0]!)) return parts[0]!;
+  return parts.length > 1 ? parts.join(" ") : "";
+}
+
 // The clock is read on the client only (Cache Components): the server render shows a plain
 // "Welcome" and no date.
 function useToday(timeZone: string) {
@@ -33,7 +45,7 @@ export function HomeHero({ actions }: { actions?: ReactNode }) {
   const { userName, roleName, hospital } = useSessionInfo();
   const [greeting, date] = useToday(hospital.timezone);
   const scope = useRef<HTMLElement>(null);
-  const firstName = userName.split(" ")[0];
+  const firstName = greetingName(userName);
 
   // The intro (GSAP): the greeting rolls in letter by letter, the cross spins in with an elastic
   // bounce and then sways gently, and the date, role and actions rise after it. It replays when
@@ -69,7 +81,7 @@ export function HomeHero({ actions }: { actions?: ReactNode }) {
               key gives each greeting its own element, swapped whole when the text changes. */}
           <h1 className="text-page-title">
             <span key={`${greeting} ${firstName}`} data-hero-title className="block">
-              {greeting}, {firstName}
+              {firstName ? `${greeting}, ${firstName}` : greeting}
             </span>
           </h1>
           <span data-hero-rise className="text-ink-muted">

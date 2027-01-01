@@ -33,6 +33,10 @@ r.post('/lab/orders/:id/outsource', { permission: 'lab.outsource.manage' }, c.ou
 r.post('/lab/orders/:id/outsource/receive', { permission: 'lab.outsource.manage' }, c.receiveOutsourced);
 r.post('/lab/orders/:id/items/:itemId/outside-report', { permission: 'lab.outsource.manage' }, uploadLimiter, upload.single('file'), c.uploadOutsideReport);
 r.get('/lab/orders/:id/items/:itemId/outside-report', { permission: 'lab.read' }, c.openOutsideReport);
+// The printout from the lab machine, kept with the order.
+r.get('/lab/orders/:id/reports', { permission: 'lab.read' }, c.listOrderReports);
+r.post('/lab/orders/:id/reports', { permission: 'lab.results.enter' }, uploadLimiter, upload.single('file'), c.uploadOrderReport);
+r.get('/lab/orders/:id/reports/:reportId', { permission: 'lab.read' }, c.openOrderReport);
 
 export const labRoutes = r.router;
 

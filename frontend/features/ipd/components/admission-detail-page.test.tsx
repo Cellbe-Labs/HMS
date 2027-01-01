@@ -106,3 +106,22 @@ describe("AdmissionDetailPage", () => {
     expect(screen.queryByRole("link", { name: "Order medicines" })).not.toBeInTheDocument();
   });
 });
+
+describe("dose chart corrections", () => {
+  it("marks a charted dose entered in error with a reason", async () => {
+    const dose = { id: "dose-1", orderId: "ord-1", dueTime: "2026-11-02T05:00:00.000Z", status: "GIVEN", givenAt: null, givenBy: "n-1", givenByName: "Nurse Joy", notes: null, isEnteredInError: false, errorReason: null };
+    vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
+    vi.spyOn(ipdApi, "listNotes").mockResolvedValue({ data: [] });
+    vi.spyOn(ipdApi, "listMedications").mockResolvedValue({ data: [{ ...order, doses: [dose] } as IpdMedicationOrderDetail] });
+    const mark = vi.spyOn(ipdApi, "markDoseError").mockResolvedValue({ data: { ...dose, isEnteredInError: true, errorReason: "Wrong patient" } as never });
+    renderWithApp(<AdmissionDetailPage id="adm-1" />, { permissions: ["ipd.read", "ipd.medications.give"] });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("tab", { name: "Medicines" }));
+    await user.click(await screen.findByRole("button", { name: "Mark entered in error" }));
+    await user.type(await screen.findByLabelText(/Why is the dose record wrong/), "Wrong patient");
+    await user.click(screen.getAllByRole("button", { name: "Mark entered in error" }).at(-1)!);
+
+    expect(mark).toHaveBeenCalledWith("adm-1", "ord-1", "dose-1", { reason: "Wrong patient" }, expect.any(String));
+  });
+});

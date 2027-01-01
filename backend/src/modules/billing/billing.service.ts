@@ -216,8 +216,11 @@ async function draftFromServices(
     ...(await priceItems(ctx, input.serviceIds.map((serviceId) => ({ serviceId, quantity: 1, discountMinor: 0 })), tx, [], tariff?.rates)),
   ];
   const totals = billTotals(lines);
+  // An inpatient stay's bill is numbered from the day of admission and keeps that number when it is finalised.
+  // Other drafts are numbered when finalised, so cancelled drafts leave no gap in the sequence.
+  const billNumber = input.source === 'IPD' ? await settingsService.nextId(ctx, 'bill', tx) : null;
   const bill = await repo.createBill(
-    { ...scope(ctx), ...stamp(ctx), source: input.source, patientId: patient.id, note: input.note, ...totals, ...payerColumns(tariff, totals.totalMinor), items: { create: lines.map((l, position) => ({ ...scope(ctx), ...stamp(ctx), ...l, position })) } },
+    { ...scope(ctx), ...stamp(ctx), source: input.source, patientId: patient.id, note: input.note, billNumber, ...totals, ...payerColumns(tariff, totals.totalMinor), items: { create: lines.map((l, position) => ({ ...scope(ctx), ...stamp(ctx), ...l, position })) } },
     tx,
   );
   await auditService.record(ctx, { action: 'create', entity: 'bill', entityId: bill.id, patientId: patient.id, summary: `Made a draft bill of ${rupees(bill.totalMinor)} for ${patient.fullName} (${patient.mrn}) from ${input.note}` }, tx);
@@ -893,7 +896,7 @@ export const billingService = {
       })),
       tx,
     );
-    const billNumber = await settingsService.nextId(ctx, 'bill', tx);
+    const billNumber = before.billNumber ?? (await settingsService.nextId(ctx, 'bill', tx));
     const after = await repo.updateBill(
       billId,
       { ...totals, payerShareMinor: await payerShareFor(ctx, before, totals.totalMinor, tx), status: 'FINAL', billNumber, finalisedAt: new Date(), finalisedBy: ctx.user.id, discountApprovedBy: discounted ? ctx.user.id : null, updatedBy: ctx.user.id },

@@ -2,13 +2,14 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FileText, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Textarea } from "@/shared/components/field";
+import { FileDrop } from "@/shared/components/file-drop";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
 import { SkeletonList } from "@/shared/components/skeleton";
@@ -25,11 +26,11 @@ import type { PharmacyExternalPrescriptionSummary } from "../safety-types";
 
 const FIELDS = ["patientName", "doctorName", "doctorRegistrationNumber", "clinic", "prescribedOn", "refillsAllowed", "notes"] as const;
 const MAX_FILE_MB = 10;
+const IMAGE_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
 function NewPrescriptionDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const create = useCreateExternalPrescription();
   const [file, setFile] = useState<File | null>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
@@ -96,23 +97,8 @@ function NewPrescriptionDialog({ open, onClose }: { open: boolean; onClose: () =
         <Field label="Refills allowed" htmlFor="ext-refills" error={errors.refillsAllowed?.message} hint="Extra fills after the first, as the doctor wrote.">
           <Input id="ext-refills" inputMode="numeric" className="font-mono" invalid={!!errors.refillsAllowed} {...register("refillsAllowed")} />
         </Field>
-        <Field label="Image of the prescription" htmlFor="ext-file" error={fileError ?? undefined} hint="PDF, JPEG or PNG." className="sm:col-span-2">
-          <input
-            id="ext-file"
-            type="file"
-            accept="application/pdf,image/jpeg,image/png"
-            className="text-body"
-            onChange={(e) => {
-              const picked = e.target.files?.[0] ?? null;
-              if (picked && picked.size > MAX_FILE_MB * 1024 * 1024) {
-                setFile(null);
-                setFileError(`Choose a file under ${MAX_FILE_MB} MB.`);
-                return;
-              }
-              setFileError(null);
-              setFile(picked);
-            }}
-          />
+        <Field label="Image of the prescription" htmlFor="ext-file" hint="PDF, JPEG or PNG, up to 10 MB." className="sm:col-span-2">
+          <FileDrop id="ext-file" file={file} onPick={setFile} accept={IMAGE_TYPES} maxMb={MAX_FILE_MB} title="Upload the prescription" hint="Click to choose a photo or scan, or drop it here" />
         </Field>
         <Field label="Notes" htmlFor="ext-notes" error={errors.notes?.message} className="sm:col-span-2">
           <Textarea id="ext-notes" rows={2} invalid={!!errors.notes} {...register("notes")} />
@@ -126,7 +112,6 @@ function DetailDialog({ id, onClose }: { id: string | null; onClose: () => void 
   const detail = useExternalPrescription(id);
   const canManage = usePermission("pharmacy.external_rx.manage");
   const upload = useUploadExternalDocument();
-  const input = useRef<HTMLInputElement>(null);
   const d = detail.data;
   return (
     <Dialog open={Boolean(id)} onClose={onClose} title="Outside prescription" footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
@@ -168,15 +153,17 @@ function DetailDialog({ id, onClose }: { id: string | null; onClose: () => void 
               </a>
             ) : canManage ? (
               <>
-                <input
-                  ref={input}
-                  type="file"
-                  aria-label="Prescription image"
-                  accept="application/pdf,image/jpeg,image/png"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
+                <FileDrop
+                  id="ext-attach"
+                  file={null}
+                  onPick={(file) => {
                     if (file) upload.mutate({ id: d.id, file }, { onSuccess: () => toast("Image attached") });
                   }}
+                  accept={IMAGE_TYPES}
+                  maxMb={MAX_FILE_MB}
+                  title="Attach the prescription"
+                  hint="Click to choose a photo or scan, or drop it here"
+                  disabled={upload.isPending}
                 />
                 {upload.isError && <span className="block text-label text-critical">{upload.error.message}</span>}
               </>

@@ -69,9 +69,12 @@ export function NewTransferPage() {
 
   const submit = () => {
     setError(null);
+    if (from === to) return setError("Choose two different stores to move stock between.");
     const lines = rows.map((b) => ({ batchId: b.id, quantity: Number(qty[b.id] ?? 0) })).filter((l) => l.quantity > 0);
     if (lines.length === 0) return setError("Enter a quantity for at least one batch.");
     if (lines.some((l) => !Number.isInteger(l.quantity))) return setError("Quantities must be whole numbers.");
+    const over = rows.find((b) => Number(qty[b.id] ?? 0) > b.quantity);
+    if (over) return setError(`Only ${over.quantity} of ${over.medicineName} batch ${over.batchNumber} is in stock.`);
     create.mutate({ fromStoreId: from || null, toStoreId: to || null, note: note.trim() || null, lines }, { onSuccess: (t) => (toast(`${t.transferNumber} requested`), router.push(`/pharmacy/transfers/${t.id}`)), onError: (e) => setError(e.message) });
   };
   return (

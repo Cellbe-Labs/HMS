@@ -16,7 +16,6 @@ import { useSessionInfo } from '@/shared/lib/session-context';
 import { StatusPill } from '@/shared/components/status-pill';
 import { useAdmissions, useAdmissionsSummary } from '../hooks/use-ipd';
 import type { IpdAdmissionStatus, IpdAdmissionSummary } from '../types';
-import { AdmitDialog } from './admit-dialog';
 
 export function AdmissionListPage() {
   const { hospital } = useSessionInfo();
@@ -24,7 +23,6 @@ export function AdmissionListPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 25;
-  const [admitOpen, setAdmitOpen] = useState(false);
   const canAdmit = usePermission('ipd.admit');
 
   const term = useDebouncedValue(search.trim());
@@ -106,10 +104,10 @@ export function AdmissionListPage() {
               Refresh
             </Button>
             {canAdmit && (
-              <Button variant="primary" onClick={() => setAdmitOpen(true)}>
-                <Plus className="mr-2 size-4" />
+              <Link href="/ipd/admit" className={buttonClass('primary', 'md')}>
+                <Plus className="mr-2 inline size-4" />
                 Admit patient
-              </Button>
+              </Link>
             )}
           </div>
         }
@@ -180,11 +178,6 @@ export function AdmissionListPage() {
         />
       )}
 
-      <AdmitDialog
-        open={admitOpen}
-        onClose={() => setAdmitOpen(false)}
-        onAdmitted={() => refresh()}
-      />
     </div>
   );
 }

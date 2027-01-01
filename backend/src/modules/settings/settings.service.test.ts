@@ -16,6 +16,7 @@ vi.mock('./settings.repository.ts', () => ({
     updateDepartment: vi.fn(),
     findTax: vi.fn(),
     createService: vi.fn(),
+    createDepartment: vi.fn(),
     findIdSequence: vi.fn(),
     updateIdSequence: vi.fn(),
     takeNextValue: vi.fn(),
@@ -356,5 +357,16 @@ describe('settingsService.openLogo', () => {
     vi.mocked(fileStorage.read).mockResolvedValueOnce('stream' as never);
     await expect(settingsService.openLogo(file)).resolves.toEqual({ stream: 'stream', mimeType: 'image/png' });
     expect(fileStorage.read).toHaveBeenCalledWith(`hospital-logos/${file}`);
+  });
+});
+
+describe('settingsService.createDepartment', () => {
+  it('names the code field when the code is already used', async () => {
+    const clash = Object.assign(new Error('dup'), { code: 'P2002', meta: { target: ['branch_id', 'code'] } });
+    vi.mocked(repo.createDepartment).mockRejectedValueOnce(clash);
+    await expect(settingsService.createDepartment(ctx, { code: 'ADMN', name: 'Admin', kind: 'SUPPORT' } as never)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      details: [{ path: 'code', message: expect.any(String) }],
+    });
   });
 });
