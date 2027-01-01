@@ -24,7 +24,10 @@ export function ServicePicker({ onPick, rates }: { onPick: (line: BillLineInput)
   const picker = useAsyncPicker();
   const [chosen, setChosen] = useState("");
   const services = useServices({ page: 1, pageSize: PICKER_PAGE_SIZE, search: picker.term || undefined, isActive: true }, { enabled: picker.opened });
-  const rows = services.data?.data ?? [];
+  // While the typed text is still settling, or the new search is loading, the list on screen belongs to an
+  // earlier search: show the loading rows instead of services that no longer match.
+  const stale = services.isPlaceholderData || picker.search.trim() !== picker.term;
+  const rows = stale ? [] : (services.data?.data ?? []);
   const priceOf = (s: (typeof rows)[number]) => rates?.get(s.id) ?? s.priceMinor;
   const options = rows.map((s) => ({ value: s.id, label: s.name, caption: `${s.code} · ${formatMoney(priceOf(s), hospital.currency)}${s.tax ? ` + ${s.tax.name}` : ""}` }));
   return (
@@ -33,7 +36,7 @@ export function ServicePicker({ onPick, rates }: { onPick: (line: BillLineInput)
         id="bill-service"
         value={chosen}
         options={options}
-        loading={services.isFetching && rows.length === 0}
+        loading={(services.isFetching || stale) && rows.length === 0}
         placeholder="Choose a service"
         emptyMessage="No service matches. Services are set up in Hospital setup."
         {...picker.comboProps}

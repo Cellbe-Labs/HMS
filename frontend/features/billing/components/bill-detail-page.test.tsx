@@ -202,3 +202,29 @@ describe("BillDetailPage", () => {
     expect(screen.queryByRole("button", { name: "Write off balance" })).not.toBeInTheDocument();
   });
 });
+
+describe("BillDetailPage titles and cancelling", () => {
+  it("titles a cancelled draft as cancelled, not as a draft", async () => {
+    setup(bill({ status: "CANCELLED", billNumber: null, cancelReason: "Wrong patient", cancelledAt: "2027-01-01T10:00:00Z" }));
+    expect(await screen.findByRole("heading", { name: "Cancelled bill" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Draft bill" })).not.toBeInTheDocument();
+  });
+
+  it("titles an open draft as a draft bill", async () => {
+    setup(bill({ status: "DRAFT", billNumber: null }));
+    expect(await screen.findByRole("heading", { name: "Draft bill" })).toBeInTheDocument();
+  });
+
+  it("says Cancelling while the cancel is being saved, and sends the reason", async () => {
+    const user = setup(bill({ status: "DRAFT", billNumber: null }));
+    let finish: (v: unknown) => void = () => {};
+    const cancel = vi.spyOn(billingApi, "cancelBill").mockReturnValue(new Promise((r) => (finish = r)) as never);
+    await user.click(await screen.findByRole("button", { name: /Cancel bill/ }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/Reason/), "Wrong patient");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel bill" }));
+    expect(await within(dialog).findByRole("button", { name: "Cancelling…" })).toBeDisabled();
+    expect(cancel).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ reason: "Wrong patient" }), expect.any(String));
+    finish(bill({ status: "CANCELLED" }));
+  });
+});

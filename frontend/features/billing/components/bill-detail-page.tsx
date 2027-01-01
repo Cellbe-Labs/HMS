@@ -64,7 +64,7 @@ function CancelDialog({ bill, open, onClose }: { bill: BillDetail; open: boolean
             Keep the bill
           </Button>
           <Button variant="danger" type="submit" form="cancel-form" disabled={cancel.isPending}>
-            Cancel bill
+            {cancel.isPending ? "Cancelling…" : "Cancel bill"}
           </Button>
         </>
       }
@@ -401,7 +401,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
     <>
       <PatientHeader patientId={b.patient.id} />
       <PageHeader
-        title={b.billNumber ?? "New bill"}
+        title={b.billNumber ?? (b.status === "CANCELLED" ? "Cancelled bill" : "Draft bill")}
         description={`${b.patient.fullName} · ${b.patient.mrn} · started ${formatDateTime(b.createdAt, hospital.timezone)}`}
         actions={
           <>
