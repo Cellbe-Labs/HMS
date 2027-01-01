@@ -34,7 +34,14 @@ import { ReasonDialog } from './reason-dialog';
 import { StayBillPanel } from './stay-bill-panel';
 import { DatePicker } from "@/shared/components/date-picker";
 
-type Tab = 'notes' | 'medications' | 'vitals' | 'investigations' | 'bill' | 'discharge';
+export type StayTab = 'summary' | 'notes' | 'vitals' | 'orders' | 'results' | 'medications' | 'bill' | 'discharge';
+type Tab = StayTab;
+const STAY_TABS: StayTab[] = ['summary', 'notes', 'vitals', 'orders', 'results', 'medications', 'bill', 'discharge'];
+
+// A ?tab= value from the address, e.g. when an order page sends the doctor back to Results.
+export function stayTabFrom(value: string | undefined): StayTab {
+  return STAY_TABS.find((t) => t === value) ?? 'summary';
+}
 
 const textareaClass = 'w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-body text-ink';
 
@@ -533,9 +540,9 @@ function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail;
   );
 }
 
-// One stay: the patient banner, where they are, and tabs for notes, medicines, bill and discharge.
-export function AdmissionDetailPage({ id, investigations, vitals, orders }: { id: string; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
-  const [tab, setTab] = useState<Tab>('notes');
+// One stay: the patient name and Back always on top, then one row of tabs.
+export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders }: { id: string; initialTab?: StayTab; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
   const canIndent = usePermission('pharmacy.indents.create');
@@ -555,6 +562,9 @@ export function AdmissionDetailPage({ id, investigations, vitals, orders }: { id
     );
   }
 
+  const admitted = admission.status === 'ADMITTED';
+  const moreCharts = canNursing || (canIcu && admission.bedType === 'ICU') || canDiet;
+
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -563,75 +573,86 @@ export function AdmissionDetailPage({ id, investigations, vitals, orders }: { id
         breadcrumb={[{ label: 'Admitted patients', href: '/ipd' }, { label: admission.patientName }]}
       />
       <PatientHeader patientId={admission.patientId} />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-ink-muted">
-          Admission <span className="font-mono text-ink">{admission.admissionNumber}</span> · {admission.reason}
-        </p>
-        {admission.status === 'ADMITTED' && (canIndent || canTransfer || canPantry) && (
-          <div className="flex flex-wrap gap-2">
-            {canIndent && (
-              <Link href={`/pharmacy/indents/new?admissionId=${admission.id}`} className={buttonClass('secondary')}>
-                Order medicines
-              </Link>
-            )}
-            {canPantry && (
-              <Link href={`/diet/admissions/${admission.id}/pantry`} className={buttonClass('secondary')}>
-                Order from pantry
-              </Link>
-            )}
-            {canTransfer && (
-              <Button variant="secondary" onClick={() => setTransferOpen(true)}>
-                Move to another bed
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-      <StayStrip admission={admission} />
-      {admission.status === 'ADMITTED' && (
-        <div role="group" aria-label="Orders" className="flex flex-wrap items-center gap-2">
-          <span className="text-label text-ink-muted">Orders</span>
-          {canOrderMedicine && (
-            <Button variant="secondary" onClick={() => setTab('medications')}>
-              Order medicine
-            </Button>
-          )}
-          {orders?.(admission)}
-        </div>
-      )}
-      {(canNursing || (canIcu && admission.bedType === 'ICU') || canDiet) && (
-        <nav aria-label="Other charts of this stay" className="flex flex-wrap gap-2">
-          {canNursing && (
-            <Link href={`/nursing/handover/${admission.id}`} className={buttonClass('ghost')}>
-              Open shift handover
-            </Link>
-          )}
-          {canNursing && (
-            <Link href={`/nursing/intake-output/${admission.id}`} className={buttonClass('ghost')}>
-              Open intake and output
-            </Link>
-          )}
-          {canIcu && admission.bedType === 'ICU' && (
-            <Link href={`/icu/${admission.id}`} className={buttonClass('ghost')}>
-              Open ICU chart
-            </Link>
-          )}
-          {canDiet && (
-            <Link href={`/diet/admissions/${admission.id}`} className={buttonClass('ghost')}>
-              Open diet orders
-            </Link>
-          )}
-        </nav>
-      )}
       <Tabs
         label="Stay"
         active={tab}
         onChange={setTab}
         tabs={[
+          {
+            key: 'summary',
+            label: 'Summary',
+            content: (
+              <div className="flex flex-col gap-4">
+                <p className="text-ink-muted">
+                  Admission <span className="font-mono text-ink">{admission.admissionNumber}</span> · {admission.reason}
+                </p>
+                <StayStrip admission={admission} />
+                {admitted && (canTransfer || canPantry) && (
+                  <div className="flex flex-wrap gap-2">
+                    {canPantry && (
+                      <Link href={`/diet/admissions/${admission.id}/pantry`} className={buttonClass('secondary')}>
+                        Order from pantry
+                      </Link>
+                    )}
+                    {canTransfer && (
+                      <Button variant="secondary" onClick={() => setTransferOpen(true)}>
+                        Move to another bed
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {moreCharts && (
+                  <nav aria-label="Other charts of this stay" className="flex flex-wrap gap-2">
+                    {canNursing && (
+                      <Link href={`/nursing/handover/${admission.id}`} className={buttonClass('ghost')}>
+                        Open shift handover
+                      </Link>
+                    )}
+                    {canNursing && (
+                      <Link href={`/nursing/intake-output/${admission.id}`} className={buttonClass('ghost')}>
+                        Open intake and output
+                      </Link>
+                    )}
+                    {canIcu && admission.bedType === 'ICU' && (
+                      <Link href={`/icu/${admission.id}`} className={buttonClass('ghost')}>
+                        Open ICU chart
+                      </Link>
+                    )}
+                    {canDiet && (
+                      <Link href={`/diet/admissions/${admission.id}`} className={buttonClass('ghost')}>
+                        Open diet orders
+                      </Link>
+                    )}
+                  </nav>
+                )}
+              </div>
+            ),
+          },
           { key: 'notes', label: 'Notes', content: <NotesTab admission={admission} /> },
-          { key: 'medications', label: 'Medicines', content: <MedicationsTab admission={admission} /> },
           ...(vitals ? [{ key: 'vitals' as const, label: 'Vitals', content: vitals(admission) }] : []),
-          ...(investigations ? [{ key: 'investigations' as const, label: 'Investigations', content: investigations(admission) }] : []),
+          {
+            key: 'orders',
+            label: 'Orders',
+            content: !admitted ? (
+              <p className="rounded-md border border-dashed border-border p-6 text-center text-ink-muted">This stay is discharged, so nothing more can be ordered.</p>
+            ) : (
+              <div role="group" aria-label="Orders" className="flex flex-wrap items-center gap-2">
+                {canOrderMedicine && (
+                  <Button variant="secondary" onClick={() => setTab('medications')}>
+                    Order medicine
+                  </Button>
+                )}
+                {canIndent && (
+                  <Link href={`/pharmacy/indents/new?admissionId=${admission.id}`} className={buttonClass('secondary')}>
+                    Order medicines
+                  </Link>
+                )}
+                {orders?.(admission)}
+              </div>
+            ),
+          },
+          ...(investigations ? [{ key: 'results' as const, label: 'Results', content: investigations(admission) }] : []),
+          { key: 'medications', label: 'Medicines', content: <MedicationsTab admission={admission} /> },
           { key: 'bill', label: 'Bill', content: <StayBillPanel admissionId={admission.id} /> },
           { key: 'discharge', label: 'Discharge', content: <DischargePanel admission={admission} /> },
         ]}
