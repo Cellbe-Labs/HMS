@@ -18228,6 +18228,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/drafts/lab-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read an uploaded lab report into result values
+         * @description Permission: lab.results.enter. Upload a PDF, JPEG or PNG lab report (multipart/form-data, field file, with labOrderId). The AI reads the value printed for each parameter still waiting on the order and returns them as a draft for the technician to check in the results form; nothing is saved and the file is not stored. Only test and parameter names are sent with the file, never patient details. Parameters not found on the report are left out. 422 LAB_NOT_OPEN unless the sample is collected and the order not yet verified. 422 UNSUPPORTED_FILE_TYPE / FILE_REQUIRED. 409 AI_FEATURES_OFF when AI helpers are off; other errors as for the discharge summary draft.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: uuid */
+                        labOrderId: string;
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Values found on the report, for review */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                draft: components["schemas"]["AiLabResultsDraft"];
+                                model: string;
+                                /** @enum {boolean} */
+                                isDraft: true;
+                            };
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+                502: components["responses"]["Error"];
+                503: components["responses"]["Error"];
+                504: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ai/requests": {
         parameters: {
             query?: never;
@@ -39665,7 +39727,7 @@ export interface components {
             unavailable: string[];
         };
         /** @enum {string} */
-        AiFeature: "DISCHARGE_SUMMARY" | "CONSULT_NOTE" | "LAB_EXPLANATION";
+        AiFeature: "DISCHARGE_SUMMARY" | "CONSULT_NOTE" | "LAB_EXPLANATION" | "LAB_REPORT_READ";
         AiStatus: {
             enabled: boolean;
             reason: string | null;
@@ -39688,6 +39750,17 @@ export interface components {
             explanation: string;
             /** @enum {string} */
             language: "en" | "hi";
+        };
+        AiLabResultsDraft: {
+            results: {
+                /** Format: uuid */
+                orderItemId: string;
+                /** Format: uuid */
+                parameterId: string;
+                value: string;
+            }[];
+            /** @description How many parameters were looked for */
+            asked: number;
         };
         AiRequestLog: {
             /** Format: uuid */

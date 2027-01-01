@@ -5,6 +5,11 @@ import { mockDbModule } from '../../test/mock-db.ts';
 const env = vi.hoisted(() => ({ AI_FEATURES_ENABLED: false, ANTHROPIC_API_KEY: undefined as string | undefined, NODE_ENV: 'test', LOG_LEVEL: 'silent' }));
 vi.mock('../../config/env.ts', () => ({ env }));
 vi.mock('../../database/client.ts', () => mockDbModule());
+// The real module builds its storage folder from env, which is mocked here; only the type check is used.
+vi.mock('../../common/file-storage.ts', async () => {
+  const real = await vi.importActual<typeof import('../../common/file-storage.ts')>('../../common/file-storage.ts').catch(() => null);
+  return { detectFileType: (d: Buffer) => (d.subarray(0, 5).toString('latin1') === '%PDF-' ? { mimeType: 'application/pdf', extension: 'pdf' } : null), real };
+});
 vi.mock('../../audit/index.ts', () => ({ auditService: { record: vi.fn() }, diffChanges: vi.fn(() => null) }));
 vi.mock('../settings/index.ts', () => ({
   settingsService: { getHospitalSummary: vi.fn(async () => ({ name: 'City Hospital', timezone: 'Asia/Kolkata' })) },
@@ -28,6 +33,12 @@ const labOrder = (overrides: Record<string, unknown> = {}) => ({
 vi.mock('../lab/index.ts', () => ({
   labService: {
     getOrder: vi.fn(async () => labOrder()),
+    getTest: vi.fn(async () => ({
+      parameters: [
+        { id: 'aaaaaaaa-1111', name: 'Haemoglobin', unit: 'g/dL', position: 0 },
+        { id: 'bbbbbbbb-2222', name: 'Platelet count', unit: '/cumm', position: 1 },
+      ],
+    })),
     listOrders: vi.fn(async () => ({ data: [{ id: 'order-1' }], meta: { page: 1, pageSize: 5, total: 1 } })),
   },
 }));
@@ -147,6 +158,43 @@ describe('switch on', () => {
     const { labService } = await import('../lab/index.ts');
     vi.mocked(labService.getOrder).mockResolvedValueOnce(labOrder({ status: 'RESULTS_ENTERED' }) as never);
     await expect(aiService.labExplanationDraft(ctx, { labOrderId: 'order-1', language: 'en' })).rejects.toMatchObject({ code: 'LAB_NOT_VERIFIED' });
+  });
+});
+
+// A tiny valid PDF: the header, a body and the %%EOF marker detectFileType looks for.
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF', 'latin1');
+const openOrder = () => labOrder({ status: 'COLLECTED', items: [{ id: 'item-1', testId: 'test-1', testName: 'Complete blood count', status: 'COLLECTED', sampleId: 'smp-1', results: [] }] });
+
+describe('reading a lab report', () => {
+  it('returns the values found, keyed back to the order item and parameter, and sends only names and the file', async () => {
+    const { labService } = await import('../lab/index.ts');
+    vi.mocked(labService.getOrder).mockResolvedValueOnce(openOrder() as never);
+    const driver = turnOn((): string => '');
+    let asked = '';
+    const reply = fakeDriver((request) => {
+      asked = request.prompt;
+      const keys = [...request.prompt.matchAll(/key (\S+):/g)].map((m) => m[1]);
+      return JSON.stringify({ results: [{ key: keys[0], value: '11.2' }, { key: 'made-up', value: '99' }, { key: keys[0], value: '12' }] });
+    });
+    aiProvider.useDriver(reply);
+    const out = await aiService.labResultsFromReport(makeCtx(['lab.results.enter', 'ai.use']), { labOrderId: 'order-1' }, { buffer: PDF, size: PDF.length });
+    expect(out.draft).toEqual({ results: [{ orderItemId: 'item-1', parameterId: 'aaaaaaaa-1111', value: '11.2' }], asked: 2 });
+    expect(out.isDraft).toBe(true);
+    expect(asked).toContain('Haemoglobin');
+    for (const value of ['Asha', 'Rao', '9876543210', 'MRN-000123']) expect(asked).not.toContain(value);
+    expect(reply.requests[0]!.file?.mimeType).toBe('application/pdf');
+    expect(driver.requests).toHaveLength(0);
+    expect(vi.mocked(aiRepository.createLog).mock.calls[0]![0]).toMatchObject({ feature: 'LAB_REPORT_READ', status: 'SUCCEEDED' });
+  });
+
+  it('refuses when off, with no file, with a file that is not a report, and after verification', async () => {
+    const lab = makeCtx(['lab.results.enter', 'ai.use']);
+    await expect(aiService.labResultsFromReport(lab, { labOrderId: 'order-1' }, { buffer: PDF, size: PDF.length })).rejects.toMatchObject({ code: 'AI_FEATURES_OFF' });
+    turnOn();
+    await expect(aiService.labResultsFromReport(lab, { labOrderId: 'order-1' }, undefined)).rejects.toMatchObject({ code: 'FILE_REQUIRED' });
+    const exe = Buffer.from('MZ not a report');
+    await expect(aiService.labResultsFromReport(lab, { labOrderId: 'order-1' }, { buffer: exe, size: exe.length })).rejects.toMatchObject({ code: 'UNSUPPORTED_FILE_TYPE' });
+    await expect(aiService.labResultsFromReport(lab, { labOrderId: 'order-1' }, { buffer: PDF, size: PDF.length })).rejects.toMatchObject({ code: 'LAB_NOT_OPEN' });
   });
 });
 

@@ -9,6 +9,7 @@ import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
 import { Checkbox, Field, Input, Select } from "@/shared/components/field";
+import { FileDrop } from "@/shared/components/file-drop";
 import { DateTimePicker } from "@/shared/components/date-picker";
 import { ApiError, ensureSession } from "@/shared/lib/api-client";
 import { formatFileSize } from "@/shared/lib/format";
@@ -190,7 +191,7 @@ export function ReceiveOutsourcedDialog({ order, open, onClose }: { order: LabOr
 
 // Matches the API default (UPLOAD_MAX_MB); the API has the final say.
 const REPORT_MAX_MB = 10;
-const REPORT_ACCEPT = "application/pdf,image/jpeg,image/png";
+const REPORT_ACCEPT = ["application/pdf", "image/jpeg", "image/png"];
 
 // Tests whose outside report was recorded as received, so its file can be attached.
 export function outsideReportTargets(order: LabOrderDetail): ItemChoice[] {
@@ -258,13 +259,7 @@ export function UploadOutsideReportDialog({ order, open, onClose }: { order: Lab
           </Select>
         </Field>
         <Field label="Report file" htmlFor="report-file" required hint={replacing ? `Replaces ${replacing.fileName}` : undefined}>
-          <input
-            id="report-file"
-            type="file"
-            accept={REPORT_ACCEPT}
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="text-label file:mr-3 file:rounded-sm file:border file:border-border-strong file:bg-surface file:px-3 file:py-2 file:font-semibold file:text-primary"
-          />
+          <FileDrop id="report-file" file={file} onPick={setFile} accept={REPORT_ACCEPT} maxMb={REPORT_MAX_MB} title="Upload the report" hint="Click to choose a PDF or photo, or drop it here" />
         </Field>
       </div>
     </Dialog>

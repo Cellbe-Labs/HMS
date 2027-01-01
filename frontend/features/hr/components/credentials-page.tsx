@@ -9,6 +9,7 @@ import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
+import { FileDrop } from "@/shared/components/file-drop";
 import { DatePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
@@ -94,7 +95,7 @@ function AddCredentialDialog({ onClose }: { onClose: () => void }) {
           </Field>
         </div>
         <Field label="Scanned document (optional)" htmlFor="cred-file" hint="PDF, JPEG or PNG">
-          <Input id="cred-file" type="file" accept="application/pdf,image/png,image/jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <FileDrop id="cred-file" file={file} onPick={setFile} accept={["application/pdf", "image/jpeg", "image/png"]} title="Upload the document" hint="Click to choose a scan or photo, or drop it here" />
         </Field>
       </form>
     </Dialog>

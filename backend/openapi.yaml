@@ -9500,6 +9500,45 @@ paths:
         '502': { $ref: '#/components/responses/Error' }
         '503': { $ref: '#/components/responses/Error' }
         '504': { $ref: '#/components/responses/Error' }
+  /ai/drafts/lab-results:
+    post:
+      tags: [ AI ]
+      summary: Read an uploaded lab report into result values
+      description: |
+        Permission: lab.results.enter. Upload a PDF, JPEG or PNG lab report (multipart/form-data, field file, with labOrderId). The AI reads the value printed for each parameter still waiting on the order and returns them as a draft for the technician to check in the results form; nothing is saved and the file is not stored. Only test and parameter names are sent with the file, never patient details. Parameters not found on the report are left out. 422 LAB_NOT_OPEN unless the sample is collected and the order not yet verified. 422 UNSUPPORTED_FILE_TYPE / FILE_REQUIRED. 409 AI_FEATURES_OFF when AI helpers are off; other errors as for the discharge summary draft.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ labOrderId, file ]
+              properties:
+                labOrderId: { type: string, format: uuid }
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Values found on the report, for review
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: object
+                    required: [ draft, model, isDraft ]
+                    properties:
+                      draft: { $ref: '#/components/schemas/AiLabResultsDraft' }
+                      model: { type: string }
+                      isDraft: { type: boolean, enum: [ true ] }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+        '504': { $ref: '#/components/responses/Error' }
   /ai/requests:
     get:
       tags: [ AI ]
@@ -22847,7 +22886,7 @@ components:
         unavailable: { type: array, items: { type: string } }
     AiFeature:
       type: string
-      enum: [ DISCHARGE_SUMMARY, CONSULT_NOTE, LAB_EXPLANATION ]
+      enum: [ DISCHARGE_SUMMARY, CONSULT_NOTE, LAB_EXPLANATION, LAB_REPORT_READ ]
 
     AiStatus:
       type: object
@@ -22882,6 +22921,21 @@ components:
       properties:
         explanation: { type: string }
         language: { type: string, enum: [ en, hi ] }
+
+    AiLabResultsDraft:
+      type: object
+      required: [ results, asked ]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [ orderItemId, parameterId, value ]
+            properties:
+              orderItemId: { type: string, format: uuid }
+              parameterId: { type: string, format: uuid }
+              value: { type: string }
+        asked: { type: integer, description: How many parameters were looked for }
 
     AiRequestLog:
       type: object

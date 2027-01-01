@@ -13,6 +13,10 @@ export interface AiCompletionRequest {
   prompt: string;
   // JSON Schema the answer must follow (structured outputs).
   schema: Record<string, unknown>;
+  // A document or photo the model reads along with the prompt (a lab report).
+  file?: { mimeType: string; data: Buffer };
+  // Reading values off a page is worth more thought than drafting from given facts.
+  effort?: "low" | "medium";
 }
 
 export interface AiCompletion {
@@ -50,7 +54,7 @@ export const anthropicDriver: AiDriver = {
   get model() {
     return aiModel();
   },
-  async complete({ system, prompt, schema }) {
+  async complete({ system, prompt, schema, file, effort }) {
     if (!env.ANTHROPIC_API_KEY) throw providerError(409, 'AI_FEATURES_OFF', 'AI helpers need ANTHROPIC_API_KEY to be set.');
     let res: Response;
     try {
@@ -67,9 +71,19 @@ export const anthropicDriver: AiDriver = {
           model: aiModel(),
           max_tokens: 16000,
           system,
-          messages: [{ role: 'user', content: prompt }],
+          messages: [
+            {
+              role: 'user',
+              content: file
+                ? [
+                    { type: file.mimeType === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: file.mimeType, data: file.data.toString('base64') } },
+                    { type: 'text', text: prompt },
+                  ]
+                : prompt,
+            },
+          ],
           // Drafting from given facts is routine work; the answer must match the schema.
-          output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+          output_config: { effort: effort ?? 'low', format: { type: 'json_schema', schema } },
           fallbacks: 'default',
         }),
         signal: AbortSignal.timeout(AI_TIMEOUT_MS),

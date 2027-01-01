@@ -1,13 +1,14 @@
 "use client";
 
 import { FileText, Image as ImageIcon, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { ConfirmDialog } from "@/shared/components/confirm-dialog";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
+import { FileDrop } from "@/shared/components/file-drop";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { ApiError, ensureSession } from "@/shared/lib/api-client";
 import { formatDateTime, formatFileSize } from "@/shared/lib/format";
@@ -19,11 +20,10 @@ import { DOCUMENT_KIND_LABELS } from "../labels";
 import { DOCUMENT_KINDS, type DocumentKind, type PatientDocument } from "../types";
 
 const MAX_MB = 10;
-const ACCEPT = "application/pdf,image/jpeg,image/png";
+const ACCEPT = ["application/pdf", "image/jpeg", "image/png"];
 
 function UploadDialog({ patientId, open, onClose }: { patientId: string; open: boolean; onClose: () => void }) {
   const upload = useUploadDocument(patientId);
-  const fileRef = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<DocumentKind>("PREVIOUS_REPORT");
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -67,17 +67,17 @@ function UploadDialog({ patientId, open, onClose }: { patientId: string; open: b
       <div className="flex flex-col gap-4">
         {error && <Alert tone="critical" title="Not uploaded">{error}</Alert>}
         <Field label="File" htmlFor="doc-file" required>
-          <input
-            ref={fileRef}
+          <FileDrop
             id="doc-file"
-            type="file"
-            accept={ACCEPT}
-            onChange={(e) => {
-              const chosen = e.target.files?.[0] ?? null;
+            file={file}
+            onPick={(chosen) => {
               setFile(chosen);
               if (chosen && !title) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
             }}
-            className="text-label file:mr-3 file:rounded-sm file:border file:border-border-strong file:bg-surface file:px-3 file:py-2 file:font-semibold file:text-primary"
+            accept={ACCEPT}
+            maxMb={MAX_MB}
+            title="Upload the document"
+            hint="Click to choose a scan or photo, or drop it here"
           />
         </Field>
         <Field label="What is it?" htmlFor="doc-kind" required>

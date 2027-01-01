@@ -1,6 +1,6 @@
 import { authed } from '../../common/request-context.ts';
 import { validate } from '../../common/validate.ts';
-import { consultNoteDraftBody, dischargeSummaryDraftBody, labExplanationDraftBody, listRequestsQuery, usageQuery } from './ai.schemas.ts';
+import { consultNoteDraftBody, dischargeSummaryDraftBody, labExplanationDraftBody, labResultsDraftBody, listRequestsQuery, usageQuery } from './ai.schemas.ts';
 import { aiService as s } from './ai.service.ts';
 
 export const aiController = {
@@ -18,6 +18,11 @@ export const aiController = {
 
   labExplanation: validate({ body: labExplanationDraftBody }, async (req, res) => {
     res.json({ data: await s.labExplanationDraft(authed(req.ctx), req.valid.body) });
+  }),
+
+  // multipart/form-data: the report is the "file" part (parsed by multer in the route).
+  labResults: validate({ body: labResultsDraftBody }, async (req, res) => {
+    res.json({ data: await s.labResultsFromReport(authed(req.ctx), req.valid.body, req.file) });
   }),
 
   listRequests: validate({ query: listRequestsQuery }, async (req, res) => {

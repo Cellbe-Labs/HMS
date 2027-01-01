@@ -1,12 +1,13 @@
 // Fails `tsc` when these types drift from backend/openapi.yaml (see shared/api/contract.ts).
 import type { ApiSchema, SameFields } from "@/shared/api/contract";
-import type { AiRequestLog, AiStatus, AiUsage, ConsultNoteDraft, DischargeSummaryDraft, LabExplanationDraft } from "./types";
+import type { AiRequestLog, AiStatus, AiUsage, ConsultNoteDraft, DischargeSummaryDraft, LabExplanationDraft, LabResultsDraft } from "./types";
 
 export const contract: [
   SameFields<AiStatus, ApiSchema<"AiStatus">>,
   SameFields<DischargeSummaryDraft, ApiSchema<"AiDischargeSummaryDraft">>,
   SameFields<ConsultNoteDraft, ApiSchema<"AiConsultNoteDraft">>,
   SameFields<LabExplanationDraft, ApiSchema<"AiLabExplanationDraft">>,
+  SameFields<LabResultsDraft, ApiSchema<"AiLabResultsDraft">>,
   SameFields<AiRequestLog, ApiSchema<"AiRequestLog">>,
   SameFields<AiUsage, ApiSchema<"AiUsage">>,
-] = [true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true];

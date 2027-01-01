@@ -30,8 +30,8 @@ describe("ResultsEntryForm", () => {
     const hb = await screen.findByLabelText("Hemoglobin value");
     const plt = screen.getByLabelText("Platelet count value");
     expect(hb.compareDocumentPosition(plt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText("12–15.5")).toBeInTheDocument();
-    expect(screen.getByText("(g/dL)")).toBeInTheDocument();
+    expect(screen.getByText("Normal 12–15.5")).toBeInTheDocument();
+    expect(screen.getByText("g/dL")).toBeInTheDocument();
   });
 
   it("sends one result per parameter, never one for the test as a whole", async () => {
@@ -43,5 +43,19 @@ describe("ResultsEntryForm", () => {
       { orderItemId: "item-1", parameterId: "param-hb-1", value: "13.4", notes: null },
       { orderItemId: "item-1", parameterId: "param-plt", value: "250000", notes: null },
     ]);
+  });
+
+  it("saves just the results you have; the rest can come later", async () => {
+    const { user, onSubmit } = setup();
+    await user.type(await screen.findByLabelText("Hemoglobin value"), "13.4");
+    expect(screen.getByRole("button", { name: "Save 1 of 2 results" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Save 1 of 2 results" }));
+    expect(onSubmit).toHaveBeenCalledWith([{ orderItemId: "item-1", parameterId: "param-hb-1", value: "13.4", notes: null }]);
+  });
+
+  it("has nothing to save until a value is typed", async () => {
+    setup();
+    await screen.findByLabelText("Hemoglobin value");
+    expect(screen.getByRole("button", { name: /^Save/ })).toBeDisabled();
   });
 });

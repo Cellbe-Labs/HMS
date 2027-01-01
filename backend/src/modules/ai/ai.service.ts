@@ -4,6 +4,7 @@ import { toPage } from '../../common/pagination.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { dayRangeIn, todayIn } from '../../common/time-zone.ts';
 import { env } from '../../config/env.ts';
+import { detectFileType } from '../../common/file-storage.ts';
 import { ipdService } from '../ipd/index.ts';
 import { labService } from '../lab/index.ts';
 import { patientsService } from '../patients/index.ts';
@@ -17,9 +18,12 @@ import {
   dischargeDraftSchema,
   labExplanation,
   labExplanationSchema,
+  labResults,
+  labResultsSchema,
   type AiFeature,
   type ConsultNoteDraftInput,
   type LabExplanationDraftInput,
+  type LabResultsDraftInput,
   type ListRequestsQuery,
   type UsageQuery,
 } from './ai.schemas.ts';
@@ -91,6 +95,8 @@ interface Run<T> {
   system: string;
   prompt: string;
   schema: Record<string, unknown>;
+  file?: { mimeType: string; data: Buffer };
+  effort?: 'low' | 'medium';
   parse: (text: string) => T;
   summary: string;
 }
@@ -104,7 +110,7 @@ async function run<T>(ctx: AuthedContext, r: Run<T>) {
   let outputTokens: number | null = null;
   let model = aiProvider.driver.model || aiModel();
   try {
-    const answer = await aiProvider.complete({ system: r.system, prompt: r.prompt, schema: r.schema });
+    const answer = await aiProvider.complete({ system: r.system, prompt: r.prompt, schema: r.schema, file: r.file, effort: r.effort });
     inputTokens = answer.inputTokens;
     outputTokens = answer.outputTokens;
     model = answer.model;
@@ -238,6 +244,51 @@ export const aiService = {
       summary: `Drafted a patient explanation of lab order ${order.orderNumber} with AI`,
     });
     return { draft: { ...draft, language: input.language }, model, isDraft: true as const };
+  },
+
+  // Reads an uploaded lab report (PDF or photo) and proposes a value for each parameter still
+  // waiting on the order. Nothing is saved: the technician checks the values in the results form.
+  // Only the test and parameter names go with the file; no patient name or number is sent.
+  async labResultsFromReport(ctx: AuthedContext, input: LabResultsDraftInput, file: { buffer: Buffer; size: number } | undefined) {
+    assertEnabled();
+    if (!file || file.size === 0) throw businessRule('FILE_REQUIRED', 'Choose the report to read.');
+    const type = detectFileType(file.buffer);
+    if (!type) throw businessRule('UNSUPPORTED_FILE_TYPE', 'Upload a PDF, JPEG or PNG file.');
+    const order = await labService.getOrder(ctx, input.labOrderId);
+    if (order.status !== 'COLLECTED' && order.status !== 'RESULT_ENTERED') {
+      throw businessRule('LAB_NOT_OPEN', 'Results can be read into an order only after the sample is collected and before it is verified.');
+    }
+    const open = order.items.filter((i) => (i.status === 'COLLECTED' || i.status === 'RESULT_ENTERED') && i.sampleId);
+    const tests = await Promise.all(open.map((i) => labService.getTest(ctx, i.testId)));
+    const asked = open.flatMap((item, n) =>
+      [...tests[n]!.parameters].sort((a, b) => a.position - b.position).map((p) => ({ key: `p${n + 1}_${p.position}_${p.id.slice(0, 8)}`, item, parameter: p })),
+    );
+    if (asked.length === 0) throw businessRule('LAB_NOT_OPEN', 'No test on this order is waiting for results.');
+
+    const lines = asked.map((a) => `- key ${a.key}: ${a.item.testName} / ${a.parameter.name}${a.parameter.unit ? ` (${a.parameter.unit})` : ''}`);
+    const prompt = `This is a laboratory report. Find the result printed for each of these parameters:\n${lines.join('\n')}\n\nFor each parameter that appears on the report, give its key and the value exactly as printed (digits and decimal point, or the word such as Positive or Negative), without the unit. Leave out any parameter that is not on the report or cannot be read with certainty. Never estimate or calculate a value.`;
+    const { draft, model } = await run(ctx, {
+      feature: 'LAB_REPORT_READ',
+      patientId: order.patientId,
+      sourceId: order.id,
+      system: 'You read values off laboratory reports for a hospital lab. Copy only what is printed on the page. Never guess, never infer a missing value, never carry a value from one parameter to another.',
+      prompt,
+      schema: labResultsSchema,
+      file: { mimeType: type.mimeType, data: file.buffer },
+      effort: 'medium',
+      parse: (t) => parseAnswer(t, labResults),
+      summary: `Read a lab report for order ${order.orderNumber} with AI`,
+    });
+    const byKey = new Map(asked.map((a) => [a.key, a]));
+    const seen = new Set<string>();
+    const results = draft.results.flatMap((r) => {
+      const a = byKey.get(r.key);
+      const value = r.value.trim().slice(0, 200);
+      if (!a || !value || seen.has(r.key)) return [];
+      seen.add(r.key);
+      return [{ orderItemId: a.item.id, parameterId: a.parameter.id, value }];
+    });
+    return { draft: { results, asked: asked.length }, model, isDraft: true as const };
   },
 
   async listRequests(ctx: AuthedContext, query: ListRequestsQuery) {

@@ -1,5 +1,5 @@
 // API response types for the ai feature, written to match backend/openapi.yaml.
-export type AiFeature = "DISCHARGE_SUMMARY" | "CONSULT_NOTE" | "LAB_EXPLANATION";
+export type AiFeature = "DISCHARGE_SUMMARY" | "CONSULT_NOTE" | "LAB_EXPLANATION" | "LAB_REPORT_READ";
 export type AiLanguage = "en" | "hi";
 
 export interface AiStatus {
@@ -21,6 +21,13 @@ export interface ConsultNoteDraft {
   examination: string;
   diagnosis: string;
   advice: string;
+}
+
+// Values read off an uploaded report, one per parameter it could find; nothing is saved.
+export interface LabResultsDraft {
+  results: { orderItemId: string; parameterId: string; value: string }[];
+  // How many parameters were asked for, so the screen can say how many were found.
+  asked: number;
 }
 
 export interface LabExplanationDraft {
@@ -70,4 +77,5 @@ export const FEATURE_LABELS: Record<AiFeature, string> = {
   DISCHARGE_SUMMARY: "Discharge summary draft",
   CONSULT_NOTE: "Consultation note split",
   LAB_EXPLANATION: "Lab report explanation",
+  LAB_REPORT_READ: "Lab report read into results",
 };

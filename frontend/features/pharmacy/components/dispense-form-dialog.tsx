@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm, useWatch, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
@@ -48,20 +49,28 @@ interface DispenseFormDialogProps {
   onClose: () => void;
   // Open as a refill: the last dispense of this prescription is filled in.
   refill?: boolean;
+  // Already dispensed and not a refill: show what was prescribed and given, with nothing to dispense.
+  viewOnly?: boolean;
 }
 
-export function DispenseFormDialog({ visitId, onClose, refill = false }: DispenseFormDialogProps) {
+export function DispenseFormDialog({ visitId, onClose, refill = false, viewOnly = false }: DispenseFormDialogProps) {
   const prescription = usePrescription(visitId);
   const data = prescription.data;
+  const reading = viewOnly && !refill;
 
   return (
     <Dialog
       open={Boolean(visitId)}
       onClose={onClose}
-      title={data ? `Dispense prescription ${data.visitNumber}` : "Dispense prescription"}
-      description="Match each line to a medicine and batch. Prices come from the medicine list."
+      title={data ? `${reading ? "Prescription" : "Dispense prescription"} ${data.visitNumber}` : "Prescription"}
+      description={reading ? "These medicines have already been dispensed." : "Match each line to a medicine and batch. Prices come from the medicine list."}
       footer={
-        data && (
+        data &&
+        (reading ? (
+          <Button variant="secondary" type="button" onClick={onClose}>
+            Close
+          </Button>
+        ) : (
           <>
             <Button variant="secondary" type="button" onClick={onClose}>
               Cancel
@@ -70,7 +79,7 @@ export function DispenseFormDialog({ visitId, onClose, refill = false }: Dispens
               Dispense medicines
             </Button>
           </>
-        )
+        ))
       }
     >
       {prescription.isError ? (
@@ -79,10 +88,59 @@ export function DispenseFormDialog({ visitId, onClose, refill = false }: Dispens
         </Alert>
       ) : !data ? (
         <SkeletonList rows={3} label="Loading the prescription" />
+      ) : reading ? (
+        <DispensedSummary prescription={data} />
       ) : (
         <DispenseForm key={data.visitId} prescription={data} onDone={onClose} startAsRefill={refill} />
       )}
     </Dialog>
+  );
+}
+
+// A dispensed prescription, read only: the patient, each prescribed line and what was given last.
+function DispensedSummary({ prescription }: { prescription: PharmacyPrescriptionDetail }) {
+  const canReadPatients = usePermission("patients.read");
+  const given = new Map((prescription.lastSale?.lines ?? []).map((l) => [l.prescriptionItemId, l]));
+  return (
+    <div className="flex flex-col gap-4">
+      {canReadPatients ? (
+        <div className="[&>section]:static">
+          <PatientHeader patientId={prescription.patientId} />
+        </div>
+      ) : (
+        <PrescriptionPatient prescription={prescription} />
+      )}
+      <p className="text-label text-ink-muted">
+        Prescribed by <span className="font-medium text-ink">{prescription.doctorName}</span>
+        {prescription.diagnosis && <> for {prescription.diagnosis}</>}
+      </p>
+      <ul aria-label="Prescribed medicines" className="flex flex-col gap-2">
+        {prescription.items.map((item) => {
+          const line = given.get(item.id);
+          return (
+            <li key={item.id} className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-border bg-surface p-3">
+              <div>
+                <p className="font-medium text-ink">{item.medicine}</p>
+                <p className="text-label text-ink-muted">
+                  {item.dose} · {item.frequency} · {item.duration}
+                  {item.instructions && <> · {item.instructions}</>}
+                </p>
+              </div>
+              {line ? <StatusPill tone="success">Given: {line.quantity}</StatusPill> : <StatusPill tone="neutral">Not given</StatusPill>}
+            </li>
+          );
+        })}
+      </ul>
+      {prescription.lastSale && (
+        <p className="text-label text-ink-muted">
+          Dispensed on invoice{" "}
+          <Link className="font-mono text-primary underline" href={`/pharmacy/sales/${prescription.lastSale.id}`}>
+            {prescription.lastSale.saleNumber}
+          </Link>
+          . Use Refill on the list to give the medicines again.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -277,7 +335,9 @@ function DispenseForm({ prescription, onDone, startAsRefill }: { prescription: P
   return (
     <form id="dispense-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       {canReadPatients ? (
-        <PatientHeader patientId={prescription.patientId} />
+        <div className="[&>section]:static">
+          <PatientHeader patientId={prescription.patientId} />
+        </div>
       ) : (
         <PrescriptionPatient prescription={prescription} />
       )}

@@ -1,9 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useAiStatus, useLabResultsFromReport } from "@/features/ai";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
+import { FileDrop } from "@/shared/components/file-drop";
 import { SkeletonList } from "@/shared/components/skeleton";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { useLabTestsByIds } from "../hooks/use-lab";
 import type { LabOrderDetail, LabTestDetail, LabTestParameter } from "../types";
 
@@ -71,8 +74,60 @@ export function ResultsEntryForm(props: Props) {
   return <ResultsEntryRows {...props} initialRows={rowsFor(props.order, tests.data)} />;
 }
 
-function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRows }: Props & { initialRows: ResultInputState[] }) {
+const REPORT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+const rowKey = (r: { orderItemId: string; parameterId: string }) => `${r.orderItemId}:${r.parameterId}`;
+
+// Upload the lab's printed or PDF report and the boxes fill themselves. Only empty boxes are filled, and
+// every value stays editable: the technician checks them before saving.
+function ReportReader({ orderId, onRead }: { orderId: string; onRead: (found: { orderItemId: string; parameterId: string; value: string }[], asked: number) => void }) {
+  const canUse = usePermission("ai.use");
+  const status = useAiStatus();
+  const read = useLabResultsFromReport();
+  const [file, setFile] = useState<File | null>(null);
+  if (!canUse || status.isPending) return null;
+  if (!status.data?.enabled) {
+    return <p className="text-caption text-ink-muted">Reading a report into these boxes needs the AI helpers, which are off. Type the results below.</p>;
+  }
+  const start = (picked: File | null) => {
+    setFile(picked);
+    read.reset();
+    if (!picked) return;
+    read.mutate({ labOrderId: orderId, file: picked }, { onSuccess: (res) => onRead(res.draft.results, res.draft.asked) });
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-3">
+      <p className="text-label font-medium text-ink">Fill from a report</p>
+      <FileDrop id="report-read" file={file} onPick={start} accept={REPORT_TYPES} title="Upload the lab report" hint="A PDF or photo from the analyser or outside lab. The results are filled in below for you to check." disabled={read.isPending} />
+      {read.isPending && <p className="text-label text-ink-muted">Reading the report…</p>}
+      {read.isError && (
+        <Alert tone="critical" title="The report could not be read">
+          {read.error.message} You can still type the results below.
+        </Alert>
+      )}
+    </div>
+  );
+}
+
+function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRows, order }: Props & { initialRows: ResultInputState[] }) {
   const [rows, setRows] = useState<ResultInputState[]>(initialRows);
+  // Boxes filled from a report: marked until the technician changes them.
+  const [fromReport, setFromReport] = useState<Set<string>>(new Set());
+  const [readNote, setReadNote] = useState<string | null>(null);
+
+  const fillFromReport = (found: { orderItemId: string; parameterId: string; value: string }[], asked: number) => {
+    const byKey = new Map(found.map((f) => [rowKey(f), f.value]));
+    const filled = new Set<string>();
+    setRows((prev) =>
+      prev.map((r) => {
+        const value = byKey.get(rowKey(r));
+        if (!value || r.value.trim()) return r;
+        filled.add(rowKey(r));
+        return { ...r, value };
+      }),
+    );
+    setFromReport(filled);
+    setReadNote(filled.size === 0 ? "No result on that report matched a test on this order." : `Filled ${filled.size} of ${asked} results from the report. Check each one before saving.`);
+  };
 
   const handleChange = (index: number, field: "value" | "notes", text: string) => {
     setRows((prev) => {
@@ -80,11 +135,32 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
       next[index] = { ...next[index]!, [field]: text };
       return next;
     });
+    if (field === "value") setFromReport((prev) => (prev.has(rowKey(rows[index]!)) ? new Set([...prev].filter((k) => k !== rowKey(rows[index]!))) : prev));
   };
+
+  // One card per test on the order, each row keeping its place in the flat list the form edits.
+  const groups = rows.reduce<{ orderItemId: string; testName: string; rows: { row: ResultInputState; idx: number }[] }[]>((acc, row, idx) => {
+    const last = acc.find((g) => g.orderItemId === row.orderItemId);
+    if (last) last.rows.push({ row, idx });
+    else acc.push({ orderItemId: row.orderItemId, testName: row.testName, rows: [{ row, idx }] });
+    return acc;
+  }, []);
+
+  const filledCount = rows.filter((r) => r.value.trim()).length;
+  const changed = rows.some((r) => {
+    const was = initialRows.find((i) => rowKey(i) === rowKey(r));
+    return r.value.trim() && (!was || was.value.trim() !== r.value.trim() || was.notes.trim() !== r.notes.trim());
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const valid = rows.filter((r) => r.value.trim().length > 0);
+    // Only what was filled in or changed is sent: results not yet known can be added later.
+    const before = new Map(initialRows.map((r) => [rowKey(r), r]));
+    const valid = rows.filter((r) => {
+      if (r.value.trim().length === 0) return false;
+      const was = before.get(rowKey(r));
+      return !was || was.value.trim() !== r.value.trim() || was.notes.trim() !== r.notes.trim();
+    });
     if (valid.length === 0) return;
 
     onSubmit(
@@ -98,65 +174,65 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-border bg-surface-sunken text-caption font-semibold uppercase text-ink-muted">
-              <th className="px-4 py-3">Test</th>
-              <th className="px-4 py-3">Normal range</th>
-              <th className="px-4 py-3 w-48">Result *</th>
-              <th className="px-4 py-3">Notes</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {rows.map((row, idx) => (
-              <tr key={`${row.orderItemId}-${row.parameterId}-${idx}`} className="hover:bg-surface-sunken/40">
-                <td className="px-4 py-3">
-                  <div className="font-medium text-ink">{row.parameterName}</div>
-                  <div className="text-caption text-ink-muted">{row.testName}</div>
-                </td>
-                <td className="px-4 py-3 text-label text-ink-muted">
-                  {row.referenceRange ? (
-                    <span>{row.referenceRange}</span>
-                  ) : (
-                    <span className="text-ink-muted">—</span>
-                  )}
-                  {row.unit && <span className="ml-1 text-ink-muted">({row.unit})</span>}
-                </td>
-                <td className="px-4 py-3">
-                  <input
-                    type="text"
-                    required
-                    aria-label={`${row.parameterName} value`}
-                    value={row.value}
-                    onChange={(e) => handleChange(idx, "value", e.target.value)}
-                    placeholder="Result"
-                    className="w-full rounded border border-border bg-surface px-2.5 py-1.5 text-body text-ink focus:border-primary focus:outline-none"
-                  />
-                </td>
-                <td className="px-4 py-3">
-                  <input
-                    type="text"
-                    aria-label={`${row.parameterName} notes`}
-                    value={row.notes}
-                    onChange={(e) => handleChange(idx, "notes", e.target.value)}
-                    placeholder="Optional"
-                    className="w-full rounded border border-border bg-surface px-2.5 py-1.5 text-body text-ink focus:border-primary focus:outline-none"
-                  />
-                </td>
-              </tr>
+    <form onSubmit={handleSubmit} className="space-y-4 pb-2">
+      <ReportReader orderId={order.id} onRead={fillFromReport} />
+      {readNote && (
+        <Alert tone={fromReport.size > 0 ? "info" : "warning"} title={fromReport.size > 0 ? "Report read" : "Nothing filled"}>
+          {readNote}
+        </Alert>
+      )}
+      <p className="text-label text-ink-muted">Fill in the results you have. Leave the rest empty; you can add them later.</p>
+      {groups.map((g) => (
+        <section key={g.orderItemId} aria-label={g.testName} className="overflow-hidden rounded-md border border-border bg-surface">
+          <header className="flex items-center justify-between gap-2 border-b border-border bg-surface-sunken px-4 py-2">
+            <h3 className="font-semibold text-ink">{g.testName}</h3>
+            <span className="text-caption text-ink-muted">
+              {g.rows.filter((r) => r.row.value.trim()).length} of {g.rows.length} entered
+            </span>
+          </header>
+          <ul className="divide-y divide-border">
+            {g.rows.map(({ row, idx }) => (
+              <li key={`${row.orderItemId}-${row.parameterId}-${idx}`} className="grid items-start gap-x-4 gap-y-1 px-4 py-2.5 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
+                <div>
+                  <p className="font-medium text-ink">{row.parameterName}</p>
+                  <p className="font-mono text-caption text-ink-muted">{row.referenceRange ? `Normal ${row.referenceRange}` : "No range set"}</p>
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={`${row.parameterName} value`}
+                      value={row.value}
+                      onChange={(e) => handleChange(idx, "value", e.target.value)}
+                      placeholder="Result"
+                      className="h-10 w-full min-w-0 rounded-sm border border-border-strong bg-surface px-3 font-mono text-body text-ink focus:border-primary focus:outline-none"
+                    />
+                    {row.unit && <span className="w-16 shrink-0 font-mono text-caption text-ink-muted">{row.unit}</span>}
+                  </div>
+                  {fromReport.has(rowKey(row)) && <span className="mt-1 block text-caption font-medium text-primary">From the report: check it</span>}
+                </div>
+                <input
+                  type="text"
+                  aria-label={`${row.parameterName} notes`}
+                  value={row.notes}
+                  onChange={(e) => handleChange(idx, "notes", e.target.value)}
+                  placeholder="Note (optional)"
+                  className="h-10 w-full rounded-sm border border-border bg-surface px-3 text-body text-ink focus:border-primary focus:outline-none"
+                />
+              </li>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </ul>
+        </section>
+      ))}
 
-      <div className="flex justify-end gap-3 pt-2">
+      <div className="sticky bottom-0 -mx-1 flex items-center justify-end gap-3 border-t border-border bg-surface px-1 py-3">
+        <span className="mr-auto text-label text-ink-muted">{filledCount} of {rows.length} results entered</span>
         <Button variant="ghost" type="button" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Saving…" : "Save results"}
+        <Button variant="primary" type="submit" disabled={isSubmitting || !changed}>
+          {isSubmitting ? "Saving…" : filledCount < rows.length ? `Save ${filledCount} of ${rows.length} results` : "Save results"}
         </Button>
       </div>
     </form>

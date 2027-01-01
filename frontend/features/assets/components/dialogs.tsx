@@ -9,6 +9,7 @@ import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
 import { Checkbox, Field, Input, Select, Textarea } from "@/shared/components/field";
+import { FileDrop } from "@/shared/components/file-drop";
 import { DatePicker } from "@/shared/components/date-picker";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { toast } from "@/shared/lib/toast";
@@ -483,7 +484,7 @@ export function RecordCalibrationDialog({ asset, today, onClose }: { asset: Asse
             <Input id="cal-cert" className="font-mono" {...register("certificateNumber")} />
           </Field>
           <Field label="Certificate file (PDF, JPEG or PNG)" htmlFor="cal-file">
-            <Input id="cal-file" type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <FileDrop id="cal-file" file={file} onPick={setFile} accept={["application/pdf", "image/jpeg", "image/png"]} title="Upload the certificate" hint="Click to choose a PDF or photo, or drop it here" />
           </Field>
         </div>
         <Field label="Notes (optional)" htmlFor="cal-notes">
