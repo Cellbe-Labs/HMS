@@ -238,6 +238,8 @@ export interface LabOrdersQuery {
   pageSize: number;
   search?: string;
   status?: LabOrderStatus;
+  pending?: boolean;
+  sort?: string;
   patientId?: string;
   source?: LabOrderSource;
   from?: string;

@@ -7552,6 +7552,10 @@ export interface paths {
                     pageSize?: components["parameters"]["pageSize"];
                     search?: components["parameters"]["search"];
                     status?: components["schemas"]["LabOrderStatus"];
+                    /** @description true: only orders still to work on (ORDERED, COLLECTED, RESULT_ENTERED). Ignored when status is given. */
+                    pending?: boolean;
+                    /** @description createdAt for oldest first, -createdAt for newest first. Default newest first. */
+                    sort?: "createdAt" | "-createdAt";
                     patientId?: string;
                     source?: components["schemas"]["LabOrderSource"];
                     from?: string;

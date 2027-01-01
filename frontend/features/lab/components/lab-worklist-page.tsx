@@ -24,14 +24,16 @@ export function LabWorklistPage() {
   const [search, setSearch] = useState("");
   const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [status, setStatus] = useState<LabOrderStatus | "ALL">("ALL");
+  const [status, setStatus] = useState<LabOrderStatus | "ALL" | "PENDING">("PENDING");
   const [outsource, setOutsource] = useState<LabOutsourceFilter | "">("");
 
   const ordersQuery = useLabOrders({
     page,
     pageSize,
     search: search.trim() || undefined,
-    status: status === "ALL" ? undefined : status,
+    // Default: work still to do, oldest first so nothing waits behind newer orders.
+    ...(status === "PENDING" ? { pending: true, sort: "createdAt" as const } : {}),
+    status: status === "ALL" || status === "PENDING" ? undefined : status,
     outsource: outsource || undefined,
   });
 
@@ -123,6 +125,20 @@ export function LabWorklistPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setStatus("PENDING");
+              setPage(1);
+            }}
+            className={`px-3 py-1.5 rounded-full text-label font-medium whitespace-nowrap transition-colors ${
+              status === "PENDING"
+                ? "bg-primary text-on-primary"
+                : "bg-surface-sunken text-ink-muted hover:bg-surface-sunken/80"
+            }`}
+          >
+            To do
+          </button>
           <button
             type="button"
             onClick={() => {

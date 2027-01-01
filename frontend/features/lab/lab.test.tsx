@@ -8,7 +8,7 @@ import { renderWithApp } from "@/shared/test/render";
 import { SessionContext, type SessionInfo } from "@/shared/lib/session-context";
 import { patientsApi } from "@/features/patients";
 import { labApi } from "./api/lab-api";
-import { LabOrdersTable } from "./components/lab-orders-table";
+import { LabOrdersTable, nextAction } from "./components/lab-orders-table";
 import { LabReportPrintPage } from "./components/lab-report-print-page";
 import { LabWorklistPage } from "./components/lab-worklist-page";
 import { OrderDetailPage } from "./components/order-detail-page";
@@ -243,6 +243,31 @@ describe("Lab Feature Components", () => {
       await vi.waitFor(() =>
         expect(pushMock).toHaveBeenCalledWith(`/lab/orders/${FIXTURE_LAB_ORDER_SUMMARY.id}`),
       );
+    });
+  });
+
+  describe("worklist flow", () => {
+    it("asks for pending orders, oldest first, by default", async () => {
+      const listOrders = vi.spyOn(labApi, "listOrders").mockResolvedValue({
+        data: [FIXTURE_LAB_ORDER_SUMMARY],
+        meta: { page: 1, pageSize: 25, total: 1 },
+      });
+      renderWithApp(<LabWorklistPage />, { permissions: ["lab.read", "lab.samples.collect"] });
+      await vi.waitFor(() =>
+        expect(listOrders).toHaveBeenCalledWith(
+          expect.objectContaining({ pending: true, sort: "createdAt", status: undefined }),
+        ),
+      );
+      expect(await screen.findByRole("link", { name: "Collect sample" })).toBeInTheDocument();
+    });
+
+    it("picks one next action per status and hides it without permission", () => {
+      const all = { collect: true, enter: true, verify: true };
+      expect(nextAction({ id: "a", status: "ORDERED" }, all)?.label).toBe("Collect sample");
+      expect(nextAction({ id: "a", status: "COLLECTED" }, all)).toEqual({ label: "Enter results", href: "/lab/orders/a/results" });
+      expect(nextAction({ id: "a", status: "RESULT_ENTERED" }, all)?.label).toBe("Verify");
+      expect(nextAction({ id: "a", status: "VERIFIED" }, all)).toBeNull();
+      expect(nextAction({ id: "a", status: "ORDERED" }, { ...all, collect: false })).toBeNull();
     });
   });
 });

@@ -318,7 +318,7 @@ export const labRepository = {
 
     const where: Prisma.LabOrderWhereInput = {
       branchId,
-      ...(query.status ? { status: query.status } : {}),
+      ...(query.status ? { status: query.status } : query.pending ? { status: { in: ['ORDERED', 'COLLECTED', 'RESULT_ENTERED'] as LabOrderStatus[] } } : {}),
       ...(query.patientId ? { patientId: query.patientId } : {}),
       ...(query.source ? { source: query.source } : {}),
       ...(dateFilter ? { createdAt: dateFilter } : {}),
@@ -361,7 +361,11 @@ export const labRepository = {
             select: { id: true, flag: true, previousResultId: true },
           },
         },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: orderByFor<string, Prisma.LabOrderOrderByWithRelationInput>(
+          query.sort,
+          { createdAt: (d) => ({ createdAt: d }) },
+          [{ createdAt: 'desc' }, { id: 'desc' }],
+        ),
         ...skipTake(query),
       }),
       prisma.labOrder.count({ where }),

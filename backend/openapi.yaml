@@ -3979,6 +3979,8 @@ paths:
         - $ref: '#/components/parameters/pageSize'
         - $ref: '#/components/parameters/search'
         - { name: status, in: query, schema: { $ref: '#/components/schemas/LabOrderStatus' } }
+        - { name: pending, in: query, description: 'true: only orders still to work on (ORDERED, COLLECTED, RESULT_ENTERED). Ignored when status is given.', schema: { type: boolean } }
+        - { name: sort, in: query, description: 'createdAt for oldest first, -createdAt for newest first. Default newest first.', schema: { type: string, enum: [ createdAt, -createdAt ] } }
         - { name: patientId, in: query, schema: { type: string, format: uuid } }
         - { name: source, in: query, schema: { $ref: '#/components/schemas/LabOrderSource' } }
         - { name: from, in: query, schema: { type: string, format: date } }
