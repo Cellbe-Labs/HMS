@@ -143,6 +143,23 @@ export const billingRepository = {
     return Number(row?.balance ?? 0);
   },
 
+  // FINAL bills of a patient that still have money due, leaving out inpatient running bills and one bill.
+  async unpaidFinalBills(branchId: string, patientId: string, excludeBillId: string | null, db: Db = prisma) {
+    const rows = await db.billingBill.findMany({
+      where: {
+        branchId,
+        patientId,
+        status: 'FINAL',
+        source: { not: 'IPD' },
+        ...(excludeBillId ? { id: { not: excludeBillId } } : {}),
+      },
+      select: { id: true, billNumber: true, source: true, note: true, totalMinor: true, paidMinor: true, creditedMinor: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    });
+    return rows.filter((r) => r.totalMinor - r.creditedMinor - r.paidMinor > 0);
+  },
+
   // ---- Patient account ----
 
   async accountTotals(branchId: string, patientId: string) {

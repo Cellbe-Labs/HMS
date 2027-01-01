@@ -6481,7 +6481,7 @@ paths:
     post:
       tags: [ IPD ]
       summary: Discharge patient from hospital
-      description: 'Permission: ipd.discharge.clear. In one transaction on the admission version the user loaded: needs the signed summary, finalises the running bill with room charges if it is still a draft, uses the deposit, then clears the patient and releases the bed to cleaning. A balance still unpaid is refused (UNPAID_BALANCE, details.dueMinor) unless unpaidReason is given; the reason is kept and audited.'
+      description: 'Permission: ipd.discharge.clear. In one transaction on the admission version the user loaded: needs the signed summary, finalises the running bill with room charges if it is still a draft, uses the deposit, then clears the patient and releases the bed to cleaning. A balance still unpaid, on the stay bill or on any other final bill of the patient (walk-in lab or imaging), is refused (UNPAID_BALANCE, details.dueMinor is the total, details.otherBills lists the other bills) unless unpaidReason is given; the reason is kept and audited.'
       parameters:
         - $ref: '#/components/parameters/id'
       requestBody:
@@ -21514,7 +21514,7 @@ components:
     IpdRunningBillDetail:
       type: object
       description: 'Before the bill is final: lines on the running bill, room charges counted up to now (one day per midnight in a bed, minimum one, tariff of that day), and the deposit that would be used. Once final: the bill as finalised and the deposit actually used.'
-      required: [ admissionId, patientId, admissionVersion, billStatus, items, itemsTotalMinor, roomCharges, roomChargesTotalMinor, estimatedTotalMinor, paidMinor, depositBalanceMinor, depositAppliedMinor, balanceDueMinor, heads, payable ]
+      required: [ admissionId, patientId, admissionVersion, billStatus, items, itemsTotalMinor, roomCharges, roomChargesTotalMinor, estimatedTotalMinor, paidMinor, depositBalanceMinor, depositAppliedMinor, stayBalanceDueMinor, otherUnpaidBills, otherUnpaidMinor, balanceDueMinor, heads, payable ]
       properties:
         admissionId: { type: string, format: uuid }
         patientId: { type: string, format: uuid }
@@ -21558,7 +21558,22 @@ components:
         paidMinor: { type: integer }
         depositBalanceMinor: { type: integer, description: 'Deposit the patient still holds.' }
         depositAppliedMinor: { type: integer, description: 'Deposit used on the final bill, or that would be used (draft).' }
-        balanceDueMinor: { type: integer }
+        stayBalanceDueMinor: { type: integer, description: 'Due on the stay bill alone.' }
+        otherUnpaidBills:
+          type: array
+          description: 'Other final bills of the patient with money due (walk-in lab or imaging, pharmacy ...). Discharge needs these paid or cleared with a reason.'
+          items:
+            type: object
+            required: [ id, billNumber, source, dueMinor, createdAt ]
+            properties:
+              id: { type: string, format: uuid }
+              billNumber: { type: string }
+              source: { type: string, enum: [ MANUAL, OPD, IPD, PHARMACY ] }
+              note: { type: string, nullable: true }
+              dueMinor: { type: integer }
+              createdAt: { type: string, format: date-time }
+        otherUnpaidMinor: { type: integer, description: 'Sum of otherUnpaidBills.' }
+        balanceDueMinor: { type: integer, description: 'Stay balance plus other unpaid bills.' }
         heads: { type: array, description: 'The stay by bill head, room charges so far included (draft).', items: { $ref: '#/components/schemas/BillHeadTotal' } }
         payable: { $ref: '#/components/schemas/BillPayableSummary' }
 

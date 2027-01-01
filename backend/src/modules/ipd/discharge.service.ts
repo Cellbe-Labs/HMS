@@ -76,7 +76,20 @@ export const dischargeService = {
     const depositAppliedMinor = final
       ? bill.depositAppliedMinor
       : Math.min(depositBalanceMinor, totalMinor);
-    const balanceDueMinor = final ? bill.dueMinor : Math.max(0, totalMinor - depositAppliedMinor);
+    const stayDueMinor = final ? bill.dueMinor : Math.max(0, totalMinor - depositAppliedMinor);
+    // Walk-in lab or imaging bills and the like, left unpaid, are owed before the patient leaves.
+    const otherUnpaidBills = (
+      await billingService.unpaidBillsForPatient(ctx, admission.patientId, admission.billId, db)
+    ).map((b) => ({
+      id: b.id,
+      billNumber: b.billNumber,
+      source: b.source,
+      note: b.note,
+      dueMinor: b.dueMinor,
+      createdAt: b.createdAt.toISOString(),
+    }));
+    const otherUnpaidMinor = otherUnpaidBills.reduce((sum, b) => sum + b.dueMinor, 0);
+    const balanceDueMinor = stayDueMinor + otherUnpaidMinor;
     // The bill by head (room, doctor, medicines ...) and who pays what. Before finalising, room
     // charges so far count under Room and the deposit that would be used counts as paid.
     const roomHeadLines = final
@@ -136,6 +149,9 @@ export const dischargeService = {
       paidMinor,
       depositBalanceMinor,
       depositAppliedMinor,
+      stayBalanceDueMinor: stayDueMinor,
+      otherUnpaidBills,
+      otherUnpaidMinor,
       balanceDueMinor,
       heads,
       payable,
@@ -318,12 +334,24 @@ export const dischargeService = {
 
       const { bill } = await this.finaliseInTx(ctx, admission, tx);
       const reason = input.unpaidReason?.trim() || null;
-      if (bill.dueMinor > 0 && !reason) {
+      // Other final bills of the patient (walk-in lab or imaging ...) count as well as the stay bill.
+      const otherBills = await billingService.unpaidBillsForPatient(ctx, admission.patientId, bill.id, tx);
+      const totalDueMinor = bill.dueMinor + otherBills.reduce((sum, b) => sum + b.dueMinor, 0);
+      if (totalDueMinor > 0 && !reason) {
+        const owed = [
+          ...(bill.dueMinor > 0 ? [`${rupees(bill.dueMinor)} on ${bill.billNumber}`] : []),
+          ...otherBills.map((b) => `${rupees(b.dueMinor)} on ${b.billNumber}`),
+        ].join(', ');
         throw new AppError(
           422,
           'UNPAID_BALANCE',
-          `${rupees(bill.dueMinor)} is still unpaid on ${bill.billNumber}. Take the payment at billing, or record why the patient is cleared anyway.`,
-          { billId: bill.id, billNumber: bill.billNumber, dueMinor: bill.dueMinor },
+          `${rupees(totalDueMinor)} is still unpaid (${owed}). Take the payment at billing, or record why the patient is cleared anyway.`,
+          {
+            billId: bill.id,
+            billNumber: bill.billNumber,
+            dueMinor: totalDueMinor,
+            otherBills: otherBills.map((b) => ({ id: b.id, billNumber: b.billNumber, dueMinor: b.dueMinor })),
+          },
         );
       }
 
@@ -347,7 +375,7 @@ export const dischargeService = {
           status: 'DISCHARGED',
           dischargedAt,
           dischargedBy: ctx.user.id,
-          dischargeReason: bill.dueMinor > 0 ? reason : null,
+          dischargeReason: totalDueMinor > 0 ? reason : null,
           dischargeDisposition: disposition,
           referralTo,
           dispositionNote,
@@ -364,8 +392,11 @@ export const dischargeService = {
           entityId: id,
           patientId: admission.patientId,
           summary:
-            bill.dueMinor > 0
-              ? `Discharged admission ${admission.admissionNumber} (${disposition}) with ${rupees(bill.dueMinor)} unpaid on ${bill.billNumber}: ${reason}`
+            totalDueMinor > 0
+              ? `Discharged admission ${admission.admissionNumber} (${disposition}) with ${rupees(totalDueMinor)} unpaid (${[
+                  ...(bill.dueMinor > 0 ? [bill.billNumber] : []),
+                  ...otherBills.map((b) => b.billNumber),
+                ].join(', ')}): ${reason}`
               : `Discharged admission ${admission.admissionNumber} (${disposition}); ${bill.billNumber} paid in full`,
           changes: { status: { from: 'ADMITTED', to: 'DISCHARGED' } },
         },

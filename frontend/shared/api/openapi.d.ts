@@ -12375,7 +12375,7 @@ export interface paths {
         put?: never;
         /**
          * Discharge patient from hospital
-         * @description Permission: ipd.discharge.clear. In one transaction on the admission version the user loaded: needs the signed summary, finalises the running bill with room charges if it is still a draft, uses the deposit, then clears the patient and releases the bed to cleaning. A balance still unpaid is refused (UNPAID_BALANCE, details.dueMinor) unless unpaidReason is given; the reason is kept and audited.
+         * @description Permission: ipd.discharge.clear. In one transaction on the admission version the user loaded: needs the signed summary, finalises the running bill with room charges if it is still a draft, uses the deposit, then clears the patient and releases the bed to cleaning. A balance still unpaid, on the stay bill or on any other final bill of the patient (walk-in lab or imaging), is refused (UNPAID_BALANCE, details.dueMinor is the total, details.otherBills lists the other bills) unless unpaidReason is given; the reason is kept and audited.
          */
         post: {
             parameters: {
@@ -38522,10 +38522,13 @@ export interface components {
             /** @enum {string} */
             kind: "ROUND" | "PROGRESS" | "NURSING";
             note: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The service of the master (a doctor visit
+             */
             chargeServiceId?: string;
             /** @default 1 */
-            chargeQuantity?: number;
+            chargeQuantity: number;
         };
         MarkIpdNoteErrorInput: {
             reason: string;
@@ -38659,6 +38662,23 @@ export interface components {
             depositBalanceMinor: number;
             /** @description Deposit used on the final bill, or that would be used (draft). */
             depositAppliedMinor: number;
+            /** @description Due on the stay bill alone. */
+            stayBalanceDueMinor: number;
+            /** @description Other final bills of the patient with money due (walk-in lab or imaging, pharmacy ...). Discharge needs these paid or cleared with a reason. */
+            otherUnpaidBills: {
+                /** Format: uuid */
+                id: string;
+                billNumber: string;
+                /** @enum {string} */
+                source: "MANUAL" | "OPD" | "IPD" | "PHARMACY";
+                note?: string | null;
+                dueMinor: number;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
+            /** @description Sum of otherUnpaidBills. */
+            otherUnpaidMinor: number;
+            /** @description Stay balance plus other unpaid bills. */
             balanceDueMinor: number;
             /** @description The stay by bill head, room charges so far included (draft). */
             heads: components["schemas"]["BillHeadTotal"][];
