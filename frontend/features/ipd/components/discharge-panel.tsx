@@ -606,11 +606,13 @@ export function DischargePanel({
   const pendingTests = usePendingTests(admission);
   const canSign = usePermission('ipd.discharge.summary');
   const canClear = usePermission('ipd.discharge.clear');
+  const canClinical = usePermission('ipd.clinical.read');
   const { bill, loading } = useAdmissionBill(admission.id);
   const admitted = admission.status === 'ADMITTED';
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      {canClinical && (
       <section
         className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4"
         aria-labelledby="discharge-summary-title"
@@ -636,6 +638,7 @@ export function DischargePanel({
           <p className="text-ink-muted">Not signed yet. A doctor signs the summary.</p>
         )}
       </section>
+      )}
 
       <section
         className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4"

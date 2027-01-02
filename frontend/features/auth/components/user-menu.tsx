@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CircleUser, KeyRound, LogOut, Moon, Sun } from "lucide-react";
+import { BookOpen, CircleUser, Fingerprint, KeyRound, LogOut, Moon, Sun, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +14,7 @@ const itemClass = "flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left
 // Avatar menu in the top bar: who is logged in, the night-shift theme, password, log out.
 export function UserMenu() {
   const router = useRouter();
-  const { userName, roleName } = useSessionInfo();
+  const { userName, roleName, permissions } = useSessionInfo();
   const logout = useLogout();
   const [open, setOpen] = useState(false);
   const theme = useTheme();
@@ -69,6 +69,16 @@ export function UserMenu() {
           <Link href="/account" role="menuitem" className={itemClass} onClick={() => setOpen(false)}>
             <CircleUser size={18} aria-hidden /> My account
           </Link>
+          {permissions.has("hr.attendance.self") && (
+            <Link href="/hr/me" role="menuitem" className={itemClass} onClick={() => setOpen(false)}>
+              <Fingerprint size={18} aria-hidden /> My attendance
+            </Link>
+          )}
+          {permissions.has("quality.incidents.report") && (
+            <Link href="/quality/incidents/new" role="menuitem" className={itemClass} onClick={() => setOpen(false)}>
+              <TriangleAlert size={18} aria-hidden /> Report incident
+            </Link>
+          )}
           <Link href="/guide" role="menuitem" className={itemClass} onClick={() => setOpen(false)}>
             <BookOpen size={18} aria-hidden /> System guide
           </Link>

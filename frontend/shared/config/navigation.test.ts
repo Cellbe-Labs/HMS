@@ -53,7 +53,7 @@ describe("orderNavigation", () => {
     expect(item("Front desk", "Patient messages")).toBeUndefined();
     expect(item("Staff and access", "Users")).toMatchObject({ href: "/settings/users", permission: "users.read" });
     expect(item("Front desk", "Directory")?.permission).toBe("frontdesk.enquiry.read");
-    expect(item("Hospital setup", "Services")?.permission).toBe("billing.read");
+    expect(item("Hospital setup", "Services")?.permission).toBe("settings.read");
   });
 
   it("shows indenting roles only the store pages they use", () => {

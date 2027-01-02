@@ -134,7 +134,7 @@ export function PatientProfilePage({
         onChange={setTab}
         tabs={[
           { key: "overview", label: "Overview", content: <OverviewTab patient={p} /> },
-          { key: "vitals", label: "Vitals", content: <VitalsTab patientId={p.id} /> },
+          ...(permissions.has("patients.vitals.read") ? [{ key: "vitals", label: "Vitals", content: <VitalsTab patientId={p.id} /> }] : []),
           { key: "documents", label: "Documents", content: <DocumentsTab patientId={p.id} /> },
           { key: "consents", label: "Consents", content: <ConsentsTab patientId={p.id} patientName={p.fullName} /> },
           ...allowedTabs.map(({ key, label, content }) => ({ key, label, content })),

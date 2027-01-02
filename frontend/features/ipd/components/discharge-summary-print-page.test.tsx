@@ -11,7 +11,7 @@ vi.mock("@/features/settings", () => ({ useHospital: () => ({ isPending: false, 
 describe("DischargeSummaryPrintPage", () => {
   it("prints the signed summary under the hospital header with its logo", async () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
-    const { container } = renderWithApp(<DischargeSummaryPrintPage id="adm-1" />, { permissions: ["ipd.read"] });
+    const { container } = renderWithApp(<DischargeSummaryPrintPage id="adm-1" />, { permissions: ["ipd.read", "ipd.clinical.read"] });
 
     expect(await screen.findByRole("heading", { name: "City Hospital" })).toBeInTheDocument();
     expect(container.querySelector("img")).toHaveAttribute("src", hospital.logoUrl);
@@ -20,7 +20,7 @@ describe("DischargeSummaryPrintPage", () => {
 
   it("prints nothing before the doctor signs", async () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission({ dischargeSummary: undefined }) });
-    renderWithApp(<DischargeSummaryPrintPage id="adm-1" />, { permissions: ["ipd.read"] });
+    renderWithApp(<DischargeSummaryPrintPage id="adm-1" />, { permissions: ["ipd.read", "ipd.clinical.read"] });
 
     expect(await screen.findByText("The discharge summary is not signed yet")).toBeInTheDocument();
   });

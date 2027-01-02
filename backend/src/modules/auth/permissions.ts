@@ -21,6 +21,7 @@ export const PERMISSIONS = {
   'patients.create': { module: 'patients', description: 'Register new patients' },
   'patients.update': { module: 'patients', description: 'Edit patient details: name, contact, address, ID proof' },
   'patients.history.update': { module: 'patients', description: 'Record allergies, blood group, chronic conditions and past surgeries' },
+  'patients.vitals.read': { module: 'patients', description: 'View a patient\'s vitals (clinical staff; reception does not)' },
   'patients.vitals.record': { module: 'patients', description: 'Record vitals and mark a reading as entered in error' },
   'patients.documents.upload': { module: 'patients', description: 'Upload patient documents' },
   'patients.documents.delete': { module: 'patients', description: 'Remove patient documents uploaded by mistake' },
@@ -126,7 +127,8 @@ export const PERMISSIONS = {
   'beds.status.update': { module: 'beds', description: 'Update bed status (mark cleaning, ready/free, reserved)' },
   'beds.reserve': { module: 'beds', description: 'Hold a bed or bed type for a planned admission, and release the hold' },
 
-  'ipd.read': { module: 'ipd', description: 'View inpatient admissions, notes, medication charts, running bills and summaries' },
+  'ipd.read': { module: 'ipd', description: 'View the admitted list, bed, doctor, status and running bill of inpatients (no clinical content)' },
+  'ipd.clinical.read': { module: 'ipd', description: 'Read inpatient notes, medication charts and discharge summaries (audited)' },
   'ipd.admit': { module: 'ipd', description: 'Admit patients from OPD, Emergency or direct, assign beds, collect advance deposit' },
   'ipd.notes.write': { module: 'ipd', description: 'Write doctor round notes, progress notes and nursing notes' },
   'ipd.medications.order': { module: 'ipd', description: 'Order inpatient medications and stop orders' },
@@ -262,6 +264,12 @@ export const REVOKED_FROM_DEFAULT_ROLES: Readonly<Record<string, readonly Permis
     'ambulance.manage',
     'crm.read',
     'crm.manage',
+    // 2 Jan 2027: reception no longer orders tests or opens lab and imaging results; those belong
+    // to clinicians. (An order-status-only permission is not built yet.)
+    'lab.read',
+    'lab.orders.create',
+    'radiology.read',
+    'radiology.orders.create',
   ],
   // 20 Dec 2026 role review: Management reads and approves; it no longer bills, refunds, edits rate
   // lists or ward setup, or reads clinical charts and the MLC register. Hospital admin keeps these.
@@ -280,9 +288,16 @@ export const REVOKED_FROM_DEFAULT_ROLES: Readonly<Record<string, readonly Permis
     'icu.read',
     'ot.read',
     'pharmacy.register.read',
+    'radiology.read',
   ],
   // The supplier list for pharmacy purchases now needs only pharmacy.purchases.create.
-  pharmacist: ['pharmacy.discount.apply', 'pharmacy.settings.manage', 'inventory.read','pharmacy.recall.manage', 'pharmacy.stock.count', 'pharmacy.stock.count.approve', 'pharmacy.transfers.manage', 'pharmacy.stores.manage', 'pharmacy.pricing.manage'],
+  // 2 Jan 2027: the counter pharmacist sells, counts and moves stock, but does not approve their own
+  // purchase orders or stock counts, or set prices, stores and the discount cap (pharmacy_manager does).
+  pharmacist: ['inventory.read', 'pharmacy.settings.manage', 'pharmacy.stock.count.approve', 'pharmacy.stores.manage', 'pharmacy.pricing.manage', 'pharmacy.purchase_orders.approve', 'pharmacy.payments.manage'],
+  // A technician enters results; a lab supervisor verifies them. Imaging reports belong to radiology.
+  lab: ['lab.results.verify', 'lab.tests.manage', 'lab.packages.manage', 'radiology.orders.create', 'radiology.reports.write', 'radiology.reports.verify'],
+  // A cashier bills and refunds; fixed-price packages are a billing supervisor's.
+  billing: ['billing.packages.manage', 'billing.refunds.create', 'billing.credit_notes.create'],
 };
 
 // Permissions added to an existing default role's bundle (not new to the catalog). `npm run db:seed`
@@ -290,6 +305,7 @@ export const REVOKED_FROM_DEFAULT_ROLES: Readonly<Record<string, readonly Permis
 export const ADDED_TO_DEFAULT_ROLES: Readonly<Record<string, readonly Permission[]>> = {
   // 20 Dec 2026 role review: reports each desk needs for its own work, and store can report a breakdown.
   billing: ['reports.read', 'reports.dues'],
+  pharmacist: ['pharmacy.discount.apply', 'pharmacy.recall.manage', 'pharmacy.stock.count', 'pharmacy.transfers.manage'],
   cssd: ['assets.report', 'inventory.read', 'inventory.indents.create', 'ot.read'],
   housekeeping: ['assets.report', 'inventory.read', 'inventory.indents.create'],
   mortuary: ['assets.report', 'emergency.mlc.read'],
@@ -325,6 +341,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'settings.read',
       'patients.read',
       'patients.history.update',
+      'patients.vitals.read',
       'patients.vitals.record',
       'patients.documents.upload',
       'patients.consents.record',
@@ -349,6 +366,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'emergency.mlc.read',
       'emergency.mlc.manage',
       'ipd.read',
+      'ipd.clinical.read',
       'ipd.notes.write',
       'ipd.medications.order',
       'ipd.discharge.summary',
@@ -380,6 +398,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'settings.read',
       'patients.read',
       'patients.history.update',
+      'patients.vitals.read',
       'patients.vitals.record',
       'patients.consents.record',
       'staff.read',
@@ -404,6 +423,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'nursing.handover.manage',
       'nursing.io.chart',
       'ipd.read',
+      'ipd.clinical.read',
       'ipd.notes.write',
       'ipd.medications.give',
       'pharmacy.indents.read',
@@ -461,10 +481,6 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'billing.payments.record',
       'billing.payment_links.manage',
       'portal.links.manage',
-      'lab.read',
-      'lab.orders.create',
-      'radiology.read',
-      'radiology.orders.create',
       'beds.read',
       'beds.reserve',
       'emergency.read',
@@ -493,7 +509,13 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     key: 'billing',
     name: 'Billing',
     description: 'Bills, payments, deposits, refunds.',
-    permissions: ['settings.read', 'patients.read', 'staff.read', 'billing.read', 'billing.bills.create', 'billing.payments.record', 'billing.refunds.create', 'billing.credit_notes.create', 'ipd.read', 'ipd.discharge.clear', 'portal.links.manage', 'opd.visits.list', 'opd.visits.bill', 'insurance.read', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'billing.payment_links.manage', 'billing.packages.manage', 'reports.read', 'reports.dues'],
+    permissions: ['settings.read', 'patients.read', 'staff.read', 'billing.read', 'billing.bills.create', 'billing.payments.record', 'ipd.read', 'ipd.discharge.clear', 'portal.links.manage', 'opd.visits.list', 'opd.visits.bill', 'insurance.read', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'billing.payment_links.manage', 'reports.read', 'reports.dues'],
+  },
+  {
+    key: 'billing_supervisor',
+    name: 'Billing supervisor',
+    description: 'Everything Billing does, plus approving discounts, cancelling final bills, and rate lists and packages.',
+    permissions: ['settings.read', 'patients.read', 'staff.read', 'billing.read', 'billing.bills.create', 'billing.payments.record', 'billing.refunds.create', 'billing.credit_notes.create', 'billing.discount.approve', 'billing.bills.cancel', 'billing.tariffs.manage', 'billing.corporates.manage', 'billing.packages.manage', 'ipd.read', 'ipd.discharge.clear', 'portal.links.manage', 'opd.visits.list', 'opd.visits.bill', 'insurance.read', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'billing.payment_links.manage', 'reports.read', 'reports.dues', 'reports.revenue'],
   },
   {
     key: 'accountant',
@@ -527,17 +549,11 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'pharmacy.supplier_returns.manage',
       'pharmacy.external_rx.manage',
       'pharmacy.purchase_orders.manage',
-      'pharmacy.purchase_orders.approve',
       'pharmacy.suppliers.manage',
-      'pharmacy.payments.manage',
       'pharmacy.discount.apply',
-      'pharmacy.settings.manage',
       'pharmacy.recall.manage',
       'pharmacy.stock.count',
-      'pharmacy.stock.count.approve',
       'pharmacy.transfers.manage',
-      'pharmacy.stores.manage',
-      'pharmacy.pricing.manage',
       'billing.read',
       'billing.bills.create',
       'billing.payments.record',
@@ -548,6 +564,24 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     ],
   },
   {
+    key: 'pharmacy_manager',
+    name: 'Pharmacy manager',
+    description: 'Approves pharmacy purchase orders and stock counts, pays suppliers, and sets pharmacy prices, stores and the discount cap.',
+    permissions: ['settings.read', 'patients.read', 'pharmacy.read', 'pharmacy.reports.read', 'pharmacy.purchase_orders.approve', 'pharmacy.payments.manage', 'pharmacy.stock.count.approve', 'pharmacy.settings.manage', 'pharmacy.pricing.manage', 'pharmacy.stores.manage', 'pharmacy.discount.override', 'pharmacy.suppliers.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+  },
+  {
+    key: 'lab_supervisor',
+    name: 'Lab supervisor',
+    description: 'Verifies lab results (a second person from the one who entered them), keeps the test list and packages.',
+    permissions: ['settings.read', 'patients.read', 'lab.read', 'lab.results.verify', 'lab.tests.manage', 'lab.packages.manage', 'lab.outsource.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+  },
+  {
+    key: 'radiology',
+    name: 'Radiology',
+    description: 'Imaging orders, reports and their release.',
+    permissions: ['settings.read', 'patients.read', 'radiology.read', 'radiology.orders.create', 'radiology.reports.write', 'radiology.reports.verify', 'assets.report', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+  },
+  {
     key: 'lab',
     name: 'Lab',
     description: 'Samples, results, reports.',
@@ -555,17 +589,11 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'settings.read',
       'patients.read',
       'lab.read',
-      'lab.tests.manage',
       'lab.orders.create',
       'lab.samples.collect',
       'lab.results.enter',
-      'lab.results.verify',
-      'lab.packages.manage',
       'lab.outsource.manage',
       'radiology.read',
-      'radiology.orders.create',
-      'radiology.reports.write',
-      'radiology.reports.verify',
       'assets.report',
       'quality.incidents.report',
       'hr.leave.apply',
@@ -662,7 +690,6 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'beds.read',
       'ipd.read',
       'emergency.read',
-      'radiology.read',
       'reports.read',
       'reports.revenue',
       'pharmacy.reports.read',
