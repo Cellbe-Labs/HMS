@@ -35,17 +35,32 @@ export function DoctorsTodayList({ date }: { date: string }) {
                 <span className="font-medium">{d.fullName}</span>
                 <span className="text-caption text-ink-muted">{d.department?.name ?? d.specialty ?? "OPD"}</span>
               </span>
-              <span className="flex flex-wrap items-center gap-3">
-                {d.sessions.length > 0 && <span className="font-mono text-label text-ink-muted">{d.sessions.map((s) => `${s.start}–${s.end}`).join(", ")}</span>}
-                <span className="text-label text-ink-muted">{bookedLine(d)}</span>
-                <DoctorPresencePill presence={d.presence} />
-                <OpdSessionPill status={d.sessionStatus} />
+              {/* Fixed-width cells, so the times, counts, pills and button line up down the list. */}
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="w-28 text-right font-mono text-label whitespace-nowrap text-ink-muted">
+                  {d.sessions.map((s) => `${s.start}–${s.end}`).join(", ")}
+                </span>
+                <span className="w-20 text-right text-label whitespace-nowrap text-ink-muted">{bookedLine(d)}</span>
+                <span className="flex w-24 justify-start">
+                  <DoctorPresencePill presence={d.presence} />
+                </span>
+                <span className="flex w-36 justify-start">
+                  <OpdSessionPill status={d.sessionStatus} />
+                </span>
                 <DelayNotice delayMinutes={d.delayMinutes} delayReason={d.delayReason} />
-                {canManage && d.sessions.length > 0 && (
-                  <Button size="sm" variant="ghost" aria-expanded={open === d.id} aria-controls={`opd-${d.id}`} onClick={() => setOpen(open === d.id ? null : d.id)}>
-                    <Settings2 size={16} aria-hidden /> {open === d.id ? "Close" : "Manage OPD"}
-                  </Button>
-                )}
+                <span className="flex w-32 justify-end">
+                  {canManage && d.sessions.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-expanded={open === d.id}
+                      aria-controls={`opd-${d.id}`}
+                      onClick={() => setOpen(open === d.id ? null : d.id)}
+                    >
+                      <Settings2 size={16} aria-hidden /> {open === d.id ? "Close" : "Manage OPD"}
+                    </Button>
+                  )}
+                </span>
               </span>
               {canManage && open === d.id && (
                 <div id={`opd-${d.id}`} className="w-full rounded-sm border border-border bg-ground p-3">
