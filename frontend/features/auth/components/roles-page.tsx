@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
-import { Checkbox, Input, Select } from "@/shared/components/field";
+import { ConfirmDialog } from "@/shared/components/confirm-dialog";
+import { Dialog } from "@/shared/components/dialog";
+import { Checkbox, Field, Input, Select, Textarea } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { StatusPill } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
@@ -13,7 +15,9 @@ import { toast } from "@/shared/lib/toast";
 import { ContentSkeleton } from "@/shared/components/skeleton";
 import { useMinimumLoading } from "@/shared/hooks/use-minimum-loading";
 import { useSessionInfo } from "@/shared/lib/session-context";
-import { useMe, usePermissionCatalog, useRoles, useUpdateRolePermissions } from "../hooks/use-auth";
+import { DANGEROUS_PERMISSIONS, isDangerous, menuFor, screensUnlockedBy } from "@/shared/config/permission-access";
+import { formatDateTime } from "@/shared/lib/format";
+import { useCreateRole, useDeleteRole, useMe, usePermissionCatalog, useRenameRole, useResetRole, useRoleDefault, useRoleHistory, useRoles, useUpdateRolePermissions } from "../hooks/use-auth";
 import type { PermissionInfo, Role } from "../types";
 
 const MODULE_NAMES: Record<string, string> = {
@@ -69,6 +73,33 @@ function groupByModule(catalog: PermissionInfo[]) {
   return [...groups.entries()];
 }
 
+// "Opens Pharmacy: Sales" text for a permission, from the menu.
+function opensText(key: string) {
+  const screens = screensUnlockedBy(key);
+  return screens.length === 0 ? null : `Opens: ${screens.map((sc) => `${sc.group} > ${sc.item.label}`).join(", ")}`;
+}
+
+// The menu a role would show, grouped like the sidebar. Read-only.
+function MenuPreview({ permissions }: { permissions: ReadonlySet<string> }) {
+  const menu = menuFor(permissions);
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2">
+      {menu.map((g) => (
+        <li key={g.group}>
+          <h4 className="text-label font-medium text-ink-muted">{g.group}</h4>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {g.items.map((item) => (
+              <li key={item.href} className="text-body" title={item.description}>
+                {item.label}
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function sameSet(a: ReadonlySet<string>, b: readonly string[]) {
   return a.size === b.length && b.every((key) => a.has(key));
 }
@@ -83,6 +114,13 @@ interface EditorProps {
 
 function RoleEditor({ role, roles, catalog, canEdit, ownRole }: EditorProps) {
   const update = useUpdateRolePermissions();
+  const reset = useResetRole();
+  const defaults = useRoleDefault(role.id);
+  const [history, setHistory] = useState(false);
+  const historyQuery = useRoleHistory(role.id, history);
+  const [confirmSave, setConfirmSave] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [previewAs, setPreviewAs] = useState(false);
   const [selected, setSelected] = useState(() => new Set(role.permissions));
   const [search, setSearch] = useState("");
   const [onlyGranted, setOnlyGranted] = useState(false);
@@ -130,10 +168,20 @@ function RoleEditor({ role, roles, catalog, canEdit, ownRole }: EditorProps) {
     setSelected(new Set(keys.filter(canAdd)));
   };
 
+  const riskyAdded = [...selected].filter((key) => !role.permissions.includes(key) && isDangerous(key));
+  const defaultBundle = defaults.data ?? null;
+  const differsFromDefault = defaultBundle !== null && !sameSet(new Set(role.permissions), defaultBundle);
+
+  const doReset = () =>
+    reset.mutate(
+      { id: role.id, version: role.version },
+      { onSuccess: () => { setConfirmReset(false); toast(`${role.name}: back to default permissions`); } },
+    );
+
   const save = () =>
     update.mutate(
       { id: role.id, permissions: [...selected], version: role.version },
-      { onSuccess: () => toast(`${role.name}: permissions saved`) },
+      { onSuccess: () => { setConfirmSave(false); toast(`${role.name}: permissions saved`); } },
     );
 
   const [openModules, setOpenModules] = useState<Set<string>>(() => new Set());
@@ -166,8 +214,41 @@ function RoleEditor({ role, roles, catalog, canEdit, ownRole }: EditorProps) {
         {role.isSystem && <Alert tone="info" title={`${role.name} always has every permission`}>This keeps at least one role that can manage the system.</Alert>}
         {ownRole && !role.isSystem && <Alert tone="info" title="This is your own role">Someone else, such as the System admin, has to change its permissions, so you cannot lock yourself out.</Alert>}
         {!canEdit && !role.isSystem && <Alert tone="info" title="View only">You can see this role but not change it.</Alert>}
+        <details className="rounded-md border border-border bg-surface-sunken/50 p-3">
+          <summary className="cursor-pointer text-label font-medium">What this role can open ({menuFor(role.isSystem ? new Set(catalog.map((p) => p.key)) : selected).reduce((n, g) => n + g.items.length, 0)} screens)</summary>
+          <div className="mt-3">
+            <MenuPreview permissions={role.isSystem ? new Set(catalog.map((p) => p.key)) : selected} />
+          </div>
+        </details>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setPreviewAs(true)}>Preview as this role</Button>
+          <Button size="sm" variant="ghost" aria-expanded={history} onClick={() => setHistory((v) => !v)}>{history ? "Hide history" : "History"}</Button>
+          {!readOnly && defaultBundle !== null && (
+            <Button size="sm" variant="ghost" disabled={!differsFromDefault || reset.isPending} onClick={() => setConfirmReset(true)}>Reset to default</Button>
+          )}
+        </div>
+        {history && (
+          <section aria-label="Role history" className="rounded-md border border-border p-3">
+            {historyQuery.isPending ? (
+              <ContentSkeleton />
+            ) : historyQuery.data && historyQuery.data.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {historyQuery.data.map((h) => (
+                  <li key={h.id} className="text-body">
+                    <span className="font-medium">{h.userName ?? "Someone"}</span> <span className="text-ink-muted">{h.summary ?? h.action}</span>{" "}
+                    <span className="font-mono text-caption text-ink-muted">{formatDateTime(h.occurredAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-ink-muted">No changes recorded yet.</p>
+            )}
+          </section>
+        )}
         {update.error && <Alert tone="critical" title="Not saved">{update.error instanceof ApiError ? update.error.message : "Try again."}</Alert>}
       </header>
+
+      {canEdit && !role.isSystem && !ownRole && <RoleManage role={role} />}
 
       <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface-sunken/50 px-4 py-3 sm:px-6">
         <label className="relative min-w-56 flex-1">
@@ -259,7 +340,7 @@ function RoleEditor({ role, roles, catalog, canEdit, ownRole }: EditorProps) {
                       disabled={readOnly || (!selected.has(permission.key) && !canAdd(permission.key))}
                       onChange={() => toggle(permission.key)}
                       label={permission.description}
-                      description={permission.key}
+                      description={[permission.key, opensText(permission.key), isDangerous(permission.key) ? `Sensitive: ${DANGEROUS_PERMISSIONS[permission.key]}` : null].filter(Boolean).join(" · ")}
                     />
                   ))}
                 </fieldset>
@@ -284,12 +365,31 @@ function RoleEditor({ role, roles, catalog, canEdit, ownRole }: EditorProps) {
             <Button variant="secondary" disabled={!dirty || update.isPending} onClick={() => setSelected(new Set(role.permissions))}>
               Undo changes
             </Button>
-            <Button disabled={!dirty || update.isPending} onClick={save}>
+            <Button disabled={!dirty || update.isPending} onClick={() => (riskyAdded.length > 0 ? setConfirmSave(true) : save())}>
               {update.isPending ? "Saving…" : "Save permissions"}
             </Button>
           </div>
         </div>
       )}
+
+      <ConfirmDialog open={confirmSave} onClose={() => setConfirmSave(false)} title="Give sensitive permissions?" confirmLabel="Save permissions" tone="danger" pending={update.isPending} onConfirm={save}>
+        <p>You are giving {role.name} access that can move money or widen access:</p>
+        <ul className="mt-2 list-disc pl-5">
+          {riskyAdded.map((key) => (
+            <li key={key}>
+              {catalog.find((p) => p.key === key)?.description ?? key}. {DANGEROUS_PERMISSIONS[key]}
+            </li>
+          ))}
+        </ul>
+      </ConfirmDialog>
+
+      <ConfirmDialog open={confirmReset} onClose={() => setConfirmReset(false)} title="Reset to default?" confirmLabel="Reset permissions" tone="danger" pending={reset.isPending} error={reset.error instanceof ApiError ? reset.error.message : null} onConfirm={doReset}>
+        {role.name} goes back to the permissions it started with. Your unsaved ticks are dropped. The change is recorded in the history.
+      </ConfirmDialog>
+
+      <Dialog open={previewAs} onClose={() => setPreviewAs(false)} title={`Preview: ${role.name}`} description="What someone with only this role sees in the menu. You stay logged in as yourself." footer={<Button variant="secondary" onClick={() => setPreviewAs(false)}>Close</Button>}>
+        <MenuPreview permissions={role.isSystem ? new Set(catalog.map((p) => p.key)) : new Set(role.permissions)} />
+      </Dialog>
     </section>
   );
 }
@@ -312,6 +412,68 @@ function Meter({ on, total, label, compact = false }: { on: number; total: numbe
   );
 }
 
+function NewRoleDialog({ open, onClose, roles, onCreated }: { open: boolean; onClose: () => void; roles: Role[]; onCreated: (id: string) => void }) {
+  const create = useCreateRole();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [cloneFromId, setCloneFromId] = useState("");
+  const submit = () =>
+    create.mutate(
+      { name, description: description || null, ...(cloneFromId ? { cloneFromId } : {}) },
+      {
+        onSuccess: (role) => {
+          toast(`Role ${name} created`);
+          setName("");
+          setDescription("");
+          setCloneFromId("");
+          onCreated((role as Role).id);
+          onClose();
+        },
+      },
+    );
+  return (
+    <Dialog open={open} onClose={onClose} title="New role" footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={name.trim().length < 2 || create.isPending} onClick={submit}>Create role</Button></>}>
+      <div className="flex flex-col gap-3">
+        {create.error && <Alert tone="critical" title="Not created">{create.error instanceof ApiError ? create.error.message : "Try again."}</Alert>}
+        <Field label="Role name" htmlFor="new-role-name" required><Input id="new-role-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="What it is for" htmlFor="new-role-desc"><Textarea id="new-role-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
+        <Field label="Start from" htmlFor="new-role-clone" hint="Copies that role's permissions. You can only copy permissions you have.">
+          <Select id="new-role-clone" value={cloneFromId} onChange={(e) => setCloneFromId(e.target.value)}>
+            <option value="">Nothing (empty role)</option>
+            {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </Select>
+        </Field>
+      </div>
+    </Dialog>
+  );
+}
+
+function RoleManage({ role }: { role: Role }) {
+  const rename = useRenameRole();
+  const del = useDeleteRole();
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [name, setName] = useState(role.name);
+  const [description, setDescription] = useState(role.description ?? "");
+  const inUse = role.activeUserCount > 0;
+  return (
+    <div className="flex flex-wrap gap-2 px-4 pt-3 sm:px-6">
+      <Button size="sm" variant="ghost" onClick={() => setRenaming(true)}>Rename</Button>
+      <Button size="sm" variant="ghost" disabled={inUse} title={inUse ? "Move its users to another role first" : undefined} onClick={() => setDeleting(true)}>Delete role</Button>
+      <Dialog open={renaming} onClose={() => setRenaming(false)} title="Rename role" footer={<><Button variant="secondary" onClick={() => setRenaming(false)}>Cancel</Button><Button disabled={name.trim().length < 2 || rename.isPending} onClick={() => rename.mutate({ id: role.id, name, description: description || null, version: role.version }, { onSuccess: () => { setRenaming(false); toast("Role renamed"); } })}>Save name</Button></>}>
+        <div className="flex flex-col gap-3">
+          {rename.error && <Alert tone="critical" title="Not saved">{rename.error instanceof ApiError ? rename.error.message : "Try again."}</Alert>}
+          <Field label="Role name" htmlFor="rename-role-name"><Input id="rename-role-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="What it is for" htmlFor="rename-role-desc"><Textarea id="rename-role-desc" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
+        </div>
+      </Dialog>
+      <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete role?" confirmLabel="Delete role" tone="danger" pending={del.isPending} error={del.error instanceof ApiError ? del.error.message : null} onConfirm={() => del.mutate(role.id, { onSuccess: () => { setDeleting(false); toast("Role deleted"); } })}>
+        {role.name} is removed. This is recorded in the audit log.
+      </ConfirmDialog>
+    </div>
+  );
+}
+
 export function RolesPage() {
   const roles = useRoles();
   const catalog = usePermissionCatalog();
@@ -319,13 +481,15 @@ export function RolesPage() {
   const showLoading = useMinimumLoading(roles.isPending || catalog.isPending);
   const canEdit = usePermission("roles.update");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [newRole, setNewRole] = useState(false);
   const selected = useMemo(() => roles.data?.find((r) => r.id === selectedId) ?? roles.data?.[0], [roles.data, selectedId]);
   const ownRoleIds = useMemo(() => new Set(me.data?.user.roles.map((r) => r.id) ?? []), [me.data]);
   const total = catalog.data?.length ?? 0;
 
   return (
     <>
-      <PageHeader title="Roles and permissions" description="Choose what each role can see and do. Changes reach logged-in users within a minute." />
+      <PageHeader title="Roles and permissions" description="Choose what each role can see and do. Changes reach logged-in users within a minute." actions={canEdit ? <Button onClick={() => setNewRole(true)}>New role</Button> : undefined} />
+      {roles.data && <NewRoleDialog open={newRole} onClose={() => setNewRole(false)} roles={roles.data} onCreated={setSelectedId} />}
       {(roles.isError || catalog.isError) && <Alert tone="critical" title="Roles could not load">Refresh the page to try again.</Alert>}
       {showLoading || roles.isPending || catalog.isPending ? (
         <ContentSkeleton />

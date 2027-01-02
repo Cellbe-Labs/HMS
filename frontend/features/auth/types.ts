@@ -75,13 +75,22 @@ export interface Role {
   activeUserCount: number;
 }
 
+export interface RoleHistoryEntry {
+  id: string;
+  occurredAt: string;
+  userName: string | null;
+  action: string;
+  summary: string | null;
+  changes: Record<string, unknown> | null;
+}
+
 export interface PermissionInfo {
   key: string;
   module: string;
   description: string;
 }
 
-export const USER_STATUSES = ["active", "locked", "password_pending", "deactivated"] as const;
+export const USER_STATUSES = ["active", "locked", "password_pending", "never_logged_in", "deactivated"] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
 export interface UsersQuery {

@@ -138,6 +138,27 @@ export const reportsExcel = {
     return toBuffer(wb);
   },
 
+  async collectionByUser(report: Report<'collectionByUser'>) {
+    const wb = newWorkbook();
+    addSheet(
+      wb,
+      'Collection by user',
+      `Collection by user, ${report.from} to ${report.to} (INR)`,
+      [
+        { header: 'User', width: 30 },
+        { header: 'Payments', kind: 'int' },
+        { header: 'Received', kind: 'money' },
+        { header: 'Refunded', kind: 'money' },
+        { header: 'Net', kind: 'money' },
+      ],
+      [
+        ...report.byUser.map((u) => [u.userName, u.count, rupees(u.receivedMinor), rupees(u.refundedMinor), rupees(u.netMinor)]),
+        ['Total', null, rupees(report.receivedMinor), rupees(report.refundedMinor), rupees(report.netMinor)],
+      ],
+    );
+    return toBuffer(wb);
+  },
+
   async pendingDues(report: Report<'pendingDuesForExport'>) {
     const wb = newWorkbook();
     addSheet(

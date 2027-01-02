@@ -120,3 +120,32 @@ describe("PendingDuesPage", () => {
     expect(await screen.findByRole("link", { name: "BILL-26-27-00001" })).toHaveAttribute("href", "/billing/bill-1");
   });
 });
+
+describe("New reports", () => {
+  it("shows draft bills with how long each has been open", async () => {
+    vi.spyOn(reportsApi, "listDraftBills").mockResolvedValue({
+      data: [{ billId: "b1", patient: { id: "p-1", mrn: "MRN-000123", fullName: "Asha Rao" }, source: "MANUAL", note: null, totalMinor: 50000, createdAt: "2026-10-01T05:00:00.000Z", createdByName: "Ravi", daysOpen: 9 }],
+      meta: { page: 1, pageSize: 25, total: 1 },
+      summary: { billCount: 1, totalMinor: 50000 },
+    });
+    const { DraftBillsPage } = await import("./components/draft-bills-page");
+    renderWithApp(<DraftBillsPage />, { permissions: ["reports.dues"] });
+    const table = await screen.findByRole("table", { name: "Draft bills" });
+    expect(await within(table).findByText("Asha Rao")).toBeInTheDocument();
+    expect(within(table).getByText("9 days")).toBeInTheDocument();
+  });
+
+  it("shows collection by user", async () => {
+    vi.spyOn(reportsApi, "getCollectionByUser").mockResolvedValue({
+      from: "2026-11-01",
+      to: "2026-11-12",
+      receivedMinor: 90000,
+      refundedMinor: 0,
+      netMinor: 90000,
+      byUser: [{ userId: "u1", userName: "Meena Desk", receivedMinor: 90000, refundedMinor: 0, netMinor: 90000, count: 3, byMode: [{ mode: "CASH", netMinor: 90000 }] }],
+    });
+    const { CollectionByUserPage } = await import("./components/collection-by-user-page");
+    renderWithApp(<CollectionByUserPage />, { permissions: ["reports.revenue"] });
+    expect(await screen.findByText("Meena Desk")).toBeInTheDocument();
+  });
+});

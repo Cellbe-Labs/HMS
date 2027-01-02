@@ -27,7 +27,7 @@ export const changePasswordBody = z.object({
   newPassword: passwordPolicy,
 });
 
-export const USER_STATUSES = ['active', 'locked', 'password_pending', 'deactivated'] as const;
+export const USER_STATUSES = ['active', 'locked', 'password_pending', 'never_logged_in', 'deactivated'] as const;
 
 export const listUsersQuery = paginationQuery.extend({
   roleId: z.uuid().optional(),
@@ -70,6 +70,27 @@ export const updateRolePermissionsBody = z.object({
   permissions: z.array(z.string().max(64)).max(500),
   version,
 });
+
+const roleName = z.string().trim().min(2, 'Enter a role name').max(60);
+const roleDescription = z
+  .string()
+  .trim()
+  .max(300)
+  .nullish()
+  .transform((v) => (v ? v : null));
+
+export const createRoleBody = z.object({
+  name: roleName,
+  description: roleDescription,
+  // Copy the permissions of this role into the new one.
+  cloneFromId: z.uuid().optional(),
+});
+
+export const renameRoleBody = z.object({ name: roleName, description: roleDescription, version });
+
+export const resetRoleBody = z.object({ version });
+
+export const roleHistoryQuery = z.object({ pageSize: z.coerce.number().int().min(1).max(50).default(20) });
 
 export type LoginInput = z.infer<typeof loginBody>;
 export type ChangePasswordInput = z.infer<typeof changePasswordBody>;

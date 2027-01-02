@@ -3,11 +3,15 @@ import { authed } from '../../common/request-context.ts';
 import { idParams, validate } from '../../common/validate.ts';
 import {
   changePasswordBody,
+  createRoleBody,
   createUserBody,
   listUsersQuery,
   lockUserBody,
   loginBody,
+  renameRoleBody,
   resetPasswordBody,
+  resetRoleBody,
+  roleHistoryQuery,
   sessionParams,
   updateRolePermissionsBody,
   userSessionParams,
@@ -130,5 +134,30 @@ export const authController = {
 
   updateRolePermissions: validate({ params: idParams, body: updateRolePermissionsBody }, async (req, res) => {
     res.json({ data: await rolesService.updatePermissions(authed(req.ctx), req.valid.params.id, req.valid.body.permissions, req.valid.body.version) });
+  }),
+
+  createRole: validate({ body: createRoleBody }, async (req, res) => {
+    res.status(201).json({ data: await rolesService.create(authed(req.ctx), req.valid.body) });
+  }),
+
+  renameRole: validate({ params: idParams, body: renameRoleBody }, async (req, res) => {
+    res.json({ data: await rolesService.rename(authed(req.ctx), req.valid.params.id, req.valid.body) });
+  }),
+
+  deleteRole: validate({ params: idParams }, async (req, res) => {
+    await rolesService.remove(authed(req.ctx), req.valid.params.id);
+    res.status(204).end();
+  }),
+
+  roleDefault: validate({ params: idParams }, async (req, res) => {
+    res.json({ data: await rolesService.defaultBundle(authed(req.ctx), req.valid.params.id) });
+  }),
+
+  resetRole: validate({ params: idParams, body: resetRoleBody }, async (req, res) => {
+    res.json({ data: await rolesService.resetToDefault(authed(req.ctx), req.valid.params.id, req.valid.body.version) });
+  }),
+
+  roleHistory: validate({ params: idParams, query: roleHistoryQuery }, async (req, res) => {
+    res.json(await rolesService.history(authed(req.ctx), req.valid.params.id, req.valid.query.pageSize));
   }),
 };

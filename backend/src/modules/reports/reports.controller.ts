@@ -2,7 +2,7 @@ import type { Response } from 'express';
 import { authed } from '../../common/request-context.ts';
 import { validate } from '../../common/validate.ts';
 import { reportsExcel } from './reports.excel.ts';
-import { dailySummaryQuery, pendingDuesExportQuery, pendingDuesQuery, rangeQuery } from './reports.schemas.ts';
+import { dailySummaryQuery, dischargesUnpaidQuery, draftBillsQuery, pendingDuesExportQuery, pendingDuesQuery, rangeQuery } from './reports.schemas.ts';
 import { dashboardService, reportsService } from './reports.service.ts';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -53,6 +53,23 @@ export const reportsController = {
   exportPharmacy: validate({ query: rangeQuery }, async (req, res) => {
     const report = await reportsService.pharmacy(authed(req.ctx), req.valid.query);
     sendWorkbook(res, `pharmacy-${report.from}-to-${report.to}`, await reportsExcel.pharmacy(report));
+  }),
+
+  collectionByUser: validate({ query: rangeQuery }, async (req, res) => {
+    res.json({ data: await reportsService.collectionByUser(authed(req.ctx), req.valid.query) });
+  }),
+
+  exportCollectionByUser: validate({ query: rangeQuery }, async (req, res) => {
+    const report = await reportsService.collectionByUser(authed(req.ctx), req.valid.query);
+    sendWorkbook(res, `collection-by-user-${report.from}-to-${report.to}`, await reportsExcel.collectionByUser(report));
+  }),
+
+  dischargesUnpaid: validate({ query: dischargesUnpaidQuery }, async (req, res) => {
+    res.json(await reportsService.dischargesUnpaid(authed(req.ctx), req.valid.query));
+  }),
+
+  draftBills: validate({ query: draftBillsQuery }, async (req, res) => {
+    res.json(await reportsService.draftBills(authed(req.ctx), req.valid.query));
   }),
 
   pendingDues: validate({ query: pendingDuesQuery }, async (req, res) => {

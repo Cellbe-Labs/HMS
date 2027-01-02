@@ -2,7 +2,13 @@ import { prisma, type Db, type Prisma } from '../database/client.ts';
 import { toPage } from '../common/pagination.ts';
 import type { AuthedContext, RequestContext } from '../common/request-context.ts';
 import { auditRepository } from './audit.repository.ts';
-import type { AuditAction, AuditLogQuery } from './audit.schemas.ts';
+import { csvRow } from './audit.csv.ts';
+import { describeDevice } from './device.ts';
+import type { AuditAction, AuditExportQuery, AuditLogQuery } from './audit.schemas.ts';
+
+export const AUDIT_EXPORT_MAX_ROWS = 10_000;
+const EXPORT_BATCH = 1000;
+const EXPORT_HEADER = ['When (UTC)', 'Who', 'Action', 'Entity', 'Entity id', 'Patient id', 'Summary', 'IP', 'Device'];
 
 export interface AuditEntry {
   action: AuditAction;
@@ -69,8 +75,35 @@ export const auditService = {
     await auditRepository.createMany(entries.map((entry) => toRow(ctx, entry)), db);
   },
 
+  // The newest entries about one record, for a "History" panel.
+  async forEntity(ctx: AuthedContext, entity: string, entityId: string, pageSize: number) {
+    return auditRepository.list(ctx.user.hospitalId, { entity, entityId, page: 1, pageSize } as AuditLogQuery);
+  },
+
   async list(ctx: AuthedContext, query: AuditLogQuery) {
     const { rows, total } = await auditRepository.list(ctx.user.hospitalId, query);
-    return toPage(rows, total, query);
+    return toPage(rows.map((r) => ({ ...r, device: describeDevice(r.userAgent) })), total, query);
+  },
+
+  // The filtered log as CSV, newest first, at most AUDIT_EXPORT_MAX_ROWS rows, written in batches
+  // to `write`. The export itself is recorded in the audit log.
+  async exportCsv(ctx: AuthedContext, query: AuditExportQuery, write: (chunk: string) => unknown) {
+    await write(`\uFEFF${csvRow(EXPORT_HEADER)}`);
+    let sent = 0;
+    let cursor: string | undefined;
+    while (sent < AUDIT_EXPORT_MAX_ROWS) {
+      const rows = await auditRepository.exportBatch(ctx.user.hospitalId, query, Math.min(EXPORT_BATCH, AUDIT_EXPORT_MAX_ROWS - sent), cursor);
+      if (rows.length === 0) break;
+      await write(
+        rows
+          .map((r) => csvRow([r.occurredAt.toISOString(), r.userName, r.action, r.entity, r.entityId, r.patientId, r.summary, r.ip, describeDevice(r.userAgent)]))
+          .join(''),
+      );
+      sent += rows.length;
+      cursor = rows[rows.length - 1]!.id;
+      if (rows.length < EXPORT_BATCH) break;
+    }
+    await this.record(ctx, { action: 'export', entity: 'audit_log', summary: `Exported ${sent} audit log rows${sent >= AUDIT_EXPORT_MAX_ROWS ? ' (capped)' : ''}` });
+    return sent;
   },
 };

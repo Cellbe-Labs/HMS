@@ -412,7 +412,7 @@ export interface paths {
                     sort?: "fullName" | "-fullName" | "email" | "-email" | "lastLoginAt" | "-lastLoginAt";
                     roleId?: string;
                     isActive?: "true" | "false";
-                    status?: "active" | "locked" | "password_pending" | "deactivated";
+                    status?: "active" | "locked" | "password_pending" | "never_logged_in" | "deactivated";
                 };
                 header?: never;
                 path?: never;
@@ -920,6 +920,274 @@ export interface paths {
                         };
                     };
                 };
+            };
+        };
+        put?: never;
+        /**
+         * Create a role, empty or copied from another role
+         * @description Permission: roles.update. 422 ROLE_EXISTS for a name already used. 403 PRIVILEGE_ESCALATION when copying permissions you do not have. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        description?: string | null;
+                        /** Format: uuid */
+                        cloneFromId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Role"];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a role nobody holds
+         * @description Permission: roles.update. 422 ROLE_IN_USE when any user holds it; 422 ROLE_BUILT_IN for a built-in role. Audited.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Rename a role or change its description
+         * @description Permission: roles.update. 422 SYSTEM_ROLE_LOCKED for System admin. Audited.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        description?: string | null;
+                    } & components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Role"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/roles/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The default permission bundle of a built-in role
+         * @description Permission: roles.read. `permissions` is null for a role made in the app (it has no default).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: {
+                                permissions?: string[] | null;
+                            };
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/roles/{id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a built-in role back to its default permissions
+         * @description Permission: roles.update. Same rules and audit as changing permissions (SYSTEM_ROLE_LOCKED, OWN_ROLE_LOCKED, PRIVILEGE_ESCALATION). 422 NO_DEFAULT for a role made in the app.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Role"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/roles/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Who changed a role, newest first (from the audit log)
+         * @description Permission: roles.read. The latest entries only (`pageSize`, at most 50).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["RoleHistoryEntry"][];
+                            meta?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
             };
         };
         put?: never;
@@ -1870,6 +2138,55 @@ export interface paths {
                 422: components["responses"]["Error"];
             };
         };
+        trace?: never;
+    };
+    "/audit-logs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the filtered audit log as CSV
+         * @description Permission: audit.read. Same filters as the list, newest first, at most 10000 rows, streamed. The export is itself recorded in the audit log (action export).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    search?: components["parameters"]["search"];
+                    userId?: string;
+                    action?: components["schemas"]["AuditAction"];
+                    entity?: string;
+                    entityId?: string;
+                    patientId?: string;
+                    from?: string;
+                    /** @description Exclusive */
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/audit-logs": {
@@ -13321,7 +13638,7 @@ export interface paths {
         };
         /**
          * The staff home numbers and newest patients in one call
-         * @description Any signed-in user. Each section is left out when the caller lacks its permission (patients: patients.read with reports.read or mis.read; staff: staff.read with staff.manage, reports.read or mis.read; inventory: inventory.read with a purchasing permission; users: users.read; recentPatients: patients.read and patients.create).
+         * @description Any signed-in user. Each section is left out when the caller lacks its permission (patients: patients.read with reports.read or mis.read; staff: staff.read with staff.manage, reports.read or mis.read; inventory: inventory.read with a purchasing permission; users: users.read; recentPatients: patients.read and patients.create; today.visits: opd.visits.list or reports.read; today.admissions: ipd.read or reports.read; today.collectedMinor: billing.read or reports.read; unpaidBills: billing.read with reports.dues; backup: sysadmin.read).
          */
         get: {
             parameters: {
@@ -13689,6 +14006,200 @@ export interface paths {
                     };
                     content: {
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/collection-by-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Money taken in a date range by the user who recorded it (shift handover)
+         * @description Permission: reports.revenue. Payments less refunds, split by payment mode; deposits used from advance are left out.
+         */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["CollectionByUserReport"];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/collection-by-user/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Collection by user as an Excel workbook
+         * @description Permission: reports.revenue.
+         */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The workbook */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/discharges-unpaid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Patients discharged in a date range whose bill still has a balance
+         * @description Permission: reports.dues. Names patients; each one shown is written to the audit log. Looks at the 2000 most recent discharges of the range.
+         */
+        get: {
+            parameters: {
+                query: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DischargeUnpaid"][];
+                            meta: {
+                                page: number;
+                                pageSize: number;
+                                total: number;
+                            };
+                            summary: components["schemas"]["PendingDuesSummary"];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/draft-bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Draft bills not yet finalised, oldest first
+         * @description Permission: reports.dues. Names patients; each one shown is written to the audit log.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    /** @description Text in the bill note */
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DraftBillRow"][];
+                            meta: {
+                                page: number;
+                                pageSize: number;
+                                total: number;
+                            };
+                            summary: components["schemas"]["DraftBillsSummary"];
+                        };
                     };
                 };
                 403: components["responses"]["Error"];
@@ -34542,6 +35053,17 @@ export interface components {
             /** @description Goes up by one on every save. Send it back when editing. */
             version?: number;
         };
+        RoleHistoryEntry: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            occurredAt?: string;
+            userName?: string | null;
+            action?: string;
+            summary?: string | null;
+            /** @description { field: { from, to } } */
+            changes?: Record<string, never> | null;
+        };
         HospitalInput: {
             name: string;
             legalName?: string | null;
@@ -34744,7 +35266,7 @@ export interface components {
             invoice?: boolean;
         };
         /** @enum {string} */
-        AuditAction: "read" | "create" | "update" | "delete" | "deactivate" | "reactivate" | "login" | "login_failed" | "logout" | "password_change" | "password_reset" | "permissions_change" | "access_denied" | "privilege_escalation_attempt";
+        AuditAction: "read" | "create" | "update" | "delete" | "deactivate" | "reactivate" | "login" | "login_failed" | "logout" | "password_change" | "password_reset" | "permissions_change" | "export" | "access_denied" | "privilege_escalation_attempt";
         AuditLog: {
             /** Format: uuid */
             id?: string;
@@ -34764,6 +35286,11 @@ export interface components {
             changes?: Record<string, never> | null;
             ip?: string | null;
             userAgent?: string | null;
+            /**
+             * @description Readable browser and system from the user agent, for example Chrome on Windows
+             * @example Chrome on Windows
+             */
+            device?: string | null;
             requestId?: string | null;
         };
         /**
@@ -39047,6 +39574,59 @@ export interface components {
             /** @description Whole days since the bill was finalised */
             daysOutstanding: number;
         };
+        CollectionByUserReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            receivedMinor: number;
+            refundedMinor: number;
+            netMinor: number;
+            byUser: {
+                /** Format: uuid */
+                userId: string | null;
+                userName: string;
+                receivedMinor: number;
+                refundedMinor: number;
+                netMinor: number;
+                count: number;
+                byMode: {
+                    mode: string;
+                    netMinor: number;
+                }[];
+            }[];
+        };
+        DischargeUnpaid: {
+            /** Format: uuid */
+            admissionId: string;
+            admissionNumber: string;
+            /** Format: uuid */
+            billId: string;
+            /** @description Null while the bill is still a draft */
+            billNumber: string | null;
+            patient: components["schemas"]["PatientRef"];
+            /** Format: date-time */
+            dischargedAt: string;
+            totalMinor: number;
+            paidMinor: number;
+            dueMinor: number;
+        };
+        DraftBillRow: {
+            /** Format: uuid */
+            billId: string;
+            patient: components["schemas"]["PatientRef"];
+            source: string;
+            note: string | null;
+            totalMinor: number;
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string | null;
+            daysOpen: number;
+        };
+        DraftBillsSummary: {
+            billCount: number;
+            totalMinor: number;
+        };
         PendingDuesSummary: {
             billCount: number;
             dueMinor: number;
@@ -43094,6 +43674,24 @@ export interface components {
             };
             users?: {
                 activeTotal: number;
+            };
+            /** @description Today in the hospital's time zone. Each number is left out when the caller may not see it. */
+            today?: {
+                /** @description OPD visits started today */
+                visits?: number;
+                admissions?: number;
+                /** @description Money received less refunds today */
+                collectedMinor?: number;
+            };
+            unpaidBills?: {
+                count: number;
+                dueMinor: number;
+            };
+            backup?: {
+                /** Format: date-time */
+                lastSuccessfulAt: string | null;
+                /** @description No successful backup */
+                stale: boolean;
             };
             recentPatients?: {
                 /** Format: uuid */

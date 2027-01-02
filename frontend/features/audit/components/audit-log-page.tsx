@@ -1,5 +1,8 @@
 "use client";
 
+import { Download } from "lucide-react";
+import { Button } from "@/shared/components/button";
+import { usePermission } from "@/shared/hooks/use-permission";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Field, Select } from "@/shared/components/field";
 import { DatePicker } from "@/shared/components/date-picker";
@@ -9,6 +12,7 @@ import { StatusPill, type Tone } from "@/shared/components/status-pill";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { formatDateTime } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
+import { downloadAuditCsv } from "../api/audit-api";
 import { useAuditLogs } from "../hooks/use-audit-logs";
 import { AUDIT_ACTIONS, type AuditAction, type AuditLog } from "../types";
 
@@ -25,6 +29,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   password_change: "Password changed",
   password_reset: "Password reset",
   permissions_change: "Permissions changed",
+  export: "Exported",
   access_denied: "Access refused",
   privilege_escalation_attempt: "Tried to raise access",
 };
@@ -80,7 +85,9 @@ export function AuditLogPage() {
   const { hospital } = useSessionInfo();
   const list = useListState({ pageSize: 50, filters: { action: "", from: "", to: "" } });
   const { action, from, to } = list.filters;
-  const logs = useAuditLogs({ ...list.query, action: (action as AuditAction) || undefined, from: dayStart(from), to: dayAfter(to) });
+  const canExport = usePermission("audit.read");
+  const filterQuery = { action: (action as AuditAction) || undefined, from: dayStart(from), to: dayAfter(to) };
+  const logs = useAuditLogs({ ...list.query, ...filterQuery });
 
   const columns: Column<AuditLog>[] = [
     {
@@ -101,12 +108,31 @@ export function AuditLogPage() {
         </div>
       ),
     },
-    { key: "from", header: "From", cell: (l) => <span className="font-mono text-caption text-ink-muted">{l.ip ?? "—"}</span> },
+    {
+      key: "from",
+      header: "From",
+      cell: (l) => (
+        <div>
+          <span className="font-mono text-caption text-ink-muted">{l.ip ?? "—"}</span>
+          {l.device && <div className="text-caption text-ink-muted">{l.device}</div>}
+        </div>
+      ),
+    },
   ];
 
   return (
     <>
-      <PageHeader title="Audit log" description="Who viewed or changed what, and when. Entries cannot be edited or deleted." />
+      <PageHeader
+        title="Audit log"
+        description="Who viewed or changed what, and when. Entries cannot be edited or deleted."
+        actions={
+          canExport && (
+            <Button variant="secondary" onClick={() => downloadAuditCsv({ ...filterQuery, search: list.search || undefined })}>
+              <Download size={18} aria-hidden /> Export CSV
+            </Button>
+          )
+        }
+      />
       <DataTable
         caption="Audit log"
         columns={columns}
@@ -130,12 +156,14 @@ export function AuditLogPage() {
                 </option>
               ))}
             </Select>
+            <div className="flex w-full flex-nowrap items-end gap-3">
             <Field label="From" htmlFor="audit-from">
               <DatePicker id="audit-from" className="w-44" value={from} onChange={(e) => list.setFilter("from", e.target.value)} />
             </Field>
             <Field label="To" htmlFor="audit-to">
               <DatePicker id="audit-to" className="w-44" value={to} onChange={(e) => list.setFilter("to", e.target.value)} />
             </Field>
+            </div>
           </>
         }
       />

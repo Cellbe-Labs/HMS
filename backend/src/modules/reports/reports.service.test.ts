@@ -12,12 +12,13 @@ vi.mock('../settings/index.ts', () => ({
   },
 }));
 vi.mock('../opd/index.ts', () => ({ opdService: { visitCounts: vi.fn(), doctorsForBills: vi.fn(async () => new Map()) } }));
-vi.mock('../ipd/index.ts', () => ({ ipdService: { countMovements: vi.fn(), billLinks: vi.fn(async () => []) } }));
-vi.mock('../billing/index.ts', () => ({ billingService: { collections: vi.fn(), revenueLines: vi.fn(), pendingDues: vi.fn() } }));
+vi.mock('../ipd/index.ts', () => ({ ipdService: { countMovements: vi.fn(), dischargedWithBill: vi.fn(), billLinks: vi.fn(async () => []) } }));
+vi.mock('../billing/index.ts', () => ({ billingService: { collections: vi.fn(), revenueLines: vi.fn(), pendingDues: vi.fn(), unpaidTotals: vi.fn(), collectionByUser: vi.fn(), balancesOf: vi.fn(), draftBills: vi.fn() } }));
 vi.mock('../beds/index.ts', () => ({ bedsService: { occupancyCounts: vi.fn() } }));
 vi.mock('../pharmacy/index.ts', () => ({ pharmacyService: { salesSummary: vi.fn(), stockValue: vi.fn() } }));
 vi.mock('../staff/index.ts', () => ({ staffService: { namesWithDepartment: vi.fn(async () => new Map()), list: vi.fn() } }));
-vi.mock('../patients/index.ts', () => ({ patientsService: { search: vi.fn() } }));
+vi.mock('../patients/index.ts', () => ({ patientsService: { search: vi.fn(), briefs: vi.fn(async () => new Map()) } }));
+vi.mock('../sysadmin/index.ts', () => ({ sysadminService: { backupState: vi.fn() } }));
 vi.mock('../inventory/index.ts', () => ({ inventoryService: { listItems: vi.fn() } }));
 vi.mock('../auth/index.ts', () => ({ usersService: { list: vi.fn() } }));
 
@@ -253,5 +254,48 @@ describe('dashboardService.summary', () => {
     search.mockResolvedValue(page(1, [{ id: 'p1', mrn: 'MRN-1', fullName: 'Asha Rao', gender: 'FEMALE', dateOfBirth: born, phone: '999', city: 'X', createdAt: new Date('2026-12-01T00:00:00Z') }]));
     const out = await dashboardService.summary(makeCtx(['patients.read', 'patients.create']));
     expect(out).toEqual({ recentPatients: [{ id: 'p1', mrn: 'MRN-1', fullName: 'Asha Rao', sex: 'FEMALE', ageYears: 31, createdAt: new Date('2026-12-01T00:00:00Z') }] });
+  });
+});
+
+describe("dashboard today, unpaid and backup", () => {
+  it("adds today numbers and backup only for callers allowed to see them", async () => {
+    const { dashboardService } = await import("./reports.service.ts");
+    const { sysadminService } = await import("../sysadmin/index.ts");
+    mocked(opdService.visitCounts).mockResolvedValue({ visits: 5, completed: 2 });
+    mocked(billingService.collections).mockResolvedValue({ date: "d", byMode: [], receivedMinor: 10, refundedMinor: 1, netMinor: 9 });
+    mocked(billingService.unpaidTotals).mockResolvedValue({ count: 2, dueMinor: 700 });
+    mocked(sysadminService.backupState).mockResolvedValue({ lastSuccessfulAt: null, stale: true });
+    const out = await dashboardService.summary(makeCtx(["opd.visits.list", "billing.read", "reports.dues", "sysadmin.read"]));
+    expect(out).toEqual({ today: { visits: 5, collectedMinor: 9 }, unpaidBills: { count: 2, dueMinor: 700 }, backup: { lastSuccessfulAt: null, stale: true } });
+    const none = await dashboardService.summary(makeCtx([]));
+    expect(none).toEqual({});
+  });
+});
+
+describe("new reports", () => {
+  it("lists only discharges whose bill still has a balance and audits the patients shown", async () => {
+    mocked(ipdService.dischargedWithBill).mockResolvedValueOnce([
+      { id: "a1", admissionNumber: "ADM-1", patientId: "p1", billId: "b1", dischargedAt: new Date("2026-11-10T10:00:00Z") },
+      { id: "a2", admissionNumber: "ADM-2", patientId: "p2", billId: "b2", dischargedAt: new Date("2026-11-09T10:00:00Z") },
+    ]);
+    mocked(billingService.balancesOf).mockResolvedValueOnce(new Map([["b1", { billNumber: "B-1", totalMinor: 1000, paidMinor: 400, dueMinor: 600 }]]));
+    const res = await reportsService.dischargesUnpaid(ctx, { page: 1, pageSize: 25, from: "2026-11-01", to: "2026-11-12" });
+    expect(res.data.map((d) => d.admissionNumber)).toEqual(["ADM-1"]);
+    expect(res.summary).toEqual({ billCount: 1, dueMinor: 600 });
+    expect(auditService.recordMany).toHaveBeenCalled();
+  });
+
+  it("totals collection by user for the range", async () => {
+    mocked(billingService.collectionByUser).mockResolvedValueOnce([{ userId: "u1", userName: "A", receivedMinor: 500, refundedMinor: 100, netMinor: 400, count: 2, byMode: [] }]);
+    const res = await reportsService.collectionByUser(ctx, { from: "2026-11-01", to: "2026-11-02" });
+    expect(res.netMinor).toBe(400);
+    expect(billingService.collectionByUser).toHaveBeenCalledWith(ctx, { start: new Date("2026-10-31T18:30:00.000Z"), end: new Date("2026-11-02T18:30:00.000Z") });
+  });
+
+  it("gives draft bills an age in days", async () => {
+    mocked(billingService.draftBills).mockResolvedValueOnce({ rows: [{ billId: "b1", patient: { id: "p1", mrn: "M", fullName: "N" }, source: "MANUAL", note: null, totalMinor: 5, createdAt: new Date(Date.now() - 3 * 86_400_000), createdByName: null }], total: 1, totalMinor: 5 });
+    const res = await reportsService.draftBills(ctx, { page: 1, pageSize: 25, search: undefined });
+    expect(res.data[0]?.daysOpen).toBe(3);
+    expect(res.summary).toEqual({ billCount: 1, totalMinor: 5 });
   });
 });

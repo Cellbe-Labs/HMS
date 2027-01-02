@@ -1,5 +1,5 @@
 import { apiRequest, apiUrl, ensureSession } from "@/shared/lib/api-client";
-import type { BedOccupancyReport, DailySummaryReport, DashboardSummaryResponse, DateRange, PendingDuesPage, PendingDuesQuery, PharmacyReport, ReportKey, RevenueReport } from "../types";
+import type { BedOccupancyReport, CollectionByUserReport, DischargesUnpaidPage, DraftBillsPage, DailySummaryReport, DashboardSummaryResponse, DateRange, PendingDuesPage, PendingDuesQuery, PharmacyReport, ReportKey, RevenueReport } from "../types";
 
 const unwrap = <T,>(res: { data: T }) => res.data;
 
@@ -19,6 +19,10 @@ export const reportsApi = {
   getBedOccupancy: () => apiRequest<{ data: BedOccupancyReport }>("/reports/bed-occupancy").then(unwrap),
   getPharmacy: (range: DateRange) => apiRequest<{ data: PharmacyReport }>("/reports/pharmacy", { query: { ...range } }).then(unwrap),
   listPendingDues: (query: PendingDuesQuery) => apiRequest<PendingDuesPage>("/reports/pending-dues", { query: { ...query } }),
+
+  getCollectionByUser: (range: DateRange) => apiRequest<{ data: CollectionByUserReport }>("/reports/collection-by-user", { query: { ...range } }).then(unwrap),
+  listDischargesUnpaid: (query: DateRange & { page: number; pageSize: number }) => apiRequest<DischargesUnpaidPage>("/reports/discharges-unpaid", { query: { ...query } }),
+  listDraftBills: (query: { page: number; pageSize: number; search?: string }) => apiRequest<DraftBillsPage>("/reports/draft-bills", { query: { ...query } }),
 
   exportUrl,
   // The browser downloads the workbook itself, so make sure the session is fresh first.

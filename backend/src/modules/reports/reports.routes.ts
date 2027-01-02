@@ -17,6 +17,10 @@ r.get('/reports/revenue', revenue, c.revenue);
 r.get('/reports/revenue/export', revenue, c.exportRevenue);
 r.get('/reports/pharmacy', revenue, c.pharmacy);
 r.get('/reports/pharmacy/export', revenue, c.exportPharmacy);
+r.get('/reports/collection-by-user', revenue, c.collectionByUser);
+r.get('/reports/collection-by-user/export', revenue, c.exportCollectionByUser);
+r.get('/reports/discharges-unpaid', dues, c.dischargesUnpaid);
+r.get('/reports/draft-bills', dues, c.draftBills);
 r.get('/reports/pending-dues', dues, c.pendingDues);
 r.get('/reports/pending-dues/export', dues, c.exportPendingDues);
 

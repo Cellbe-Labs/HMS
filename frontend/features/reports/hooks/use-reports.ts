@@ -11,6 +11,9 @@ export const reportsKeys = {
   revenue: (range: DateRange) => ["reports", "revenue", range] as const,
   bedOccupancy: ["reports", "bed-occupancy"] as const,
   pharmacy: (range: DateRange) => ["reports", "pharmacy", range] as const,
+  collectionByUser: (range: DateRange) => ["reports", "collection-by-user", range] as const,
+  dischargesUnpaid: (query: object) => ["reports", "discharges-unpaid", query] as const,
+  draftBills: (query: object) => ["reports", "draft-bills", query] as const,
   pendingDues: (query: PendingDuesQuery) => ["reports", "pending-dues", query] as const,
 };
 
@@ -40,4 +43,16 @@ export function usePendingDues(query: PendingDuesQuery) {
 // The staff home's counts and newest patients in one request, shared by every card on the page.
 export function useDashboardSummary() {
   return useQuery({ queryKey: reportsKeys.dashboardSummary, queryFn: reportsApi.getDashboardSummary, staleTime: 30_000 });
+}
+
+export function useCollectionByUser(range: DateRange) {
+  return useQuery({ queryKey: reportsKeys.collectionByUser(range), queryFn: () => reportsApi.getCollectionByUser(range), enabled: validRange(range), placeholderData: keepPreviousData });
+}
+
+export function useDischargesUnpaid(query: DateRange & { page: number; pageSize: number }) {
+  return useQuery({ queryKey: reportsKeys.dischargesUnpaid(query), queryFn: () => reportsApi.listDischargesUnpaid(query), enabled: validRange(query), placeholderData: keepPreviousData });
+}
+
+export function useDraftBills(query: { page: number; pageSize: number; search?: string }) {
+  return useQuery({ queryKey: reportsKeys.draftBills(query), queryFn: () => reportsApi.listDraftBills(query), placeholderData: keepPreviousData });
 }

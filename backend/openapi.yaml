@@ -248,6 +248,7 @@ paths:
               - active
               - locked
               - password_pending
+              - never_logged_in
               - deactivated
       responses:
         '200':
@@ -539,6 +540,33 @@ paths:
           $ref: "#/components/responses/Error"
 
   /roles:
+    post:
+      tags: [ Roles ]
+      summary: Create a role, empty or copied from another role
+      description: 'Permission: roles.update. 422 ROLE_EXISTS for a name already used. 403 PRIVILEGE_ESCALATION when copying permissions you do not have. Audited.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ name ]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                description: { type: [ string, 'null' ], maxLength: 300 }
+                cloneFromId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Role' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
     get:
       tags: [ Roles ]
       summary: List roles with their permissions
@@ -552,6 +580,113 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/Role' } }
+
+  /roles/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    patch:
+      tags: [ Roles ]
+      summary: Rename a role or change its description
+      description: 'Permission: roles.update. 422 SYSTEM_ROLE_LOCKED for System admin. Audited.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [ name ]
+                  properties:
+                    name: { type: string, minLength: 2, maxLength: 60 }
+                    description: { type: [ string, 'null' ], maxLength: 300 }
+                - $ref: '#/components/schemas/Versioned'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Role' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [ Roles ]
+      summary: Delete a role nobody holds
+      description: 'Permission: roles.update. 422 ROLE_IN_USE when any user holds it; 422 ROLE_BUILT_IN for a built-in role. Audited.'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /roles/{id}/default:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Roles ]
+      summary: The default permission bundle of a built-in role
+      description: 'Permission: roles.read. `permissions` is null for a role made in the app (it has no default).'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      permissions: { type: [ array, 'null' ], items: { type: string } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /roles/{id}/reset:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Roles ]
+      summary: Put a built-in role back to its default permissions
+      description: 'Permission: roles.update. Same rules and audit as changing permissions (SYSTEM_ROLE_LOCKED, OWN_ROLE_LOCKED, PRIVILEGE_ESCALATION). 422 NO_DEFAULT for a role made in the app.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Versioned' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Role' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /roles/{id}/history:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [ Roles ]
+      summary: Who changed a role, newest first (from the audit log)
+      description: 'Permission: roles.read. The latest entries only (`pageSize`, at most 50).'
+      parameters:
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/RoleHistoryEntry' } }
+                  meta: { type: object, additionalProperties: true }
+        '404': { $ref: '#/components/responses/Error' }
 
   /roles/{id}/permissions:
     parameters:
@@ -1059,6 +1194,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+
+  /audit-logs/export:
+    get:
+      tags: [ Audit ]
+      summary: Download the filtered audit log as CSV
+      description: 'Permission: audit.read. Same filters as the list, newest first, at most 10000 rows, streamed. The export is itself recorded in the audit log (action export).'
+      parameters:
+        - $ref: '#/components/parameters/search'
+        - { name: userId, in: query, schema: { type: string, format: uuid } }
+        - { name: action, in: query, schema: { $ref: '#/components/schemas/AuditAction' } }
+        - { name: entity, in: query, schema: { type: string } }
+        - { name: entityId, in: query, schema: { type: string } }
+        - { name: patientId, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, description: Exclusive, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string }
 
   /audit-logs:
     get:
@@ -6996,7 +7152,7 @@ paths:
     get:
       tags: [ Reports ]
       summary: The staff home numbers and newest patients in one call
-      description: 'Any signed-in user. Each section is left out when the caller lacks its permission (patients: patients.read with reports.read or mis.read; staff: staff.read with staff.manage, reports.read or mis.read; inventory: inventory.read with a purchasing permission; users: users.read; recentPatients: patients.read and patients.create).'
+      description: 'Any signed-in user. Each section is left out when the caller lacks its permission (patients: patients.read with reports.read or mis.read; staff: staff.read with staff.manage, reports.read or mis.read; inventory: inventory.read with a purchasing permission; users: users.read; recentPatients: patients.read and patients.create; today.visits: opd.visits.list or reports.read; today.admissions: ipd.read or reports.read; today.collectedMinor: billing.read or reports.read; unpaidBills: billing.read with reports.dues; backup: sysadmin.read).'
       responses:
         '200':
           description: OK
@@ -7141,6 +7297,100 @@ paths:
           description: The workbook
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {}
+        '403': { $ref: '#/components/responses/Error' }
+
+  /reports/collection-by-user:
+    get:
+      tags: [ Reports ]
+      summary: Money taken in a date range by the user who recorded it (shift handover)
+      description: 'Permission: reports.revenue. Payments less refunds, split by payment mode; deposits used from advance are left out.'
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/CollectionByUserReport' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /reports/collection-by-user/export:
+    get:
+      tags: [ Reports ]
+      summary: Collection by user as an Excel workbook
+      description: 'Permission: reports.revenue.'
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: The workbook
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {}
+        '403': { $ref: '#/components/responses/Error' }
+
+  /reports/discharges-unpaid:
+    get:
+      tags: [ Reports ]
+      summary: Patients discharged in a date range whose bill still has a balance
+      description: 'Permission: reports.dues. Names patients; each one shown is written to the audit log. Looks at the 2000 most recent discharges of the range.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data, meta, summary ]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/DischargeUnpaid' } }
+                  meta:
+                    type: object
+                    required: [ page, pageSize, total ]
+                    properties:
+                      page: { type: integer }
+                      pageSize: { type: integer }
+                      total: { type: integer }
+                  summary: { $ref: '#/components/schemas/PendingDuesSummary' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /reports/draft-bills:
+    get:
+      tags: [ Reports ]
+      summary: Draft bills not yet finalised, oldest first
+      description: 'Permission: reports.dues. Names patients; each one shown is written to the audit log.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+        - { name: search, in: query, description: Text in the bill note, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data, meta, summary ]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/DraftBillRow' } }
+                  meta:
+                    type: object
+                    required: [ page, pageSize, total ]
+                    properties:
+                      page: { type: integer }
+                      pageSize: { type: integer }
+                      total: { type: integer }
+                  summary: { $ref: '#/components/schemas/DraftBillsSummary' }
         '403': { $ref: '#/components/responses/Error' }
 
   /reports/pending-dues:
@@ -17623,6 +17873,16 @@ components:
           minimum: 1
           description: Goes up by one on every save. Send it back when editing.
 
+    RoleHistoryEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        userName: { type: [ string, 'null' ] }
+        action: { type: string }
+        summary: { type: [ string, 'null' ] }
+        changes: { type: [ object, 'null' ], description: '{ field: { from, to } }' }
+
     HospitalInput:
       type: object
       required: [ name, addressLine1, city, state, postalCode, country, phone, timezone, currency, sessionIdleMinutes ]
@@ -17835,7 +18095,7 @@ components:
 
     AuditAction:
       type: string
-      enum: [ read, create, update, delete, deactivate, reactivate, login, login_failed, logout, password_change, password_reset, permissions_change, access_denied, privilege_escalation_attempt ]
+      enum: [ read, create, update, delete, deactivate, reactivate, login, login_failed, logout, password_change, password_reset, permissions_change, export, access_denied, privilege_escalation_attempt ]
 
     AuditLog:
       type: object
@@ -17854,6 +18114,7 @@ components:
           description: '{ field: { from, to } }'
         ip: { type: [ string, 'null' ] }
         userAgent: { type: [ string, 'null' ] }
+        device: { type: [ string, 'null' ], description: 'Readable browser and system from the user agent, for example Chrome on Windows', example: Chrome on Windows }
         requestId: { type: [ string, 'null' ] }
 
     Phone:
@@ -21968,6 +22229,70 @@ components:
         paidMinor: { type: integer }
         dueMinor: { type: integer }
         daysOutstanding: { type: integer, description: Whole days since the bill was finalised }
+
+    CollectionByUserReport:
+      type: object
+      required: [ from, to, receivedMinor, refundedMinor, netMinor, byUser ]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        receivedMinor: { type: integer }
+        refundedMinor: { type: integer }
+        netMinor: { type: integer }
+        byUser:
+          type: array
+          items:
+            type: object
+            required: [ userId, userName, receivedMinor, refundedMinor, netMinor, count, byMode ]
+            properties:
+              userId: { type: string, format: uuid, nullable: true }
+              userName: { type: string }
+              receivedMinor: { type: integer }
+              refundedMinor: { type: integer }
+              netMinor: { type: integer }
+              count: { type: integer }
+              byMode:
+                type: array
+                items:
+                  type: object
+                  required: [ mode, netMinor ]
+                  properties:
+                    mode: { type: string }
+                    netMinor: { type: integer }
+
+    DischargeUnpaid:
+      type: object
+      required: [ admissionId, admissionNumber, billId, billNumber, patient, dischargedAt, totalMinor, paidMinor, dueMinor ]
+      properties:
+        admissionId: { type: string, format: uuid }
+        admissionNumber: { type: string }
+        billId: { type: string, format: uuid }
+        billNumber: { type: string, nullable: true, description: Null while the bill is still a draft }
+        patient: { $ref: '#/components/schemas/PatientRef' }
+        dischargedAt: { type: string, format: date-time }
+        totalMinor: { type: integer }
+        paidMinor: { type: integer }
+        dueMinor: { type: integer }
+
+    DraftBillRow:
+      type: object
+      required: [ billId, patient, source, note, totalMinor, createdAt, createdByName, daysOpen ]
+      properties:
+        billId: { type: string, format: uuid }
+        patient: { $ref: '#/components/schemas/PatientRef' }
+        source: { type: string }
+        note: { type: string, nullable: true }
+        totalMinor: { type: integer }
+        createdAt: { type: string, format: date-time }
+        createdByName: { type: string, nullable: true }
+        daysOpen: { type: integer }
+
+    DraftBillsSummary:
+      type: object
+      required: [ billCount, totalMinor ]
+      properties:
+        billCount: { type: integer }
+        totalMinor: { type: integer }
 
     PendingDuesSummary:
       type: object
@@ -26130,6 +26455,20 @@ components:
         staff: { type: object, required: [ activeTotal ], properties: { activeTotal: { type: integer } } }
         inventory: { type: object, required: [ lowStockCount ], properties: { lowStockCount: { type: integer } } }
         users: { type: object, required: [ activeTotal ], properties: { activeTotal: { type: integer } } }
+        today:
+          type: object
+          description: Today in the hospital's time zone. Each number is left out when the caller may not see it.
+          properties:
+            visits: { type: integer, description: OPD visits started today }
+            admissions: { type: integer }
+            collectedMinor: { type: integer, description: Money received less refunds today, in paise }
+        unpaidBills: { type: object, required: [ count, dueMinor ], properties: { count: { type: integer }, dueMinor: { type: integer } } }
+        backup:
+          type: object
+          required: [ lastSuccessfulAt, stale ]
+          properties:
+            lastSuccessfulAt: { type: string, format: date-time, nullable: true }
+            stale: { type: boolean, description: No successful backup, or the last one is over a day old }
         recentPatients:
           type: array
           items:

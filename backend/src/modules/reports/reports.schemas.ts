@@ -35,3 +35,10 @@ export type DailySummaryQuery = z.infer<typeof dailySummaryQuery>;
 export type RangeQuery = z.infer<typeof rangeQuery>;
 export type PendingDuesQuery = z.infer<typeof pendingDuesQuery>;
 export type PendingDuesExportQuery = z.infer<typeof pendingDuesExportQuery>;
+
+export const dischargesUnpaidQuery = paginationQuery.pick({ page: true, pageSize: true }).extend({ from: day, to: day }).refine((q) => q.to >= q.from, { path: ['to'], message: 'The end date must be on or after the start date.' }).refine((q) => daysBetween(q.from, q.to) <= MAX_RANGE_DAYS, { path: ['to'], message: `Choose a range of at most ${MAX_RANGE_DAYS} days.` });
+
+export const draftBillsQuery = paginationQuery.pick({ page: true, pageSize: true, search: true });
+
+export type DischargesUnpaidQuery = z.infer<typeof dischargesUnpaidQuery>;
+export type DraftBillsQuery = z.infer<typeof draftBillsQuery>;

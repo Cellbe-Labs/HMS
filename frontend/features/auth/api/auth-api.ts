@@ -1,5 +1,5 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
-import type { MeResponse, PermissionInfo, Role, Session, User, UsersQuery, UserSummary, WithTemporaryPassword } from "../types";
+import type { MeResponse, PermissionInfo, Role, RoleHistoryEntry, Session, User, UsersQuery, UserSummary, WithTemporaryPassword } from "../types";
 import type { ChangePasswordValues, CreateUserValues, LoginValues, UpdateUserValues } from "../schemas/auth-schemas";
 
 export const authApi = {
@@ -33,6 +33,14 @@ export const authApi = {
 
   listRoles: () => apiRequest<{ data: Role[] }>("/roles").then((res) => res.data),
   listPermissions: () => apiRequest<{ data: PermissionInfo[] }>("/permissions").then((res) => res.data),
+  createRole: (body: { name: string; description?: string | null; cloneFromId?: string }) =>
+    apiRequest<{ data: Role }>("/roles", { method: "POST", body }).then((res) => res.data),
+  renameRole: (id: string, body: { name: string; description: string | null; version: number }) =>
+    apiRequest<{ data: Role }>(`/roles/${id}`, { method: "PATCH", body }).then((res) => res.data),
+  deleteRole: (id: string) => apiRequest<void>(`/roles/${id}`, { method: "DELETE" }),
+  roleDefault: (id: string) => apiRequest<{ data: { permissions: string[] | null } }>(`/roles/${id}/default`).then((res) => res.data.permissions),
+  resetRole: (id: string, version: number) => apiRequest<{ data: Role }>(`/roles/${id}/reset`, { method: "POST", body: { version } }).then((res) => res.data),
+  roleHistory: (id: string) => apiRequest<{ data: RoleHistoryEntry[] }>(`/roles/${id}/history`, { query: { pageSize: 20 } }).then((res) => res.data),
   updateRolePermissions: (id: string, permissions: string[], version: number) =>
     apiRequest<{ data: Role }>(`/roles/${id}/permissions`, { method: "PUT", body: { permissions, version } }).then((res) => res.data),
 };

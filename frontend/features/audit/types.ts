@@ -13,6 +13,7 @@ export const AUDIT_ACTIONS = [
   "password_change",
   "password_reset",
   "permissions_change",
+  "export",
   "access_denied",
   "privilege_escalation_attempt",
 ] as const;
@@ -32,8 +33,11 @@ export interface AuditLog {
   changes: Record<string, { from: unknown; to: unknown }> | null;
   ip: string | null;
   userAgent: string | null;
+  device: string | null;
   requestId: string | null;
 }
+
+export type AuditFilters = Omit<AuditQuery, "page" | "pageSize" | "sort">;
 
 export interface AuditQuery {
   // API sort: "occurredAt" (oldest first) or "-occurredAt" (newest first, the default).
