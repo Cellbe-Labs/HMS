@@ -166,10 +166,12 @@ export function QuickBookingPage() {
             />
           </Field>
         </div>
-        {doctorId && date && (
+        {doctorId && date ? (
           <Field label="Time" htmlFor="qb-time" required>
             <SlotPicker doctorId={doctorId} date={date} value={time} onChange={setTime} />
           </Field>
+        ) : (
+          <p className="rounded-sm border border-dashed border-border px-4 py-3 text-label text-ink-muted">Time slot (optional): choose a doctor above to give the caller a time.</p>
         )}
         <Field label="Reason (optional)" htmlFor="qb-reason">
           <Input id="qb-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
