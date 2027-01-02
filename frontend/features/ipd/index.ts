@@ -8,3 +8,4 @@ export { DischargeSummaryPrintPage } from './components/discharge-summary-print-
 export { AdmissionEstimatePage } from './components/admission-estimate-page';
 export { StayBillNotice } from './components/stay-bill-notice';
 export { IpdTimelineSource } from './components/ipd-timeline-source';
+export { IpdClinicalSource } from "./components/ipd-clinical-source";
