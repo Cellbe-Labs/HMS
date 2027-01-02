@@ -314,8 +314,12 @@ export function StaffShell({ userMenu, notifications, children }: { userMenu: Re
     // A leftover filter or transform, even "blur(0px)", breaks sticky and fixed positioning
     // inside the section (the patient banner), so clear both once the cascade ends.
     const clear = () => sections.forEach((el) => Object.assign(el.style, { filter: "", transform: "", opacity: "" }));
-    void controls.then(clear);
+    // `finished` (not only `then`) and a timer backstop: a cascade cut short by a navigation or a
+    // re-render must still not leave the blur behind, or every fixed dropdown opens in the wrong place.
+    void controls.finished.then(clear, clear);
+    const backstop = window.setTimeout(clear, 1200);
     return () => {
+      window.clearTimeout(backstop);
       controls.stop();
       clear();
     };
