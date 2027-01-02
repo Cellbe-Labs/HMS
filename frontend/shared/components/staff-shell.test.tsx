@@ -105,3 +105,12 @@ describe("StaffShell sidebar", () => {
     expect(within(nav()).getByRole("link", { name: "Desk home" })).toBeInTheDocument();
   });
 });
+
+describe("StaffShell sidebar access", () => {
+  it("hides the hospital profile and empty groups from a role without access", () => {
+    renderShell();
+    expect(within(nav()).queryByRole("link", { name: "Hospital profile" })).not.toBeInTheDocument();
+    expect(within(nav()).queryByText("Hospital setup")).not.toBeInTheDocument();
+    expect(within(nav()).queryByText("Quality")).not.toBeInTheDocument();
+  });
+});

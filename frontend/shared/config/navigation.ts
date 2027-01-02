@@ -334,7 +334,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Hospital setup",
     items: [
-      { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address, phone and registration details" },
+      { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address, phone and registration details", permission: "settings.hospital.update" },
       { href: "/settings/departments", label: "Departments", icon: Layers, description: "Clinical and support departments", permission: "settings.masters.manage" },
       { href: "/settings/services", label: "Services", icon: ReceiptText, description: "What the hospital charges for, and how much", permission: "billing.read" },
       { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.masters.manage" },
