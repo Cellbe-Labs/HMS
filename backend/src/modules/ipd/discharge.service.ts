@@ -89,6 +89,11 @@ export const dischargeService = {
       createdAt: b.createdAt.toISOString(),
     }));
     const otherUnpaidMinor = otherUnpaidBills.reduce((sum, b) => sum + b.dueMinor, 0);
+    // Draft walk-in bills (consultation, lab ...) not yet final: no money is due on them yet, but each
+    // must be finalised, moved to the stay bill or cancelled before discharge.
+    const draftBills = (
+      await billingService.draftBillsForPatient(ctx, admission.patientId, admission.billId, db)
+    ).map((b) => ({ id: b.id, source: b.source, note: b.note, totalMinor: b.totalMinor, createdAt: b.createdAt.toISOString() }));
     const balanceDueMinor = stayDueMinor + otherUnpaidMinor;
     // The bill by head (room, doctor, medicines ...) and who pays what. Before finalising, room
     // charges so far count under Room and the deposit that would be used counts as paid.
@@ -152,6 +157,8 @@ export const dischargeService = {
       stayBalanceDueMinor: stayDueMinor,
       otherUnpaidBills,
       otherUnpaidMinor,
+      draftBills,
+      draftBillsMinor: draftBills.reduce((sum, b) => sum + b.totalMinor, 0),
       balanceDueMinor,
       heads,
       payable,
@@ -329,6 +336,16 @@ export const dischargeService = {
         throw businessRule(
           'DISCHARGE_SUMMARY_REQUIRED',
           'The doctor must sign the discharge summary before the patient is discharged.',
+        );
+      }
+
+      const drafts = await billingService.draftBillsForPatient(ctx, admission.patientId, admission.billId, tx);
+      if (drafts.length > 0) {
+        throw new AppError(
+          422,
+          'DRAFT_BILLS_OPEN',
+          `${drafts.length} draft bill${drafts.length === 1 ? '' : 's'} of this patient (${rupees(drafts.reduce((sum, b) => sum + b.totalMinor, 0))}) not finished. Finalise or cancel each before discharge.`,
+          { draftBills: drafts.map((b) => ({ id: b.id, totalMinor: b.totalMinor, note: b.note })) },
         );
       }
 

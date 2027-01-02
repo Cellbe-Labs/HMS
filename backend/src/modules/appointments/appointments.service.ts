@@ -13,6 +13,7 @@ import { outboundService } from '../notifications/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { hrService } from '../hr/index.ts';
+import { billingService } from '../billing/index.ts';
 import { staffService } from '../staff/index.ts';
 import { appointmentsRepository as repo } from './appointments.repository.ts';
 import type { AssignDoctorInput, ChangeStatusInput, CreateAppointmentInput, LinkPatientInput, ListAppointmentsQuery, SummaryQuery, OpdDelayInput, OpdSessionInput, QueueMoveInput, RescheduleInput, VideoLinkInput } from './appointments.schemas.ts';
@@ -866,6 +867,29 @@ export const appointmentsService = {
       return after;
     });
     return present(ctx, row);
+  },
+
+  // The consultation bill of this appointment at the fee quoted when it was booked (the doctor's fee
+  // for the visit type), made once as a draft; asked again it returns the same bill. Needs a registered
+  // patient and a doctor with a fee set, and an appointment that is not cancelled or a no-show.
+  async collectFee(ctx: AuthedContext, id: string) {
+    return prisma.$transaction(async (tx) => {
+      const appt = await appointmentOrThrow(ctx, id, tx);
+      if (!appt.patientId) throw businessRule('PATIENT_FIRST', 'Link the registered patient to this booking before collecting the fee.');
+      if (!appt.doctorId) throw doctorFirst();
+      if (appt.status === 'CANCELLED' || appt.status === 'NO_SHOW') throw businessRule('INVALID_STATUS_CHANGE', 'This appointment was cancelled or missed, so there is no fee to collect.');
+      const [feeMinor, doctors] = await Promise.all([staffService.consultationFee(ctx, appt.doctorId, appt.visitType, tx), staffService.names(ctx, [appt.doctorId])]);
+      if (!feeMinor) throw businessRule('NO_FEE_SET', "This doctor has no fee set for this visit type. Set it on the doctor's staff profile, or make the bill by hand.");
+      const { billId, created } = await billingService.createAppointmentFeeBill(
+        ctx,
+        { patientId: appt.patientId, appointmentId: appt.id, feeName: `Consultation: ${doctors.get(appt.doctorId) ?? 'doctor'}`, feeMinor },
+        tx,
+      );
+      if (created) {
+        await auditService.record(ctx, { action: 'update', entity: 'appointment', entityId: id, patientId: appt.patientId, summary: `Made the consultation bill of token ${appt.tokenNumber} at the quoted fee` }, tx);
+      }
+      return { billId, feeMinor, created };
+    });
   },
 
   // Phone bookings may have no doctor yet; the desk picks one (and a time, if wanted). The token is given now.

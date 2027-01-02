@@ -403,6 +403,10 @@ export const opdService = {
         staffService.prescriber(ctx, visit.doctorId, tx),
       ]);
       const serviceIds = visit.orders.map((o) => o.serviceId);
+      // The fee was already collected from the appointment (Collect fee): never bill it twice.
+      const feeBilled = await billingService.appointmentFeeBilled(ctx, visit.patientId, visit.appointmentId, tx);
+      if (feeBilled && serviceIds.length === 0)
+        throw businessRule('ALREADY_BILLED', 'The consultation fee was already billed from the appointment, and no tests were ordered, so there is nothing more to bill.');
       if (!feeMinor && serviceIds.length === 0)
         throw businessRule(
           'NOTHING_TO_BILL',
@@ -413,7 +417,7 @@ export const opdService = {
         {
           patientId: visit.patientId,
           note: `OPD visit ${visit.visitNumber}`,
-          fee: feeMinor ? { name: `Consultation: ${doctor.fullName}`, priceMinor: feeMinor } : null,
+          fee: feeMinor && !feeBilled ? { name: `Consultation: ${doctor.fullName}`, priceMinor: feeMinor } : null,
           serviceIds,
         },
         tx,

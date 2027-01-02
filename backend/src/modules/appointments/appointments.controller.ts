@@ -89,6 +89,10 @@ export const appointmentsController = {
     res.json({ data: await appointmentsService.setDelay(authed(req.ctx), req.valid.body) });
   }),
 
+  collectFee: validate({ params: idParams }, async (req, res) => {
+    res.json({ data: await appointmentsService.collectFee(authed(req.ctx), req.valid.params.id) });
+  }),
+
   setVideoLink: validate({ params: idParams, body: videoLinkBody }, async (req, res) => {
     res.json({ data: await appointmentsService.setVideoLink(authed(req.ctx), req.valid.params.id, req.valid.body) });
   }),

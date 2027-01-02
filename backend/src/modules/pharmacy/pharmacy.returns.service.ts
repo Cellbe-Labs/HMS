@@ -96,8 +96,9 @@ export const returnsService = {
       // Medicines given to an admitted patient are not paid yet: while the running bill is a draft
       // they come off it. After the bill is final, the cashier refunds as for any sale.
       const indent = sale.billId ? await repo.findIndentBySaleId(sale.id, tx) : null;
-      const credited = indent
-        ? await billingService.changeRunningBill(ctx, sale.billId!, { summary: `Ward return ${returnNumber} on indent ${indent.indentNumber}`, credit }, tx)
+      const onStayBill = !indent && sale.billId ? await billingService.isRunningBill(ctx, sale.billId, tx) : false;
+      const credited = indent || onStayBill
+        ? await billingService.changeRunningBill(ctx, sale.billId!, { summary: indent ? `Ward return ${returnNumber} on indent ${indent.indentNumber}` : `Return ${returnNumber} on sale ${sale.saleNumber}`, credit }, tx)
         : false;
 
       await auditService.record(

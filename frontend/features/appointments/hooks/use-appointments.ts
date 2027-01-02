@@ -98,6 +98,14 @@ export function useSendReminder() {
   });
 }
 
+export function useCollectFee() {
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (id: string) => appointmentsApi.collectFee(id, idem.keyFor({ id, collectFee: true })),
+    onSuccess: () => idem.reset(),
+  });
+}
+
 export function useSetVideoLink() {
   const queryClient = useQueryClient();
   return useMutation({

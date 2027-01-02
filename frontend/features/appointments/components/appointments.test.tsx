@@ -101,6 +101,13 @@ describe("AppointmentsTable", () => {
     expect(screen.getByRole("link", { name: "Bill" })).toHaveAttribute("href", "/billing/new?patientId=pat-1");
   });
 
+  it("makes the bill at the quoted fee from the queue row and opens it", async () => {
+    const collect = vi.spyOn(appointmentsApi, "collectFee").mockResolvedValue({ billId: "bill-5", feeMinor: 80000, created: true });
+    render([appointment({ status: "CHECKED_IN", patient: { id: "pat-1", mrn: "M1", fullName: "Asha" } })], ["appointments.read", "billing.bills.create"]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Collect fee" }));
+    await vi.waitFor(() => expect(collect).toHaveBeenCalledWith("appt-1", expect.any(String)));
+  });
+
   it("cancels only with a reason", async () => {
     const change = vi.spyOn(appointmentsApi, "changeStatus").mockResolvedValue(appointment({ status: "CANCELLED" }));
     render([appointment()], ["appointments.read", "appointments.book"]);

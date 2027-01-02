@@ -38,7 +38,7 @@ import {
   type IpdAdmissionDetail,
   type IpdRunningBillDetail,
 } from '../types';
-import { OtherUnpaidBills, StayBillTotals } from './stay-bill-panel';
+import { DraftBills, OtherUnpaidBills, StayBillTotals } from './stay-bill-panel';
 import { AfterDischarge } from './after-discharge';
 import { DischargeChecklist, checklistReady, type ChecklistItem } from './discharge-checklist';
 
@@ -316,6 +316,7 @@ function Clearance({
   const hasFollowUp = Boolean(summary?.followUpAdvice?.trim());
   const unpaidReason = useWatch({ control, name: 'unpaidReason' });
   const testsDone = pendingTests === null || pendingTests === 0;
+  const draftCount = bill.draftBills.length;
   const items: ChecklistItem[] = [
     {
       key: 'summary',
@@ -369,6 +370,22 @@ function Clearance({
         </>
       ),
     },
+    {
+      key: 'drafts',
+      label: 'Draft bills finalised or cancelled',
+      done: draftCount === 0,
+      status: draftCount === 0 ? 'None open' : `${draftCount} open`,
+      action: (
+        <>
+          {canSeeBill &&
+            bill.draftBills.map((b) => (
+              <Link key={b.id} href={`/billing/${b.id}`} className="text-label font-medium text-primary underline">
+                Open draft {formatMoney(b.totalMinor, hospital.currency)}
+              </Link>
+            ))}
+        </>
+      ),
+    },
   ];
   const ready = checklistReady(items);
 
@@ -417,6 +434,8 @@ function Clearance({
       <StayBillTotals bill={bill} />
 
       <OtherUnpaidBills bill={bill} />
+
+      <DraftBills bill={bill} />
 
       <StayHeadSummary bill={bill} />
 

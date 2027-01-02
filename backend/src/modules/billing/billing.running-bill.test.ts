@@ -10,7 +10,7 @@ vi.mock('../settings/index.ts', () => ({ settingsService: { nextId: vi.fn(), get
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map()) } }));
 vi.mock('../patients/index.ts', () => ({ patientsService: { brief: vi.fn(), briefs: vi.fn() } }));
 vi.mock('./billing.repository.ts', () => ({
-  billingRepository: { findBill: vi.fn(), updateBill: vi.fn(), replaceItems: vi.fn() },
+  billingRepository: { findBill: vi.fn(), updateBill: vi.fn(), replaceItems: vi.fn(), draftBills: vi.fn(), findLiveBillByNote: vi.fn(), createBill: vi.fn() },
 }));
 
 const { billingService } = await import('./billing.service.ts');
@@ -90,5 +90,21 @@ describe('changeRunningBill', () => {
     vi.mocked(repo.updateBill).mockResolvedValueOnce(draft([], 'FINAL') as never);
     expect(await billingService.changeRunningBill(pharmacist, 'bill-1', { summary: 'x', add: [] }, tx as never)).toBe(false);
     expect(repo.replaceItems).not.toHaveBeenCalled();
+  });
+});
+
+describe('draft bills and the appointment fee bill', () => {
+  it('lists the patient\'s draft bills besides the stay bill, lean', async () => {
+    vi.mocked(repo.draftBills).mockResolvedValueOnce([{ id: 'b1', source: 'OPD', note: 'Lab order', totalMinor: 110000, createdAt: new Date('2027-01-01') }] as never);
+    const rows = await billingService.draftBillsForPatient(pharmacist, 'pat-1', 'stay-1', tx as never);
+    expect(repo.draftBills).toHaveBeenCalledWith(expect.any(String), 'pat-1', 'stay-1', tx);
+    expect(rows).toEqual([{ id: 'b1', source: 'OPD', note: 'Lab order', totalMinor: 110000, createdAt: new Date('2027-01-01') }]);
+  });
+
+  it('returns the bill already made for an appointment instead of billing the fee twice', async () => {
+    vi.mocked(repo.findLiveBillByNote).mockResolvedValueOnce({ id: 'bill-7', status: 'DRAFT' } as never);
+    const res = await billingService.createAppointmentFeeBill(pharmacist, { patientId: 'pat-1', appointmentId: 'a1', feeName: 'Consultation: Dr X', feeMinor: 80000 }, tx as never);
+    expect(res).toEqual({ billId: 'bill-7', created: false });
+    expect(repo.createBill).not.toHaveBeenCalled();
   });
 });

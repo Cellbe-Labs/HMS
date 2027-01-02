@@ -747,7 +747,7 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
         <div className="flex flex-col gap-2">
           {patientId ? (
             <>
-              <p className="rounded-md border border-border p-2 text-label text-ink-muted">This sale goes on the patient&apos;s bill and is paid at billing.</p>
+              <p className="rounded-md border border-border p-2 text-label text-ink-muted">This sale goes on the patient&apos;s bill (the running stay bill while they are admitted) and is paid at billing.</p>
               <PayerToggle id="sale-payer" checked={billPayer} onChange={setBillPayer} />
             </>
           ) : onAccount ? null : (
