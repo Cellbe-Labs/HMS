@@ -102,7 +102,7 @@ export function NewSalePage() {
         finding ? (
           <div className="flex flex-col gap-2">
             <PatientPicker title="Who is the sale for?" onPick={(p) => { setPatient(p); setFinding(false); }} />
-            <div className="mx-auto w-full max-w-3xl">
+            <div>
               <Button variant="ghost" size="sm" type="button" onClick={() => setFinding(false)}>
                 Keep it a walk-in sale
               </Button>
