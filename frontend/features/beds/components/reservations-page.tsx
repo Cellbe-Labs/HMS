@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { PatientPicker, usePatient, type PickedPatient } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
@@ -27,6 +27,7 @@ import {
   BED_TYPES,
   RESERVATION_STATUS_INFO,
   bedSuits,
+  holdCountdown,
   type BedReservation,
   type BedReservationStatus,
 } from "../types";
@@ -194,6 +195,13 @@ function ReleaseDialog({ reservation, onClose }: { reservation: BedReservation; 
 // the hold up, and an expired hold frees its bed on its own.
 export function ReservationsPage() {
   const { hospital } = useSessionInfo();
+  // Ticks each minute so the countdowns stay right on a screen left open.
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const canReserve = usePermission("beds.reserve");
   const list = useListState({ filters: { status: "HELD" as string }, sort: { key: "plannedDate", direction: "asc" } });
   const reservations = useReservations({ ...list.query, status: (list.filters.status || undefined) as BedReservationStatus | undefined });
@@ -226,7 +234,15 @@ export function ReservationsPage() {
       key: "expiresAt",
       header: "Held until",
       sortKey: "expiresAt",
-      cell: (r) => <span className="font-mono text-label whitespace-nowrap">{formatDateTime(r.expiresAt, hospital.timezone)}</span>,
+      cell: (r) => {
+        const left = r.status === "HELD" && now > 0 ? holdCountdown(r.expiresAt, now) : null;
+        return (
+          <span className="flex flex-col items-start gap-0.5">
+            <span className="font-mono text-label whitespace-nowrap">{formatDateTime(r.expiresAt, hospital.timezone)}</span>
+            {left && <StatusPill tone={left.soon ? "warning" : "neutral"}>{left.text}</StatusPill>}
+          </span>
+        );
+      },
     },
     { key: "reason", header: "Reason", cell: (r) => r.reason },
     {

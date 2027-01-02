@@ -1,6 +1,6 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
 import type { BillBody, PaymentBody } from "../schemas/billing-schemas";
-import type { BillDetail, BillingPackage, BillsQuery, BillSummary, PaymentLink, PaymentLinkMode, Collections, Corporate, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, ShiftCash, Tariff, TariffDetail, TariffRate } from "../types";
+import type { BillDetail, BillingPackage, BillsQuery, BillSummary, PaymentLink, PaymentLinkMode, Collections, Corporate, FeesPending, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, ShiftCash, Tariff, TariffDetail, TariffRate } from "../types";
 
 export type TariffBody = Pick<Tariff, "code" | "name" | "payerKind" | "categories" | "payerShareBasisPoints" | "isActive" | "note"> & { corporateId: string | null };
 export type PackageBody = Omit<BillingPackage, "id" | "version" | "services"> & { services: { serviceId: string; quantity: number }[] };
@@ -28,6 +28,7 @@ export const billingApi = {
   getPatientAccount: (patientId: string) => apiRequest<{ data: PatientAccount }>(`/billing/patients/${patientId}/account`).then(unwrap),
   listPatientServices: (patientId: string, query: { page: number; pageSize: number }) =>
     apiRequest<Page<ServiceUsed>>(`/billing/patients/${patientId}/services`, { query: { ...query } }),
+  getFeesPending: (date: string) => apiRequest<{ data: FeesPending }>("/billing/fees-pending", { query: { date } }).then(unwrap),
   getCollections: (date: string) => apiRequest<{ data: Collections }>("/billing/collections", { query: { date } }).then(unwrap),
 
   getShiftCash: (query: { from: string; to: string }) => apiRequest<{ data: ShiftCash }>("/billing/shift-cash", { query }).then(unwrap),

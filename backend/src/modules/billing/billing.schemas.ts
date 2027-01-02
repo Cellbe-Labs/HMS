@@ -95,6 +95,7 @@ export const listPaymentsQuery = paginationQuery.extend({
 export const patientServicesQuery = paginationQuery.pick({ page: true, pageSize: true });
 
 export const collectionsQuery = z.object({ date: day });
+export const feesPendingQuery = z.object({ date: day });
 
 export const shiftCashQuery = z
   .object({ from: z.coerce.date(), to: z.coerce.date(), userId: id.optional() })

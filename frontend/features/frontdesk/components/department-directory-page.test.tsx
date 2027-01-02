@@ -49,10 +49,11 @@ describe("DepartmentDirectoryPage", () => {
     expect(cardiology).toHaveTextContent("2nd floor, East wing");
     expect(cardiology).toHaveTextContent("Mon-Sat 09:00-17:00");
     expect(screen.getByRole("link", { name: /Call Cardiology desk/ })).toHaveAttribute("href", "tel:9876543210");
-    // Missing details are a muted dash (with a word for screen readers), never blank.
+    // Missing details are left blank, not filled with dashes.
     const radiology = screen.getByText("Radiology").closest("tr")!;
-    expect(radiology).toHaveTextContent("—");
-    expect(radiology).toHaveTextContent("Not set");
+    expect(radiology).not.toHaveTextContent("—");
+    expect(radiology).not.toHaveTextContent("Not set");
+    expect(screen.getByRole("columnheader", { name: "Who to call" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Call Radiology/ })).not.toBeInTheDocument();
     // Read-only, and only active departments, A to Z.
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();

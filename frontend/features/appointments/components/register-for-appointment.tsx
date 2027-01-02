@@ -13,7 +13,13 @@ export function RegisterForAppointmentPage() {
   const appointment = useAppointment(id);
   const link = useLinkPatient();
   const a = appointment.data;
-  if (!id) return <RegisterPatientPage />;
+  const name = params.get("name") ?? "";
+  const phone = params.get("phone") ?? "";
+  // From an enquiry: start with the caller's name and phone, and go on to book a visit.
+  if (!id) {
+    if (!name && !phone) return <RegisterPatientPage />;
+    return <RegisterPatientPage prefill={{ name, phone }} afterRegister={async (patient) => `/appointments/new?patientId=${patient.id}`} />;
+  }
   if (appointment.isPending) return null;
   return (
     <RegisterPatientPage

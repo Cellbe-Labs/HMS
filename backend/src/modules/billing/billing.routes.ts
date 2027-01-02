@@ -24,6 +24,7 @@ r.post('/billing/payments', { anyPermission: ['billing.payments.record', 'billin
 
 r.get('/billing/patients/:patientId/account', read, c.patientAccount);
 r.get('/billing/patients/:patientId/services', read, c.patientServices);
+r.get('/billing/fees-pending', read, c.feesPending);
 // The whole hospital's day of money is a report: head cashier, accounts and management only.
 r.get('/billing/collections', { anyPermission: ['reports.read', 'accounts.post'] }, c.collections);
 // Own payments with billing.payments.record; another user's also needs accounts.post (checked by the service).

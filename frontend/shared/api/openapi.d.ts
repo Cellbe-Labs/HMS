@@ -5123,6 +5123,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/fees-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Unpaid OPD bills made on one day
+         * @description Permission: billing.read. A count and the total the patients still owe, for the front desk home. Final OPD bills only; the payer's share is left out.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Day in the hospital's time zone */
+                    date: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["FeesPending"];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/collections": {
         parameters: {
             query?: never;
@@ -36015,6 +36059,12 @@ export interface components {
             totalMinor?: number;
             /** Format: date-time */
             at?: string;
+        };
+        FeesPending: {
+            /** Format: date */
+            date: string;
+            count: number;
+            dueMinor: number;
         };
         Collections: {
             /** Format: date */

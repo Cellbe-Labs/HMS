@@ -249,6 +249,15 @@ function PatientFinder() {
 
 function DoctorStatus({ doctor }: { doctor: DoctorDay }) {
   if (doctor.onLeave) return <StatusPill tone="neutral">On leave</StatusPill>;
+  if (doctor.presence === "NOT_IN_YET" && doctor.sessions.length > 0) {
+    const first = doctor.sessions.map((s) => s.start).sort()[0];
+    return (
+      <span className="flex flex-col items-end gap-0.5">
+        <DoctorPresencePill presence={doctor.presence} />
+        <span className="font-mono text-caption text-ink-muted">Expected {first}</span>
+      </span>
+    );
+  }
   if (doctor.presence) return <DoctorPresencePill presence={doctor.presence} />;
   return <StatusPill tone="neutral">Check-in not recorded</StatusPill>;
 }
@@ -411,7 +420,7 @@ export function EnquiryPage() {
 
   return (
     <>
-      <PageHeader title="Enquiry desk" description="Where a patient is, doctors on duty and free beds. No clinical details are shown here." />
+      <PageHeader title="Information desk" description="Where a patient is, doctors on duty and free beds. No clinical details are shown here." />
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Free beds" icon={BedDouble} loading={summary.isPending} value={summary.data?.freeBeds ?? 0} meta={summary.data ? `of ${summary.data.totalBeds} beds` : undefined} />
         <StatCard label="Doctors in now" icon={Stethoscope} loading={summary.isPending} value={summary.data?.doctorsIn ?? 0} meta={summary.data ? `of ${summary.data.doctorsToday} with OPD today` : undefined} />

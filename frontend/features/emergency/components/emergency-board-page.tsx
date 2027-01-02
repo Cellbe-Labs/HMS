@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import { Alert } from "@/shared/components/alert";
 import Link from "next/link";
 import { buttonClass } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
@@ -8,14 +9,14 @@ import { Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
 import { StatusPill } from "@/shared/components/status-pill";
-import { TRIAGE_LEVELS, TriageChip } from "@/shared/components/triage-chip";
+import { TRIAGE_LEVELS, TriageChip, triageLevel } from "@/shared/components/triage-chip";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDateTime } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { useEmergencyCases, useEmergencySummary } from "../hooks/use-emergency";
 import { EMERGENCY_STATUS, EMERGENCY_STATUSES, type CasesQuery, type EmergencyCaseSummary } from "../types";
-import { CaseStatus, CaseWait } from "./case-status";
+import { CaseStatus, CaseWait, minutesInWords } from "./case-status";
 
 // The live emergency board: open cases by triage level, then the longest wait. Patients past
 // their target time are flagged in words.
@@ -29,9 +30,22 @@ export function EmergencyBoardPage() {
     triageLevel: list.filters.level ? Number(list.filters.level) : undefined,
   });
   const overdue = useEmergencySummary().data?.overdue ?? 0;
+  // The longest waiter past their target on this page, named so the desk can chase them first.
+  const worst = (cases.data?.data ?? []).filter((c) => c.overdue).sort((a, b) => b.waitMinutes - a.waitMinutes)[0];
 
   const columns: Column<EmergencyCaseSummary>[] = [
-    { key: "triage", header: "Triage", sortKey: "triageLevel", cell: (c) => <TriageChip level={c.triageLevel} /> },
+    {
+      key: "triage",
+      header: "Triage",
+      sortKey: "triageLevel",
+      // A bar in the triage colour down the row's edge, with the chip's number and name beside it.
+      cell: (c) => (
+        <span className="flex items-center gap-2">
+          <span aria-hidden className={`h-8 w-1.5 rounded-sm ${triageLevel(c.triageLevel).className.split(" ")[0]}`} />
+          <TriageChip level={c.triageLevel} />
+        </span>
+      ),
+    },
     {
       key: "patient",
       header: "Patient",
@@ -71,6 +85,11 @@ export function EmergencyBoardPage() {
           )
         }
       />
+      {overdue > 0 && (
+        <Alert tone="critical" title={`${overdue} patient${overdue === 1 ? " is" : "s are"} waiting past the target time`}>
+          {worst ? `Longest wait on this list: ${worst.patientName}, triage ${worst.triageLevel}, ${minutesInWords(worst.waitMinutes)}.` : "Check the Wait column."}
+        </Alert>
+      )}
       <DataTable
         caption="Emergency cases"
         columns={columns}

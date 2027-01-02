@@ -275,6 +275,13 @@ export interface Collections {
   netMinor: number;
 }
 
+// The day's unpaid OPD bills (GET /billing/fees-pending).
+export interface FeesPending {
+  date: string;
+  count: number;
+  dueMinor: number;
+}
+
 export interface ShiftCash {
   userId: string;
   from: string;

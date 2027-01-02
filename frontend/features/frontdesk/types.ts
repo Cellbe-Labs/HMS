@@ -111,5 +111,10 @@ export interface PassesQuery {
   patientId?: string;
 }
 
+// A pass that was not closed stops working at its end time, whatever the list still says.
+export function passExpired(pass: Pick<VisitorPass, "status" | "validUntil">, now: number) {
+  return (pass.status === "ISSUED" || pass.status === "CHECKED_IN") && new Date(pass.validUntil).getTime() <= now;
+}
+
 // Visitors allowed at once per patient; the API enforces it.
 export const MAX_ACTIVE_VISITORS = 2;

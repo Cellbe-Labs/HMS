@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { PAYMENT_MODE_LABELS, useShiftCash } from "@/features/billing";
 import { useHospital } from "@/features/settings";
+import { Button } from "@/shared/components/button";
 import { Alert } from "@/shared/components/alert";
 import { Card } from "@/shared/components/card";
 import { DatePicker } from "@/shared/components/date-picker";
@@ -30,19 +31,91 @@ export function zonedInstant(timeZone: string, day: string, time: string) {
   return at.toISOString();
 }
 
+// Quick shifts, in hospital time. Night runs past midnight into the next day.
+export const SHIFT_PRESETS = [
+  { key: "morning", label: "Morning 08:00-14:00", from: "08:00", to: "14:00" },
+  { key: "evening", label: "Evening 14:00-20:00", from: "14:00", to: "20:00" },
+  { key: "night", label: "Night 20:00-08:00", from: "20:00", to: "08:00" },
+] as const;
+
+// The whole rupees typed in a cash box, in paise; null when empty or not a number.
+export function rupeesToMinor(text: string) {
+  const n = Number(text.trim());
+  return text.trim() === "" || !Number.isFinite(n) || n < 0 ? null : Math.round(n * 100);
+}
+
+// Next calendar day as YYYY-MM-DD.
+function nextDay(day: string) {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 // What the signed-in desk user took in and paid out during a shift, by payment mode, to print and hand over with the cash.
+// Opening cash, counted cash and the difference from what the payments say should be in the drawer.
+export function CashReconcile({ expectedMinor, opening, counted, signedBy, onOpening, onCounted, onSignedBy, currency }: {
+  expectedMinor: number;
+  opening: string;
+  counted: string;
+  signedBy: string;
+  onOpening: (v: string) => void;
+  onCounted: (v: string) => void;
+  onSignedBy: (v: string) => void;
+  currency: string;
+}) {
+  const open = rupeesToMinor(opening) ?? 0;
+  const count = rupeesToMinor(counted);
+  const shouldHave = open + expectedMinor;
+  const diff = count === null ? null : count - shouldHave;
+  return (
+    <section aria-label="Cash count" className="mt-6 border-t border-border-strong pt-4">
+      <h3 className="mb-2 font-semibold">Cash count</h3>
+      <div className="grid gap-3 sm:grid-cols-3 print:hidden">
+        <Field label="Opening cash (in the drawer at the start)" htmlFor="cash-opening">
+          <Input id="cash-opening" inputMode="decimal" className="font-mono" value={opening} onChange={(e) => onOpening(e.target.value)} />
+        </Field>
+        <Field label="Counted cash (in the drawer now)" htmlFor="cash-counted">
+          <Input id="cash-counted" inputMode="decimal" className="font-mono" value={counted} onChange={(e) => onCounted(e.target.value)} />
+        </Field>
+        <Field label="Signed off by" htmlFor="cash-signed">
+          <Input id="cash-signed" value={signedBy} onChange={(e) => onSignedBy(e.target.value)} />
+        </Field>
+      </div>
+      <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 font-mono">
+        <dt className="font-sans">Opening cash</dt>
+        <dd className="text-right">{formatMoney(open, currency)}</dd>
+        <dt className="font-sans">Cash taken this shift, net</dt>
+        <dd className="text-right">{formatMoney(expectedMinor, currency)}</dd>
+        <dt className="font-sans font-medium">Should be in the drawer</dt>
+        <dd className="text-right font-semibold">{formatMoney(shouldHave, currency)}</dd>
+        <dt className="font-sans">Counted cash</dt>
+        <dd className="text-right">{count === null ? "Not counted" : formatMoney(count, currency)}</dd>
+        <dt className="font-sans font-medium">Difference</dt>
+        <dd className="text-right font-semibold">
+          {diff === null ? "" : diff === 0 ? "Matches" : `${diff > 0 ? "Over by" : "Short by"} ${formatMoney(Math.abs(diff), currency)}`}
+        </dd>
+      </dl>
+    </section>
+  );
+}
+
 export function ShiftCashPage() {
   const { hospital: session, userName } = useSessionInfo();
   const hospital = useHospital();
   const today = useSyncExternalStore(noSubscribe, () => todayIn(session.timezone), () => "");
   const [chosenDay, setChosenDay] = useState("");
   const [start, setStart] = useState("08:00");
-  const [end, setEnd] = useState("20:00");
+  const [end, setEnd] = useState("14:00");
+  const [opening, setOpening] = useState("");
+  const [counted, setCounted] = useState("");
+  const [signedBy, setSignedBy] = useState("");
   const day = chosenDay || today;
 
   const from = day && start ? zonedInstant(session.timezone, day, start) : null;
-  const to = day && end ? zonedInstant(session.timezone, day, end) : null;
-  const valid = from !== null && to !== null && to > from;
+  // A shift that ends at or before its start (night) ends the next morning.
+  const overnight = end <= start;
+  const to = day && end ? zonedInstant(session.timezone, overnight ? nextDay(day) : day, end) : null;
+  const valid = from !== null && to !== null && to > from && start !== end;
   const shift = useShiftCash(valid ? { from, to } : null);
   const d = shift.data;
 
@@ -55,20 +128,35 @@ export function ShiftCashPage() {
       <div className="print:hidden">
         <Card title="Shift">
           <div className="flex flex-wrap items-end gap-3">
+            <div className="flex w-full flex-wrap gap-2" role="group" aria-label="Shift">
+              {SHIFT_PRESETS.map((s) => (
+                <Button
+                  key={s.key}
+                  variant={start === s.from && end === s.to ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={() => {
+                    setStart(s.from);
+                    setEnd(s.to);
+                  }}
+                >
+                  {s.label}
+                </Button>
+              ))}
+            </div>
             <Field label="Day" htmlFor="shift-day">
               <DatePicker id="shift-day" value={day} max={today} onChange={(e) => setChosenDay(e.target.value)} />
             </Field>
             <Field label="From" htmlFor="shift-from">
               <Input id="shift-from" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
             </Field>
-            <Field label="Until" htmlFor="shift-until">
+            <Field label="Until" htmlFor="shift-until" hint={overnight ? "The next morning" : undefined}>
               <Input id="shift-until" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
             </Field>
           </div>
           {!valid && day && (
             <div className="mt-3">
               <Alert tone="warning" title="Check the times">
-                The end of the shift must be after its start.
+                Choose a day and both times of the shift.
               </Alert>
             </div>
           )}
@@ -118,9 +206,19 @@ export function ShiftCashPage() {
                 </tr>
               </tfoot>
             </table>
+            <CashReconcile
+              expectedMinor={(d.byMode.find((m) => m.mode === "CASH")?.netMinor ?? 0)}
+              opening={opening}
+              counted={counted}
+              signedBy={signedBy}
+              onOpening={setOpening}
+              onCounted={setCounted}
+              onSignedBy={setSignedBy}
+              currency={session.currency}
+            />
             <p className="mt-6 text-[9pt] text-ink-muted">Counts payments you recorded in this period. Money moved from a patient&apos;s deposit is not included.</p>
             <div className="mt-10 flex justify-between text-[9pt]">
-              <span>Handed over by: {userName}</span>
+              <span>Handed over by: {signedBy.trim() || userName}</span>
               <span>Received by: ____________________</span>
             </div>
           </PrintLayout>

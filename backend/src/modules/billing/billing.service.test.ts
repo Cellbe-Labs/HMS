@@ -37,6 +37,7 @@ vi.mock('./billing.repository.ts', () => ({
     depositBalance: vi.fn(async () => 0),
     accountTotals: vi.fn(),
     collectionsByMode: vi.fn(),
+    feesPending: vi.fn(),
     shiftCashByMode: vi.fn(),
     creditNotesIssued: vi.fn(),
   },
@@ -298,6 +299,14 @@ describe('patient account and collections', () => {
     expect(day.byMode.map((m) => m.mode)).toEqual(['ADVANCE', 'CASH', 'UPI']);
     const range = vi.mocked(repo.collectionsByMode).mock.calls[0]![1];
     expect(range.start.toISOString()).toBe('2026-10-29T18:30:00.000Z');
+  });
+});
+
+describe('feesPending', () => {
+  it("counts the day's unpaid OPD bills and what is owed", async () => {
+    vi.mocked(repo.feesPending).mockResolvedValue([{ count: 3n, due: 125000n }]);
+    expect(await billingService.feesPending(cashier, '2026-10-30')).toEqual({ date: '2026-10-30', count: 3, dueMinor: 125000 });
+    expect(vi.mocked(repo.feesPending).mock.calls[0]![1].start.toISOString()).toBe('2026-10-29T18:30:00.000Z');
   });
 });
 

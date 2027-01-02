@@ -1,13 +1,6 @@
-import type { Metadata } from "next";
-import { TasksPage } from "@/features/crm";
-import { RequirePermission } from "@/shared/components/require-permission";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Follow-ups" };
-
+// Call-backs now sit on the Enquiries page, under Due today.
 export default function Page() {
-  return (
-    <RequirePermission anyOf={["crm.read", "crm.enquiries.manage"]}>
-      <TasksPage />
-    </RequirePermission>
-  );
+  redirect("/crm?tab=due");
 }
