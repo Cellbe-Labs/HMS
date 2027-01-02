@@ -5253,11 +5253,10 @@ export interface paths {
         };
         put?: never;
         /**
-         * Take a payment or an advance deposit, or give a refund
-         * @description Permission: billing.payments.record; a REFUND needs billing.refunds.create.
+         * Take a payment or an advance deposit
+         * @description Permission: billing.payments.record. A REFUND is not accepted here (422 REFUND_NEEDS_APPROVAL): ask with POST /billing/refund-requests.
          *     - PAYMENT settles a final bill (billId required), up to its balance due (422 AMOUNT_OVER_BALANCE). Mode ADVANCE pays from the patient's deposit (422 NOT_ENOUGH_DEPOSIT).
          *     - DEPOSIT is an advance with no bill. Mode ADVANCE is not allowed.
-         *     - REFUND gives money back: against a bill up to what was paid on it, or without a bill from the deposit balance. Mode ADVANCE puts a bill refund back into the deposit.
          *     Every receipt gets a receipt number. 422 BILL_NOT_FINAL, INVALID_PAYMENT.
          */
         post: {
@@ -7960,7 +7959,7 @@ export interface paths {
         };
         /**
          * Worklist of lab orders
-         * @description Permission: lab.read
+         * @description Permission: lab.read, or lab.orders.status.read for order status only: order number, patient, status, times, bill and item count; no doctor, source, result flags or outside-lab detail.
          */
         get: {
             parameters: {
@@ -11986,7 +11985,7 @@ export interface paths {
         };
         /**
          * Admission counts by status
-         * @description Permission: ipd.read.
+         * @description Permission: ipd.read or ipd.list.read.
          */
         get: {
             parameters: {
@@ -12027,7 +12026,7 @@ export interface paths {
         };
         /**
          * Is this patient admitted now (for lab and imaging order forms)
-         * @description Permission: ipd.read, lab.orders.create or radiology.orders.create. Answers only whether the patient has an open stay, so an order form can default to Admitted and charge the running bill. No clinical detail. Not audited as a read of the record.
+         * @description Permission: ipd.read, ipd.list.read, lab.orders.create or radiology.orders.create. Answers only whether the patient has an open stay, so an order form can default to Admitted and charge the running bill. No clinical detail. Not audited as a read of the record.
          */
         get: {
             parameters: {
@@ -12073,7 +12072,7 @@ export interface paths {
         };
         /**
          * List inpatient admissions
-         * @description Permission: ipd.read. Filter by status, patient, ward, doctor. `search` matches the admission number, the reason, or the patient's name, MRN or phone. Paginated: page, pageSize, total.
+         * @description Permission: ipd.read or ipd.list.read. Filter by status, patient, ward, doctor. `search` matches the admission number, the reason, or the patient's name, MRN or phone. Paginated: page, pageSize, total.
          */
         get: {
             parameters: {
@@ -12154,7 +12153,7 @@ export interface paths {
         };
         /**
          * Get admission details
-         * @description Permission: ipd.read. Returns stay details, occupant, bed and doctor; the discharge summary and note counts only with ipd.clinical.read.
+         * @description Permission: ipd.read or ipd.list.read. Returns stay details, occupant, bed and doctor; the discharge summary and note counts only with ipd.clinical.read.
          */
         get: {
             parameters: {
@@ -12585,7 +12584,7 @@ export interface paths {
         };
         /**
          * Get running bill breakdown for an admission
-         * @description Permission: ipd.read. Calculates room charges based on midnight crossing rule, deposits, and outstanding balance.
+         * @description Permission: ipd.read or ipd.list.read. Calculates room charges based on midnight crossing rule, deposits, and outstanding balance.
          */
         get: {
             parameters: {
@@ -12839,7 +12838,7 @@ export interface paths {
         };
         /**
          * Admission cost estimate (read-only, nothing is saved)
-         * @description Permission: ipd.read. Room tariff in force today for the bed type x expected days, plus the package price when one is chosen, each with its tax, in whole paise.
+         * @description Permission: ipd.read or ipd.list.read. Room tariff in force today for the bed type x expected days, plus the package price when one is chosen, each with its tax, in whole paise.
          *     The suggested deposit is half the total, rounded up to whole rupees 100. 422 NO_TARIFF when the bed type has no tariff today; 404 when the package is not found; 422 PACKAGE_INACTIVE.
          */
         get: {
@@ -16258,7 +16257,7 @@ export interface paths {
         };
         /**
          * Imaging orders (the radiology worklist), newest first
-         * @description Permission: radiology.read. Search by accession number, study, or patient name/MRN. OPEN means ordered, scheduled, performed or reported (not yet released). Audited when filtered by patientId.
+         * @description Permission: radiology.read, or radiology.orders.status.read for order status only (no ordering doctor, room or image link). Search by accession number, study, or patient name/MRN. OPEN means ordered, scheduled, performed or reported (not yet released). Audited when filtered by patientId.
          */
         get: {
             parameters: {
@@ -34256,6 +34255,263 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/refund-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a refund
+         * @description Permission: billing.payments.record. Records the ask (status REQUESTED); no money moves. A different person with billing.refunds.approve must approve it, then someone with billing.refunds.create pays it out. Against a bill up to what was paid on it, or without a bill from the deposit balance, counting requests already waiting. 422 AMOUNT_OVER_BALANCE, BILL_NOT_FINAL, INVALID_PAYMENT.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RefundRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Requested */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RefundRequest"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/refund-requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a refund request
+         * @description Permission: billing.refunds.approve. Never the person who asked (422 SAME_PERSON_APPROVE). 422 REFUND_NOT_PENDING, 409 STALE_RECORD. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RefundRequest"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/refund-requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a refund request
+         * @description Permission: billing.refunds.approve. Works on a REQUESTED or APPROVED request. 422 REFUND_NOT_PENDING, 409 STALE_RECORD. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RefundRequest"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/refund-requests/{id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay out an approved refund
+         * @description Permission: billing.refunds.create. Makes the refund receipt and moves the request to PAID in one transaction. 422 REFUND_NOT_APPROVED, AMOUNT_OVER_BALANCE, NOT_ENOUGH_DEPOSIT, 409 STALE_RECORD. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RefundRequest"] & {
+                                receiptNumber?: string;
+                            };
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What waits for an approver
+         * @description Permission: billing.refunds.approve or billing.discount.approve. refunds (REQUESTED and APPROVED requests, oldest first) only with billing.refunds.approve; discounts (draft bills with a discount, finalised with POST /billing/bills/{id}/finalise) only with billing.discount.approve. At most 100 of each.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                refunds: components["schemas"]["RefundRequest"][];
+                                discounts: components["schemas"]["DiscountApproval"][];
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/payment-links/{id}/cancel": {
         parameters: {
             query?: never;
@@ -36582,6 +36838,69 @@ export interface components {
             otherPaidMinor: number;
             /** @description What the patient still has to pay. */
             patientPayableMinor: number;
+        };
+        RefundRequestInput: {
+            /** Format: uuid */
+            patientId: string;
+            /**
+             * Format: uuid
+             * @description Without a bill, a refund from the deposit
+             */
+            billId?: string | null;
+            mode: components["schemas"]["PaymentMode"];
+            amountMinor: number;
+            reason: string;
+            reference?: string | null;
+        };
+        RefundRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED";
+            patient: components["schemas"]["PatientRef"];
+            /** Format: uuid */
+            billId: string | null;
+            billNumber: string | null;
+            mode: components["schemas"]["PaymentMode"];
+            amountMinor: number;
+            reason: string;
+            requestedBy: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            } | null;
+            /** Format: date-time */
+            requestedAt: string;
+            approvedBy: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            } | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            /** Format: uuid */
+            paymentId: string | null;
+            version: number;
+        };
+        DiscountApproval: {
+            /**
+             * Format: uuid
+             * @description The draft bill
+             */
+            id: string;
+            patient: components["schemas"]["PatientRef"];
+            subtotalMinor: number;
+            discountMinor: number;
+            totalMinor: number;
+            discountReason: string | null;
+            requestedBy: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            } | null;
+            /** Format: date-time */
+            requestedAt: string;
+            version: number;
         };
         PaymentInput: {
             /** Format: uuid */

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Admitted patients" };
 
 export default function Page() {
   return (
-    <RequirePermission permission="ipd.read">
+    <RequirePermission anyOf={["ipd.read", "ipd.list.read"]}>
       <AdmissionListPage />
     </RequirePermission>
   );

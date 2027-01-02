@@ -15,7 +15,7 @@ async function Detail({ params, searchParams }: { params: PageProps<"/ipd/[id]">
 
 export default function Page({ params, searchParams }: PageProps<"/ipd/[id]">) {
   return (
-    <RequirePermission permission="ipd.read">
+    <RequirePermission anyOf={["ipd.read", "ipd.list.read"]}>
       <Suspense fallback={<PageSkeleton variant="patient" />}>
         <Detail params={params} searchParams={searchParams} />
       </Suspense>

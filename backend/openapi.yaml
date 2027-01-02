@@ -2805,12 +2805,11 @@ paths:
                       data: { type: array, items: { $ref: '#/components/schemas/Payment' } }
     post:
       tags: [ Billing ]
-      summary: Take a payment or an advance deposit, or give a refund
+      summary: Take a payment or an advance deposit
       description: |
-        Permission: billing.payments.record; a REFUND needs billing.refunds.create.
+        Permission: billing.payments.record. A REFUND is not accepted here (422 REFUND_NEEDS_APPROVAL): ask with POST /billing/refund-requests.
         - PAYMENT settles a final bill (billId required), up to its balance due (422 AMOUNT_OVER_BALANCE). Mode ADVANCE pays from the patient's deposit (422 NOT_ENOUGH_DEPOSIT).
         - DEPOSIT is an advance with no bill. Mode ADVANCE is not allowed.
-        - REFUND gives money back: against a bill up to what was paid on it, or without a bill from the deposit balance. Mode ADVANCE puts a bill refund back into the deposit.
         Every receipt gets a receipt number. 422 BILL_NOT_FINAL, INVALID_PAYMENT.
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
@@ -4174,7 +4173,7 @@ paths:
     get:
       tags: [ Lab ]
       summary: Worklist of lab orders
-      description: 'Permission: lab.read'
+      description: 'Permission: lab.read, or lab.orders.status.read for order status only: order number, patient, status, times, bill and item count; no doctor, source, result flags or outside-lab detail.'
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/pageSize'
@@ -6257,7 +6256,7 @@ paths:
     get:
       tags: [ IPD ]
       summary: Admission counts by status
-      description: 'Permission: ipd.read.'
+      description: 'Permission: ipd.read or ipd.list.read.'
       responses:
         '200':
           description: OK
@@ -6273,7 +6272,7 @@ paths:
     get:
       tags: [ IPD ]
       summary: Is this patient admitted now (for lab and imaging order forms)
-      description: 'Permission: ipd.read, lab.orders.create or radiology.orders.create. Answers only whether the patient has an open stay, so an order form can default to Admitted and charge the running bill. No clinical detail. Not audited as a read of the record.'
+      description: 'Permission: ipd.read, ipd.list.read, lab.orders.create or radiology.orders.create. Answers only whether the patient has an open stay, so an order form can default to Admitted and charge the running bill. No clinical detail. Not audited as a read of the record.'
       parameters:
         - { name: patientId, in: query, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -6296,7 +6295,7 @@ paths:
     get:
       tags: [ IPD ]
       summary: List inpatient admissions
-      description: "Permission: ipd.read. Filter by status, patient, ward, doctor. `search` matches the admission number, the reason, or the patient's name, MRN or phone. Paginated: page, pageSize, total."
+      description: "Permission: ipd.read or ipd.list.read. Filter by status, patient, ward, doctor. `search` matches the admission number, the reason, or the patient's name, MRN or phone. Paginated: page, pageSize, total."
       parameters:
         - name: status
           in: query
@@ -6355,7 +6354,7 @@ paths:
     get:
       tags: [ IPD ]
       summary: Get admission details
-      description: 'Permission: ipd.read. Returns stay details, occupant, bed and doctor; the discharge summary and note counts only with ipd.clinical.read.'
+      description: 'Permission: ipd.read or ipd.list.read. Returns stay details, occupant, bed and doctor; the discharge summary and note counts only with ipd.clinical.read.'
       parameters:
         - $ref: '#/components/parameters/id'
       responses:
@@ -6592,7 +6591,7 @@ paths:
     get:
       tags: [ IPD ]
       summary: Get running bill breakdown for an admission
-      description: 'Permission: ipd.read. Calculates room charges based on midnight crossing rule, deposits, and outstanding balance.'
+      description: 'Permission: ipd.read or ipd.list.read. Calculates room charges based on midnight crossing rule, deposits, and outstanding balance.'
       parameters:
         - $ref: '#/components/parameters/id'
       responses:
@@ -6708,7 +6707,7 @@ paths:
       tags: [ IPD ]
       summary: Admission cost estimate (read-only, nothing is saved)
       description: |
-        Permission: ipd.read. Room tariff in force today for the bed type x expected days, plus the package price when one is chosen, each with its tax, in whole paise.
+        Permission: ipd.read or ipd.list.read. Room tariff in force today for the bed type x expected days, plus the package price when one is chosen, each with its tax, in whole paise.
         The suggested deposit is half the total, rounded up to whole rupees 100. 422 NO_TARIFF when the bed type has no tariff today; 404 when the package is not found; 422 PACKAGE_INACTIVE.
       parameters:
         - { name: bedType, in: query, required: true, schema: { type: string, enum: [ GENERAL, SEMI_PRIVATE, PRIVATE, ICU ] } }
@@ -8398,7 +8397,7 @@ paths:
     get:
       tags: [ Radiology ]
       summary: Imaging orders (the radiology worklist), newest first
-      description: 'Permission: radiology.read. Search by accession number, study, or patient name/MRN. OPEN means ordered, scheduled, performed or reported (not yet released). Audited when filtered by patientId.'
+      description: 'Permission: radiology.read, or radiology.orders.status.read for order status only (no ordering doctor, room or image link). Search by accession number, study, or patient name/MRN. OPEN means ordered, scheduled, performed or reported (not yet released). Audited when filtered by patientId.'
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/pageSize'
@@ -17251,6 +17250,138 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/PaymentLink' }
         '422': { $ref: '#/components/responses/Error' }
+  /billing/refund-requests:
+    post:
+      tags: [ Billing ]
+      summary: Ask for a refund
+      description: 'Permission: billing.payments.record. Records the ask (status REQUESTED); no money moves. A different person with billing.refunds.approve must approve it, then someone with billing.refunds.create pays it out. Against a bill up to what was paid on it, or without a bill from the deposit balance, counting requests already waiting. 422 AMOUNT_OVER_BALANCE, BILL_NOT_FINAL, INVALID_PAYMENT.'
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefundRequestInput' }
+      responses:
+        '201':
+          description: Requested
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/RefundRequest' }
+        '422': { $ref: '#/components/responses/Error' }
+  /billing/refund-requests/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Billing ]
+      summary: Approve a refund request
+      description: 'Permission: billing.refunds.approve. Never the person who asked (422 SAME_PERSON_APPROVE). 422 REFUND_NOT_PENDING, 409 STALE_RECORD. Audited.'
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Versioned' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/RefundRequest' }
+        '422': { $ref: '#/components/responses/Error' }
+  /billing/refund-requests/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Billing ]
+      summary: Reject a refund request
+      description: 'Permission: billing.refunds.approve. Works on a REQUESTED or APPROVED request. 422 REFUND_NOT_PENDING, 409 STALE_RECORD. Audited.'
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ reason, version ]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 300 }
+                version: { type: integer }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/RefundRequest' }
+        '422': { $ref: '#/components/responses/Error' }
+  /billing/refund-requests/{id}/pay:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Billing ]
+      summary: Pay out an approved refund
+      description: 'Permission: billing.refunds.create. Makes the refund receipt and moves the request to PAID in one transaction. 422 REFUND_NOT_APPROVED, AMOUNT_OVER_BALANCE, NOT_ENOUGH_DEPOSIT, 409 STALE_RECORD. Audited.'
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Versioned' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/RefundRequest'
+                      - type: object
+                        properties:
+                          receiptNumber: { type: string }
+        '422': { $ref: '#/components/responses/Error' }
+  /billing/approvals:
+    get:
+      tags: [ Billing ]
+      summary: What waits for an approver
+      description: 'Permission: billing.refunds.approve or billing.discount.approve. refunds (REQUESTED and APPROVED requests, oldest first) only with billing.refunds.approve; discounts (draft bills with a discount, finalised with POST /billing/bills/{id}/finalise) only with billing.discount.approve. At most 100 of each.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: object
+                    required: [ refunds, discounts ]
+                    properties:
+                      refunds:
+                        type: array
+                        items: { $ref: '#/components/schemas/RefundRequest' }
+                      discounts:
+                        type: array
+                        items: { $ref: '#/components/schemas/DiscountApproval' }
   /billing/payment-links/{id}/cancel:
     parameters:
       - $ref: '#/components/parameters/id'
@@ -19363,6 +19494,50 @@ components:
         depositAppliedMinor: { type: integer, description: 'Paid from the patient''s deposit (for a draft IPD bill: what would be used).' }
         otherPaidMinor: { type: integer, description: 'Paid other than from the deposit.' }
         patientPayableMinor: { type: integer, description: 'What the patient still has to pay.' }
+
+    RefundRequestInput:
+      type: object
+      required: [ patientId, mode, amountMinor, reason ]
+      properties:
+        patientId: { type: string, format: uuid }
+        billId: { type: string, format: uuid, nullable: true, description: 'Without a bill, a refund from the deposit' }
+        mode: { $ref: '#/components/schemas/PaymentMode' }
+        amountMinor: { type: integer, minimum: 1, maximum: 1000000000 }
+        reason: { type: string, minLength: 3, maxLength: 300 }
+        reference: { type: string, nullable: true, maxLength: 60 }
+
+    RefundRequest:
+      type: object
+      required: [ id, status, patient, billId, billNumber, mode, amountMinor, reason, requestedBy, requestedAt, approvedBy, approvedAt, paymentId, version ]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [ REQUESTED, APPROVED, PAID, REJECTED ] }
+        patient: { $ref: '#/components/schemas/PatientRef' }
+        billId: { type: string, format: uuid, nullable: true }
+        billNumber: { type: string, nullable: true }
+        mode: { $ref: '#/components/schemas/PaymentMode' }
+        amountMinor: { type: integer }
+        reason: { type: string }
+        requestedBy: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string, nullable: true } } }
+        requestedAt: { type: string, format: date-time }
+        approvedBy: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string, nullable: true } } }
+        approvedAt: { type: string, format: date-time, nullable: true }
+        paymentId: { type: string, format: uuid, nullable: true }
+        version: { type: integer }
+
+    DiscountApproval:
+      type: object
+      required: [ id, patient, subtotalMinor, discountMinor, totalMinor, discountReason, requestedBy, requestedAt, version ]
+      properties:
+        id: { type: string, format: uuid, description: The draft bill }
+        patient: { $ref: '#/components/schemas/PatientRef' }
+        subtotalMinor: { type: integer }
+        discountMinor: { type: integer }
+        totalMinor: { type: integer }
+        discountReason: { type: string, nullable: true }
+        requestedBy: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string, nullable: true } } }
+        requestedAt: { type: string, format: date-time }
+        version: { type: integer }
 
     PaymentInput:
       type: object

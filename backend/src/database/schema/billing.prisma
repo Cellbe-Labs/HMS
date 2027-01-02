@@ -380,3 +380,47 @@ model BillingPaymentLink {
   @@map("billing_payment_link")
   @@schema("billing")
 }
+
+enum BillingRefundRequestStatus {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
+
+  @@map("billing_refund_request_status")
+  @@schema("billing")
+}
+
+// A refund asked for by one person and approved by another (never the same person) before the
+// money goes out. PAID means the refund receipt was made (paymentId).
+model BillingRefundRequest {
+  id           String                     @id @default(uuid(7)) @db.Uuid
+  hospitalId   String                     @map("hospital_id") @db.Uuid
+  branchId     String                     @map("branch_id") @db.Uuid
+  patientId    String                     @map("patient_id") @db.Uuid
+  // Null: a refund from the patient's deposit.
+  billId       String?                    @map("bill_id") @db.Uuid
+  mode         BillingPaymentMode
+  amountMinor  Int                        @map("amount_minor")
+  reason       String
+  reference    String?
+  status       BillingRefundRequestStatus @default(REQUESTED)
+  approvedBy   String?                    @map("approved_by") @db.Uuid
+  approvedAt   DateTime?                  @map("approved_at") @db.Timestamptz(3)
+  rejectedBy   String?                    @map("rejected_by") @db.Uuid
+  rejectedAt   DateTime?                  @map("rejected_at") @db.Timestamptz(3)
+  rejectReason String?                    @map("reject_reason")
+  paidBy       String?                    @map("paid_by") @db.Uuid
+  paidAt       DateTime?                  @map("paid_at") @db.Timestamptz(3)
+  paymentId    String?                    @map("payment_id") @db.Uuid
+  version      Int                        @default(1)
+  createdAt    DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?                    @map("created_by") @db.Uuid
+  updatedBy    String?                    @map("updated_by") @db.Uuid
+
+  @@index([branchId, status, createdAt])
+  @@index([branchId, patientId])
+  @@map("billing_refund_request")
+  @@schema("billing")
+}

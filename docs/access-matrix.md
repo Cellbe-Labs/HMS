@@ -225,3 +225,15 @@ A request-and-approve flow for refunds needs a new table and screens: not built.
 
 To apply: `cd backend && npm run db:seed` (creates the four new roles, adds the two new
 permissions, applies the revoke and added lists to existing roles). Do not run `db:reset-roles`.
+
+### Access splits (2 Jan 2027, branch `feat/access-splits`)
+
+Code only; run `npm run db:deploy` (migration `20270102120000_billing_refund_request`) and then `npm run db:seed`.
+
+New permissions: `lab.orders.status.read`, `radiology.orders.status.read`, `ipd.list.read`, `billing.refunds.approve`.
+
+- Order status only: `GET /lab/orders` and `GET /radiology/orders` accept the status permission; without `lab.read` / `radiology.read` the rows drop the ordering doctor, source, result flags, outside-lab detail, room and image link. Detail, results and report files still need the full permission. Front desk lost `lab.read` / `radiology.read` (already revoked) and gains the two status permissions.
+- `ipd.read` stays for doctor, nurse and admin. `ipd.list.read` opens the admitted list, summary, stay header, running bill and estimate. Front desk, billing, insurance desk and dietitian move from `ipd.read` to `ipd.list.read`; billing supervisor too. Menu and page gates accept either.
+- Refunds: `POST /billing/payments` no longer takes a REFUND. A refund is asked for (`billing.payments.record`), approved by a different user with `billing.refunds.approve` (`SAME_PERSON_APPROVE`), then paid out by someone with `billing.refunds.create` (REQUESTED, APPROVED, PAID, or REJECTED). All steps audited. Billing supervisor holds approve and create, so a supervisor cannot approve their own request.
+- Approvals page (`/billing/approvals`, Billing group; needs `billing.refunds.approve` or `billing.discount.approve`): refund queue, and draft bills with a discount (Approve finalises under the approver's name).
+- Menu mismatches fixed: Departments, Taxes, ID formats now `settings.read` (page and API); Tariffs, Corporates, Packages menu now `billing.read` (page and reads; edits stay gated in the API). No duplicate `/crm` menu entry remains.

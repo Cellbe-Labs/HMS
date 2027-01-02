@@ -37,7 +37,7 @@ export function EmergencyCasePage({ caseId }: { caseId: string }) {
   const canReadPatients = usePermission("patients.read");
   const canRegister = usePermission("emergency.register");
   const canDispose = usePermission("emergency.disposition");
-  const canOpenAdmission = usePermission("ipd.read");
+  const canOpenAdmission = usePermission("ipd.read") || usePermission("ipd.list.read");
   const [dialog, setDialog] = useState<"start" | "details" | "admit" | "DISCHARGED" | "TRANSFERRED" | null>(null);
 
   if (query.isPending) return <PageSkeleton variant="patient" />;

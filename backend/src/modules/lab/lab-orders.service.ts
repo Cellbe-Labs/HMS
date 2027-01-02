@@ -51,11 +51,13 @@ export const labOrdersService = {
       staffService.names(ctx, doctorIds),
     ]);
 
+    // Order status only (front desk): no doctor, no result flags, no outside-lab detail.
+    const statusOnly = !ctx.user.permissions.has('lab.read');
     const data = rows.map((row) => {
       const p = patients.get(row.patientId);
-      const doctorName = row.orderingDoctorId ? doctorNames.get(row.orderingDoctorId) ?? null : null;
+      const doctorName = row.orderingDoctorId && !statusOnly ? doctorNames.get(row.orderingDoctorId) ?? null : null;
       // Flags say something about the result, so they stay hidden outside the lab until verified.
-      const visible = canSeeUnverified(ctx) || row.status === 'VERIFIED';
+      const visible = !statusOnly && (canSeeUnverified(ctx) || row.status === 'VERIFIED');
       const results = visible ? currentResults(row.results) : [];
 
       return {
@@ -64,10 +66,10 @@ export const labOrdersService = {
         patientId: row.patientId,
         patientName: p?.fullName ?? 'Unknown patient',
         uhid: p?.mrn ?? '',
-        orderingDoctorId: row.orderingDoctorId,
+        orderingDoctorId: statusOnly ? null : row.orderingDoctorId,
         orderingDoctorName: doctorName,
         source: row.source,
-        sourceId: row.sourceId,
+        sourceId: statusOnly ? null : row.sourceId,
         status: row.status,
         createdAt: row.createdAt.toISOString(),
         verifiedAt: row.verifiedAt?.toISOString() ?? null,
@@ -75,7 +77,7 @@ export const labOrdersService = {
         itemCount: row.items.length,
         hasAbnormal: results.some((r) => r.flag && r.flag !== 'NORMAL'),
         hasCritical: results.some((r) => isCritical(r.flag)),
-        ...outsourceSummary(row.items),
+        ...(statusOnly ? { outsourcedCount: 0, outsourceOverdue: false } : outsourceSummary(row.items)),
       };
     });
 

@@ -28,6 +28,7 @@ export const billingKeys = {
   corporates: ["billing", "corporates"] as const,
   corporateList: (query: object) => ["billing", "corporates", query] as const,
   packages: ["billing", "packages"] as const,
+  approvals: ["billing", "approvals"] as const,
   packageList: (query: object) => ["billing", "packages", query] as const,
   paymentLinks: (billId: string) => ["billing", "bills", billId, "payment-links"] as const,
 };
@@ -87,6 +88,36 @@ export function useCancelBill(id: string) {
 
 export function usePayments(query: PaymentsQuery, enabled = true) {
   return useQuery({ queryKey: billingKeys.paymentList(query), queryFn: () => billingApi.listPayments(query), placeholderData: keepPreviousData, enabled });
+}
+
+export function useRequestRefund() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof billingApi.requestRefund>[0]) => billingApi.requestRefund(body, idem.keyFor(body)),
+    onSuccess: () => {
+      idem.reset();
+      queryClient.invalidateQueries({ queryKey: billingKeys.approvals });
+    },
+  });
+}
+
+// ---- Approvals: refund requests and discounted bills waiting for an approver ----
+
+export function useApprovals() {
+  return useQuery({ queryKey: billingKeys.approvals, queryFn: () => billingApi.getApprovals() });
+}
+
+export function useRefundDecision() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { action: "approve" | "reject" | "pay"; id: string; version: number; reason?: string }) =>
+      v.action === "approve" ? billingApi.approveRefund(v.id, v.version) : v.action === "reject" ? billingApi.rejectRefund(v.id, { reason: v.reason ?? "", version: v.version }) : billingApi.payRefund(v.id, v.version),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: billingKeys.approvals });
+      invalidateMoney(queryClient);
+    },
+  });
 }
 
 export function useRecordPayment() {

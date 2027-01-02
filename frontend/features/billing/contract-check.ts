@@ -1,6 +1,6 @@
 // Fails `tsc` when these types drift from backend/openapi.yaml (see shared/api/contract.ts).
 import type { ApiSchema, SameFields } from "@/shared/api/contract";
-import type { BillDetail, BillHeadTotal, BillItem, BillPayableSummary, BillSummary, Collections, Corporate, FeesPending, CreditNote, BillingPackage, BillingPackageService, PatientAccount, PaymentLink, PatientRef, Payment, ServiceUsed, ShiftCash, Tariff } from "./types";
+import type { BillDetail, BillHeadTotal, BillItem, BillPayableSummary, BillSummary, Collections, Corporate, FeesPending, CreditNote, BillingPackage, BillingPackageService, PatientAccount, PaymentLink, PatientRef, RefundRequest, DiscountApproval, Payment, ServiceUsed, ShiftCash, Tariff } from "./types";
 
 export const contract: [
   SameFields<PatientRef, ApiSchema<"PatientRef">>,
@@ -8,6 +8,8 @@ export const contract: [
   SameFields<BillSummary, ApiSchema<"BillSummary">>,
   SameFields<BillDetail, ApiSchema<"BillDetail">>,
   SameFields<Payment, ApiSchema<"Payment">>,
+  SameFields<RefundRequest, ApiSchema<"RefundRequest">>,
+  SameFields<DiscountApproval, ApiSchema<"DiscountApproval">>,
   SameFields<PatientAccount, ApiSchema<"PatientAccount">>,
   SameFields<ServiceUsed, ApiSchema<"ServiceUsed">>,
   SameFields<Collections, ApiSchema<"Collections">>,
@@ -21,4 +23,4 @@ export const contract: [
   SameFields<PaymentLink, ApiSchema<"PaymentLink">>,
   SameFields<BillHeadTotal, ApiSchema<"BillHeadTotal">>,
   SameFields<BillPayableSummary, ApiSchema<"BillPayableSummary">>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];

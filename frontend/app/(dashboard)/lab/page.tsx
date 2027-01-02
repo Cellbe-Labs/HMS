@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Laboratory" };
 
 export default function Page() {
   return (
-    <RequirePermission permission="lab.read">
+    <RequirePermission anyOf={["lab.read", "lab.orders.status.read"]}>
       <LabWorklistPage />
     </RequirePermission>
   );

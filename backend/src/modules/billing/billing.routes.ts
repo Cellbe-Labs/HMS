@@ -3,6 +3,7 @@ import { billingController as c } from './billing.controller.ts';
 import { tariffsController as t } from './tariffs.controller.ts';
 import { packagesController as p } from './packages.controller.ts';
 import { paymentLinksController as l } from './payment-links.controller.ts';
+import { refundRequestsController as rr } from './refund-requests.controller.ts';
 
 const r = createRouter();
 const read = { permission: 'billing.read' } as const;
@@ -19,8 +20,16 @@ r.post('/billing/bills/:id/cancel', makeBills, c.cancelBill);
 
 r.get('/billing/payments', read, c.listPayments);
 r.get('/billing/payments/:id', read, c.getPayment);
-// Refunds also need billing.refunds.create (checked by the service).
-r.post('/billing/payments', { anyPermission: ['billing.payments.record', 'billing.refunds.create'] }, c.createPayment);
+// Payments and deposits. A refund is not made here: it is requested, approved by a second person and paid (below).
+r.post('/billing/payments', { permission: 'billing.payments.record' }, c.createPayment);
+
+// Two-person refunds: one person asks, a different person with billing.refunds.approve approves, then it is paid out.
+r.post('/billing/refund-requests', { permission: 'billing.payments.record' }, rr.create);
+r.post('/billing/refund-requests/:id/approve', { permission: 'billing.refunds.approve' }, rr.approve);
+r.post('/billing/refund-requests/:id/reject', { permission: 'billing.refunds.approve' }, rr.reject);
+r.post('/billing/refund-requests/:id/pay', { permission: 'billing.refunds.create' }, rr.pay);
+// What waits for an approver: refund requests and discounted draft bills (each list only for who may act on it).
+r.get('/billing/approvals', { anyPermission: ['billing.refunds.approve', 'billing.discount.approve'] }, rr.approvals);
 
 r.get('/billing/patients/:patientId/account', read, c.patientAccount);
 r.get('/billing/patients/:patientId/services', read, c.patientServices);

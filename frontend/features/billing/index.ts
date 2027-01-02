@@ -18,6 +18,7 @@ export { CorporatesPage } from "./components/corporates-page";
 export type { Tariff, Corporate, CreditNote, ShiftCash } from "./types";
 export { useShiftCash, useFeesPending } from "./hooks/use-billing";
 export { PAYMENT_MODE_LABELS } from "./types";
+export { ApprovalsPage } from "./components/approvals-page";
 export { PackagesPage } from "./components/packages-page";
 export { billSourceLabel } from "./types";
 export { BillHeadSummary } from "./components/bill-head-summary";

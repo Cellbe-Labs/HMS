@@ -207,15 +207,16 @@ describe('from booking to bill, consent and the patient link', () => {
     expect(r.status).toBe(201);
     r = await admin('GET', '/billing/patients/{patientId}/account', { params: { patientId: patient.id } });
     expect(r.body.data).toMatchObject({ billedMinor: 96020, paidMinor: 96020, dueMinor: 0, depositBalanceMinor: 3980 });
+    // A refund is not made from the payments route: it is requested, approved by someone else, then paid.
     r = await admin('POST', '/billing/payments', { body: { patientId: patient.id, billId, kind: 'REFUND', mode: 'CASH', amountMinor: 1000, note: 'Overcharged' } });
-    expect(r.status).toBe(201);
+    expect(r.status).toBe(422);
 
     r = await admin('GET', '/billing/bills/{id}', { params: { id: billId } });
-    expect(r.body.data).toMatchObject({ paidMinor: 95020, dueMinor: 1000 });
+    expect(r.body.data).toMatchObject({ paidMinor: 96020, dueMinor: 0 });
     r = await admin('GET', '/billing/bills', { query: `patientId=${patient.id}` });
     expect(r.body.meta.total).toBe(1);
     r = await admin('GET', '/billing/payments', { query: `patientId=${patient.id}&sort=-amountMinor` });
-    expect(r.body.meta.total).toBe(5);
+    expect(r.body.meta.total).toBe(4);
     r = await admin('GET', '/billing/patients/{patientId}/services', { params: { patientId: patient.id } });
     expect(r.body.meta.total).toBe(2);
     r = await admin('GET', '/billing/collections', { query: `date=${today}` });

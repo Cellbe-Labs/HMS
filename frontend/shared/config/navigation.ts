@@ -95,6 +95,8 @@ export interface NavItem {
   description: string;
   // Shown only to roles with this permission. Omit for everyone.
   permission?: string;
+  // Shown to roles with any of these instead (when more than one permission opens the page).
+  anyPermission?: string[];
   // A nested heading inside a big group (Pharmacy: Selling, Stock, Buying). Links with the same
   // section sit together under it, folded until opened; links without one sit above the sections.
   section?: string;
@@ -168,8 +170,8 @@ export const NAVIGATION: NavGroup[] = [
     label: "In-patient care",
     items: [
       { href: "/nursing/tasks", label: "Nurse tasks", icon: ClipboardList, description: "Doses and vitals due this shift, by ward", permission: "nursing.tasks.read" },
-      { href: "/ipd", label: "Admitted patients", icon: Building2, description: "Active admissions, ward rounds, MAR chart and discharge", permission: "ipd.read" },
-      { href: "/ipd/estimate", label: "Cost estimate", icon: Calculator, description: "Printable cost estimate: room tariff x days, package, deposit", permission: "ipd.read" },
+      { href: "/ipd", label: "Admitted patients", icon: Building2, description: "Active admissions, ward rounds, MAR chart and discharge", anyPermission: ["ipd.read", "ipd.list.read"] },
+      { href: "/ipd/estimate", label: "Cost estimate", icon: Calculator, description: "Printable cost estimate: room tariff x days, package, deposit", anyPermission: ["ipd.read", "ipd.list.read"] },
       { href: "/nursing/handover", label: "Shift handover", icon: ClipboardPlus, description: "SBAR handover per patient, by ward, and acknowledgement", permission: "nursing.read" },
       { href: "/nursing/intake-output", label: "Intake and output", icon: Droplets, description: "Fluid intake, output and 24-hour balance per patient", permission: "nursing.read" },
       { href: "/icu", label: "ICU charts", icon: HeartPulse, description: "Hourly vitals, ventilator settings and urine output", permission: "icu.read" },
@@ -199,8 +201,8 @@ export const NAVIGATION: NavGroup[] = [
     // Lab tests, imaging (X-ray, CT, MRI, ultrasound) and the blood bank: each takes an order and returns a result.
     label: "Diagnostics",
     items: [
-      { href: "/lab", label: "Lab worklist", icon: FlaskConical, description: "Specimens, orders, results and verified reports", permission: "lab.read" },
-      { href: "/radiology", label: "Imaging worklist", icon: ScanLine, description: "X-ray, CT, MRI and ultrasound from order to released report", permission: "radiology.read" },
+      { href: "/lab", label: "Lab worklist", icon: FlaskConical, description: "Specimens, orders, results and verified reports", anyPermission: ["lab.read", "lab.orders.status.read"] },
+      { href: "/radiology", label: "Imaging worklist", icon: ScanLine, description: "X-ray, CT, MRI and ultrasound from order to released report", anyPermission: ["radiology.read", "radiology.orders.status.read"] },
       { href: "/bloodbank", label: "Blood stock", icon: Droplet, description: "Bags in stock by group and component, and what is near expiry", permission: "bloodbank.read" },
       { href: "/bloodbank/requests", label: "Blood requests", icon: ClipboardList, description: "Blood asked for patients: cross-match and issue", permission: "bloodbank.read" },
       { href: "/bloodbank/donors", label: "Blood donors", icon: HeartHandshake, description: "Register donors, check who may give, record donations", permission: "bloodbank.read" },
@@ -290,9 +292,10 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/insurance/policies", label: "Patient policies", icon: ShieldPlus, description: "A patient's insurance policies", permission: "insurance.read" },
       { href: "/insurance", label: "Insurers and TPAs", icon: Building2, description: "Insurers, TPAs, corporate and scheme payers", permission: "insurance.read" },
       { href: "/settings/services", label: "Price list", icon: ReceiptText, description: "What the hospital charges for, and how much (read-only)", permission: "settings.read" },
-      { href: "/billing/tariffs", label: "Tariffs", icon: Tags, description: "Rate lists for cash, corporate, insurance and scheme patients", permission: "billing.tariffs.manage" },
-      { href: "/billing/corporates", label: "Corporate clients", icon: Briefcase, description: "Companies that pay for their staff, and their credit terms", permission: "billing.corporates.manage" },
-      { href: "/billing/packages", label: "Packages", icon: PackageOpen, description: "Fixed-price surgeries and bundles, applied to draft bills", permission: "billing.packages.manage" },
+      { href: "/billing/tariffs", label: "Tariffs", icon: Tags, description: "Rate lists for cash, corporate, insurance and scheme patients", permission: "billing.read" },
+      { href: "/billing/corporates", label: "Corporate clients", icon: Briefcase, description: "Companies that pay for their staff, and their credit terms", permission: "billing.read" },
+      { href: "/billing/packages", label: "Packages", icon: PackageOpen, description: "Fixed-price surgeries and bundles, applied to draft bills", permission: "billing.read" },
+      { href: "/billing/approvals", label: "Approvals", icon: ShieldCheck, description: "Refund requests and discounted bills waiting for an approver", anyPermission: ["billing.refunds.approve", "billing.discount.approve"] },
     ],
   },
   {
@@ -336,9 +339,9 @@ export const NAVIGATION: NavGroup[] = [
     label: "Hospital setup",
     items: [
       { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address, phone and registration details", permission: "settings.hospital.update" },
-      { href: "/settings/departments", label: "Departments", icon: Layers, description: "Clinical and support departments", permission: "settings.masters.manage" },
-      { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.masters.manage" },
-      { href: "/settings/id-formats", label: "ID formats", icon: Hash, description: "How MRNs and bill numbers are made", permission: "settings.masters.manage" },
+      { href: "/settings/departments", label: "Departments", icon: Layers, description: "Clinical and support departments", permission: "settings.read" },
+      { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.read" },
+      { href: "/settings/id-formats", label: "ID formats", icon: Hash, description: "How MRNs and bill numbers are made", permission: "settings.read" },
       { href: "/diet/types", label: "Diet types", icon: Salad, description: "Diets that can be ordered and their daily charge", permission: "diet.masters.manage" },
       { href: "/diet/pantry/menu", label: "Pantry menu", icon: Coffee, description: "Pantry items, prices and the diets they suit", permission: "diet.pantry.manage" },
       { href: "/lab/tests", label: "Test master", icon: ListOrdered, description: "Catalog of tests, specimens and normal ranges", permission: "lab.tests.manage" },
@@ -410,10 +413,16 @@ export function navOwnerHref(pathname: string): string | undefined {
 // for everyone, so it stays hidden; those links live in the account menu instead.
 export const UNIVERSAL_PERMISSIONS: ReadonlySet<string> = new Set(["settings.read", "staff.read", "quality.incidents.report", "hr.attendance.self", "hr.leave.apply"]);
 
+// Whether these permissions open a menu item: its one permission, any of its alternatives, or none needed.
+export function canOpen(item: Pick<NavItem, "permission" | "anyPermission">, permissions: ReadonlySet<string>): boolean {
+  if (item.anyPermission) return item.anyPermission.some((p) => permissions.has(p));
+  return !item.permission || permissions.has(item.permission);
+}
+
 // The groups (with only the links the user may open) in sidebar order. A group is kept only when
 // at least one open link needs a permission that is not universal, or the user searches for it.
 export function visibleNavigation<G extends NavGroup>(groups: G[], permissions: ReadonlySet<string>, keepSelfService = false): G[] {
   return groups
-    .map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || permissions.has(item.permission)) }))
-    .filter((group) => group.items.length > 0 && (keepSelfService || group.label === undefined || group.items.some((i) => !i.permission || !UNIVERSAL_PERMISSIONS.has(i.permission))));
+    .map((group) => ({ ...group, items: group.items.filter((item) => canOpen(item, permissions)) }))
+    .filter((group) => group.items.length > 0 && (keepSelfService || group.label === undefined || group.items.some((i) => i.anyPermission || !i.permission || !UNIVERSAL_PERMISSIONS.has(i.permission))));
 }

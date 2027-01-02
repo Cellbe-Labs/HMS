@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Radiology" };
 
 export default function Page() {
   return (
-    <RequirePermission permission="radiology.read">
+    <RequirePermission anyOf={["radiology.read", "radiology.orders.status.read"]}>
       <RadiologyWorklistPage />
     </RequirePermission>
   );
