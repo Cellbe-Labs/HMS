@@ -40,6 +40,9 @@ export interface MeUser {
   passwordChangedAt: Date | null; mustChangePassword: boolean; roles: RoleRef[];
 }
 
+// What findMe returns: the user plus their stored settings (not part of the user object in the API).
+export type MeRow = MeUser & { preferences: unknown };
+
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 // The API shape of a user's full detail: roles as a flat list sorted by name. No hospital or branch id.
@@ -102,10 +105,11 @@ const meSelect = {
   lastLoginAt: true,
   passwordChangedAt: true,
   mustChangePassword: true,
+  preferences: true,
   roles: { select: { role: { select: { id: true, key: true, name: true } } } },
 } satisfies Prisma.UserSelect;
 
-function toMeUser(row: Prisma.UserGetPayload<{ select: typeof meSelect }>): MeUser {
+function toMeUser(row: Prisma.UserGetPayload<{ select: typeof meSelect }>): MeRow {
   return {
     id: row.id,
     fullName: row.fullName,
@@ -114,6 +118,7 @@ function toMeUser(row: Prisma.UserGetPayload<{ select: typeof meSelect }>): MeUs
     lastLoginAt: row.lastLoginAt,
     passwordChangedAt: row.passwordChangedAt,
     mustChangePassword: row.mustChangePassword,
+    preferences: row.preferences,
     roles: row.roles.map((r) => r.role).sort(byName),
   };
 }
@@ -170,6 +175,14 @@ export const authRepository = {
   async findMe(hospitalId: string, id: string) {
     const row = await prisma.user.findFirst({ where: { id, hospitalId }, select: meSelect });
     return row ? toMeUser(row) : null;
+  },
+
+  async getPreferences(id: string): Promise<unknown> {
+    return (await prisma.user.findUnique({ where: { id }, select: { preferences: true } }))?.preferences ?? {};
+  },
+
+  async setPreferences(id: string, preferences: Prisma.InputJsonValue) {
+    await prisma.user.update({ where: { id }, data: { preferences }, select: { id: true } });
   },
 
   async listUsers(hospitalId: string, query: ListUsersQuery) {

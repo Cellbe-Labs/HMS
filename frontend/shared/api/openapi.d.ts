@@ -234,6 +234,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your own settings
+         * @description Start page, text size and language. Defaults are returned for anything not saved.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Preferences"];
+                        };
+                    };
+                };
+                401: components["responses"]["Error"];
+            };
+        };
+        /**
+         * Save your own settings
+         * @description Replaces all three settings. The start page is a sidebar path, or null for Home; the web app opens it after login only if the user can open it. Language is stored only; screens are not translated yet.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Preferences"];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/change-password": {
         parameters: {
             query?: never;
@@ -6091,7 +6164,7 @@ export interface paths {
         /**
          * Move an appointment along the queue
          * @description BOOKED -> CHECKED_IN (arrived), NO_SHOW (after its time), CANCELLED;
-         *     CHECKED_IN -> IN_CONSULTATION, CANCELLED; IN_CONSULTATION -> COMPLETED.
+         *     CHECKED_IN -> IN_CONSULTATION, BOOKED (undo check-in), CANCELLED; IN_CONSULTATION -> COMPLETED.
          *     Starting and completing a consultation need appointments.consult; the rest appointments.book.
          *     A cancel needs a reason. 422 INVALID_STATUS_CHANGE, TOO_EARLY_FOR_NO_SHOW (before the slot time plus OPD_NO_SHOW_GRACE_MINUTES and any announced delay), SESSION_ENDED (check-in after the doctor ended OPD).
          */
@@ -6111,7 +6184,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        status: "CHECKED_IN" | "IN_CONSULTATION" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+                        status: "BOOKED" | "CHECKED_IN" | "IN_CONSULTATION" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                         reason?: string | null;
                     } & components["schemas"]["Versioned"];
                 };
@@ -34627,6 +34700,15 @@ export interface components {
                 /** @example 15 */
                 sessionIdleMinutes?: number;
             };
+            preferences?: components["schemas"]["Preferences"];
+        };
+        Preferences: {
+            /** @example /opd */
+            startPage: string | null;
+            /** @enum {string} */
+            textSize: "small" | "normal" | "large";
+            /** @enum {string} */
+            language: "en" | "hi";
         };
         Role: {
             /** Format: uuid */

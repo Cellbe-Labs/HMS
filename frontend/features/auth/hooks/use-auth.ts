@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { authApi } from "../api/auth-api";
-import type { UsersQuery } from "../types";
+import type { MeResponse, UsersQuery } from "../types";
 import type { CreateUserValues, UpdateUserValues } from "../schemas/auth-schemas";
 
 export const authKeys = {
@@ -19,6 +19,15 @@ export const authKeys = {
 
 export function useMe() {
   return useQuery({ queryKey: authKeys.me, queryFn: authApi.me, staleTime: 5 * 60_000, refetchOnWindowFocus: false, retry: false });
+}
+
+// Saves the person's own settings and shows them at once: they ride along in the cached /auth/me.
+export function useSavePreferences() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authApi.savePreferences,
+    onSuccess: (preferences) => queryClient.setQueryData<MeResponse>(authKeys.me, (me) => (me ? { ...me, preferences } : me)),
+  });
 }
 
 export function useLogin() {

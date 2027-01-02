@@ -1,11 +1,12 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
-import type { MeResponse, PermissionInfo, Role, Session, User, UsersQuery, UserSummary, WithTemporaryPassword } from "../types";
+import type { MeResponse, Preferences, PermissionInfo, Role, Session, User, UsersQuery, UserSummary, WithTemporaryPassword } from "../types";
 import type { ChangePasswordValues, CreateUserValues, LoginValues, UpdateUserValues } from "../schemas/auth-schemas";
 
 export const authApi = {
   login: (body: LoginValues) => apiRequest<{ data: unknown }>("/auth/login", { method: "POST", body }),
   logout: () => apiRequest<void>("/auth/logout", { method: "POST" }),
   me: () => apiRequest<{ data: MeResponse }>("/auth/me").then((res) => res.data),
+  savePreferences: (body: Preferences) => apiRequest<{ data: Preferences }>("/auth/me/preferences", { method: "PUT", body }).then((res) => res.data),
   changePassword: (body: Omit<ChangePasswordValues, "confirmPassword">) =>
     apiRequest<void>("/auth/change-password", { method: "POST", body }),
 

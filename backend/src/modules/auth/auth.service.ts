@@ -1,3 +1,4 @@
+import { preferencesBody, type Preferences } from './preferences.schemas.ts';
 import { randomUUID } from 'node:crypto';
 import { auditService } from '../../audit/index.ts';
 import { env } from '../../config/env.ts';
@@ -76,6 +77,13 @@ export interface MeResponse {
   user: MeUser;
   permissions: string[];
   hospital: { name: string; timezone: string; currency: string; sessionIdleMinutes: number };
+  preferences: Preferences;
+}
+
+// Missing or damaged stored values fall back to the defaults.
+function parsePreferences(stored: unknown): Preferences {
+  const parsed = preferencesBody.safeParse(stored);
+  return parsed.success ? parsed.data : preferencesBody.parse({});
 }
 
 export const authService = {
@@ -210,16 +218,28 @@ export const authService = {
 
   // The logged-in user, their permissions and the hospital rules the web app needs.
   async me(ctx: AuthedContext): Promise<MeResponse> {
-    const [user, hospital] = await Promise.all([
+    const [found, hospital] = await Promise.all([
       repo.findMe(ctx.user.hospitalId, ctx.user.id),
       settingsService.getHospitalSummary(ctx.user.hospitalId),
     ]);
-    if (!user) throw sessionExpired();
+    if (!found) throw sessionExpired();
+    const { preferences, ...user } = found;
     return {
       user,
+      preferences: parsePreferences(preferences),
       permissions: [...ctx.user.permissions].sort(),
       hospital: { name: hospital.name, timezone: hospital.timezone, currency: hospital.currency, sessionIdleMinutes: hospital.sessionIdleMinutes },
     };
+  },
+
+  async getPreferences(ctx: AuthedContext): Promise<Preferences> {
+    return parsePreferences(await repo.getPreferences(ctx.user.id));
+  },
+
+  async setPreferences(ctx: AuthedContext, input: Preferences): Promise<Preferences> {
+    // Not audited: a display setting, no patient or hospital data.
+    await repo.setPreferences(ctx.user.id, input);
+    return input;
   },
 
   async changePassword(ctx: AuthedContext, input: ChangePasswordInput, refreshToken: string | undefined) {

@@ -19,6 +19,8 @@ r.post('/auth/login', 'public', loginLimiter, c.login);
 r.post('/auth/refresh', 'public', sessionLimiter, c.refresh);
 r.post('/auth/logout', 'public', sessionLimiter, c.logout);
 r.get('/auth/me', 'session', c.me);
+r.get('/auth/me/preferences', 'authenticated', c.getPreferences);
+r.put('/auth/me/preferences', 'authenticated', c.setPreferences);
 r.post('/auth/change-password', 'session', c.changePassword);
 r.get('/auth/sessions', 'authenticated', c.mySessions);
 r.post('/auth/sessions/end-others', 'authenticated', c.endMyOtherSessions);

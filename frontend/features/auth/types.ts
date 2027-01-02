@@ -61,6 +61,17 @@ export interface MeResponse {
     currency: string;
     sessionIdleMinutes: number;
   };
+  preferences: Preferences;
+}
+
+export type TextSize = "small" | "normal" | "large";
+export type Language = "en" | "hi";
+
+// A person's own settings (GET/PUT /auth/me/preferences). startPage is a path, or null for Home.
+export interface Preferences {
+  startPage: string | null;
+  textSize: TextSize;
+  language: Language;
 }
 
 export interface Role {
