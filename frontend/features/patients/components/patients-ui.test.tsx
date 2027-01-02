@@ -87,3 +87,18 @@ describe("Register patient optional sections", () => {
     expect(screen.queryByRole("button", { name: /^Personal/ })).not.toBeInTheDocument();
   });
 });
+
+describe("Register patient duplicate phone", () => {
+  it("warns as soon as a 10-digit number that is already registered is typed", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(patientsApi, "search").mockResolvedValue({
+      data: [{ id: "p9", mrn: "MRN-9", fullName: "Asha Rao", gender: "FEMALE", dateOfBirth: "1990-01-01", dobIsEstimated: false, phone: "9876543210", city: null, category: "GENERAL", createdAt: "" }],
+      meta: { page: 1, pageSize: 5, total: 1 },
+    } as never);
+    const { RegisterPatientPage } = await import("./register-patient-page");
+    renderWithApp(<RegisterPatientPage />, { permissions: ["patients.create"] });
+    await user.type(screen.getByLabelText(/Mobile number/), "9876543210");
+    expect(await screen.findByText("A patient with this number already exists", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Asha Rao" })).toHaveAttribute("href", "/patients/p9");
+  });
+});

@@ -16,7 +16,7 @@ vi.mock("@/features/staff", () => ({
   }),
 }));
 
-const permissions = ["appointments.book", "patients.read", "staff.read"];
+const permissions = ["appointments.book", "appointments.read", "patients.read", "staff.read", "billing.bills.create"];
 
 function setup(doctors = [doctorDay(), doctorDay({ id: "doc-2", fullName: "Dr Arjun Nair", department: { id: "dept-2", name: "Orthopaedics" }, onLeave: true })]) {
   vi.spyOn(appointmentsApi, "listDoctors").mockResolvedValue(doctors);
@@ -70,7 +70,8 @@ describe("BookAppointmentPage", () => {
         expect.any(String),
       ),
     );
-    expect(push).toHaveBeenCalledWith("/appointments?date=2026-11-02");
+    expect(await screen.findByRole("link", { name: "Collect ₹300.00" })).toHaveAttribute("href", "/billing/new?patientId=patient-1");
+    expect(screen.getByRole("link", { name: "Print slip" })).toHaveAttribute("href", "/appointments/appt-1/slip");
   });
 
   it("marks doctors on leave with a reason, and keeps booked or past slots from being chosen", async () => {
