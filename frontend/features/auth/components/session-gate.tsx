@@ -1,5 +1,6 @@
 "use client";
 
+import { applyTextSize } from "@/shared/lib/text-size";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { Alert } from "@/shared/components/alert";
@@ -34,6 +35,11 @@ export function SessionGate({ children, kiosk = false }: { children: ReactNode; 
     if (expired) logout.mutate(undefined, { onSettled: () => router.replace(`/login?reason=${reason}`) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expired]);
+
+  const textSize = me.data?.preferences.textSize;
+  useEffect(() => {
+    if (textSize) applyTextSize(textSize);
+  }, [textSize]);
 
   useEffect(() => {
     if (mustChangePassword) router.replace("/change-password");

@@ -166,6 +166,42 @@ paths:
                   data: { $ref: '#/components/schemas/MeResponse' }
         '401': { $ref: '#/components/responses/Error' }
 
+  /auth/me/preferences:
+    get:
+      tags: [ Auth ]
+      summary: Your own settings
+      description: Start page, text size and language. Defaults are returned for anything not saved.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Preferences' }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [ Auth ]
+      summary: Save your own settings
+      description: Replaces all three settings. The start page is a sidebar path, or null for Home; the web app opens it after login only if the user can open it. Language is stored only; screens are not translated yet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Preferences' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Preferences' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
   /auth/change-password:
     post:
       tags: [ Auth ]
@@ -17902,6 +17938,15 @@ components:
             timezone: { type: string, example: Asia/Kolkata }
             currency: { type: string, example: INR }
             sessionIdleMinutes: { type: integer, example: 15 }
+        preferences: { $ref: '#/components/schemas/Preferences' }
+
+    Preferences:
+      type: object
+      required: [ startPage, textSize, language ]
+      properties:
+        startPage: { type: [ string, 'null' ], example: /opd }
+        textSize: { type: string, enum: [ small, normal, large ] }
+        language: { type: string, enum: [ en, hi ] }
 
     Role:
       type: object

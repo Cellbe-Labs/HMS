@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CircleUser, Fingerprint, KeyRound, LogOut, Moon, Sun, TriangleAlert } from "lucide-react";
+import { BookOpen, CircleUser, Fingerprint, KeyRound, LogOut, Moon, SlidersHorizontal, Sun, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -79,6 +79,9 @@ export function UserMenu() {
               <TriangleAlert size={18} aria-hidden /> Report incident
             </Link>
           )}
+          <Link href="/account/preferences" role="menuitem" className={itemClass} onClick={() => setOpen(false)}>
+            <SlidersHorizontal size={18} aria-hidden /> My preferences
+          </Link>
           <Link href="/guide" role="menuitem" className={itemClass} onClick={() => setOpen(false)}>
             <BookOpen size={18} aria-hidden /> System guide
           </Link>

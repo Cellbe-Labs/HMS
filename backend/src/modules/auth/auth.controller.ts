@@ -17,6 +17,7 @@ import {
   userSessionParams,
   updateUserBody,
 } from './auth.schemas.ts';
+import { preferencesBody } from './preferences.schemas.ts';
 import { authService } from './auth.service.ts';
 import { clearAuthCookies, REFRESH_COOKIE, setAuthCookies } from './cookies.ts';
 import { rolesService } from './roles.service.ts';
@@ -54,6 +55,14 @@ export const authController = {
 
   me: validate({}, async (req, res) => {
     res.json({ data: await authService.me(authed(req.ctx)) });
+  }),
+
+  getPreferences: validate({}, async (req, res) => {
+    res.json({ data: await authService.getPreferences(authed(req.ctx)) });
+  }),
+
+  setPreferences: validate({ body: preferencesBody }, async (req, res) => {
+    res.json({ data: await authService.setPreferences(authed(req.ctx), req.valid.body) });
   }),
 
   changePassword: validate({ body: changePasswordBody }, async (req, res) => {
