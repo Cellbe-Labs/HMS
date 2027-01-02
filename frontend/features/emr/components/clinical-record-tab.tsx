@@ -1,6 +1,7 @@
 "use client";
 
 import { BedDouble, ChevronDown, ChevronRight, Stethoscope } from "lucide-react";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Alert } from "@/shared/components/alert";
 import { SkeletonList } from "@/shared/components/skeleton";
@@ -20,6 +21,8 @@ export interface ClinicalEpisode {
   // Doctor, ward, diagnosis: one line under the title.
   summary: string;
   status: { label: string; tone: Tone };
+  // The visit or stay page: clicking the card opens it.
+  href: string;
   // Everything recorded in it, loaded only once the card is opened.
   detail: ReactNode;
 }
@@ -35,25 +38,31 @@ function Episode({ episode, open, onToggle, timezone }: { episode: ClinicalEpiso
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <li className="rounded-md border border-border bg-surface">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="flex w-full items-start gap-3 rounded-md px-4 py-3 text-left hover:bg-surface-sunken"
-      >
-        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-pill bg-primary-soft text-primary">
-          <Icon size={18} aria-hidden />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold">{episode.kind === "ADMISSION" ? "Admission" : "Visit"}</span>
-            <span className="font-mono text-label text-ink-muted">{episode.title}</span>
-            <StatusPill tone={episode.status.tone}>{episode.status.label}</StatusPill>
+      <div className="flex items-start gap-1 rounded-md hover:bg-surface-sunken">
+        <Link href={episode.href} className="flex min-w-0 flex-1 items-start gap-3 rounded-md px-4 py-3 text-left">
+          <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-pill bg-primary-soft text-primary">
+            <Icon size={18} aria-hidden />
           </span>
-          <span className="text-label text-ink-muted">{formatDate(episode.at, timezone)} · {episode.summary}</span>
-        </span>
-        <Chevron size={18} aria-hidden className="mt-1 shrink-0 text-ink-muted" />
-      </button>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">{episode.kind === "ADMISSION" ? "Admission" : "Visit"}</span>
+              <span className="font-mono text-label text-ink-muted">{episode.title}</span>
+              <StatusPill tone={episode.status.tone}>{episode.status.label}</StatusPill>
+            </span>
+            <span className="text-label text-ink-muted">{formatDate(episode.at, timezone)} · {episode.summary}</span>
+          </span>
+        </Link>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-label={open ? "Hide the details" : "Show the details"}
+          title={open ? "Hide the details" : "Show the details"}
+          className="mt-2 mr-2 grid size-8 shrink-0 place-items-center rounded-sm text-ink-muted hover:bg-surface hover:text-ink"
+        >
+          <Chevron size={18} aria-hidden />
+        </button>
+      </div>
       {open && <div className="border-t border-border px-4 py-4">{episode.detail}</div>}
     </li>
   );

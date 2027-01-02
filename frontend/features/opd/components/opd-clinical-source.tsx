@@ -103,6 +103,7 @@ export function OpdClinicalSource({ patientId, onEpisodes }: ClinicalEpisodeSour
               title: v.visitNumber,
               summary: `${v.doctor.name ?? "Doctor not set"} · ${VISIT_TYPE_LABELS[v.visitType]}${v.orderCount > 0 ? ` · ${v.orderCount} ordered` : ""}`,
               status: OPD_STATUS[v.status],
+              href: `/opd/visits/${v.id}`,
               detail: <VisitDetail id={v.id} />,
             }),
           )

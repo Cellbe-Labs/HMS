@@ -102,6 +102,7 @@ function Stays({ patientId, onEpisodes, canClinical }: ClinicalEpisodeSourceProp
               title: a.admissionNumber,
               summary: `${a.admittingDoctorName} · ${a.wardName}, bed ${a.bedCode} · ${a.reason}`,
               status: a.status === "ADMITTED" ? { label: "Admitted now", tone: "info" } : { label: "Discharged", tone: "success" },
+              href: `/ipd/${a.id}`,
               detail: <StayDetail id={a.id} canClinical={canClinical} />,
             }),
           ),
