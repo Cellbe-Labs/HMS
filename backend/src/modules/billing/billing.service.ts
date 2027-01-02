@@ -362,6 +362,48 @@ export const billingService = {
     return toPage(rows.map((r) => ({ ...toSummary(r, patients), stayEstimate: stays?.get(r.id) ?? null })), total, query);
   },
 
+  // The desk's first screen: who still has to pay, and on which bills.
+  async toCollect(ctx: AuthedContext, query: { page: number; pageSize: number; search?: string }) {
+    const matches = query.search ? await patientsService.search(ctx, { search: query.search, page: 1, pageSize: 50, sort: undefined }) : null;
+    const { rows, total, dueMinor } = await repo.toCollectPatients(ctx.user.branchId, {
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+      search: query.search,
+      patientIds: matches ? matches.data.map((p) => p.id) : [],
+    });
+    const bills = await repo.openBills(ctx.user.branchId, rows.flatMap((r) => r.billIds));
+    const isRunning = (b: { source: string; status: string }) => b.source === 'IPD' && b.status === 'DRAFT';
+    const running = bills.filter(isRunning).map((b) => b.id);
+    const [patients, stays] = await Promise.all([
+      patientsService.briefs(ctx, rows.map((r) => r.patientId)),
+      running.length ? ipdService.runningStayTotals(ctx, running) : null,
+    ]);
+    const byId = new Map(bills.map((b) => [b.id, b]));
+    const data = rows.map((r) => ({
+      patient: patientRef(r.patientId, patients),
+      dueMinor: r.dueMinor,
+      bills: r.billIds.flatMap((id) => {
+        const b = byId.get(id);
+        if (!b) return [];
+        const stay = isRunning(b);
+        return [
+          {
+            id: b.id,
+            billNumber: b.billNumber,
+            status: b.status,
+            source: b.source,
+            running: stay,
+            // A running stay: what is due so far after the deposit. Otherwise what the patient owes.
+            dueMinor: stay ? (stays?.get(b.id)?.dueMinor ?? 0) : b.totalMinor - b.payerShareMinor - b.creditedMinor - b.paidMinor,
+            categories: [...new Set(b.items.map((i) => i.category))],
+            createdAt: b.createdAt,
+          },
+        ];
+      }),
+    }));
+    return { ...toPage(data, total, query), summary: { dueMinor } };
+  },
+
   async getBill(ctx: AuthedContext, id: string) {
     const bill = await billOrThrow(ctx, id);
     const [detail, stay] = await Promise.all([this.billDetail(ctx, bill), ipdService.stayForBill(ctx, id)]);

@@ -9,6 +9,7 @@ import {
   finaliseBillBody,
   idParams,
   listBillsQuery,
+  toCollectQuery,
   listPaymentsQuery,
   patientParams,
   patientServicesQuery,
@@ -22,6 +23,10 @@ import { billingService } from './billing.service.ts';
 export const billingController = {
   listBills: validate({ query: listBillsQuery }, async (req, res) => {
     res.json(await billingService.listBills(authed(req.ctx), req.valid.query));
+  }),
+
+  toCollect: validate({ query: toCollectQuery }, async (req, res) => {
+    res.json(await billingService.toCollect(authed(req.ctx), req.valid.query));
   }),
 
   getBill: validate({ params: idParams }, async (req, res) => {

@@ -54,6 +54,11 @@ function useBillMutation<V>(send: (vars: V, idempotencyKey: string) => Promise<B
   });
 }
 
+// Under billingKeys.bills, so taking money or changing a bill reads it again.
+export function useToCollect(query: { page: number; pageSize: number; search?: string }) {
+  return useQuery({ queryKey: [...billingKeys.bills, "to-collect", query], queryFn: () => billingApi.toCollect(query), placeholderData: keepPreviousData });
+}
+
 // ---- Bills ----
 
 export function useBills(query: BillsQuery, enabled = true) {

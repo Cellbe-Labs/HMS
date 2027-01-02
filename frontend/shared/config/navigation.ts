@@ -285,8 +285,7 @@ export const NAVIGATION: NavGroup[] = [
     // Insurance (pre-auths, claims, TPAs) sits with billing: the same desk settles both.
     label: "Billing",
     items: [
-      { href: "/billing", label: "Bills", icon: Receipt, description: "Patient bills, what is paid and what is due", permission: "billing.read" },
-      { href: "/billing/payments", label: "Receipts", icon: Wallet, description: "Payments, deposits, refunds and the day's collection", permission: "billing.read" },
+      { href: "/billing", label: "Billing", icon: Receipt, description: "Who has to pay, every bill and the money received", permission: "billing.read" },
       { href: "/insurance/preauths", label: "Pre-auths", icon: FileCheck2, description: "TPA pre-authorisations for admissions, queries and enhancements", permission: "insurance.read", section: "Insurance" },
       { href: "/insurance/claims", label: "Claims", icon: FileText, description: "Claims on final bills, their age and settlement", permission: "insurance.read", section: "Insurance" },
       { href: "/insurance/policies", label: "Patient policies", icon: ShieldPlus, description: "A patient's insurance policies", permission: "insurance.read", section: "Insurance" },
