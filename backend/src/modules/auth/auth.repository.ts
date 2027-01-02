@@ -349,6 +349,8 @@ export const authRepository = {
     const current = await prisma.refreshToken.findMany({
       where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: 'desc' },
+      // Two tabs refreshing at once can leave a family with two live tokens; it is still one device.
+      distinct: ['familyId'],
     });
     if (current.length === 0) return [];
     const starts = await prisma.refreshToken.groupBy({
