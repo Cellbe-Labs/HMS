@@ -249,3 +249,19 @@ export const cancelPaymentLinkBody = z.object({ version });
 export type CreatePaymentLinkInput = z.infer<typeof createPaymentLinkBody>;
 export type MarkPaymentLinkPaidInput = z.infer<typeof markPaymentLinkPaidBody>;
 export type CancelPaymentLinkInput = z.infer<typeof cancelPaymentLinkBody>;
+
+// ---- Shift sign-off ----------------------------------------------------------------------------
+
+export const createShiftHandoverBody = z
+  .object({
+    from: z.coerce.date(),
+    to: z.coerce.date(),
+    openingCashMinor: money.min(0),
+    countedCashMinor: money.min(0),
+    signedOffBy: z.string().trim().min(1, 'Enter who signs off').max(120),
+    notes: optionalText(500),
+  })
+  .refine((b) => b.to > b.from, { message: 'The end must be after the start', path: ['to'] });
+export const listShiftHandoversQuery = paginationQuery.pick({ page: true, pageSize: true });
+export type CreateShiftHandoverInput = z.infer<typeof createShiftHandoverBody>;
+export type ListShiftHandoversQuery = z.infer<typeof listShiftHandoversQuery>;

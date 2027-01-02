@@ -441,6 +441,23 @@ export const admissionsService = {
     return repo.dischargedWithBill(ctx.user.branchId, range, take);
   },
 
+  // The stay behind a bill, for the bill print and detail: doctor, department and dates. Null when the bill is not a stay bill.
+  async stayForBill(ctx: AuthedContext, billId: string) {
+    const a = await repo.findByBill(ctx.user.branchId, billId);
+    if (!a) return null;
+    const [doctors, departments] = await Promise.all([
+      namesOfDoctors(ctx, [a.admittingDoctorId]),
+      a.departmentId ? settingsService.departmentNames(ctx, [a.departmentId]) : Promise.resolve(new Map<string, string>()),
+    ]);
+    return {
+      admissionNumber: a.admissionNumber,
+      doctorName: doctors.get(a.admittingDoctorId) ?? null,
+      departmentName: a.departmentId ? (departments.get(a.departmentId) ?? null) : null,
+      admittedAt: a.admittedAt,
+      dischargedAt: a.dischargedAt,
+    };
+  },
+
   async billLinks(ctx: AuthedContext, billIds: string[]) {
     return billIds.length > 0 ? repo.billLinks(ctx.user.branchId, billIds) : [];
   },

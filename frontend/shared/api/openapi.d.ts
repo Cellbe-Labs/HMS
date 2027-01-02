@@ -5651,6 +5651,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/shift-handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Past shift sign-offs
+         * @description Permission: billing.payments.record (own sign-offs) or accounts.post (everyone's). Newest first.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data: components["schemas"]["ShiftHandover"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Sign off a shift
+         * @description Permission: billing.payments.record. Saves the caller's own shift: the server recomputes the totals per mode from the payments, takes the cash net as expected, and stores opening cash, counted cash and the difference (counted minus opening minus cash net). Audited. Idempotent with Idempotency-Key.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        from: string;
+                        /** Format: date-time */
+                        to: string;
+                        openingCashMinor: number;
+                        countedCashMinor: number;
+                        signedOffBy: string;
+                        notes?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["ShiftHandover"];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/tariffs": {
         parameters: {
             query?: never;
@@ -35762,6 +35847,11 @@ export interface components {
             /** Format: date */
             joinedOn?: string | null;
             /**
+             * @description Used to show only the leave types that fit (maternity, paternity)
+             * @enum {string|null}
+             */
+            sex?: "FEMALE" | "MALE" | "OTHER" | null;
+            /**
              * @description ABDM Healthcare Professional Registry ID. Dashes and spaces are removed.
              * @example 71123456789012
              */
@@ -35778,6 +35868,8 @@ export interface components {
             } | null;
             /** @description Goes up by one on every save. Send it back when editing. */
             version?: number;
+            /** @enum {string|null} */
+            sex?: "FEMALE" | "MALE" | "OTHER" | null;
             /**
              * @description ABDM Healthcare Professional Registry ID. Dashes and spaces are removed.
              * @example 71123456789012
@@ -36582,6 +36674,16 @@ export interface components {
             version?: number;
         };
         BillDetail: components["schemas"]["BillSummary"] & {
+            /** @description For a bill of an inpatient stay (the IPD source): the treating doctor, department and admission and discharge dates. Read from the IPD module; null or left out for other bills. */
+            stay?: {
+                admissionNumber: string;
+                doctorName: string | null;
+                departmentName: string | null;
+                /** Format: date-time */
+                admittedAt: string;
+                /** Format: date-time */
+                dischargedAt: string | null;
+            } | null;
             /** @description For the printed bill. */
             patientDetails?: {
                 gender: string | null;
@@ -36758,6 +36860,35 @@ export interface components {
             /** @description Money out, all modes except ADVANCE */
             refundedMinor?: number;
             netMinor?: number;
+        };
+        ShiftHandover: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            userName: string | null;
+            /** Format: date-time */
+            shiftStart: string;
+            /** Format: date-time */
+            shiftEnd: string;
+            byMode: {
+                mode?: components["schemas"]["PaymentMode"];
+                receivedMinor?: number;
+                refundedMinor?: number;
+                netMinor?: number;
+                count?: number;
+            }[];
+            netMinor: number;
+            openingCashMinor: number;
+            /** @description Opening cash plus the net cash of the shift */
+            expectedCashMinor: number;
+            countedCashMinor: number;
+            /** @description Counted minus expected; negative is short */
+            differenceMinor: number;
+            signedOffBy: string;
+            notes: string | null;
+            /** Format: date-time */
+            createdAt: string;
         };
         ShiftCash: {
             /** Format: uuid */
@@ -43997,6 +44128,12 @@ export interface components {
             yearlyQuota: number;
             /** @description Unpaid leave reduces the month's salary */
             isPaid: boolean;
+            /**
+             * @description Who may use it: ANY, or only staff recorded as FEMALE (maternity) or MALE (paternity). Applying with a type that does not fit the staff member is refused.
+             * @default ANY
+             * @enum {string}
+             */
+            eligibleSex: "ANY" | "FEMALE" | "MALE";
         };
         HrLeaveType: {
             /** Format: uuid */
@@ -44005,6 +44142,8 @@ export interface components {
             name: string;
             yearlyQuota: number;
             isPaid: boolean;
+            /** @enum {string} */
+            eligibleSex: "ANY" | "FEMALE" | "MALE";
             isActive: boolean;
             version: number;
         };

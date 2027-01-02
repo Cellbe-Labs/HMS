@@ -18,6 +18,7 @@ export const staffSchema = z.object({
   specialty: z.string().trim().max(80),
   qualifications: z.string().trim().max(200),
   registrationNumber: z.string().trim().max(40),
+  sex: z.enum(["", "FEMALE", "MALE", "OTHER"]),
   hprId: z.string().trim().refine((v) => !v || /^\d{14}$/.test(v.replace(/[\s-]/g, "")), "An HPR ID is 14 digits, like 71-1234-5678-9012"),
   phone: z.string().refine((v) => !v.trim() || isPhone(v), "Enter a 10-digit mobile number, or a landline with its STD code"),
   email: z.string().trim().max(160, "Keep the email under 160 characters").refine((v) => !v || z.email().safeParse(v).success, "Enter a valid email address"),
@@ -36,6 +37,7 @@ export interface StaffValues {
   specialty: string | null;
   qualifications: string | null;
   registrationNumber: string | null;
+  sex: "FEMALE" | "MALE" | "OTHER" | null;
   hprId: string | null;
   phone: string | null;
   email: string | null;
@@ -52,6 +54,7 @@ export const emptyStaff: StaffForm = {
   specialty: "",
   qualifications: "",
   registrationNumber: "",
+  sex: "",
   hprId: "",
   phone: "",
   email: "",
@@ -69,6 +72,7 @@ export function staffToForm(s: StaffProfile): StaffForm {
     specialty: s.specialty ?? "",
     qualifications: s.qualifications ?? "",
     registrationNumber: s.registrationNumber ?? "",
+    sex: s.sex ?? "",
     hprId: s.hprId ?? "",
     phone: s.phone ?? "",
     email: s.email ?? "",
@@ -88,6 +92,7 @@ export function formToStaffBody(v: StaffForm): StaffValues {
     specialty: orNull(v.specialty),
     qualifications: orNull(v.qualifications),
     registrationNumber: orNull(v.registrationNumber),
+    sex: v.sex === "" ? null : v.sex,
     hprId: orNull(v.hprId.replace(/[\s-]/g, "")),
     phone: orNull(v.phone),
     email: orNull(v.email),

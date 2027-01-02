@@ -176,7 +176,7 @@ function AddLeaveTypeDialog({ onClose }: { onClose: () => void }) {
     handleSubmit,
     setError,
     formState: { errors },
-  } = useForm<LeaveTypeFormInput, unknown, LeaveTypeFormValues>({ resolver: zodResolver(leaveTypeSchema), defaultValues: { code: "", name: "", yearlyQuota: "", isPaid: true } });
+  } = useForm<LeaveTypeFormInput, unknown, LeaveTypeFormValues>({ resolver: zodResolver(leaveTypeSchema), defaultValues: { code: "", name: "", yearlyQuota: "", isPaid: true, eligibleSex: "ANY" } });
   const submit = handleSubmit((values) =>
     create.mutate(leaveTypeToBody(values), {
       onSuccess: (t) => {
@@ -218,6 +218,13 @@ function AddLeaveTypeDialog({ onClose }: { onClose: () => void }) {
         </div>
         <Field label="Days a year" htmlFor="lt-quota" required error={errors.yearlyQuota?.message}>
           <Input id="lt-quota" inputMode="numeric" className="font-mono" invalid={!!errors.yearlyQuota} {...register("yearlyQuota")} />
+        </Field>
+        <Field label="Who can use it" htmlFor="lt-sex">
+          <Select id="lt-sex" {...register("eligibleSex")}>
+            <option value="ANY">Everyone</option>
+            <option value="FEMALE">Women only (maternity)</option>
+            <option value="MALE">Men only (paternity)</option>
+          </Select>
         </Field>
         <Checkbox id="lt-paid" label="Paid leave" description="Unpaid leave reduces the month's salary." {...register("isPaid")} />
       </form>

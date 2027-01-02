@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { patientsApi } from "@/features/patients";
@@ -70,7 +70,10 @@ describe("BookAppointmentPage", () => {
         expect.any(String),
       ),
     );
-    expect(await screen.findByRole("link", { name: "Collect ₹300.00" })).toHaveAttribute("href", "/billing/new?patientId=patient-1");
+    const collect = vi.spyOn(appointmentsApi, "collectFee").mockResolvedValue({ billId: "bill-9" } as never);
+    await userEvent.click(await screen.findByRole("button", { name: "Collect ₹300.00" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/billing/bill-9"));
+    expect(collect).toHaveBeenCalledWith("appt-1", expect.any(String));
     expect(screen.getByRole("link", { name: "Print slip" })).toHaveAttribute("href", "/appointments/appt-1/slip");
   });
 

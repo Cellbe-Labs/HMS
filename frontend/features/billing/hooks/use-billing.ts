@@ -5,7 +5,7 @@ import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { CACHE } from "@/shared/lib/query-policy";
 import { billingApi, type CorporateBody, type PackageBody, type TariffBody } from "../api/billing-api";
 import type { BillBody, PaymentBody } from "../schemas/billing-schemas";
-import type { BillDetail, BillsQuery, PaymentLinkMode, PaymentsQuery, TariffRate } from "../types";
+import type { BillDetail, BillsQuery, PaymentLinkMode, PaymentsQuery, ShiftHandoverBody, TariffRate } from "../types";
 
 export const billingKeys = {
   all: ["billing"] as const,
@@ -283,4 +283,21 @@ export function useCancelPaymentLink(billId: string) {
 
 export function useMarkPaymentLinkPaid(billId: string) {
   return usePaymentLinkMutation(billId, ({ id, ...body }: { id: string; mode: PaymentLinkMode; reference: string | null; version: number }, key) => billingApi.markPaymentLinkPaid(id, body, key));
+}
+
+// Past shift sign-offs, newest first.
+export function useShiftHandovers(query: { page: number; pageSize: number }) {
+  return useQuery({ queryKey: ["billing", "shift-handovers", query] as const, queryFn: () => billingApi.listShiftHandovers(query), placeholderData: keepPreviousData });
+}
+
+export function useSignOffShift() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (body: ShiftHandoverBody) => billingApi.signOffShift(body, idem.keyFor(body)),
+    onSuccess: () => {
+      idem.reset();
+      queryClient.invalidateQueries({ queryKey: ["billing", "shift-handovers"] });
+    },
+  });
 }

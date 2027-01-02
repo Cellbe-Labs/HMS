@@ -17,6 +17,7 @@ const base: StaffProfile = {
   specialty: "Cardiology",
   qualifications: "MBBS, MD",
   registrationNumber: "MMC-12345",
+  sex: null,
   hprId: "71123456789012",
   phone: null,
   email: null,

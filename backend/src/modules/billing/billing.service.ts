@@ -6,10 +6,11 @@ import { assertVersion } from '../../common/optimistic-lock.ts';
 import { publish } from '../../common/events.ts';
 import { dayRangeIn } from '../../common/time-zone.ts';
 import { prisma, type Db } from '../../database/client.ts';
-import type { BillingBill, BillingBillItem, BillingPayment } from '../../database/generated/client.ts';
+import type { BillingBill, BillingBillItem, BillingPayment, BillingShiftHandover } from '../../database/generated/client.ts';
 import { usersService } from '../auth/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
+import { ipdService } from '../ipd/index.ts';
 import { billingRepository as repo, type DateRange } from './billing.repository.ts';
 import { resolveTariff, type ResolvedTariff } from './tariffs.service.ts';
 import { applyPackageCoverage, packageIncludesOf, remainingIncludes } from './package-coverage.ts';
@@ -21,6 +22,8 @@ import type {
   CancelBillInput,
   CreateBillInput,
   CreatePaymentInput,
+  CreateShiftHandoverInput,
+  ListShiftHandoversQuery,
   ListBillsQuery,
   ListPaymentsQuery,
   PatientServicesQuery,
@@ -30,6 +33,25 @@ import type {
 const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 // Every row carries its tenant (hospital) and site (branch): see decision 0014.
 const scope = (ctx: AuthedContext) => ({ hospitalId: ctx.user.hospitalId, branchId: ctx.user.branchId });
+
+function toHandover(r: BillingShiftHandover, names: Map<string, string | null>) {
+  return {
+    id: r.id,
+    userId: r.userId,
+    userName: names.get(r.userId) ?? null,
+    shiftStart: r.shiftStart,
+    shiftEnd: r.shiftEnd,
+    byMode: r.totalsByMode,
+    netMinor: r.netMinor,
+    openingCashMinor: r.openingCashMinor,
+    expectedCashMinor: r.expectedCashMinor,
+    countedCashMinor: r.countedCashMinor,
+    differenceMinor: r.differenceMinor,
+    signedOffBy: r.signedOffBy,
+    notes: r.notes,
+    createdAt: r.createdAt,
+  };
+}
 
 const rupees = (minor: number) => `₹${(minor / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -337,7 +359,7 @@ export const billingService = {
 
   async getBill(ctx: AuthedContext, id: string) {
     const bill = await billOrThrow(ctx, id);
-    const detail = await this.billDetail(ctx, bill);
+    const [detail, stay] = await Promise.all([this.billDetail(ctx, bill), ipdService.stayForBill(ctx, id)]);
     await auditService.record(ctx, {
       action: 'read',
       entity: 'bill',
@@ -345,7 +367,7 @@ export const billingService = {
       patientId: bill.patientId,
       summary: `Viewed ${bill.billNumber ?? 'draft bill'} of ${detail.patient.fullName} (${detail.patient.mrn})`,
     });
-    return detail;
+    return { ...detail, stay };
   },
 
   async billDetail(ctx: AuthedContext, bill: NonNullable<Awaited<ReturnType<typeof repo.findBill>>>, db: Db = prisma) {
@@ -1081,6 +1103,47 @@ export const billingService = {
     const receivedMinor = byMode.reduce((sum, m) => sum + m.receivedMinor, 0);
     const refundedMinor = byMode.reduce((sum, m) => sum + m.refundedMinor, 0);
     return { userId, from: input.from, to: input.to, byMode, receivedMinor, refundedMinor, netMinor: receivedMinor - refundedMinor };
+  },
+
+  // Saves a cashier's own shift sign-off. Totals come from the payments, not from the browser.
+  async createShiftHandover(ctx: AuthedContext, input: CreateShiftHandoverInput) {
+    const shift = await this.shiftCash(ctx, { from: input.from, to: input.to });
+    const cashNet = shift.byMode.find((m) => m.mode === 'CASH')?.netMinor ?? 0;
+    const expectedCashMinor = input.openingCashMinor + cashNet;
+    return prisma.$transaction(async (tx) => {
+      const row = await repo.createShiftHandover(
+        {
+          ...scope(ctx),
+          ...stamp(ctx),
+          userId: ctx.user.id,
+          shiftStart: input.from,
+          shiftEnd: input.to,
+          totalsByMode: shift.byMode,
+          netMinor: shift.netMinor,
+          openingCashMinor: input.openingCashMinor,
+          expectedCashMinor,
+          countedCashMinor: input.countedCashMinor,
+          differenceMinor: input.countedCashMinor - expectedCashMinor,
+          signedOffBy: input.signedOffBy,
+          notes: input.notes,
+        },
+        tx,
+      );
+      await auditService.record(
+        ctx,
+        { action: 'create', entity: 'billing_shift_handover', entityId: row.id, summary: `Signed off a shift: counted ${row.countedCashMinor} against ${row.expectedCashMinor} paise expected` },
+        tx,
+      );
+      return toHandover(row, new Map([[ctx.user.id, ctx.user.name]]));
+    });
+  },
+
+  // Past sign-offs, newest first: your own, or everyone's with accounts.post.
+  async listShiftHandovers(ctx: AuthedContext, query: ListShiftHandoversQuery) {
+    const all = ctx.user.permissions.has('accounts.post');
+    const { rows, total } = await repo.listShiftHandovers(ctx.user.branchId, query, all ? undefined : ctx.user.id);
+    const names = await usersService.names(ctx, rows.map((r) => r.userId));
+    return toPage(rows.map((r) => toHandover(r, names)), total, query);
   },
 
   // ---- For reports (read-only; the reports module audits what it shows) ----

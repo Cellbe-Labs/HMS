@@ -55,6 +55,7 @@ export const leaveTypeSchema = z.object({
     .transform(Number)
     .refine((n) => n <= 365, "At most 365 days"),
   isPaid: z.boolean(),
+  eligibleSex: z.enum(["ANY", "FEMALE", "MALE"]),
 });
 
 export type LeaveTypeFormInput = z.input<typeof leaveTypeSchema>;

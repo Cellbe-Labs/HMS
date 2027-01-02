@@ -25,7 +25,10 @@ export function daysWithin(app: Pick<HrLeaveApplication, 'fromDate' | 'toDate' |
   return app.halfDay ? 0.5 : leaveDays(start, end, false);
 }
 
-const toLeaveType = (t: HrLeaveType) => ({ id: t.id, code: t.code, name: t.name, yearlyQuota: t.yearlyQuota, isPaid: t.isPaid, isActive: t.isActive, version: t.version });
+const toLeaveType = (t: HrLeaveType) => ({ id: t.id, code: t.code, name: t.name, yearlyQuota: t.yearlyQuota, isPaid: t.isPaid, eligibleSex: t.eligibleSex, isActive: t.isActive, version: t.version });
+
+// A leave type limited to one sex (maternity, paternity) is for staff recorded as that sex; staff with no sex recorded see only the open types.
+export const eligibleFor = (t: Pick<HrLeaveType, 'eligibleSex'>, sex: string | null) => t.eligibleSex === 'ANY' || t.eligibleSex === sex;
 
 type LeaveRow = HrLeaveApplication & { leaveType: HrLeaveType };
 
@@ -52,7 +55,8 @@ async function presentLeave(ctx: AuthedContext, rows: LeaveRow[]) {
 }
 
 async function leaveBalances(ctx: AuthedContext, staffId: string, year: number, db: Db = prisma) {
-  const types = (await repo.listLeaveTypes(ctx.user.branchId, db)).filter((t) => t.isActive);
+  const sex = await staffService.sexOf(ctx, staffId, db);
+  const types = (await repo.listLeaveTypes(ctx.user.branchId, db)).filter((t) => t.isActive && eligibleFor(t, sex));
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
   const apps = await repo.activeLeaveBetween(ctx.user.branchId, [staffId], dayDate(from), dayDate(to), db);
@@ -74,7 +78,12 @@ export const leaveService = {
   // ---- Leave types -----------------------------------------------------------------------------
 
   async listLeaveTypes(ctx: AuthedContext) {
-    return { data: (await repo.listLeaveTypes(ctx.user.branchId)).map(toLeaveType) };
+    const types = await repo.listLeaveTypes(ctx.user.branchId);
+    // Those who manage leave see every type; everyone else only the types that fit them.
+    if (ctx.user.permissions.has('hr.leave.approve')) return { data: types.map(toLeaveType) };
+    const own = await ownStaffId(ctx).catch(() => null);
+    const sex = own ? await staffService.sexOf(ctx, own) : null;
+    return { data: types.filter((t) => eligibleFor(t, sex)).map(toLeaveType) };
   },
 
   async createLeaveType(ctx: AuthedContext, input: CreateLeaveTypeInput) {
@@ -95,7 +104,7 @@ export const leaveService = {
       if (same && same.id !== id) throw businessRule('DUPLICATE_LEAVE_TYPE', `Leave type ${input.code} already exists.`);
       const { version, ...data } = input;
       const after = await repo.updateLeaveType(id, { ...data, updatedBy: ctx.user.id }, version, tx);
-      const changes = diffChanges(before, after, ['code', 'name', 'yearlyQuota', 'isPaid', 'isActive'] as const);
+      const changes = diffChanges(before, after, ['code', 'name', 'yearlyQuota', 'isPaid', 'eligibleSex', 'isActive'] as const);
       await auditService.record(ctx, { action: 'update', entity: 'hr_leave_type', entityId: id, summary: `Updated leave type ${after.name}`, changes }, tx);
       return toLeaveType(after);
     });
@@ -137,6 +146,7 @@ export const leaveService = {
       await repo.lockStaffLeave(staffId, tx);
       const type = await repo.findLeaveType(ctx.user.branchId, input.leaveTypeId, tx);
       if (!type || !type.isActive) throw businessRule('INVALID_LEAVE_TYPE', 'Choose an active leave type.');
+      if (!eligibleFor(type, await staffService.sexOf(ctx, staffId, tx))) throw businessRule('LEAVE_TYPE_NOT_ELIGIBLE', `${type.name} is not available for this staff member.`);
       const clash = await repo.activeLeaveBetween(ctx.user.branchId, [staffId], dayDate(input.fromDate), dayDate(input.toDate), tx);
       if (clash.length > 0) throw businessRule('LEAVE_OVERLAP', `Leave from ${isoDay(clash[0]!.fromDate)} to ${isoDay(clash[0]!.toDate)} is already applied for in these dates.`);
       if (type.isPaid) {

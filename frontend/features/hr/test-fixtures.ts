@@ -60,7 +60,7 @@ export function correctionRequest(overrides: Partial<HrAttendanceCorrection> = {
 
 export function leaveBalance(overrides: Partial<HrLeaveBalance["balances"][number]> = {}): HrLeaveBalance["balances"][number] {
   return {
-    leaveType: { id: "lt-1", code: "CL", name: "Casual leave", yearlyQuota: 12, isPaid: true, isActive: true, version: 1 },
+    leaveType: { id: "lt-1", code: "CL", name: "Casual leave", yearlyQuota: 12, isPaid: true, eligibleSex: "ANY", isActive: true, version: 1 },
     quota: 12,
     used: 3,
     pending: 2,

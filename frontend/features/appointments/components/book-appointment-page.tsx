@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarPlus, Check, Phone, Search, UserRound, UserRoundCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { PatientPicker, usePatient, type PickedPatient } from "@/features/patients";
@@ -20,7 +21,7 @@ import { applyApiErrors } from "@/shared/lib/forms";
 import { EASE_OUT } from "@/shared/lib/motion";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useBookAppointment, useDoctorDays } from "../hooks/use-appointments";
+import { useBookAppointment, useCollectFee, useDoctorDays } from "../hooks/use-appointments";
 import { bookingSchema, bookingToBody, guestSchema, type BookingFormInput, type BookingFormValues } from "../schemas/appointment-schemas";
 import { APPOINTMENT_CHANNELS, CHANNEL_LABELS, VISIT_TYPE_LABELS, type Appointment, type DoctorDay, type VisitType } from "../types";
 import { bookedLine, DoctorPresencePill } from "./doctor-presence-pill";
@@ -260,6 +261,8 @@ type Booked = Appointment & { warning?: string | null };
 export function BookedNext({ appointment: a, feeMinor, onAnother }: { appointment: Booked; feeMinor: number | undefined; onAnother: () => void }) {
   const canCollect = usePermission("billing.bills.create");
   const canPrint = usePermission("appointments.read");
+  const collectFee = useCollectFee();
+  const router = useRouter();
   return (
     <section aria-label="Booked" className="flex flex-col gap-4 rounded-md border border-primary bg-primary-soft p-4 sm:p-5">
       <div className="flex flex-col gap-1">
@@ -277,10 +280,19 @@ export function BookedNext({ appointment: a, feeMinor, onAnother }: { appointmen
         {a.warning && <p className="text-label">{a.warning}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        {canCollect && a.patient.id && (
-          <Link href={`/billing/new?patientId=${a.patient.id}`} className={buttonClass("primary")}>
+        {canCollect && (
+          <Button
+            variant="primary"
+            disabled={collectFee.isPending}
+            onClick={() =>
+              collectFee.mutate(a.id, {
+                onSuccess: ({ billId }) => router.push(`/billing/${billId}`),
+                onError: (error) => toast(error.message, "info"),
+              })
+            }
+          >
             {feeMinor !== undefined ? `Collect ${formatMoney(feeMinor)}` : "Collect fee"}
-          </Link>
+          </Button>
         )}
         {canPrint && (
           <Link href={`/appointments/${a.id}/slip`} className={buttonClass("secondary")}>

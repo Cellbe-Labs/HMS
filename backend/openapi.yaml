@@ -2980,6 +2980,56 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/ShiftCash' }
 
+  /billing/shift-handovers:
+    get:
+      tags: [ Billing ]
+      summary: Past shift sign-offs
+      description: 'Permission: billing.payments.record (own sign-offs) or accounts.post (everyone''s). Newest first.'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [ data ]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/ShiftHandover' } }
+    post:
+      tags: [ Billing ]
+      summary: Sign off a shift
+      description: 'Permission: billing.payments.record. Saves the caller''s own shift: the server recomputes the totals per mode from the payments, takes the cash net as expected, and stores opening cash, counted cash and the difference (counted minus opening minus cash net). Audited. Idempotent with Idempotency-Key.'
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ from, to, openingCashMinor, countedCashMinor, signedOffBy ]
+              properties:
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+                openingCashMinor: { type: integer, minimum: 0 }
+                countedCashMinor: { type: integer, minimum: 0 }
+                signedOffBy: { type: string, maxLength: 120 }
+                notes: { type: string, nullable: true, maxLength: 500 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/ShiftHandover' }
+
   /billing/tariffs:
     get:
       tags: [ Billing ]
@@ -18629,6 +18679,7 @@ components:
         email: { type: [ string, 'null' ], format: email }
         userId: { type: [ string, 'null' ], format: uuid, description: Login account; one staff member per account }
         joinedOn: { type: [ string, 'null' ], format: date }
+        sex: { type: [ string, 'null' ], enum: [ FEMALE, MALE, OTHER, null ], description: 'Used to show only the leave types that fit (maternity, paternity)' }
         hprId:
           type:
             - string
@@ -18653,6 +18704,7 @@ components:
               type: integer
               minimum: 1
               description: Goes up by one on every save. Send it back when editing.
+            sex: { type: [ string, "null" ], enum: [ FEMALE, MALE, OTHER, null ] }
             hprId:
               type:
                 - string
@@ -19352,6 +19404,17 @@ components:
         - $ref: '#/components/schemas/BillSummary'
         - type: object
           properties:
+            stay:
+              type: object
+              nullable: true
+              description: 'For a bill of an inpatient stay (the IPD source): the treating doctor, department and admission and discharge dates. Read from the IPD module; null or left out for other bills.'
+              required: [ admissionNumber, doctorName, departmentName, admittedAt, dischargedAt ]
+              properties:
+                admissionNumber: { type: string }
+                doctorName: { type: string, nullable: true }
+                departmentName: { type: string, nullable: true }
+                admittedAt: { type: string, format: date-time }
+                dischargedAt: { type: string, format: date-time, nullable: true }
             patientDetails:
               type: object
               description: For the printed bill.
@@ -19484,6 +19547,34 @@ components:
         receivedMinor: { type: integer, description: 'Money in, all modes except ADVANCE' }
         refundedMinor: { type: integer, description: 'Money out, all modes except ADVANCE' }
         netMinor: { type: integer }
+
+    ShiftHandover:
+      type: object
+      required: [ id, userId, userName, shiftStart, shiftEnd, byMode, netMinor, openingCashMinor, expectedCashMinor, countedCashMinor, differenceMinor, signedOffBy, notes, createdAt ]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        userName: { type: string, nullable: true }
+        shiftStart: { type: string, format: date-time }
+        shiftEnd: { type: string, format: date-time }
+        byMode:
+          type: array
+          items:
+            type: object
+            properties:
+              mode: { $ref: '#/components/schemas/PaymentMode' }
+              receivedMinor: { type: integer }
+              refundedMinor: { type: integer }
+              netMinor: { type: integer }
+              count: { type: integer }
+        netMinor: { type: integer }
+        openingCashMinor: { type: integer }
+        expectedCashMinor: { type: integer, description: 'Opening cash plus the net cash of the shift' }
+        countedCashMinor: { type: integer }
+        differenceMinor: { type: integer, description: 'Counted minus expected; negative is short' }
+        signedOffBy: { type: string }
+        notes: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
 
     ShiftCash:
       type: object
@@ -26679,16 +26770,18 @@ components:
         name: { type: string, maxLength: 60 }
         yearlyQuota: { type: integer, minimum: 0, maximum: 365 }
         isPaid: { type: boolean, description: Unpaid leave reduces the month's salary }
+        eligibleSex: { type: string, enum: [ ANY, FEMALE, MALE ], default: ANY, description: 'Who may use it: ANY, or only staff recorded as FEMALE (maternity) or MALE (paternity). Applying with a type that does not fit the staff member is refused.' }
 
     HrLeaveType:
       type: object
-      required: [ id, code, name, yearlyQuota, isPaid, isActive, version ]
+      required: [ id, code, name, yearlyQuota, isPaid, eligibleSex, isActive, version ]
       properties:
         id: { type: string, format: uuid }
         code: { type: string }
         name: { type: string }
         yearlyQuota: { type: integer }
         isPaid: { type: boolean }
+        eligibleSex: { type: string, enum: [ ANY, FEMALE, MALE ] }
         isActive: { type: boolean }
         version: { type: integer }
 

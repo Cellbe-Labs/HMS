@@ -364,6 +364,26 @@ export function BillPrintPage({ billId }: { billId: string }) {
                 <dd className="font-mono">{formatDate(new Date().toISOString(), tz)}</dd>
               </>
             )}
+            {b.stay && (
+              <>
+                {b.stay.doctorName && (
+                  <>
+                    <dt className="font-bold">Treating doctor</dt>
+                    <dd>{b.stay.doctorName}</dd>
+                  </>
+                )}
+                {b.stay.departmentName && (
+                  <>
+                    <dt className="font-bold">Department</dt>
+                    <dd>{b.stay.departmentName}</dd>
+                  </>
+                )}
+                <dt className="font-bold">Admitted</dt>
+                <dd className="font-mono">{formatDate(b.stay.admittedAt, tz)}</dd>
+                <dt className="font-bold">{b.stay.dischargedAt ? "Discharged" : "Discharge"}</dt>
+                <dd className="font-mono">{b.stay.dischargedAt ? formatDate(b.stay.dischargedAt, tz) : "Not yet"}</dd>
+              </>
+            )}
             {hospital.data.state && (
               <>
                 <dt className="font-bold">Place of supply</dt>

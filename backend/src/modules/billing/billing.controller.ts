@@ -13,6 +13,8 @@ import {
   patientParams,
   patientServicesQuery,
   shiftCashQuery,
+  createShiftHandoverBody,
+  listShiftHandoversQuery,
   updateBillBody,
 } from './billing.schemas.ts';
 import { billingService } from './billing.service.ts';
@@ -73,5 +75,13 @@ export const billingController = {
   shiftCash: validate({ query: shiftCashQuery }, async (req, res) => {
     const { from, to, userId } = req.valid.query;
     res.json({ data: await billingService.shiftCash(authed(req.ctx), { from, to, userId }) });
+  }),
+
+  createShiftHandover: validate({ body: createShiftHandoverBody }, async (req, res) => {
+    res.status(201).json({ data: await billingService.createShiftHandover(authed(req.ctx), req.valid.body) });
+  }),
+
+  listShiftHandovers: validate({ query: listShiftHandoversQuery }, async (req, res) => {
+    res.json(await billingService.listShiftHandovers(authed(req.ctx), req.valid.query));
   }),
 };
