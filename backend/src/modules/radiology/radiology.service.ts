@@ -80,7 +80,7 @@ function present(ctx: AuthedContext, row: RadiologyOrderRow, patient: PatientRef
   };
 }
 
-function summary(row: RadiologyOrder, patient: PatientRef | undefined, staff: Map<string, string>) {
+function summary(row: RadiologyOrder, patient: PatientRef | undefined, staff: Map<string, string>, statusOnly = false) {
   return {
     id: row.id,
     accessionNumber: row.accessionNumber,
@@ -90,12 +90,12 @@ function summary(row: RadiologyOrder, patient: PatientRef | undefined, staff: Ma
     modality: row.modality,
     bodyPart: row.bodyPart,
     priority: row.priority,
-    orderingDoctorName: row.orderingDoctorId ? (staff.get(row.orderingDoctorId) ?? null) : null,
+    orderingDoctorName: row.orderingDoctorId && !statusOnly ? (staff.get(row.orderingDoctorId) ?? null) : null,
     status: row.status,
     scheduledAt: row.scheduledAt?.toISOString() ?? null,
-    scheduledRoom: row.scheduledRoom,
+    scheduledRoom: statusOnly ? null : row.scheduledRoom,
     performedAt: row.performedAt?.toISOString() ?? null,
-    viewerUrl: HAS_IMAGES.includes(row.status) ? viewerUrlFor(row.accessionNumber) : null,
+    viewerUrl: !statusOnly && HAS_IMAGES.includes(row.status) ? viewerUrlFor(row.accessionNumber) : null,
     createdAt: row.createdAt.toISOString(),
     version: row.version,
   };
@@ -150,7 +150,9 @@ export const radiologyService = {
     if (query.patientId) {
       await auditService.record(ctx, { action: 'read', entity: 'radiology_order', entityId: query.patientId, patientId: query.patientId, summary: 'Viewed imaging orders of a patient' });
     }
-    return toPage(rows.map((r) => summary(r, patients.get(r.patientId), staff)), total, query);
+    // Order status only (front desk): no doctor, room or image link.
+    const statusOnly = !ctx.user.permissions.has('radiology.read');
+    return toPage(rows.map((r) => summary(r, patients.get(r.patientId), staff, statusOnly)), total, query);
   },
 
   // Released reports of a patient, newest first, for the clinical summary (the caller audits the

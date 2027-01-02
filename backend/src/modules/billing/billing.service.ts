@@ -667,6 +667,8 @@ export const billingService = {
   // With `outerTx` (payment links), the payment joins the caller's transaction.
   async recordPayment(ctx: AuthedContext, input: CreatePaymentInput, outerTx?: Db) {
     if (input.kind === 'REFUND' && !ctx.user.permissions.has('billing.refunds.create')) throw forbidden('Only someone allowed to give refunds can do this.');
+    // A refund comes only from an approved request (refund-requests.service), which joins its transaction.
+    if (input.kind === 'REFUND' && !outerTx) throw businessRule('REFUND_NEEDS_APPROVAL', 'A refund is requested, approved by a second person, then paid. Ask for it from the bill.');
     if (input.kind === 'PAYMENT' && !input.billId) throw businessRule('INVALID_PAYMENT', 'Choose the bill this payment is for.');
     if (input.kind === 'DEPOSIT' && input.billId) throw businessRule('INVALID_PAYMENT', 'An advance deposit is not for one bill. Take it without a bill.');
     if (input.mode === 'ADVANCE' && input.kind === 'DEPOSIT') throw businessRule('INVALID_PAYMENT', 'A deposit is paid in cash, card, UPI or bank transfer.');

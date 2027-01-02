@@ -29,7 +29,7 @@ const EMPTY_LINE = { medicineId: "", quantity: "", note: "" };
 // The ward asks the pharmacy for an admitted patient's medicines. Started from the admission
 // (?admissionId=...), so the patient, ward and bed are known.
 export function NewIndentPage({ admissionId: startAdmissionId }: { admissionId?: string }) {
-  const canOpenIpd = usePermission("ipd.read");
+  const canOpenIpd = usePermission("ipd.read") || usePermission("ipd.list.read");
   // Chosen here when the page opens without an admission; the search stays on this page.
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const admissionId = startAdmissionId ?? picked;

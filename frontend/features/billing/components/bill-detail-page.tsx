@@ -398,7 +398,6 @@ export function BillDetailPage({ billId }: { billId: string }) {
   const showLoading = useMinimumLoading(bill.isPending);
   const canMake = usePermission("billing.bills.create");
   const canTake = usePermission("billing.payments.record");
-  const canRefund = usePermission("billing.refunds.create");
   const canCancelFinal = usePermission("billing.bills.cancel");
   const canApproveDiscount = usePermission("billing.discount.approve");
   const canCredit = usePermission("billing.credit_notes.create");
@@ -452,9 +451,9 @@ export function BillDetailPage({ billId }: { billId: string }) {
                 <Wallet size={18} aria-hidden /> Take payment
               </Button>
             )}
-            {b.status === "FINAL" && canRefund && b.paidMinor > 0 && (
+            {b.status === "FINAL" && canTake && b.paidMinor > 0 && (
               <Button variant="secondary" onClick={() => setPaying(target("REFUND"))}>
-                <Undo2 size={18} aria-hidden /> Refund
+                <Undo2 size={18} aria-hidden /> Ask for refund
               </Button>
             )}
             {b.status === "FINAL" && canCredit && b.patientDueMinor > 0 && (

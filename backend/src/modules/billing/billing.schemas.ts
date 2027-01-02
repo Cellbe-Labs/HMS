@@ -265,3 +265,21 @@ export const createShiftHandoverBody = z
 export const listShiftHandoversQuery = paginationQuery.pick({ page: true, pageSize: true });
 export type CreateShiftHandoverInput = z.infer<typeof createShiftHandoverBody>;
 export type ListShiftHandoversQuery = z.infer<typeof listShiftHandoversQuery>;
+
+// ---- Refund requests (two-person approval) ------------------------------------------------------
+
+export const createRefundRequestBody = z.object({
+  patientId: id,
+  // A refund of what was paid on a bill; without it, a refund from the patient's deposit.
+  billId: id.nullish().transform((value) => value ?? null),
+  mode: z.enum(PAYMENT_MODES),
+  amountMinor: money.positive('Enter an amount above 0'),
+  reason: z.string().trim().min(3, 'Give the reason').max(300),
+  reference: optionalText(60),
+});
+export const approveRefundRequestBody = z.object({ version });
+export const rejectRefundRequestBody = z.object({ reason: z.string().trim().min(1, 'Give the reason').max(300), version });
+export const payRefundRequestBody = z.object({ version });
+
+export type CreateRefundRequestInput = z.infer<typeof createRefundRequestBody>;
+export type RejectRefundRequestInput = z.infer<typeof rejectRefundRequestBody>;

@@ -13,7 +13,7 @@ import { ApiError } from "@/shared/lib/api-client";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { useRecordPayment } from "../hooks/use-billing";
+import { useRecordPayment, useRequestRefund } from "../hooks/use-billing";
 import { paymentFormToBody, paymentSchema, type PaymentFormInput, type PaymentFormValues } from "../schemas/billing-schemas";
 import { MONEY_MODES, PAYMENT_MODE_LABELS, type Payment, type PaymentKind, type PaymentMode } from "../types";
 
@@ -46,9 +46,10 @@ function limitOf(target: PaymentTarget) {
   return null;
 }
 
-function PaymentForm({ target, onSaved, onPaid }: { target: PaymentTarget; onSaved: (payment: Payment) => void; onPaid?: () => void }) {
+function PaymentForm({ target, onSaved, onRequested, onPaid }: { target: PaymentTarget; onSaved: (payment: Payment) => void; onRequested: () => void; onPaid?: () => void }) {
   const { hospital } = useSessionInfo();
   const record = useRecordPayment();
+  const requestRefund = useRequestRefund();
   const [formError, setFormError] = useState<string | null>(null);
   const limit = limitOf(target);
   const modes = modesFor(target);
@@ -66,6 +67,28 @@ function PaymentForm({ target, onSaved, onPaid }: { target: PaymentTarget; onSav
     setFormError(null);
     if (limit !== null && values.amount > limit) {
       setError("amount", { message: `At most ${formatMoney(limit, hospital.currency)}` });
+      return;
+    }
+    // A refund is asked for here and approved by someone else: no money moves yet.
+    if (target.kind === "REFUND") {
+      if ((values.note ?? "").trim().length < 3) {
+        setError("note", { message: "Give the reason" });
+        return;
+      }
+      requestRefund.mutate(
+        { patientId: target.patientId, billId: target.bill?.id ?? null, mode: values.mode, amountMinor: values.amount, reason: (values.note ?? "").trim(), reference: values.reference ?? null },
+        {
+          onSuccess: () => {
+            onRequested();
+            toast("Refund requested: waiting for an approver");
+          },
+          onError: (error) => {
+            const amountError = error instanceof ApiError ? error.fieldErrors().amountMinor : undefined;
+            if (amountError) setError("amount", { message: amountError });
+            setFormError(applyApiErrors(error, setError, ["mode", "amountMinor", "reference"]));
+          },
+        },
+      );
       return;
     }
     record.mutate(paymentFormToBody(values, { patientId: target.patientId, billId: target.bill?.id ?? null }), {
@@ -87,7 +110,7 @@ function PaymentForm({ target, onSaved, onPaid }: { target: PaymentTarget; onSav
     <form id="payment-form" onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
       {formError && (
         <div className="sm:col-span-2">
-          <Alert tone="critical" title={target.kind === "REFUND" ? "Not refunded" : "Not received"}>
+          <Alert tone="critical" title={target.kind === "REFUND" ? "Not requested" : "Not received"}>
             {formError}
           </Alert>
         </div>
@@ -117,7 +140,7 @@ function PaymentForm({ target, onSaved, onPaid }: { target: PaymentTarget; onSav
       <Field label="Reference (optional)" htmlFor="pay-ref" hint="Card slip, UPI or bank reference" error={errors.reference?.message}>
         <Input id="pay-ref" className="font-mono" invalid={!!errors.reference} {...register("reference")} />
       </Field>
-      <Field label={target.kind === "REFUND" ? "Reason (optional)" : "Note (optional)"} htmlFor="pay-note" error={errors.note?.message}>
+      <Field label={target.kind === "REFUND" ? "Reason" : "Note (optional)"} htmlFor="pay-note" error={errors.note?.message}>
         <Input id="pay-note" invalid={!!errors.note} {...register("note")} />
       </Field>
     </form>
@@ -130,8 +153,10 @@ function PaymentForm({ target, onSaved, onPaid }: { target: PaymentTarget; onSav
 export function PaymentDialog({ target, onClose, onPaid }: { target: PaymentTarget | null; onClose: () => void; onPaid?: () => void }) {
   const { hospital } = useSessionInfo();
   const [saved, setSaved] = useState<Payment | null>(null);
+  const [requested, setRequested] = useState(false);
   const close = () => {
     setSaved(null);
+    setRequested(false);
     onClose();
   };
   const refund = target?.kind === "REFUND";
@@ -139,10 +164,14 @@ export function PaymentDialog({ target, onClose, onPaid }: { target: PaymentTarg
     <Dialog
       open={target !== null}
       onClose={close}
-      title={saved ? (refund ? "Refund given" : "Receipt saved") : target ? titleOf(target) : ""}
-      description={saved ? undefined : refund ? "Money given back gets its own receipt. The original receipt stays as it was." : "A receipt number is given when you save."}
+      title={requested ? "Refund requested" : saved ? "Receipt saved" : target ? titleOf(target) : ""}
+      description={saved || requested ? undefined : refund ? "Someone else must approve this refund before the money is given back. It then gets its own receipt." : "A receipt number is given when you save."}
       footer={
-        saved ? (
+        requested ? (
+          <Button variant="secondary" onClick={close}>
+            Done
+          </Button>
+        ) : saved ? (
           <>
             <Button variant="secondary" onClick={close}>
               Done
@@ -157,13 +186,15 @@ export function PaymentDialog({ target, onClose, onPaid }: { target: PaymentTarg
               Cancel
             </Button>
             <Button type="submit" form="payment-form" variant={refund ? "danger" : "primary"}>
-              {refund ? "Give refund" : target?.kind === "DEPOSIT" ? "Take deposit" : "Take payment"}
+              {refund ? "Ask for refund" : target?.kind === "DEPOSIT" ? "Take deposit" : "Take payment"}
             </Button>
           </>
         )
       }
     >
-      {saved ? (
+      {requested ? (
+        <p className="text-body">The refund is waiting for an approver. It shows on the Approvals page, and the money moves only once it is approved and paid.</p>
+      ) : saved ? (
         <dl className="grid gap-2 text-body">
           <div className="flex justify-between gap-4">
             <dt className="text-ink-muted">Receipt</dt>
@@ -179,7 +210,7 @@ export function PaymentDialog({ target, onClose, onPaid }: { target: PaymentTarg
           </div>
         </dl>
       ) : (
-        target && <PaymentForm target={target} onSaved={setSaved} onPaid={onPaid} />
+        target && <PaymentForm target={target} onSaved={setSaved} onRequested={() => setRequested(true)} onPaid={onPaid} />
       )}
     </Dialog>
   );

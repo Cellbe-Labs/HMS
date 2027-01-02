@@ -22,8 +22,24 @@ describe('default role bundles', () => {
       expect(bundle(role).has('patients.vitals.read'), role).toBe(false);
     }
     for (const role of ['doctor', 'nurse']) expect(bundle(role).has('ipd.clinical.read'), role).toBe(true);
-    expect(bundle('front_desk').has('ipd.read')).toBe(true);
+    expect(bundle('front_desk').has('ipd.list.read')).toBe(true);
     expect(bundle('front_desk').has('ipd.admit')).toBe(true);
+  });
+
+  it('gives reception order status only, and the list-only inpatient view', () => {
+    const fd = bundle('front_desk');
+    for (const p of ['lab.read', 'radiology.read', 'lab.orders.create', 'radiology.orders.create', 'ipd.read']) expect(fd.has(p), p).toBe(false);
+    for (const p of ['lab.orders.status.read', 'radiology.orders.status.read', 'ipd.list.read']) expect(ADDED_TO_DEFAULT_ROLES.front_desk, p).toContain(p);
+    for (const role of ['billing', 'insurance_desk', 'dietitian']) {
+      expect(REVOKED_FROM_DEFAULT_ROLES[role], role).toContain('ipd.read');
+      expect(ADDED_TO_DEFAULT_ROLES[role], role).toContain('ipd.list.read');
+    }
+    for (const role of ['doctor', 'nurse']) expect(bundle(role).has('ipd.read'), role).toBe(true);
+  });
+
+  it('keeps refund approval with the supervisor, apart from the cashier who asks', () => {
+    expect(ADDED_TO_DEFAULT_ROLES.billing_supervisor).toContain('billing.refunds.approve');
+    expect(bundle('billing').has('billing.refunds.approve')).toBe(false);
   });
 
   it('splits the two halves of each approval across roles', () => {

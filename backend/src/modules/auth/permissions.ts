@@ -66,6 +66,7 @@ export const PERMISSIONS = {
   'billing.bills.create': { module: 'billing', description: 'Make bills from the service master, edit drafts, finalise and cancel drafts' },
   'billing.payments.record': { module: 'billing', description: 'Take payments against bills and advance deposits' },
   'billing.refunds.create': { module: 'billing', description: 'Give refunds, against a bill or from the deposit' },
+  'billing.refunds.approve': { module: 'billing', description: 'Approve or reject a refund request made by someone else, and pay it out' },
   'billing.discount.approve': { module: 'billing', description: 'Finalise bills that have a discount (recorded as the approver)' },
   'billing.bills.cancel': { module: 'billing', description: 'Cancel a final bill once it is fully refunded' },
   'billing.tariffs.manage': { module: 'billing', description: 'Create and edit tariffs (rate lists) for cash, corporate and scheme patients' },
@@ -75,6 +76,7 @@ export const PERMISSIONS = {
   'billing.payment_links.manage': { module: 'billing', description: 'Create online payment links for a bill balance, mark them paid and cancel them' },
 
   'lab.read': { module: 'lab', description: 'View lab tests, orders, results and reports' },
+  'lab.orders.status.read': { module: 'lab', description: 'See where a lab order is (order number, patient, status, ready time, bill status) without results, reports or the doctor' },
   'lab.tests.manage': { module: 'lab', description: 'Create and edit lab test definitions, parameters and normal ranges' },
   'lab.orders.create': { module: 'lab', description: 'Place lab test orders for patients' },
   'lab.samples.collect': { module: 'lab', description: 'Collect samples and generate sample barcode labels' },
@@ -84,6 +86,7 @@ export const PERMISSIONS = {
   'lab.outsource.manage': { module: 'lab', description: 'Send lab tests to an outside lab and record when the report comes back' },
 
   'radiology.read': { module: 'radiology', description: 'View imaging orders, the radiology worklist and released reports' },
+  'radiology.orders.status.read': { module: 'radiology', description: 'See where an imaging order is (accession number, patient, status, ready time) without findings, reports or images' },
   'radiology.orders.create': { module: 'radiology', description: 'Order imaging studies (X-ray, CT, MRI, ultrasound), schedule them, mark them performed and cancel them' },
   'radiology.reports.write': { module: 'radiology', description: 'Write and edit draft radiology reports (findings and impression)' },
   'radiology.reports.verify': { module: 'radiology', description: 'Verify and release radiology reports, and add addenda to released ones' },
@@ -128,6 +131,7 @@ export const PERMISSIONS = {
   'beds.reserve': { module: 'beds', description: 'Hold a bed or bed type for a planned admission, and release the hold' },
 
   'ipd.read': { module: 'ipd', description: 'View the admitted list, bed, doctor, status and running bill of inpatients (no clinical content)' },
+  'ipd.list.read': { module: 'ipd', description: 'See the admitted list, bed, doctor, status and bill clearance (for reception, billing, insurance and the kitchen); ipd.read also opens it' },
   'ipd.clinical.read': { module: 'ipd', description: 'Read inpatient notes, medication charts and discharge summaries (audited)' },
   'ipd.admit': { module: 'ipd', description: 'Admit patients from OPD, Emergency or direct, assign beds, collect advance deposit' },
   'ipd.notes.write': { module: 'ipd', description: 'Write doctor round notes, progress notes and nursing notes' },
@@ -270,6 +274,8 @@ export const REVOKED_FROM_DEFAULT_ROLES: Readonly<Record<string, readonly Permis
     'lab.orders.create',
     'radiology.read',
     'radiology.orders.create',
+    // 2 Jan 2027 (access splits): the full admitted view becomes the list-only permission.
+    'ipd.read',
   ],
   // 20 Dec 2026 role review: Management reads and approves; it no longer bills, refunds, edits rate
   // lists or ward setup, or reads clinical charts and the MLC register. Hospital admin keeps these.
@@ -297,19 +303,24 @@ export const REVOKED_FROM_DEFAULT_ROLES: Readonly<Record<string, readonly Permis
   // A technician enters results; a lab supervisor verifies them. Imaging reports belong to radiology.
   lab: ['lab.results.verify', 'lab.tests.manage', 'lab.packages.manage', 'radiology.orders.create', 'radiology.reports.write', 'radiology.reports.verify'],
   // A cashier bills and refunds; fixed-price packages are a billing supervisor's.
-  billing: ['billing.packages.manage', 'billing.refunds.create', 'billing.credit_notes.create'],
+  billing: ['billing.packages.manage', 'billing.refunds.create', 'billing.credit_notes.create', 'ipd.read'],
+  insurance_desk: ['ipd.read'],
+  dietitian: ['ipd.read'],
 };
 
 // Permissions added to an existing default role's bundle (not new to the catalog). `npm run db:seed`
 // grants them to that role in existing databases too; it otherwise only grants catalog additions.
 export const ADDED_TO_DEFAULT_ROLES: Readonly<Record<string, readonly Permission[]>> = {
   // 20 Dec 2026 role review: reports each desk needs for its own work, and store can report a breakdown.
-  billing: ['reports.read', 'reports.dues'],
+  billing: ['reports.read', 'reports.dues', 'ipd.list.read'],
+  front_desk: ['lab.orders.status.read', 'radiology.orders.status.read', 'ipd.list.read'],
+  insurance_desk: ['ipd.list.read'],
+  billing_supervisor: ['billing.refunds.approve', 'ipd.list.read'],
   pharmacist: ['pharmacy.discount.apply', 'pharmacy.recall.manage', 'pharmacy.stock.count', 'pharmacy.transfers.manage'],
   cssd: ['assets.report', 'inventory.read', 'inventory.indents.create', 'ot.read'],
   housekeeping: ['assets.report', 'inventory.read', 'inventory.indents.create'],
   mortuary: ['assets.report', 'emergency.mlc.read'],
-  dietitian: ['assets.report', 'inventory.read', 'inventory.indents.create'],
+  dietitian: ['assets.report', 'inventory.read', 'inventory.indents.create', 'ipd.list.read'],
   blood_bank: ['inventory.read', 'inventory.indents.create'],
   nurse: ['lab.samples.collect'],
   accountant: ['reports.revenue', 'pharmacy.reports.read', 'pharmacy.read', 'pharmacy.payments.manage'],
@@ -485,7 +496,9 @@ export const DEFAULT_ROLES: ReadonlyArray<{
       'beds.reserve',
       'emergency.read',
       'emergency.register',
-      'ipd.read',
+      'ipd.list.read',
+      'lab.orders.status.read',
+      'radiology.orders.status.read',
       'ipd.admit',
       'ipd.transfer',
       'quality.incidents.report',
@@ -509,13 +522,13 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     key: 'billing',
     name: 'Billing',
     description: 'Bills, payments, deposits, refunds.',
-    permissions: ['settings.read', 'patients.read', 'staff.read', 'billing.read', 'billing.bills.create', 'billing.payments.record', 'ipd.read', 'ipd.discharge.clear', 'portal.links.manage', 'opd.visits.list', 'opd.visits.bill', 'insurance.read', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'billing.payment_links.manage', 'reports.read', 'reports.dues'],
+    permissions: ['settings.read', 'patients.read', 'staff.read', 'billing.read', 'billing.bills.create', 'billing.payments.record', 'ipd.list.read', 'ipd.discharge.clear', 'portal.links.manage', 'opd.visits.list', 'opd.visits.bill', 'insurance.read', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'billing.payment_links.manage', 'reports.read', 'reports.dues'],
   },
   {
     key: 'billing_supervisor',
     name: 'Billing supervisor',
     description: 'Everything Billing does, plus approving discounts, cancelling final bills, and rate lists and packages.',
-    permissions: ['settings.read', 'patients.read', 'staff.read', 'billing.read', 'billing.bills.create', 'billing.payments.record', 'billing.refunds.create', 'billing.credit_notes.create', 'billing.discount.approve', 'billing.bills.cancel', 'billing.tariffs.manage', 'billing.corporates.manage', 'billing.packages.manage', 'ipd.read', 'ipd.discharge.clear', 'portal.links.manage', 'opd.visits.list', 'opd.visits.bill', 'insurance.read', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'billing.payment_links.manage', 'reports.read', 'reports.dues', 'reports.revenue'],
+    permissions: ['settings.read', 'patients.read', 'staff.read', 'billing.read', 'billing.bills.create', 'billing.payments.record', 'billing.refunds.create', 'billing.credit_notes.create', 'billing.discount.approve', 'billing.bills.cancel', 'billing.tariffs.manage', 'billing.corporates.manage', 'billing.packages.manage', 'billing.refunds.approve', 'ipd.list.read', 'ipd.discharge.clear', 'portal.links.manage', 'opd.visits.list', 'opd.visits.bill', 'insurance.read', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'billing.payment_links.manage', 'reports.read', 'reports.dues', 'reports.revenue'],
   },
   {
     key: 'accountant',
@@ -527,7 +540,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     key: 'insurance_desk',
     name: 'Insurance desk',
     description: 'Patient policies, TPA pre-authorisations and claims.',
-    permissions: ['settings.read', 'patients.read', 'billing.read', 'ipd.read', 'insurance.read', 'insurance.manage', 'insurance.masters.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
+    permissions: ['settings.read', 'patients.read', 'billing.read', 'ipd.list.read', 'insurance.read', 'insurance.manage', 'insurance.masters.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self'],
   },
   {
     key: 'pharmacist',
@@ -631,7 +644,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     key: 'dietitian',
     name: 'Dietitian',
     description: 'Diet types, diet orders of admitted patients, the kitchen meal list and the pantry.',
-    permissions: ['settings.read', 'patients.read', 'ipd.read', 'diet.read', 'diet.orders.manage', 'diet.kitchen.manage', 'diet.masters.manage', 'diet.pantry.order', 'diet.pantry.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'assets.report', 'inventory.read', 'inventory.indents.create'],
+    permissions: ['settings.read', 'patients.read', 'ipd.list.read', 'diet.read', 'diet.orders.manage', 'diet.kitchen.manage', 'diet.masters.manage', 'diet.pantry.order', 'diet.pantry.manage', 'quality.incidents.report', 'hr.leave.apply', 'hr.attendance.self', 'assets.report', 'inventory.read', 'inventory.indents.create'],
   },
   {
     key: 'mortuary',

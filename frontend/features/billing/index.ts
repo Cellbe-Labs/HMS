@@ -19,6 +19,7 @@ export type { Tariff, Corporate, CreditNote, ShiftCash } from "./types";
 export { useShiftCash, useFeesPending, useShiftHandovers, useSignOffShift } from "./hooks/use-billing";
 export type { ShiftHandover } from "./types";
 export { PAYMENT_MODE_LABELS } from "./types";
+export { ApprovalsPage } from "./components/approvals-page";
 export { PackagesPage } from "./components/packages-page";
 export { billSourceLabel } from "./types";
 export { BillHeadSummary } from "./components/bill-head-summary";

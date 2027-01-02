@@ -268,13 +268,16 @@ describe('payments', () => {
   it('refunds need their own permission, and take back what was paid on the bill', async () => {
     vi.mocked(repo.findBill).mockResolvedValue(finalBill() as never);
     await expect(billingService.recordPayment(cashier, pay({ kind: 'REFUND' }))).rejects.toMatchObject({ status: 403 });
-    await billingService.recordPayment(manager, pay({ kind: 'REFUND', amountMinor: 5000 }));
+    // A refund made straight from the payments route is refused: it goes through a request.
+    await expect(billingService.recordPayment(manager, pay({ kind: 'REFUND', amountMinor: 5000 }))).rejects.toMatchObject({ code: 'REFUND_NEEDS_APPROVAL' });
+    // The approved request pays it inside its own transaction.
+    await billingService.recordPayment(manager, pay({ kind: 'REFUND', amountMinor: 5000 }), {} as never);
     expect(repo.changePaid).toHaveBeenCalledWith('bill-1', -5000, expect.anything());
   });
 
   it('refunds from the deposit up to its balance', async () => {
     vi.mocked(repo.depositBalance).mockResolvedValue(3000);
-    await expect(billingService.recordPayment(manager, pay({ kind: 'REFUND', billId: null, amountMinor: 5000 }))).rejects.toMatchObject({ code: 'NOT_ENOUGH_DEPOSIT' });
+    await expect(billingService.recordPayment(manager, pay({ kind: 'REFUND', billId: null, amountMinor: 5000 }), {} as never)).rejects.toMatchObject({ code: 'NOT_ENOUGH_DEPOSIT' });
   });
 
   it("will not use one patient's bill for another", async () => {

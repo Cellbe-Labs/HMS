@@ -14,7 +14,7 @@ const verify = { permission: 'radiology.reports.verify' } as const;
 // Scheduling and marking performed is technician work; radiologists may do it too.
 const work = { anyPermission: ['radiology.reports.write', 'radiology.orders.create'] } as const;
 
-r.get('/radiology/orders', read, c.listOrders);
+r.get('/radiology/orders', { anyPermission: ['radiology.read', 'radiology.orders.status.read'] }, c.listOrders);
 r.post('/radiology/orders', order, c.createOrder);
 r.get('/radiology/orders/:id', read, c.getOrder);
 r.get('/radiology/orders/:id/files', read, c.listFiles);

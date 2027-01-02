@@ -1,4 +1,4 @@
-import { NAVIGATION, type NavItem } from "./navigation";
+import { canOpen, NAVIGATION, type NavItem } from "./navigation";
 
 // What a permission opens in the menu, and which permissions need a second look before saving.
 // Derived from NAVIGATION, so it never drifts from what the sidebar really shows.
@@ -12,7 +12,7 @@ const SCREENS: Screen[] = NAVIGATION.flatMap((group) => group.items.map((item) =
 
 // Menu screens that this one permission unlocks (screens open to everyone are left out).
 export function screensUnlockedBy(permission: string): Screen[] {
-  return SCREENS.filter((s) => s.item.permission === permission);
+  return SCREENS.filter((s) => s.item.permission === permission || s.item.anyPermission?.includes(permission));
 }
 
 export interface MenuGroup {
@@ -24,7 +24,7 @@ export interface MenuGroup {
 export function menuFor(permissions: ReadonlySet<string>): MenuGroup[] {
   return NAVIGATION.map((group) => ({
     group: group.label ?? "Home",
-    items: group.items.filter((item) => !item.permission || permissions.has(item.permission)),
+    items: group.items.filter((item) => canOpen(item, permissions)),
   })).filter((g) => g.items.length > 0);
 }
 
@@ -33,6 +33,7 @@ export function menuFor(permissions: ReadonlySet<string>): MenuGroup[] {
 export const DANGEROUS_PERMISSIONS: Readonly<Record<string, string>> = {
   "billing.discount.approve": "Can approve bills that carry a discount.",
   "billing.refunds.create": "Can pay money back to patients.",
+  "billing.refunds.approve": "Can approve refunds that someone else asked for.",
   "billing.credit_notes.create": "Can reduce a final bill with a credit note.",
   "billing.bills.cancel": "Can cancel a final bill.",
   "pharmacy.discount.override": "Can give counter discounts above the set maximum.",

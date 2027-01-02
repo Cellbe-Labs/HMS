@@ -488,3 +488,46 @@ export interface ShiftHandoverBody {
   signedOffBy: string;
   notes?: string | null;
 }
+
+// ---- Refund requests (a second person approves) ----
+
+export const REFUND_STATUS: Record<"REQUESTED" | "APPROVED" | "PAID" | "REJECTED", { label: string; tone: Tone }> = {
+  REQUESTED: { label: "Waiting for approval", tone: "warning" },
+  APPROVED: { label: "Approved, not paid yet", tone: "info" },
+  PAID: { label: "Paid", tone: "success" },
+  REJECTED: { label: "Rejected", tone: "neutral" },
+};
+
+export interface RefundRequest {
+  id: string;
+  status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED";
+  patient: PatientRef;
+  billId: string | null;
+  billNumber: string | null;
+  mode: PaymentMode;
+  amountMinor: number;
+  reason: string;
+  requestedBy: Person | null;
+  requestedAt: string;
+  approvedBy: Person | null;
+  approvedAt: string | null;
+  paymentId: string | null;
+  version: number;
+}
+
+export interface DiscountApproval {
+  id: string;
+  patient: PatientRef;
+  subtotalMinor: number;
+  discountMinor: number;
+  totalMinor: number;
+  discountReason: string | null;
+  requestedBy: Person | null;
+  requestedAt: string;
+  version: number;
+}
+
+export interface Approvals {
+  refunds: RefundRequest[];
+  discounts: DiscountApproval[];
+}

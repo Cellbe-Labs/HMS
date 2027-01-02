@@ -3,7 +3,8 @@ import { ipdController as c } from './ipd.controller.ts';
 
 const r = createRouter();
 
-const read = { permission: 'ipd.read' } as const;
+// The admitted list and its bed, doctor, status and bill clearance: the split-off list permission also opens it.
+const listRead = { anyPermission: ['ipd.read', 'ipd.list.read'] } as const;
 // Notes, medication charts and the discharge summary: clinical staff only. Reception and billing
 // hold ipd.read (admitted list, bed, doctor, status, running bill) but not this.
 const clinicalRead = { permission: 'ipd.clinical.read' } as const;
@@ -16,14 +17,14 @@ const dischargeSummary = { permission: 'ipd.discharge.summary' } as const;
 const dischargeClear = { permission: 'ipd.discharge.clear' } as const;
 
 // Cost estimate for a planned admission (read-only)
-r.get('/ipd/estimate', read, c.estimate);
+r.get('/ipd/estimate', listRead, c.estimate);
 
 // Admissions
-r.get('/ipd/admissions/summary', read, c.admissionsSummary);
-r.get('/ipd/admissions/open-for-patient', { anyPermission: ['ipd.read', 'lab.orders.create', 'radiology.orders.create'] }, c.openForPatient);
-r.get('/ipd/admissions', read, c.listAdmissions);
+r.get('/ipd/admissions/summary', listRead, c.admissionsSummary);
+r.get('/ipd/admissions/open-for-patient', { anyPermission: ['ipd.read', 'ipd.list.read', 'lab.orders.create', 'radiology.orders.create'] }, c.openForPatient);
+r.get('/ipd/admissions', listRead, c.listAdmissions);
 r.post('/ipd/admissions', admit, c.admit);
-r.get('/ipd/admissions/:id', read, c.getAdmission);
+r.get('/ipd/admissions/:id', listRead, c.getAdmission);
 r.post('/ipd/admissions/:id/transfer', transfer, c.transferBed);
 
 // Clinical notes
@@ -39,7 +40,7 @@ r.post('/ipd/admissions/:id/medications/:orderId/doses', medGive, c.recordMedica
 r.post('/ipd/admissions/:id/medications/:orderId/doses/:doseId/error', medGive, c.markDoseError);
 
 // Running Bill
-r.get('/ipd/admissions/:id/bill', read, c.getRunningBill);
+r.get('/ipd/admissions/:id/bill', listRead, c.getRunningBill);
 r.post('/ipd/admissions/:id/bill/charges', { permission: 'billing.bills.create' }, c.addCharge);
 r.post('/ipd/admissions/:id/bill/finalise', dischargeClear, c.finaliseBill);
 
