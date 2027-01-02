@@ -23,8 +23,9 @@ describe("PatientBillingTab", () => {
     expect(screen.getByText("1 bill not fully paid")).toBeInTheDocument();
     const bills = screen.getByRole("table", { name: "Bills of this patient" });
     expect(await within(bills).findByRole("link", { name: "BILL-26-27-00001" })).toHaveAttribute("href", "/billing/bill-1");
-    const receipts = screen.getByRole("table", { name: "Receipts of this patient" });
-    expect(within(receipts).getByText("Deposit", { selector: "span.text-ink-muted" })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Money received" }));
+    const receipts = await screen.findByRole("table", { name: "Receipts of this patient" });
+    expect(await within(receipts).findByText("Deposit", { selector: "span.text-ink-muted" })).toBeInTheDocument();
     expect(billingApi.listBills).toHaveBeenCalledWith(expect.objectContaining({ patientId: "patient-1" }));
     // Read-only staff see no money actions.
     expect(screen.queryByRole("link", { name: /New bill/ })).not.toBeInTheDocument();

@@ -3,13 +3,16 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FileSignature } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
+import { useDepartments, useServices } from "@/features/settings";
+import { DoctorPicker, useStaffMember } from "@/features/staff";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Dialog } from "@/shared/components/dialog";
+import { FileDrop } from "@/shared/components/file-drop";
 import { Checkbox, Field, Input, Select, Textarea } from "@/shared/components/field";
 import { SignaturePad } from "@/shared/components/signature-pad";
 import { StatusPill } from "@/shared/components/status-pill";
@@ -19,7 +22,7 @@ import { applyApiErrors } from "@/shared/lib/forms";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { patientsApi } from "../api/patients-api";
-import { useConsents, useDocuments, useRecordConsent, useWithdrawConsent } from "../hooks/use-patients";
+import { useConsents, useDocuments, usePatient, useRecordConsent, useUploadDocument, useWithdrawConsent } from "../hooks/use-patients";
 import { consentSchema, withdrawSchema, type ConsentBody, type ConsentFormInput } from "../schemas/consent-schemas";
 import { CONSENT_DECLARATION, relationLabel } from "../consent-text";
 import { ID_PROOF_LABELS } from "../labels";
@@ -35,10 +38,28 @@ import {
   type Consent,
 } from "../types";
 
+const SCAN_MAX_MB = 10;
+const SCAN_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+
 function RecordConsentDialog({ patientId, patientName, open, onClose }: { patientId: string; patientName: string; open: boolean; onClose: () => void }) {
   const record = useRecordConsent(patientId);
   const documents = useDocuments(patientId);
-  const forms = documents.data?.filter((d) => d.kind === "CONSENT_FORM") ?? [];
+  const patient = usePatient(open ? patientId : "").data;
+  // Names picked from the hospital's own lists, each only where the role may read that list.
+  const canStaff = usePermission("staff.read");
+  const canSettings = usePermission("settings.read");
+  const [doctorId, setDoctorId] = useState("");
+  const doctor = useStaffMember(canStaff ? doctorId : "").data;
+  const departments = useDepartments({ page: 1, pageSize: 100 }, { enabled: open && canSettings }).data?.data ?? [];
+  const procedures = useServices({ page: 1, pageSize: 100, category: "PROCEDURE" }, { enabled: open && canSettings }).data?.data ?? [];
+  const canUpload = usePermission("patients.documents.upload");
+  const upload = useUploadDocument(patientId);
+  const [scan, setScan] = useState<File | null>(null);
+  const [scanProblem, setScanProblem] = useState<string | null>(null);
+  const uploaded = upload.data;
+  const listed = documents.data?.filter((d) => d.kind === "CONSENT_FORM") ?? [];
+  // The scan just uploaded is offered at once, before the list is read again.
+  const forms = uploaded && !listed.some((d) => d.id === uploaded.id) ? [uploaded, ...listed] : listed;
   const [formError, setFormError] = useState<string | null>(null);
   const {
     register,
@@ -46,6 +67,8 @@ function RecordConsentDialog({ patientId, patientName, open, onClose }: { patien
     handleSubmit,
     setError,
     reset,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm<ConsentFormInput, unknown, ConsentBody>({
     resolver: zodResolver(consentSchema),
@@ -77,8 +100,47 @@ function RecordConsentDialog({ patientId, patientName, open, onClose }: { patien
   });
   const [type, givenBy, signedWith, byInterpreter] = useWatch({ control, name: ["type", "givenBy", "signedWith", "byInterpreter"] });
   const informed = INFORMED_CONSENT_TYPES.includes(type);
+  useEffect(() => {
+    if (uploaded) setValue("documentId", uploaded.id, { shouldValidate: true });
+  }, [uploaded, setValue]);
+  // Picking the file uploads it under Documents and chooses it for this consent.
+  const pickScan = (file: File | null) => {
+    setScan(file);
+    setScanProblem(null);
+    upload.reset();
+    setValue("documentId", "");
+    if (!file) return;
+    if (file.size > SCAN_MAX_MB * 1024 * 1024) return setScanProblem(`The file is larger than ${SCAN_MAX_MB} MB. Scan at a lower resolution.`);
+    upload.mutate({ kind: "CONSENT_FORM", title: file.name.replace(/\.[^.]+$/, "").slice(0, 160), file });
+  };
+  // The chosen doctor's name and council number come from their staff profile.
+  useEffect(() => {
+    if (!doctor) return;
+    setValue("doctorName", doctor.fullName, { shouldValidate: true });
+    setValue("doctorRegistrationNumber", doctor.registrationNumber ?? "");
+  }, [doctor, setValue]);
+  // The patient's own language, unless one was already chosen.
+  const preferred = CONSENT_LANGUAGES.find((l) => l.toLowerCase() === patient?.preferredLanguage?.trim().toLowerCase());
+  useEffect(() => {
+    if (preferred && !getValues("language")) setValue("language", preferred);
+  }, [preferred, getValues, setValue, open]);
+  // A guardian already on the record (or the emergency contact) is filled in, ready to correct.
+  const fillSigner = (givenBy: string) => {
+    const known = patient?.guardian ?? patient?.emergencyContact;
+    if (givenBy !== "GUARDIAN") {
+      setValue("signerName", patientName);
+      return;
+    }
+    const relation = CONSENT_RELATIONS.find((v) => v === known?.relation?.trim().toUpperCase().replace(/ /g, "_"));
+    setValue("signerName", known?.name ?? "");
+    setValue("signerRelation", relation ?? "");
+  };
   const close = () => {
     reset();
+    setDoctorId("");
+    setScan(null);
+    setScanProblem(null);
+    upload.reset();
     setFormError(null);
     onClose();
   };
@@ -108,7 +170,7 @@ function RecordConsentDialog({ patientId, patientName, open, onClose }: { patien
           <Button variant="secondary" onClick={close}>
             Cancel
           </Button>
-          <Button type="submit" form="consent-form" disabled={record.isPending}>
+          <Button type="submit" form="consent-form" disabled={record.isPending || upload.isPending}>
             {record.isPending ? "Saving…" : "Record consent"}
           </Button>
         </>
@@ -157,7 +219,12 @@ function RecordConsentDialog({ patientId, patientName, open, onClose }: { patien
           error={errors.details?.message}
           className="sm:col-span-2"
         >
-          <Input id="consent-details" invalid={!!errors.details} {...register("details")} />
+          <Input id="consent-details" invalid={!!errors.details} list="consent-procedures" autoComplete="off" {...register("details")} />
+          <datalist id="consent-procedures">
+            {procedures.map((p) => (
+              <option key={p.id} value={p.name} />
+            ))}
+          </datalist>
         </Field>
         {informed && (
           <>
@@ -176,13 +243,17 @@ function RecordConsentDialog({ patientId, patientName, open, onClose }: { patien
           </>
         )}
         <Field label="Doctor who explained it" htmlFor="consent-doctor" required={informed} error={errors.doctorName?.message}>
-          <Input id="consent-doctor" invalid={!!errors.doctorName} {...register("doctorName")} />
+          {canStaff ? (
+            <DoctorPicker id="consent-doctor" invalid={!!errors.doctorName} value={doctorId} onChange={setDoctorId} />
+          ) : (
+            <Input id="consent-doctor" invalid={!!errors.doctorName} {...register("doctorName")} />
+          )}
         </Field>
         <Field label="Doctor's registration no." htmlFor="consent-doctor-reg" hint="Medical council">
           <Input id="consent-doctor-reg" className="font-mono" {...register("doctorRegistrationNumber")} />
         </Field>
         <Field label="Signed by" htmlFor="consent-given-by" required>
-          <Select id="consent-given-by" {...register("givenBy")}>
+          <Select id="consent-given-by" {...register("givenBy", { onChange: (e) => fillSigner(e.target.value) })}>
             <option value="PATIENT">The patient (18 or over)</option>
             <option value="GUARDIAN">Guardian or legal representative</option>
           </Select>
@@ -224,7 +295,12 @@ function RecordConsentDialog({ patientId, patientName, open, onClose }: { patien
           </Select>
         </Field>
         <Field label="Place" htmlFor="consent-place" hint="Ward, OT, OPD">
-          <Input id="consent-place" {...register("place")} />
+          <Input id="consent-place" list="consent-places" autoComplete="off" {...register("place")} />
+          <datalist id="consent-places">
+            {departments.map((d) => (
+              <option key={d.id} value={d.name} />
+            ))}
+          </datalist>
         </Field>
         <Field label={signedWith === "THUMB_IMPRESSION" ? "Witness" : "Witness (optional)"} htmlFor="consent-witness" required={signedWith === "THUMB_IMPRESSION"} error={errors.witnessName?.message}>
           <Input id="consent-witness" invalid={!!errors.witnessName} {...register("witnessName")} />
@@ -237,8 +313,8 @@ function RecordConsentDialog({ patientId, patientName, open, onClose }: { patien
             <Controller control={control} name="signaturePng" render={({ field }) => <SignaturePad label={mark} invalid={!!errors.signaturePng} onChange={field.onChange} />} />
           </Field>
         </div>
-        <Field label="Or the signed paper form" htmlFor="consent-doc" hint="Upload it under Documents as a consent form first" error={errors.documentId?.message} className="sm:col-span-2">
-          <Select id="consent-doc" invalid={!!errors.documentId} disabled={documents.isPending} {...register("documentId")}>
+        <Field label="Or the signed paper form" htmlFor="consent-doc" error={errors.documentId?.message} className="sm:col-span-2">
+          <Select id="consent-doc" invalid={!!errors.documentId} disabled={documents.isPending || forms.length === 0} {...register("documentId")}>
             <option value="">
               {documents.isPending ? "Checking uploaded forms…" : documents.isError ? "Uploaded forms could not load" : forms.length === 0 ? "No consent forms uploaded" : "None"}
             </option>
@@ -249,6 +325,16 @@ function RecordConsentDialog({ patientId, patientName, open, onClose }: { patien
             ))}
           </Select>
         </Field>
+        {canUpload && (
+          <div className="flex flex-col gap-1 sm:col-span-2">
+            <Field label="Not in the list? Upload it" htmlFor="consent-scan" error={scanProblem ?? (upload.error ? upload.error.message : undefined)} hint="PDF or photo. It is also saved under Documents.">
+              <FileDrop id="consent-scan" file={scan} onPick={pickScan} accept={SCAN_TYPES} maxMb={SCAN_MAX_MB} title="Upload the signed form" hint="Click to choose a scan or photo, or drop it here" disabled={upload.isPending} />
+            </Field>
+            <p className="text-caption text-ink-muted" aria-live="polite">
+              {upload.isPending ? "Uploading…" : uploaded ? "Uploaded and chosen for this consent." : ""}
+            </p>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <Checkbox id="consent-declaration" label={CONSENT_DECLARATION} {...register("declarationAccepted")} />
           {errors.declarationAccepted && (
@@ -416,8 +502,8 @@ export function ConsentsTab({ patientId, patientName }: { patientId: string; pat
             : undefined
         }
       />
-      {canRecord && <RecordConsentDialog patientId={patientId} patientName={patientName} open={recording} onClose={() => setRecording(false)} />}
-      <WithdrawDialog patientId={patientId} consent={withdrawing} onClose={() => setWithdrawing(null)} />
+      {canRecord && recording && <RecordConsentDialog patientId={patientId} patientName={patientName} open={recording} onClose={() => setRecording(false)} />}
+      {withdrawing && <WithdrawDialog patientId={patientId} consent={withdrawing} onClose={() => setWithdrawing(null)} />}
     </div>
   );
 }

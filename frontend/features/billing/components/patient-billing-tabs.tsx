@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
-import { Card } from "@/shared/components/card";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { StatCard } from "@/shared/components/stat-card";
 import { StatusPill } from "@/shared/components/status-pill";
@@ -19,7 +18,13 @@ import { BillsTable } from "./bills-table";
 import { PaymentDialog, type PaymentTarget } from "./payment-dialog";
 import { PaymentsTable } from "./payments-table";
 
-// Patient record tab: what the patient owes and has paid, their deposit, every bill and receipt.
+const VIEWS = [
+  { key: "bills", label: "Bills", help: "What was charged. Open one to take payment, refund or print it." },
+  { key: "money", label: "Money received", help: "Every payment, deposit and refund, each with its receipt." },
+  { key: "items", label: "Items charged", help: "Each consultation, test and medicine, and the bill it is on." },
+] as const;
+
+// Patient record tab: what the patient owes and has paid, then one list at a time.
 export function PatientBillingTab({ patientId }: { patientId: string }) {
   const { hospital } = useSessionInfo();
   const canMake = usePermission("billing.bills.create");
@@ -30,6 +35,7 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
   const bills = useBills({ ...billList.query, patientId });
   const receipts = usePayments({ ...receiptList.query, patientId });
   const [paying, setPaying] = useState<PaymentTarget | null>(null);
+  const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("bills");
   const a = account.data;
   const money = (minor: number | undefined) => (minor === undefined ? "—" : formatMoney(minor, hospital.currency));
   const deposit = (kind: "DEPOSIT" | "REFUND") => setPaying({ kind, patientId, bill: null, depositBalanceMinor: a?.depositBalanceMinor ?? 0 });
@@ -41,11 +47,10 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
           {account.error.message}
         </Alert>
       )}
-      <section aria-label="Account at a glance" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Due" loading={account.isPending} value={money(a?.dueMinor)} meta={a ? (a.unpaidBills > 0 ? `${a.unpaidBills} bill${a.unpaidBills === 1 ? "" : "s"} not fully paid` : "Nothing owed") : undefined} />
-        <StatCard label="Paid" loading={account.isPending} value={money(a?.paidMinor)} meta={a?.lastPaymentAt ? `Last receipt ${formatDateTime(a.lastPaymentAt, hospital.timezone)}` : "No receipts yet"} />
-        <StatCard label="Billed" loading={account.isPending} value={money(a?.billedMinor)} meta={a && a.draftBills > 0 ? `${a.draftBills} draft${a.draftBills === 1 ? "" : "s"} not finalised` : "Final bills"} />
-        <StatCard label="Deposit" loading={account.isPending} value={money(a?.depositBalanceMinor)} meta="Advance held for the patient" />
+      <section aria-label="Account at a glance" className="grid gap-4 sm:grid-cols-3">
+        <StatCard label="To pay" loading={account.isPending} value={money(a?.dueMinor)} meta={a ? (a.unpaidBills > 0 ? `${a.unpaidBills} bill${a.unpaidBills === 1 ? "" : "s"} not fully paid` : a.draftBills > 0 ? `${a.draftBills} draft bill${a.draftBills === 1 ? "" : "s"} not finalised` : "Nothing owed") : undefined} />
+        <StatCard label="Deposit held" loading={account.isPending} value={money(a?.depositBalanceMinor)} meta="Advance, used on the next bill" />
+        <StatCard label="Paid so far" loading={account.isPending} value={money(a?.paidMinor)} meta={a?.lastPaymentAt ? `Last receipt ${formatDateTime(a.lastPaymentAt, hospital.timezone)}` : "No receipts yet"} />
       </section>
       <div className="flex flex-wrap gap-2">
         {canMake && (
@@ -64,38 +69,49 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
           </Button>
         )}
       </div>
-      <Card title="Bills" description="Open a bill to take payment, refund or print it.">
-        <BillsTable
-          caption="Bills of this patient"
-          bills={bills.data?.data}
-          loading={bills.isPending}
-          busy={bills.isPlaceholderData}
-          error={bills.error?.message}
-          sort={billList.sort}
-          onSortChange={billList.setSort}
-          pagination={bills.data && { ...bills.data.meta, onPageChange: billList.setPage }}
-          emptyMessage="No bills yet."
-        />
-      </Card>
-      <Card title="Receipts" description="Payments, deposits and refunds, newest first.">
-        <PaymentsTable
-          caption="Receipts of this patient"
-          payments={receipts.data?.data}
-          showBill
-          loading={receipts.isPending}
-          busy={receipts.isPlaceholderData}
-          error={receipts.error?.message}
-          sort={receiptList.sort}
-          onSortChange={receiptList.setSort}
-          pagination={receipts.data && { ...receipts.data.meta, onPageChange: receiptList.setPage }}
-        />
-      </Card>
+      <div className="flex flex-col gap-3 rounded-md border border-border bg-surface p-4">
+        <div role="group" aria-label="What to show" className="flex flex-wrap gap-2">
+          {VIEWS.map((v) => (
+            <Button key={v.key} size="sm" variant={view === v.key ? "primary" : "secondary"} aria-pressed={view === v.key} onClick={() => setView(v.key)}>
+              {v.label}
+            </Button>
+          ))}
+        </div>
+        <p className="text-label text-ink-muted">{VIEWS.find((v) => v.key === view)!.help}</p>
+        {view === "bills" && (
+          <BillsTable
+            caption="Bills of this patient"
+            bills={bills.data?.data}
+            loading={bills.isPending}
+            busy={bills.isPlaceholderData}
+            error={bills.error?.message}
+            sort={billList.sort}
+            onSortChange={billList.setSort}
+            pagination={bills.data && { ...bills.data.meta, onPageChange: billList.setPage }}
+            emptyMessage="No bills yet."
+          />
+        )}
+        {view === "money" && (
+          <PaymentsTable
+            caption="Receipts of this patient"
+            payments={receipts.data?.data}
+            showBill
+            loading={receipts.isPending}
+            busy={receipts.isPlaceholderData}
+            error={receipts.error?.message}
+            sort={receiptList.sort}
+            onSortChange={receiptList.setSort}
+            pagination={receipts.data && { ...receipts.data.meta, onPageChange: receiptList.setPage }}
+          />
+        )}
+        {view === "items" && <PatientServicesTab patientId={patientId} />}
+      </div>
       <PaymentDialog target={paying} onClose={() => setPaying(null)} />
     </div>
   );
 }
 
-// Patient record tab: every service billed to the patient, newest first, from draft and final
+// The "Items charged" list: every service billed to the patient, newest first, from draft and final
 // bills (cancelled bills are left out).
 export function PatientServicesTab({ patientId }: { patientId: string }) {
   const { hospital } = useSessionInfo();
