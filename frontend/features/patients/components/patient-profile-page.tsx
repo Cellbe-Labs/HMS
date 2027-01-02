@@ -33,6 +33,10 @@ export interface PatientTab {
   content: ReactNode;
   // Shown only to roles with this permission.
   permission?: string;
+  // Shown when the role has any one of these (use instead of `permission`).
+  anyPermission?: string[];
+  // Placed before Overview and opened first.
+  leading?: boolean;
 }
 
 const noSubscribe = () => () => {};
@@ -57,9 +61,11 @@ export function PatientProfilePage({
 }) {
   const patient = usePatient(patientId);
   const { permissions } = useSessionInfo();
-  const allowedTabs = extraTabs.filter((t) => !t.permission || permissions.has(t.permission));
+  const allowedTabs = extraTabs.filter((t) => (!t.permission || permissions.has(t.permission)) && (!t.anyPermission || t.anyPermission.some((k) => permissions.has(k))));
+  const leadingTabs = allowedTabs.filter((t) => t.leading);
+  const otherTabs = allowedTabs.filter((t) => !t.leading);
   const showLoading = useMinimumLoading(patient.isPending);
-  const [tab, setTab] = useTabParam<TabKey>("overview", ["overview", "vitals", "documents", "consents", "timeline", ...extraTabs.map((t) => t.key)]);
+  const [tab, setTab] = useTabParam<TabKey>(leadingTabs[0]?.key ?? "overview", ["overview", "vitals", "documents", "consents", "timeline", ...extraTabs.map((t) => t.key)]);
   const registered = useSyncExternalStore(noSubscribe, justRegistered, () => false);
   const canEdit = usePermission("patients.update");
   // Cards and wristbands are printed by the front desk, who register patients.
@@ -134,11 +140,12 @@ export function PatientProfilePage({
         active={tab}
         onChange={setTab}
         tabs={[
+          ...leadingTabs.map(({ key, label, content }) => ({ key, label, content })),
           { key: "overview", label: "Overview", content: <OverviewTab patient={p} /> },
           ...(permissions.has("patients.vitals.read") ? [{ key: "vitals", label: "Vitals", content: <VitalsTab patientId={p.id} /> }] : []),
           { key: "documents", label: "Documents", content: <DocumentsTab patientId={p.id} /> },
           { key: "consents", label: "Consents", content: <ConsentsTab patientId={p.id} patientName={p.fullName} /> },
-          ...allowedTabs.map(({ key, label, content }) => ({ key, label, content })),
+          ...otherTabs.map(({ key, label, content }) => ({ key, label, content })),
           { key: "timeline", label: "Timeline", content: <TimelineTab patientId={p.id} sources={timelineSources} /> },
         ]}
       />

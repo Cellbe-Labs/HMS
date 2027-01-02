@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, Printer } from "lucide-react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button, buttonClass } from "./button";
 
 export interface HospitalPrintDetails {
@@ -49,15 +49,23 @@ export interface PrintLayoutProps {
 export function PrintLayout({ hospital, title, subtitle, backHref, backLabel = "Back", actions, showDrugLicence, paper = "a4", children }: PrintLayoutProps) {
   const addressParts = [hospital.addressLine1, hospital.addressLine2, hospital.city, hospital.state, hospital.postalCode].filter(Boolean);
   const narrow = paper !== "a4";
+  const router = useRouter();
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface p-3 print:hidden">
         <div className="flex items-center gap-2">
           {backHref && (
-            <Link href={backHref} aria-label={backLabel} title={backLabel} className={buttonClass("secondary", "sm")}>
+            // Back returns to the page the user came from; `backHref` is where to go when this tab has no history.
+            <button
+              type="button"
+              aria-label={backLabel}
+              title={backLabel}
+              className={buttonClass("secondary", "sm")}
+              onClick={() => (window.history.length > 1 ? router.back() : router.push(backHref))}
+            >
               <ArrowLeft size={20} aria-hidden />
-            </Link>
+            </button>
           )}
           <span className="font-medium text-ink">{title}</span>
         </div>

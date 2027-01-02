@@ -26,3 +26,4 @@ export type {
 } from "./types";
 export { OPD_STATUS, VISIT_TYPE_LABELS, OPD_VISIT_STATUSES } from "./types";
 export { OpdTimelineSource } from "./components/opd-timeline-source";
+export { OpdClinicalSource } from "./components/opd-clinical-source";

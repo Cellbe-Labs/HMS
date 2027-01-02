@@ -142,10 +142,10 @@ describe("AdmissionDetailPage", () => {
 });
 
 describe("stay header and links", () => {
-  it("shows a title, breadcrumb and a Back link to the list", async () => {
+  it("shows a title, breadcrumb and a Back button that returns to the previous page", async () => {
     setup([]);
     expect(await screen.findByRole("heading", { name: "Asha Patel" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/ipd");
+    expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Admitted patients" })).toHaveAttribute("href", "/ipd");
   });
 
