@@ -26921,6 +26921,9 @@ components:
         patients: { type: object, required: [ total ], properties: { total: { type: integer } } }
         staff: { type: object, required: [ activeTotal ], properties: { activeTotal: { type: integer } } }
         inventory: { type: object, required: [ lowStockCount ], properties: { lowStockCount: { type: integer } } }
+        toCollect: { type: object, description: 'billing.read: money still to collect, as on the Billing screen', required: [ patients, dueMinor ], properties: { patients: { type: integer }, dueMinor: { type: integer } } }
+        admittedNow: { type: integer, description: 'ipd.read or ipd.list.read: patients in a bed now' }
+        emergency: { type: object, description: 'emergency.read', required: [ waiting, overdue ], properties: { waiting: { type: integer }, overdue: { type: integer } } }
         users: { type: object, required: [ activeTotal ], properties: { activeTotal: { type: integer } } }
         today:
           type: object

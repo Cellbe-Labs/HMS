@@ -12,8 +12,9 @@ vi.mock('../settings/index.ts', () => ({
   },
 }));
 vi.mock('../opd/index.ts', () => ({ opdService: { visitCounts: vi.fn(), doctorsForBills: vi.fn(async () => new Map()) } }));
-vi.mock('../ipd/index.ts', () => ({ ipdService: { countMovements: vi.fn(), dischargedWithBill: vi.fn(), billLinks: vi.fn(async () => []) } }));
-vi.mock('../billing/index.ts', () => ({ billingService: { collections: vi.fn(), revenueLines: vi.fn(), pendingDues: vi.fn(), unpaidTotals: vi.fn(), collectionByUser: vi.fn(), balancesOf: vi.fn(), draftBills: vi.fn() } }));
+vi.mock('../emergency/index.ts', () => ({ emergencyService: { summary: vi.fn(async () => ({ data: { open: 0, waiting: 0, inTreatment: 0, overdue: 0 } })) } }));
+vi.mock('../ipd/index.ts', () => ({ ipdService: { admissionsSummary: vi.fn(async () => ({ data: { admitted: 0, discharged: 0 } })), countMovements: vi.fn(), dischargedWithBill: vi.fn(), billLinks: vi.fn(async () => []) } }));
+vi.mock('../billing/index.ts', () => ({ billingService: { toCollect: vi.fn(async () => ({ data: [], meta: { total: 0 }, summary: { dueMinor: 0 } })), collections: vi.fn(), revenueLines: vi.fn(), pendingDues: vi.fn(), unpaidTotals: vi.fn(), collectionByUser: vi.fn(), balancesOf: vi.fn(), draftBills: vi.fn() } }));
 vi.mock('../beds/index.ts', () => ({ bedsService: { occupancyCounts: vi.fn() } }));
 vi.mock('../pharmacy/index.ts', () => ({ pharmacyService: { salesSummary: vi.fn(), stockValue: vi.fn() } }));
 vi.mock('../staff/index.ts', () => ({ staffService: { namesWithDepartment: vi.fn(async () => new Map()), list: vi.fn() } }));
@@ -266,7 +267,7 @@ describe("dashboard today, unpaid and backup", () => {
     mocked(billingService.unpaidTotals).mockResolvedValue({ count: 2, dueMinor: 700 });
     mocked(sysadminService.backupState).mockResolvedValue({ lastSuccessfulAt: null, stale: true });
     const out = await dashboardService.summary(makeCtx(["opd.visits.list", "billing.read", "reports.dues", "sysadmin.read"]));
-    expect(out).toEqual({ today: { visits: 5, collectedMinor: 9 }, unpaidBills: { count: 2, dueMinor: 700 }, backup: { lastSuccessfulAt: null, stale: true } });
+    expect(out).toEqual({ today: { visits: 5, collectedMinor: 9 }, unpaidBills: { count: 2, dueMinor: 700 }, toCollect: { patients: 0, dueMinor: 0 }, backup: { lastSuccessfulAt: null, stale: true } });
     const none = await dashboardService.summary(makeCtx([]));
     expect(none).toEqual({});
   });

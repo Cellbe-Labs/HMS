@@ -15,11 +15,11 @@ describe("BillingHome", () => {
       summary: { dueMinor: 105000 },
     });
     renderWithApp(<BillingHome />, { permissions: ["billing.read"] });
-    const list = await screen.findByRole("list", { name: "To collect" });
-    expect(within(list).getByText("Ramesh Kumawat")).toBeInTheDocument();
+    const list = await screen.findByRole("table", { name: "To collect" });
+    expect(await within(list).findByText("Ramesh Kumawat")).toBeInTheDocument();
     expect(within(list).getByText("₹1,050.00")).toBeInTheDocument();
     expect(within(list).getByText("2 bills")).toBeInTheDocument();
-    expect(within(list).getAllByRole("link")[0]).toHaveAttribute("href", "/billing/b1");
+    expect(within(list).getByRole("link", { name: "Open bill 1" })).toHaveAttribute("href", "/billing/b1");
     // Without the rights, no new bill, collections or approvals.
     expect(screen.queryByRole("link", { name: /New bill/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Waiting for approval")).not.toBeInTheDocument();

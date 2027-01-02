@@ -15,7 +15,7 @@ describe("dashboard summary", () => {
 
 describe("home today cards and backup banner", () => {
   it("shows today's cards only for numbers present and warns when no backup is recorded", async () => {
-    vi.spyOn(reportsApi, "getDashboardSummary").mockResolvedValue({ today: { visits: 7 }, unpaidBills: { count: 3, dueMinor: 120000 }, backup: { lastSuccessfulAt: null, stale: true } });
+    vi.spyOn(reportsApi, "getDashboardSummary").mockResolvedValue({ today: { visits: 7 }, toCollect: { patients: 3, dueMinor: 120000 }, backup: { lastSuccessfulAt: null, stale: true } });
     const { TodayStats, BackupWarning } = await import("./components/today-stats");
     renderWithApp(
       <>
@@ -24,9 +24,9 @@ describe("home today cards and backup banner", () => {
       </>,
       { permissions: ["sysadmin.read"] },
     );
-    expect(await screen.findByText("Visits today")).toBeInTheDocument();
-    expect(screen.getByText("Unpaid bills")).toBeInTheDocument();
-    expect(screen.queryByText("Admissions today")).not.toBeInTheDocument();
+    expect(await screen.findByText("OPD visits")).toBeInTheDocument();
+    expect(screen.getByText("Unpaid bills of 3 patients")).toBeInTheDocument();
+    expect(screen.queryByText("New admissions")).not.toBeInTheDocument();
     expect(screen.getByText("No backup recorded")).toBeInTheDocument();
   });
 });

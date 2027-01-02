@@ -222,6 +222,9 @@ export interface DashboardSummaryResponse {
   users?: { activeTotal: number };
   today?: { visits?: number; admissions?: number; collectedMinor?: number };
   unpaidBills?: { count: number; dueMinor: number };
+  toCollect?: { patients: number; dueMinor: number };
+  admittedNow?: number;
+  emergency?: { waiting: number; overdue: number };
   backup?: { lastSuccessfulAt: string | null; stale: boolean };
   recentPatients?: { id: string; mrn: string; fullName: string; sex: "MALE" | "FEMALE" | "OTHER" | "UNKNOWN"; ageYears: number; createdAt: string }[];
 }

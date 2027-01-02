@@ -44428,6 +44428,18 @@ export interface components {
             inventory?: {
                 lowStockCount: number;
             };
+            /** @description billing.read: money still to collect, as on the Billing screen */
+            toCollect?: {
+                patients: number;
+                dueMinor: number;
+            };
+            /** @description ipd.read or ipd.list.read: patients in a bed now */
+            admittedNow?: number;
+            /** @description emergency.read */
+            emergency?: {
+                waiting: number;
+                overdue: number;
+            };
             users?: {
                 activeTotal: number;
             };
