@@ -315,7 +315,7 @@ export function TestsMasterPage() {
           </div>
 
           {/* Primary parameter definition */}
-          <div className="rounded-lg border border-border bg-surface-sunken p-4 space-y-3">
+          <div className="rounded-md border border-border bg-surface-sunken p-4 space-y-3">
             <div className="text-label font-semibold text-ink">Primary Parameter</div>
             <div className="grid grid-cols-2 gap-3">
               <div>

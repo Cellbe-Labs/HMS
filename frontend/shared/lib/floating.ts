@@ -9,9 +9,20 @@ export interface FloatingPlacement {
   side: "down" | "up";
 }
 
+// `position: fixed` is measured from the window, unless an ancestor has a transform or filter (an
+// entrance animation, a centred dialog): then it is measured from that ancestor, and a list placed
+// with window coordinates lands far from its box.
+function fixedOrigin(anchor: HTMLElement) {
+  for (let el = anchor.parentElement; el; el = el.parentElement) {
+    const s = getComputedStyle(el);
+    if ([s.transform, s.filter, s.perspective, s.backdropFilter].some((v) => v && v !== "none")) return el.getBoundingClientRect();
+  }
+  return null;
+}
+
 // `align: "end"` lines the popover's right edge up with the control's right edge, so a popover
 // opened from an icon at the right of a field grows out from that icon, not from the far left.
-export function placeBelowOrAbove(
+function placeInWindow(
   anchor: HTMLElement,
   { gap = 4, wanted = 300, matchWidth = true, align = "start", width = 288, grow = false }: { gap?: number; wanted?: number; matchWidth?: boolean; align?: "start" | "end"; width?: number; grow?: boolean } = {},
 ): FloatingPlacement {
@@ -51,6 +62,18 @@ export function placeBelowOrAbove(
     ...(side === "down" ? { top: rect.bottom + gap } : { top: "auto", bottom: window.innerHeight - rect.top + gap }),
   };
   return { style, side };
+}
+
+export function placeBelowOrAbove(anchor: HTMLElement, options: Parameters<typeof placeInWindow>[1] = {}): FloatingPlacement {
+  const placed = placeInWindow(anchor, options);
+  const origin = fixedOrigin(anchor);
+  if (!origin) return placed;
+  const style = { ...placed.style };
+  if (typeof style.top === "number") style.top -= origin.top;
+  if (typeof style.left === "number") style.left -= origin.left;
+  if (typeof style.bottom === "number") style.bottom -= window.innerHeight - origin.bottom;
+  if (typeof style.right === "number") style.right -= window.innerWidth - origin.right;
+  return { ...placed, style };
 }
 
 // Re-place while open: any scroll (a dialog body, the page) or a resize moves the control.

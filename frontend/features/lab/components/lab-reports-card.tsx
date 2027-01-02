@@ -32,7 +32,7 @@ export function LabReportsCard({ orderId, canUpload }: { orderId: string; canUpl
   };
 
   return (
-    <section className="space-y-3 rounded-lg border border-border bg-surface p-5" aria-label="Lab machine reports">
+    <section className="space-y-3 rounded-md border border-border bg-surface p-5" aria-label="Lab machine reports">
       <h2 className="text-h3 font-semibold text-ink">Machine reports</h2>
       {list.isPending ? (
         <p className="text-label text-ink-muted">Checking for saved reports.</p>

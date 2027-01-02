@@ -65,7 +65,7 @@ const textareaClass =
 
 type Summary = NonNullable<IpdAdmissionDetail['dischargeSummary']>;
 
-function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
+function SummaryForm({ admission, pendingTests }: { admission: IpdAdmissionDetail; pendingTests: number | null }) {
   const save = useSaveDischargeSummary(admission.id);
   const { medications } = useAdmissionMedications(admission.id);
   const running = medications.filter((m) => !m.isStopped);
@@ -79,7 +79,9 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
     setError,
     setValue,
     control,
-    formState: { errors },
+    reset,
+    getValues,
+    formState: { errors, isDirty },
   } = useForm<DischargeSummaryFormInput, unknown, DischargeSummaryFormValues>({
     resolver: zodResolver(dischargeSummaryFormSchema),
     defaultValues: {
@@ -103,7 +105,10 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
     save.mutate(values, {
-      onSuccess: () => toast('Discharge summary signed'),
+      onSuccess: () => {
+        reset(getValues());
+        toast('Discharge summary signed');
+      },
       onError: (error) =>
         setFormError(
           applyApiErrors(error, setError, [
@@ -123,13 +128,18 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
         admissionId={admission.id}
         hideWhenOff
         onAccept={(draft) => {
-          setValue('finalDiagnosis', draft.finalDiagnosis);
-          setValue('treatmentGiven', draft.treatmentGiven);
-          setValue('conditionAtDischarge', draft.conditionAtDischarge);
-          setValue('medicinesAdvice', draft.medicinesAdvice);
-          setValue('followUpAdvice', draft.followUpAdvice);
+          setValue('finalDiagnosis', draft.finalDiagnosis, { shouldDirty: true });
+          setValue('treatmentGiven', draft.treatmentGiven, { shouldDirty: true });
+          setValue('conditionAtDischarge', draft.conditionAtDischarge, { shouldDirty: true });
+          setValue('medicinesAdvice', draft.medicinesAdvice, { shouldDirty: true });
+          setValue('followUpAdvice', draft.followUpAdvice, { shouldDirty: true });
         }}
       />
+      {pendingTests ? (
+        <Alert tone="warning" title={`${pendingTests} test${pendingTests === 1 ? '' : 's'} not yet resulted`}>
+          Signing now leaves {pendingTests === 1 ? 'its result' : 'their results'} out of the summary. Check Results first.
+        </Alert>
+      ) : null}
       {formError && (
         <Alert tone="critical" title="The summary was not saved">
           {formError}
@@ -224,8 +234,8 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
         {missing.length > 0 && (
           <p className="text-caption text-ink-muted">Fill in {missing.join(' and ')} to sign.</p>
         )}
-        <Button type="submit" disabled={save.isPending || !isDoctor || missing.length > 0}>
-          {save.isPending ? 'Signing…' : signed ? 'Sign the changed summary' : 'Sign summary'}
+        <Button type="submit" disabled={save.isPending || !isDoctor || missing.length > 0 || Boolean(signed && !isDirty)}>
+          {save.isPending ? 'Signing…' : !signed ? 'Sign summary' : isDirty ? 'Sign the changed summary' : 'Summary signed'}
         </Button>
       </div>
     </form>
@@ -650,7 +660,7 @@ export function DischargePanel({
           )}
         </div>
         {admitted && canSign ? (
-          <SummaryForm admission={admission} />
+          <SummaryForm admission={admission} pendingTests={pendingTests} />
         ) : admission.dischargeSummary ? (
           <SummaryView summary={admission.dischargeSummary} />
         ) : (

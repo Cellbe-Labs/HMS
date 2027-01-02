@@ -152,35 +152,35 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
       {view === "invoice" && (
       <div className="flex flex-col gap-4 text-[10pt] leading-normal">
         {s.status === "CANCELLED" && (
-          <p className="border border-black px-2 py-1 text-center text-[11pt] font-bold uppercase">
+          <p className="border border-black px-2 py-1 text-center text-[11pt] font-semibold uppercase">
             Cancelled{s.cancelReason ? `: ${s.cancelReason}` : ""}
           </p>
         )}
         <div className="grid grid-cols-2 gap-4 text-[9.5pt]">
           <dl className="grid grid-cols-[auto_1fr] gap-x-3">
-            <dt className="font-bold">Patient</dt>
+            <dt className="font-semibold">Patient</dt>
             <dd>{s.patientName ?? "Walk-in customer"}</dd>
             {s.uhid && (
               <>
-                <dt className="font-bold">MRN</dt>
+                <dt className="font-semibold">MRN</dt>
                 <dd className="font-mono">{s.uhid}</dd>
               </>
             )}
             {s.patientPhone && (
               <>
-                <dt className="font-bold">Phone</dt>
+                <dt className="font-semibold">Phone</dt>
                 <dd className="font-mono">{s.patientPhone}</dd>
               </>
             )}
             {s.patientAddress && (
               <>
-                <dt className="font-bold">Address</dt>
+                <dt className="font-semibold">Address</dt>
                 <dd>{s.patientAddress}</dd>
               </>
             )}
             {s.prescriberName && (
               <>
-                <dt className="font-bold">Doctor</dt>
+                <dt className="font-semibold">Doctor</dt>
                 <dd>
                   {s.prescriberName}
                   {s.prescriberRegistrationNumber && <span className="font-mono"> ({s.prescriberRegistrationNumber})</span>}
@@ -189,25 +189,25 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
             )}
           </dl>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3">
-            <dt className="font-bold">Invoice no.</dt>
+            <dt className="font-semibold">Invoice no.</dt>
             <dd className="font-mono">{s.saleNumber}</dd>
-            <dt className="font-bold">Date</dt>
+            <dt className="font-semibold">Date</dt>
             <dd className="font-mono">{formatDateTime(s.createdAt, tz)}</dd>
             {s.billNumber && (
               <>
-                <dt className="font-bold">On bill</dt>
+                <dt className="font-semibold">On bill</dt>
                 <dd className="font-mono">{s.billNumber}</dd>
               </>
             )}
             {s.priceListName && (
               <>
-                <dt className="font-bold">Price list</dt>
+                <dt className="font-semibold">Price list</dt>
                 <dd>{s.priceListName}</dd>
               </>
             )}
             {s.cashierName && (
               <>
-                <dt className="font-bold">Cashier</dt>
+                <dt className="font-semibold">Cashier</dt>
                 <dd>{s.cashierName}</dd>
               </>
             )}
@@ -260,7 +260,7 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
 
         {s.taxMinor > 0 && (
           <table className="w-full border-collapse text-[9pt]" aria-label="HSN-wise GST summary">
-            <caption className="pb-1 text-left text-[9pt] font-bold uppercase">HSN-wise GST summary</caption>
+            <caption className="pb-1 text-left text-[9pt] font-semibold uppercase">HSN-wise GST summary</caption>
             <thead>
               <tr>
                 <th className={`${cell} text-left`}>HSN</th>
@@ -311,7 +311,7 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
               <dd className="font-mono">{money(s.roundOffMinor)}</dd>
             </div>
           )}
-          <div className="flex justify-between gap-6 border-t border-black pt-1 text-[11pt] font-bold">
+          <div className="flex justify-between gap-6 border-t border-black pt-1 text-[11pt] font-semibold">
             <dt>Total</dt>
             <dd className="font-mono">{money(s.payableMinor)}</dd>
           </div>
@@ -338,7 +338,7 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
           )}
           {s.credit && (
             <>
-              <div className="flex justify-between gap-6 font-bold">
+              <div className="flex justify-between gap-6 font-semibold">
                 <dt>On credit: {s.credit.clientName}</dt>
                 <dd className="font-mono">{money(s.credit.outstandingMinor)}</dd>
               </div>
@@ -362,7 +362,7 @@ export function SaleDetailPage({ saleId }: { saleId: string }) {
                 <dt>Covered by {s.payer.name ?? s.payer.tariffName ?? "payer"}</dt>
                 <dd className="font-mono">{money(s.payer.coveredMinor)}</dd>
               </div>
-              <div className="flex justify-between gap-6 font-bold">
+              <div className="flex justify-between gap-6 font-semibold">
                 <dt>Patient pays</dt>
                 <dd className="font-mono">{money(s.payer.patientShareMinor)}</dd>
               </div>

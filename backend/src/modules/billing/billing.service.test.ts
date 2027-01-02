@@ -172,6 +172,12 @@ describe('bills', () => {
     expect(result.status).toBe('FINAL');
   });
 
+  it('does not let the person who saved a discount approve it', async () => {
+    vi.mocked(repo.findBill).mockResolvedValue(bill({ discountMinor: 5000, discountReason: 'Staff family', updatedBy: manager.user.id }) as never);
+    await expect(billingService.finaliseBill(manager, 'bill-1', { version: 2 })).rejects.toMatchObject({ code: 'SAME_PERSON_DISCOUNT' });
+    expect(repo.updateBill).not.toHaveBeenCalled();
+  });
+
   it('a discounted bill can only be finalised by someone who approves discounts, who is recorded', async () => {
     vi.mocked(repo.findBill).mockResolvedValue(bill({ discountMinor: 5000, totalMinor: 45000, discountReason: 'Staff family' }) as never);
     await expect(billingService.finaliseBill(cashier, 'bill-1', { version: 2 })).rejects.toMatchObject({ status: 403, code: 'DISCOUNT_APPROVAL_REQUIRED' });

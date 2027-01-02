@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { rowsFor } from "./components/results-entry-form";
+import { implausible, rowsFor } from "./components/results-entry-form";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
@@ -282,3 +282,11 @@ describe("result entry rows", () => {
   });
 });
 
+describe("implausible results", () => {
+  it("asks about values ten times outside the usual range, such as a wrong unit", () => {
+    expect(implausible({ value: "180000", low: 1.5, high: 4.5 })).toBe(true);
+    expect(implausible({ value: "1.8", low: 1.5, high: 4.5 })).toBe(false);
+    expect(implausible({ value: "9", low: 1.5, high: 4.5 })).toBe(false);
+    expect(implausible({ value: "Positive", low: null, high: null })).toBe(false);
+  });
+});

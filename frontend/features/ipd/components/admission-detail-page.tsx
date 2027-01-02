@@ -254,7 +254,9 @@ function NotesTab({ admission }: { admission: IpdAdmissionDetail }) {
   );
 }
 
-function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
+type Suggest = (listId: string, search: string) => ReactNode;
+
+function MedicationsTab({ admission, suggest }: { admission: IpdAdmissionDetail; suggest?: Suggest }) {
   const { hospital } = useSessionInfo();
   const canOrder = usePermission('ipd.medications.order');
   const canGive = usePermission('ipd.medications.give');
@@ -481,7 +483,8 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
             </div>
           )}
           <Field label="Medicine" htmlFor="order-medicine" required className="sm:col-span-2">
-            <Input id="order-medicine" required {...field('medicine')} />
+            <Input id="order-medicine" required list="order-medicine-list" autoComplete="off" {...field('medicine')} />
+            {suggest?.('order-medicine-list', form.medicine)}
           </Field>
           <Field label="Dose" htmlFor="order-dose" required>
             <Input id="order-dose" required placeholder="500 mg" {...field('dose')} />
@@ -573,8 +576,14 @@ function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail;
 type EmbeddedSlot = (admission: { id: string; patientId: string; status: string }) => ReactNode;
 
 // One stay: the patient name and Back always on top, then one row of tabs.
-export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders, usePendingTests, handover, intake, diet }: { id: string; handover?: EmbeddedSlot; intake?: EmbeddedSlot; diet?: EmbeddedSlot; usePendingTests?: PendingTestsHook; initialTab?: StayTab; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
+export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders, usePendingTests, handover, intake, diet, medicineSuggestions }: { id: string; handover?: EmbeddedSlot; intake?: EmbeddedSlot; diet?: EmbeddedSlot; usePendingTests?: PendingTestsHook; initialTab?: StayTab; medicineSuggestions?: Suggest; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  // The page is kept while an order form is open, so returning with another ?tab= has to be noticed.
+  const [askedTab, setAskedTab] = useState(initialTab);
+  if (askedTab !== initialTab) {
+    setAskedTab(initialTab);
+    setTab(initialTab);
+  }
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
   const canIndent = usePermission('pharmacy.indents.create');
@@ -671,7 +680,7 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
             ),
           }] : []),
           ...(canClinical && investigations ? [{ key: 'results' as const, label: 'Results', content: investigations(admission) }] : []),
-          ...(canClinical ? [{ key: 'medications' as const, label: 'Medicines', content: <MedicationsTab admission={admission} /> }] : []),
+          ...(canClinical ? [{ key: 'medications' as const, label: 'Medicines', content: <MedicationsTab admission={admission} suggest={medicineSuggestions} /> }] : []),
           ...(handover ? [{ key: 'handover' as const, label: 'Handover', content: handover(admission) }] : []),
           ...(intake ? [{ key: 'intake' as const, label: 'Intake/output', content: intake(admission) }] : []),
           ...(diet ? [{ key: 'diet' as const, label: 'Diet', content: diet(admission) }] : []),

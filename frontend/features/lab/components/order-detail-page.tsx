@@ -302,7 +302,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       )}
 
       {/* The order and its sample; the patient is in the banner above. */}
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 rounded-md border border-border bg-surface p-5 md:grid-cols-2">
         <div>
           <div className="text-caption font-semibold uppercase text-ink-muted">Ordered by</div>
           <div className="mt-1 text-body text-ink">
@@ -341,7 +341,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <h3 className="text-section-title font-semibold text-ink">Tests and results</h3>
 
         {order.items.map((item) => (
-          <div key={item.id} className="rounded-lg border border-border bg-surface overflow-hidden">
+          <div key={item.id} className="rounded-md border border-border bg-surface overflow-hidden">
             <div className="flex items-center justify-between border-b border-border bg-surface-sunken px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="font-semibold text-body text-ink">{item.testName}</span>
@@ -409,7 +409,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             )}
 
             {item.results.length === 0 ? (
-              <div className="p-6 text-center text-label text-ink-muted italic">
+              <div className="p-6 text-center text-label text-ink-muted">
                 {order.status === "ORDERED"
                   ? "Results can be entered once the sample is collected."
                   : order.status === "RESULT_ENTERED"
@@ -442,7 +442,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                           <td className="px-4 py-3">
                             <span className="font-medium text-ink">{res.parameterName}</span>
                             {res.isCorrected && (
-                              <div className="text-caption text-warning italic">
+                              <div className="text-caption text-warning">
                                 Corrected{res.previousValue ? ` from ${res.previousValue}` : ""}{" "}
                                 (Reason: {res.correctionReason})
                               </div>

@@ -80,11 +80,11 @@ export function SampleBarcodeDialog({
         ) : null}
 
         {/* Barcode Label Container (optimized for label printers 50x25mm / 2x1 inch) */}
-        <div className="rounded-lg border-2 border-dashed border-border-strong bg-surface-sunken p-4 text-center">
+        <div className="rounded-md border-2 border-dashed border-border-strong bg-surface-sunken p-4 text-center">
           <div className="text-caption font-semibold uppercase tracking-wider text-ink-muted">
             Hospital Laboratory Specimen
           </div>
-          <div className="mt-1 font-mono text-vital font-bold tracking-widest text-ink">
+          <div className="mt-1 font-mono text-vital font-semibold tracking-widest text-ink">
             {sampleNumber || "PREVIEW"}
           </div>
           <div className="mt-1 text-label font-medium text-ink">{patientName}</div>

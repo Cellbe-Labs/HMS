@@ -313,7 +313,7 @@ export function SupplierStatementPage({ supplierId }: { supplierId: string }) {
       {st && (
         <>
           <div className="mb-3 text-[9pt]">
-            <p className="font-bold">{st.supplierName}</p>
+            <p className="font-semibold">{st.supplierName}</p>
             {st.address && <p>{st.address}</p>}
             {st.gstin && <p>GSTIN: <span className="font-mono">{st.gstin}</span></p>}
             {st.drugLicenceNumber && <p>Drug licence: <span className="font-mono">{st.drugLicenceNumber}</span></p>}
@@ -345,8 +345,8 @@ export function SupplierStatementPage({ supplierId }: { supplierId: string }) {
                 </tr>
               ))}
               <tr>
-                <td className={`${cell} font-bold`} colSpan={5}>Closing balance owed</td>
-                <td className={`${cell} text-right font-mono font-bold`}>{money(st.closingMinor)}</td>
+                <td className={`${cell} font-semibold`} colSpan={5}>Closing balance owed</td>
+                <td className={`${cell} text-right font-mono font-semibold`}>{money(st.closingMinor)}</td>
               </tr>
             </tbody>
           </table>

@@ -512,6 +512,15 @@ describe('medication chart', () => {
     expect(repo.createMedicationDose).not.toHaveBeenCalled();
   });
 
+  it('refuses a second given dose a moment later, although its time differs', async () => {
+    vi.mocked(repo.findMedicationOrderById).mockResolvedValueOnce(order);
+    vi.mocked(repo.findGivenSince).mockResolvedValueOnce({ ...doseRow(), givenAt: new Date() });
+    await expect(
+      ipdService.recordMedicationDose(ctx, 'adm-1', 'ord-1', { dueTime: new Date(), status: 'GIVEN' }),
+    ).rejects.toMatchObject({ code: 'DOSE_ALREADY_RECORDED' });
+    expect(repo.createMedicationDose).not.toHaveBeenCalled();
+  });
+
   it('refuses doses on a stopped order or after discharge', async () => {
     vi.mocked(repo.findMedicationOrderById).mockResolvedValueOnce({ ...order, isStopped: true });
     await expect(

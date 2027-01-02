@@ -227,6 +227,9 @@ async function hospitalDayRange(ctx: AuthedContext, from?: string, to?: string):
   return { start: from ? dayRangeIn(timezone, from).start : undefined, end: to ? dayRangeIn(timezone, to).end : undefined };
 }
 
+// SAC for medical and dental services, printed against the consultation line.
+const CONSULTATION_SAC = '999312';
+
 const appointmentFeeNote = (appointmentId: string) => `OPD appointment ${appointmentId}`;
 
 async function draftFromServices(
@@ -238,7 +241,7 @@ async function draftFromServices(
   // OPD and IPD bills use the tariff of the patient's category.
   const tariff = await resolveTariff(ctx, patient, null, null, tx);
   const lines = [
-    ...(input.fee ? [priceLine({ id: null, code: 'CONSULT', name: input.fee.name, category: 'CONSULTATION', priceMinor: input.fee.priceMinor, tax: null }, 1, 0)] : []),
+    ...(input.fee ? [priceLine({ id: null, code: 'CONSULT', name: input.fee.name, category: 'CONSULTATION', hsnSac: CONSULTATION_SAC, priceMinor: input.fee.priceMinor, tax: null }, 1, 0)] : []),
     ...(await priceItems(ctx, input.serviceIds.map((serviceId) => ({ serviceId, quantity: 1, discountMinor: 0 })), tx, [], tariff?.rates)),
   ];
   const totals = billTotals(lines);
@@ -603,6 +606,10 @@ export const billingService = {
       const discounted = before.discountMinor > 0;
       if (discounted && !ctx.user.permissions.has('billing.discount.approve')) {
         throw new AppError(403, 'DISCOUNT_APPROVAL_REQUIRED', `This bill has a discount of ${rupees(before.discountMinor)}. Ask someone who can approve discounts to finalise it.`);
+      }
+      // A second person approves, as for refunds: whoever last saved the discount cannot.
+      if (discounted && before.updatedBy === ctx.user.id) {
+        throw new AppError(403, 'SAME_PERSON_DISCOUNT', 'You saved this discount, so someone else who approves discounts must finalise the bill.');
       }
       const billNumber = await settingsService.nextId(ctx, 'bill', tx);
       const after = await repo.updateBill(

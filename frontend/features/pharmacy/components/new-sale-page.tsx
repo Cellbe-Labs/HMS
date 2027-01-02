@@ -517,9 +517,12 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-3 rounded-md border border-border bg-surface p-3 sm:p-4">
       {formError && (
-        <Alert tone="critical" title={formError.title}>
-          {formError.message}
-        </Alert>
+        // The button that failed is far below: bring the reason into view.
+        <div ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>
+          <Alert tone="critical" title={formError.title}>
+            {formError.message}
+          </Alert>
+        </div>
       )}
 
       <div className="flex flex-wrap items-end gap-2 rounded-md border border-border bg-surface-sunken/50 p-2">

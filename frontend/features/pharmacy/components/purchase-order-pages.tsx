@@ -325,7 +325,7 @@ export function PurchaseOrderPrintPage({ orderId }: { orderId: string }) {
     <PrintLayout hospital={hospital.data} title="Purchase order" subtitle={o.orderNumber} backHref={`/pharmacy/purchase-orders/${o.id}`} backLabel="Back to order">
       <div className="mb-3 grid grid-cols-2 gap-4 text-[9pt]">
         <div>
-          <p className="font-bold">To: {o.supplierName}</p>
+          <p className="font-semibold">To: {o.supplierName}</p>
           {o.supplierGstin && <p>GSTIN: <span className="font-mono">{o.supplierGstin}</span></p>}
           {o.supplierDrugLicenceNumber && <p>Drug licence: <span className="font-mono">{o.supplierDrugLicenceNumber}</span></p>}
         </div>
@@ -355,8 +355,8 @@ export function PurchaseOrderPrintPage({ orderId }: { orderId: string }) {
             </tr>
           ))}
           <tr>
-            <td className={`${cell} text-right font-bold`} colSpan={4}>Total before tax</td>
-            <td className={`${cell} text-right font-mono font-bold`}>{money(o.totalMinor)}</td>
+            <td className={`${cell} text-right font-semibold`} colSpan={4}>Total before tax</td>
+            <td className={`${cell} text-right font-mono font-semibold`}>{money(o.totalMinor)}</td>
           </tr>
         </tbody>
       </table>

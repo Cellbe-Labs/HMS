@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { AdmissionDetailPage, stayTabFrom } from "@/features/ipd";
 import { AdmissionDietPage } from "@/features/diet";
+import { MedicineSuggestions } from "@/features/pharmacy";
 import { PatientLabTab, useLabOrders, type LabOrderSummary } from "@/features/lab";
 import { AdmissionHandoverPage, IntakeOutputPage } from "@/features/nursing";
 import { VitalsTab } from "@/features/patients";
@@ -40,6 +41,7 @@ export function StayDetail({ id, tab, next }: { id: string; tab?: string; next?:
   return (<AdmissionDetailPage
       id={id}
       usePendingTests={usePendingTests}
+      medicineSuggestions={(listId, search) => <MedicineSuggestions id={listId} search={search} />}
       initialTab={stayTabFrom(tab)}
       handover={canNursing ? (a) => <AdmissionHandoverPage admissionId={a.id} embedded /> : undefined}
       intake={canNursing ? (a) => <IntakeOutputPage admissionId={a.id} embedded /> : undefined}

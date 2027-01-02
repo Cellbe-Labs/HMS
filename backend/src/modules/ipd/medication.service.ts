@@ -65,6 +65,8 @@ const toOrder = (o: Order, orderedByName: string, doses: Dose[], names?: Map<str
   createdAt: o.createdAt.toISOString(),
   doses: doses.map((d) => toDose(d, names)),
 });
+const REPEAT_DOSE_MINUTES = 30;
+
 export const medicationService = {
   // ---- Clinical notes (never edited; a mistake is marked entered in error) --------------
 
@@ -238,6 +240,15 @@ export const medicationService = {
         throw businessRule('DOSE_ALREADY_RECORDED', 'This dose has already been charted. Mark the existing record entered in error to correct it.');
       }
       const given = input.status === 'GIVEN';
+      // The screen stamps each click with the time it was made, so a second click is a "new" time.
+      // Under the order's lock: no second "given" for the same medicine within half an hour.
+      if (given) {
+        const recent = await repo.findGivenSince(orderId, new Date(Date.now() - REPEAT_DOSE_MINUTES * 60_000), tx);
+        if (recent) {
+          const ago = Math.max(0, Math.round((Date.now() - recent.givenAt!.getTime()) / 60_000));
+          throw businessRule('DOSE_ALREADY_RECORDED', `${order.medicine} was already recorded as given ${ago} min ago${recent.givenByName ? ` by ${recent.givenByName}` : ''}. Do not give it again. If that record is wrong, mark it entered in error.`);
+        }
+      }
       const dose = await repo.createMedicationDose(
         {
           ...scope(ctx),
