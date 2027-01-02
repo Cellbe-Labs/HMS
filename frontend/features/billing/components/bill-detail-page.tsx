@@ -439,7 +439,7 @@ export function BillDetailPage({ billId }: { billId: string }) {
       <PatientHeader patientId={b.patient.id} />
       <PageHeader
         title={b.billNumber ?? (b.status === "CANCELLED" ? "Cancelled bill" : "Draft bill")}
-        description={`${b.patient.fullName} · ${b.patient.mrn} · started ${formatDateTime(b.createdAt, hospital.timezone)}`}
+        description={`${b.patient.fullName} · ${b.patient.mrn} · started ${formatDateTime(b.createdAt, hospital.timezone)}${b.stay ? ` · ${[b.stay.doctorName, b.stay.departmentName].filter(Boolean).join(", ")}${b.stay.doctorName || b.stay.departmentName ? " · " : ""}admitted ${formatDateTime(b.stay.admittedAt, hospital.timezone)}${b.stay.dischargedAt ? `, discharged ${formatDateTime(b.stay.dischargedAt, hospital.timezone)}` : ""}` : ""}`}
         actions={
           <>
             {running && canTake && (

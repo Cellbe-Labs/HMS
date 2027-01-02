@@ -260,6 +260,21 @@ export const billingRepository = {
       GROUP BY mode`;
   },
 
+  // ---- Shift sign-offs ----
+
+  async createShiftHandover(data: Prisma.BillingShiftHandoverUncheckedCreateInput, db: Db = prisma) {
+    return db.billingShiftHandover.create({ data });
+  },
+
+  async listShiftHandovers(branchId: string, page: { page: number; pageSize: number }, userId?: string) {
+    const where: Prisma.BillingShiftHandoverWhereInput = { branchId, ...(userId ? { userId } : {}) };
+    const [rows, total] = await prisma.$transaction([
+      prisma.billingShiftHandover.findMany({ where, orderBy: { shiftEnd: 'desc' }, skip: (page.page - 1) * page.pageSize, take: page.pageSize }),
+      prisma.billingShiftHandover.count({ where }),
+    ]);
+    return { rows, total };
+  },
+
   // ---- For reports (read-only aggregates) ----
 
   // Live lines of bills finalised in the range, summed per bill and service.

@@ -12,7 +12,7 @@ import type { CreateAccountInput, CreateStaffInput, FeesInput, LeaveInput, ListS
 
 const PROFILE_FIELDS = [
   'fullName', 'staffType', 'staffCode', 'designation', 'departmentId', 'specialty', 'qualifications',
-  'registrationNumber', 'hprId', 'phone', 'email', 'userId', 'joinedOn', 'isActive',
+  'registrationNumber', 'sex', 'hprId', 'phone', 'email', 'userId', 'joinedOn', 'isActive',
 ] as const;
 
 const isoDate = (date: Date) => date.toISOString().slice(0, 10);
@@ -119,6 +119,11 @@ export const staffService = {
     const staff = await repo.findByUserId(ctx.user.hospitalId, userId, db);
     if (!staff || !staff.isActive || staff.staffType !== 'PHARMACIST' || !staff.registrationNumber) return null;
     return { fullName: staff.fullName, registrationNumber: staff.registrationNumber };
+  },
+
+  // The recorded sex of a staff member (FEMALE, MALE, OTHER), or null when not recorded.
+  async sexOf(ctx: AuthedContext, id: string, db: Db = prisma) {
+    return (await repo.find(ctx.user.hospitalId, id, db))?.sex ?? null;
   },
 
   // The active staff member behind this login, or null: who "my OPD" belongs to.

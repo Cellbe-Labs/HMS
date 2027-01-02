@@ -119,6 +119,14 @@ export function StaffFormDialog({ staff, open, onClose }: { staff: StaffProfile 
         <Field label="Qualifications (optional)" htmlFor="st-qualifications" hint="For example MBBS, MD" error={errors.qualifications?.message}>
           <Input {...field("qualifications")} />
         </Field>
+        <Field label="Sex (optional)" htmlFor="st-sex" hint="Decides which leave types they can apply for." error={errors.sex?.message}>
+          <Select {...field("sex")}>
+            <option value="">Not recorded</option>
+            <option value="FEMALE">Female</option>
+            <option value="MALE">Male</option>
+            <option value="OTHER">Other</option>
+          </Select>
+        </Field>
         <Field label="Council registration no. (optional)" htmlFor="st-registrationNumber" error={errors.registrationNumber?.message}>
           <Input className="font-mono" {...field("registrationNumber")} />
         </Field>

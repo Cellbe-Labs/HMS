@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { PAYMENT_MODE_LABELS, useShiftCash } from "@/features/billing";
+import { PAYMENT_MODE_LABELS, useShiftCash, useShiftHandovers, useSignOffShift } from "@/features/billing";
 import { useHospital } from "@/features/settings";
 import { Button } from "@/shared/components/button";
 import { Alert } from "@/shared/components/alert";
@@ -13,6 +13,7 @@ import { PrintLayout } from "@/shared/components/print-layout";
 import { PanelLoader } from "@/shared/components/skeleton";
 import { formatDateTime, formatMoney, todayIn } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
+import { toast } from "@/shared/lib/toast";
 
 const noSubscribe = () => () => {};
 
@@ -118,6 +119,16 @@ export function ShiftCashPage() {
   const valid = from !== null && to !== null && to > from && start !== end;
   const shift = useShiftCash(valid ? { from, to } : null);
   const d = shift.data;
+  const signOff = useSignOffShift();
+  const past = useShiftHandovers({ page: 1, pageSize: 10 });
+  const countedMinor = rupeesToMinor(counted);
+  const save = () => {
+    if (!from || !to || countedMinor === null) return;
+    signOff.mutate(
+      { from, to, openingCashMinor: rupeesToMinor(opening) ?? 0, countedCashMinor: countedMinor, signedOffBy: signedBy.trim() || userName },
+      { onSuccess: () => toast("Shift signed off and saved"), onError: (e) => toast(e.message, "info") },
+    );
+  };
 
   return (
     <>
@@ -224,6 +235,50 @@ export function ShiftCashPage() {
           </PrintLayout>
         )
       )}
+      {d && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 print:hidden">
+          <Button onClick={save} disabled={countedMinor === null || signOff.isPending || signOff.isSuccess}>
+            {signOff.isSuccess ? "Signed off" : "Sign off and save"}
+          </Button>
+          {countedMinor === null && <span className="text-label text-ink-muted">Enter the counted cash to sign off.</span>}
+        </div>
+      )}
+
+      <div className="mt-6 print:hidden">
+        <Card title="Past sign-offs">
+          {past.isError ? (
+            <p className="text-label text-ink-muted">Past sign-offs could not load.</p>
+          ) : !past.data ? (
+            <PanelLoader label="Loading past sign-offs" />
+          ) : past.data.data.length === 0 ? (
+            <p className="text-label text-ink-muted">No shifts signed off yet.</p>
+          ) : (
+            <table className="w-full text-left">
+              <caption className="sr-only">Past shift sign-offs</caption>
+              <thead>
+                <tr className="text-label text-ink-muted">
+                  <th scope="col" className="py-1 font-medium">Shift</th>
+                  <th scope="col" className="py-1 font-medium">Signed off by</th>
+                  <th scope="col" className="py-1 text-right font-medium">Counted</th>
+                  <th scope="col" className="py-1 text-right font-medium">Difference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {past.data.data.map((h) => (
+                  <tr key={h.id} className="border-t border-border">
+                    <td className="py-1.5 font-mono">{formatDateTime(h.shiftStart, session.timezone)} to {formatDateTime(h.shiftEnd, session.timezone)}</td>
+                    <td className="py-1.5">{h.signedOffBy}</td>
+                    <td className="py-1.5 text-right font-mono">{formatMoney(h.countedCashMinor, session.currency)}</td>
+                    <td className="py-1.5 text-right font-mono">
+                      {h.differenceMinor === 0 ? "Matches" : `${h.differenceMinor > 0 ? "Over" : "Short"} ${formatMoney(Math.abs(h.differenceMinor), session.currency)}`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      </div>
     </>
   );
 }

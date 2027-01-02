@@ -105,6 +105,7 @@ export interface HrLeaveType {
   name: string;
   yearlyQuota: number;
   isPaid: boolean;
+  eligibleSex: "ANY" | "FEMALE" | "MALE";
   isActive: boolean;
   version: number;
 }

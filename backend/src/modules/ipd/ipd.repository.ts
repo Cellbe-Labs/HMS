@@ -260,6 +260,13 @@ export const ipdRepository = {
     });
   },
 
+  async findByBill(branchId: string, billId: string) {
+    return prisma.ipdAdmission.findFirst({
+      where: { branchId, billId },
+      select: { admissionNumber: true, admittingDoctorId: true, departmentId: true, admittedAt: true, dischargedAt: true },
+    });
+  },
+
   async billLinks(branchId: string, billIds: string[]) {
     return prisma.ipdAdmission.findMany({
       where: { branchId, billId: { in: billIds } },

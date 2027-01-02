@@ -18,6 +18,7 @@ vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => ne
 vi.mock('../staff/index.ts', () => ({
   staffService: {
     names: vi.fn(async (_ctx: unknown, ids: string[]) => new Map(ids.map((id) => [id, `Name ${id}`]))),
+    sexOf: vi.fn(async () => 'FEMALE'),
     list: vi.fn(async () => ({ data: [{ id: 'staff-me' }], meta: { page: 1, pageSize: 1, total: 1 } })),
     addLeaveFromHr: vi.fn(),
     cancelLeaveFromHr: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock('../staff/index.ts', () => ({
 
 const NOW = new Date('2026-12-06T06:00:00Z');
 
-const leaveType = (o: Record<string, unknown> = {}) => ({ id: 'lt-1', code: 'CL', name: 'Casual leave', yearlyQuota: 12, isPaid: true, isActive: true, version: 1, ...o });
+const leaveType = (o: Record<string, unknown> = {}) => ({ id: 'lt-1', code: 'CL', name: 'Casual leave', yearlyQuota: 12, isPaid: true, eligibleSex: 'ANY', isActive: true, version: 1, ...o });
 
 function leave(o: Record<string, unknown> = {}) {
   return {
@@ -160,6 +161,22 @@ describe('leave', () => {
     await expect(
       hrService.applyLeave(ctx, { staffId: null, leaveTypeId: 'lt-1', fromDate: '2026-12-10', toDate: '2026-12-12', halfDay: false, reason: null }),
     ).rejects.toMatchObject({ code: 'INSUFFICIENT_BALANCE' });
+  });
+
+  it('refuses a leave type that does not fit the staff member (paternity for a woman)', async () => {
+    vi.mocked(repo.findLeaveType).mockResolvedValueOnce(leaveType({ id: 'lt-pat', name: 'Paternity leave', eligibleSex: 'MALE' }) as never);
+    await expect(
+      hrService.applyLeave(ctx, { staffId: null, leaveTypeId: 'lt-pat', fromDate: '2026-12-10', toDate: '2026-12-11', halfDay: false, reason: null }),
+    ).rejects.toMatchObject({ code: 'LEAVE_TYPE_NOT_ELIGIBLE' });
+  });
+
+  it('lists only the leave types that fit the person, and everything for an approver', async () => {
+    vi.mocked(repo.listLeaveTypes).mockResolvedValue([leaveType(), leaveType({ id: 'lt-pat', eligibleSex: 'MALE' }), leaveType({ id: 'lt-mat', eligibleSex: 'FEMALE' })] as never);
+    const mine = await hrService.listLeaveTypes(makeCtx(['hr.leave.apply']));
+    expect(mine.data.map((t) => t.id)).toEqual(['lt-1', 'lt-mat']);
+    const all = await hrService.listLeaveTypes(makeCtx(['hr.leave.approve']));
+    expect(all.data).toHaveLength(3);
+    vi.mocked(repo.listLeaveTypes).mockResolvedValue([leaveType()] as never);
   });
 
   it('applies for own leave as PENDING', async () => {

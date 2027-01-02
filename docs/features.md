@@ -40,7 +40,7 @@ Same name on both sides: `frontend/features/<module>` and `backend/src/modules/<
 | Specialty clinics | `specialty` | antenatal care, dialysis sessions, physiotherapy plans | + |
 | Insurance & TPA | `insurance` | payers, patient policies, pre-authorisations, claims | + |
 | Accounts | `accounts` | chart of accounts, ledgers, vouchers, trial balance, day-end posting, pharmacy documents posted one by one (posting status, post pending) | + |
-| HR & payroll | `hr` | shifts, duty roster, attendance (self check-in and check-out need GPS inside the hospital radius set on the hospital profile; position, distance, IP and device kept on the day, decision 0026), leave, credentials, payroll | + |
+| HR & payroll | `hr` | shifts, duty roster, attendance (self check-in and check-out need GPS inside the hospital radius set on the hospital profile; position, distance, IP and device kept on the day, decision 0026), leave (types can be limited by sex, such as maternity and paternity, using the staff member's recorded sex), credentials, payroll | + |
 | Housekeeping | `housekeeping` | checklists, cleaning requests, discharge bed release | + |
 | Diet & kitchen | `diet` | diet types, inpatient diet orders, ward meal list, pantry orders to the bed (menu, queue, charged to the running bill on delivery; NBM and diet-tag checks) | + |
 | Ambulance | `ambulance` | fleet, crew, dispatch trips | + |
@@ -215,6 +215,8 @@ A basic emergency flow belongs in v1; full OT and ICU tooling can come later.
 | Outsourced test tracking: outside lab, sent, expected and received times, their reference; worklist filter for outsourced and overdue; the outside report file (PDF, JPEG or PNG, type checked by content) attached once received, opened from the order (audited) and noted on the printed report | v1 (built) | Lab staff |
 
 ## 10. Billing, payments, and insurance (`billing`)
+
+Shift cash sign-off (v1, built): the front desk counts the drawer at the end of a shift and signs off; the server recomputes the totals per mode, stores opening cash, counted cash and the difference (`billing.billing_shift_handover`, `POST/GET /billing/shift-handovers`), and the page lists past sign-offs. Stay bills (final and interim) show the treating doctor, department and admission and discharge dates, read through the IPD module. The booking success panel collects the consultation fee in one click and opens the bill.
 
 | Feature | Priority | Main users |
 |---|---|---|

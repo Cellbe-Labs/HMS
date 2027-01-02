@@ -380,3 +380,32 @@ model BillingPaymentLink {
   @@map("billing_payment_link")
   @@schema("billing")
 }
+
+// A cashier's end-of-shift cash count, signed off and kept. One row per sign-off.
+model BillingShiftHandover {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  hospitalId        String   @map("hospital_id") @db.Uuid
+  branchId          String   @map("branch_id") @db.Uuid
+  // auth_user (owned by auth): whose shift this was.
+  userId            String   @map("user_id") @db.Uuid
+  shiftStart        DateTime @map("shift_start") @db.Timestamptz(3)
+  shiftEnd          DateTime @map("shift_end") @db.Timestamptz(3)
+  // Net per payment mode for the shift: [{ mode, receivedMinor, refundedMinor, netMinor, count }].
+  totalsByMode      Json     @map("totals_by_mode")
+  netMinor          Int      @map("net_minor")
+  openingCashMinor  Int      @map("opening_cash_minor")
+  expectedCashMinor Int      @map("expected_cash_minor")
+  countedCashMinor  Int      @map("counted_cash_minor")
+  differenceMinor   Int      @map("difference_minor")
+  signedOffBy       String   @map("signed_off_by")
+  notes             String?
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?  @map("created_by") @db.Uuid
+  updatedBy         String?  @map("updated_by") @db.Uuid
+
+  @@index([branchId, shiftEnd])
+  @@index([branchId, userId, shiftEnd])
+  @@map("billing_shift_handover")
+  @@schema("billing")
+}

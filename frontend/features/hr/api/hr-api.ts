@@ -40,6 +40,7 @@ export interface LeaveTypeBody {
   name: string;
   yearlyQuota: number;
   isPaid: boolean;
+  eligibleSex: "ANY" | "FEMALE" | "MALE";
 }
 
 export interface ApplyLeaveBody {
