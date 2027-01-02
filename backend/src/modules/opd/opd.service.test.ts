@@ -60,7 +60,7 @@ vi.mock('../appointments/index.ts', () => ({
   },
 }));
 vi.mock('../billing/index.ts', () => ({
-  billingService: { createVisitBill: vi.fn(async () => 'bill-1') },
+  billingService: { createVisitBill: vi.fn(async () => 'bill-1'), appointmentFeeBilled: vi.fn(async () => false) },
 }));
 vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
 vi.mock('./opd.repository.ts', () => ({
@@ -323,6 +323,16 @@ describe('billing a visit', () => {
       expect.anything(),
       2,
     );
+  });
+
+  it('leaves the fee off when it was already billed from the appointment', async () => {
+    found({ ...finished, orders: [{ serviceId: 'xray' }] });
+    vi.mocked(billingService.appointmentFeeBilled).mockResolvedValueOnce(true);
+    await opdService.makeBill(desk, 'visit-1', { version: 2 });
+    expect(billingService.createVisitBill).toHaveBeenCalledWith(desk, expect.objectContaining({ fee: null, serviceIds: ['xray'] }), expect.anything());
+    found(finished);
+    vi.mocked(billingService.appointmentFeeBilled).mockResolvedValueOnce(true);
+    await expect(opdService.makeBill(desk, 'visit-1', { version: 2 })).rejects.toMatchObject({ code: 'ALREADY_BILLED' });
   });
 
   it('refuses an unfinished visit, a second bill, and nothing to charge', async () => {

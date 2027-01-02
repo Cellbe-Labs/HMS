@@ -7,6 +7,7 @@ import { toPage } from '../../common/pagination.ts';
 import { prisma, type Db } from '../../database/client.ts';
 import { billingService } from '../billing/index.ts';
 import { insuranceService } from '../insurance/index.ts';
+import { ipdService } from '../ipd/index.ts';
 import { opdService } from '../opd/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
@@ -39,6 +40,43 @@ async function payerPart(ctx: AuthedContext, payer: CreateSaleBody['payer'], pat
 // NDPS medicines are never refilled: they need a new prescription.
 const NO_REFILL_SCHEDULES = ['X', 'NDPS'];
 // Runs in the dispense transaction with the earlier sale locked, so two refills at once cannot both pass the limit.
+// A sale to an admitted patient (no separate payer) goes on the stay's running bill, so it shows
+// once on the stay bill and at discharge. Any other sale makes its own draft bill. Returns the bill id.
+async function billSale(
+  ctx: AuthedContext,
+  input: { patientId: string; payer: CreateSaleBody['payer'] },
+  saleNumber: string,
+  billItems: Awaited<ReturnType<typeof sellLines>>['billItems'],
+  tx: Db,
+) {
+  if (!input.payer) {
+    const running = await ipdService.runningBillFor(ctx, input.patientId, tx);
+    if (running) {
+      const added = await billingService.changeRunningBill(
+        ctx,
+        running.billId,
+        {
+          summary: `Added medicines from pharmacy sale ${saleNumber}`,
+          add: billItems.map((b) => ({
+            code: b.code,
+            name: b.name,
+            quantity: b.quantity,
+            unitPriceMinor: b.unitPriceMinor,
+            discountMinor: b.discountMinor,
+            tax: b.taxName ? { name: b.taxName, rateBasisPoints: b.taxRateBasisPoints } : null,
+            hsnSac: b.hsnSac,
+            category: b.wardCategory,
+          })),
+        },
+        tx,
+      );
+      if (added) return running.billId;
+      // The stay bill is already final: this sale is billed on its own.
+    }
+  }
+  return billingService.createSaleBill(ctx, { patientId: input.patientId, ...(await payerPart(ctx, input.payer, input.patientId, saleNumber, tx)), items: billItems }, tx);
+}
+
 async function assertRefillAllowed(ctx: AuthedContext, input: DispensePrescriptionBody, tx: Db) {
   if (!(await repo.lockSale(ctx.user.branchId, input.refillOfSaleId!, tx))) throw businessRule('INVALID_REFILL', 'A refill repeats an earlier sale of the same prescription for the same patient.');
   const earlier = await repo.findSaleById(ctx.user.branchId, input.refillOfSaleId!, tx);
@@ -244,7 +282,7 @@ export const salesService = {
         tx,
       );
       const discountOverridden = await assertDiscountAllowed(ctx, { discountMinor: lines.discountMinor, subtotalMinor: lines.subtotalMinor, reason: input.discountReason }, tx);
-      const billId = await billingService.createSaleBill(ctx, { patientId: input.patientId, ...(await payerPart(ctx, input.payer, input.patientId, saleNumber, tx)), items: lines.billItems }, tx);
+      const billId = await billSale(ctx, input, saleNumber, lines.billItems, tx);
       const sale = await repo.createSale(
         {
           ...scope(ctx),
@@ -445,7 +483,16 @@ export const salesService = {
       if (await repo.findIndentBySaleId(sale.id, tx)) {
         throw businessRule('SALE_ON_INDENT', 'These medicines were given on a ward indent. Return them from the indent instead.');
       }
-      if (sale.billId) await billingService.cancelSaleBill(ctx, sale.billId, `Pharmacy sale ${sale.saleNumber} cancelled: ${input.reason}`, tx);
+      if (sale.billId && (await billingService.isRunningBill(ctx, sale.billId, tx))) {
+        // Sold onto a stay's running bill: take the lines off it rather than cancel the stay's bill.
+        const credited = await billingService.changeRunningBill(
+          ctx,
+          sale.billId,
+          { summary: `Pharmacy sale ${sale.saleNumber} cancelled`, credit: sale.lines.map((l) => ({ code: l.medicine.code, unitPriceMinor: l.unitPriceMinor, quantity: l.quantity })) },
+          tx,
+        );
+        if (!credited) throw businessRule('SALE_BILL_FINAL', 'The stay bill is already final. Return the medicines instead, and the cashier refunds.');
+      } else if (sale.billId) await billingService.cancelSaleBill(ctx, sale.billId, `Pharmacy sale ${sale.saleNumber} cancelled: ${input.reason}`, tx);
       if (!(await repo.cancelSale(sale.id, { reason: input.reason, userId: ctx.user.id }, input.version, tx))) throw staleRecord('pharmacy sale');
 
       const note = `Sale cancelled: ${input.reason}`;
@@ -554,7 +601,7 @@ export const salesService = {
       const settled = input.patientId || input.credit ? null : settlePayments(lines.totalMinor + roundOffMinor, payments, tenderedMinor);
       if (input.payer && !input.patientId) throw businessRule('PAYER_NEEDS_PATIENT', 'Choose the patient: a sale to an insurer or company is billed to a patient.');
       const billId = input.patientId
-        ? await billingService.createSaleBill(ctx, { patientId: input.patientId, ...(await payerPart(ctx, input.payer, input.patientId, saleNumber, tx)), items: lines.billItems }, tx)
+        ? await billSale(ctx, { patientId: input.patientId, payer: input.payer }, saleNumber, lines.billItems, tx)
         : null;
       const sale = await repo.createSale(
         {

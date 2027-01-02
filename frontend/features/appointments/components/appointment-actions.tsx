@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
@@ -36,6 +37,7 @@ import { toast } from "@/shared/lib/toast";
 import {
   useAssignDoctor,
   useChangeStatus,
+  useCollectFee,
   useDoctorDays,
   useQueueMove,
   useReschedule,
@@ -296,6 +298,8 @@ export function AppointmentActions({
   const canOpdConsult = usePermission("opd.consult");
   const change = useChangeStatus();
   const remind = useSendReminder();
+  const collectFee = useCollectFee();
+  const router = useRouter();
   const move = useQueueMove();
   const [cancelling, setCancelling] = useState(false);
   const [moving, setMoving] = useState(false);
@@ -404,6 +408,22 @@ export function AppointmentActions({
             <Check size={16} aria-hidden /> Complete visit
           </Button>
         ) : null)}
+
+      {(a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION" || a.status === "COMPLETED") && canBill && a.patient.id && a.doctor.id && (
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={collectFee.isPending}
+          onClick={() =>
+            collectFee.mutate(a.id, {
+              onSuccess: ({ billId }) => router.push(`/billing/${billId}`),
+              onError: (error) => toast(error.message, "info"),
+            })
+          }
+        >
+          Collect fee
+        </Button>
+      )}
 
       {a.status === "COMPLETED" && canBill && a.patient.id && (
         <Link href={`/billing/new?patientId=${a.patient.id}`} className={buttonClass("primary", "sm")}>

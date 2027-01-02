@@ -135,6 +135,7 @@ beforeEach(() => {
   vi.mocked(settingsService.nextId).mockResolvedValue('IPD-000001');
   vi.mocked(billingService.createRunningBill).mockResolvedValue('bill-1');
   vi.mocked(billingService.unpaidBillsForPatient).mockResolvedValue([]);
+  vi.mocked(billingService.draftBillsForPatient).mockResolvedValue([]);
   vi.mocked(repo.createAdmission).mockResolvedValue(admission());
   vi.mocked(repo.findAdmissionById).mockResolvedValue(admission());
   vi.mocked(repo.claimOpenAdmission).mockResolvedValue(true);
@@ -737,6 +738,28 @@ describe('discharge', () => {
     });
     expect(bedsService.release).not.toHaveBeenCalled();
     expect(repo.updateAdmission).not.toHaveBeenCalled();
+  });
+
+  describe('draft bills of the patient', () => {
+    const draft = { id: 'bill-d1', source: 'OPD', note: 'OPD appointment a1', totalMinor: 110_000, createdAt: new Date() } as any;
+    beforeEach(() => {
+      vi.mocked(billingService.runningBill).mockResolvedValue(bill());
+      vi.mocked(billingService.applyDeposit).mockResolvedValue(0);
+      vi.mocked(billingService.draftBillsForPatient).mockResolvedValue([draft]);
+    });
+
+    it('lists them on the stay bill with their total, outside the balance due', async () => {
+      const { data } = await ipdService.getRunningBill(ctx, 'adm-1');
+      expect(data.draftBills).toHaveLength(1);
+      expect(data.draftBillsMinor).toBe(110_000);
+      expect(data.balanceDueMinor).toBe(0);
+    });
+
+    it('blocks discharge until each is finalised or cancelled, even with a reason', async () => {
+      await expect(ipdService.discharge(ctx, 'adm-1', { version: 3, unpaidReason: 'Will pay later' })).rejects.toMatchObject({ code: 'DRAFT_BILLS_OPEN' });
+      expect(bedsService.release).not.toHaveBeenCalled();
+      expect(repo.updateAdmission).not.toHaveBeenCalled();
+    });
   });
 
   describe('other unpaid bills of the patient', () => {
