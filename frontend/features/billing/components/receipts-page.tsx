@@ -94,7 +94,8 @@ export function ReceiptsPage({ embedded = false }: { embedded?: boolean }) {
   // Start with the user's own receipts for today; those who may see the whole hospital's can switch.
   const { hospital } = useSessionInfo();
   const today = useSyncExternalStore(noSubscribe, () => todayIn(hospital.timezone), () => "");
-  const [showAll, setShowAll] = useState(false);
+  // Inside Billing the total above counts everyone, so the list does too.
+  const [showAll, setShowAll] = useState(embedded);
   const all = seesCollection && showAll;
   const payments = usePayments({
     ...list.query,
