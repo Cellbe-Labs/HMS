@@ -224,6 +224,17 @@ export const billingRepository = {
 
   // ---- Collections ----
 
+  // OPD bills made on a day that still have a balance: how many, and how much the patients owe.
+  async feesPending(branchId: string, range: Required<DateRange>) {
+    return prisma.$queryRaw<{ count: bigint; due: bigint | null }[]>`
+      SELECT COUNT(*) AS count,
+             SUM(GREATEST(total_minor - payer_share_minor - credited_minor - paid_minor, 0)) AS due
+      FROM billing.billing_bill
+      WHERE branch_id = ${branchId}::uuid AND source = 'OPD' AND status = 'FINAL'
+        AND created_at >= ${range.start} AND created_at < ${range.end}
+        AND total_minor - payer_share_minor - credited_minor - paid_minor > 0`;
+  },
+
   async collectionsByMode(branchId: string, range: Required<DateRange>) {
     return prisma.$queryRaw<{ mode: string; received: bigint | null; refunded: bigint | null; count: bigint }[]>`
       SELECT mode::text AS mode,

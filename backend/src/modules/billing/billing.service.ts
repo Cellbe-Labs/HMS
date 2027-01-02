@@ -1024,6 +1024,13 @@ export const billingService = {
 
   // ---- Daily collection ----
 
+  // The day's unpaid OPD bills: a count and the amount, for the front desk home.
+  async feesPending(ctx: AuthedContext, date: string) {
+    const { timezone } = await settingsService.getHospitalSummary(ctx.user.hospitalId);
+    const [row] = await repo.feesPending(ctx.user.branchId, dayRangeIn(timezone, date));
+    return { date, count: Number(row?.count ?? 0), dueMinor: Number(row?.due ?? 0) };
+  },
+
   // What each payment mode took in and paid out on a day, for closing the cash drawer.
   async collections(ctx: AuthedContext, date: string) {
     const { timezone } = await settingsService.getHospitalSummary(ctx.user.hospitalId);

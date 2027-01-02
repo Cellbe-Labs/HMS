@@ -365,11 +365,11 @@ export const MODULES: ModuleDoc[] = [
     slug: "frontdesk",
     name: "Front Desk & Visitor Passes",
     category: "Patient care & front office",
-    summary: "Hospital enquiry desk (free beds, doctors on duty, admitted patient locations), visitor passes and attendant tracking.",
+    summary: "Hospital information desk (free beds, doctors on duty, admitted patient locations), visitor passes and attendant tracking.",
     whoUsesIt: ["Front desk"],
     routes: [
       { label: "Desk home", href: "/frontdesk" },
-      { label: "Enquiry desk", href: "/frontdesk/enquiry" },
+      { label: "Information desk", href: "/frontdesk/enquiry" },
       { label: "Visitor passes", href: "/frontdesk/visitors" },
     ],
     highlights: [
@@ -378,7 +378,7 @@ export const MODULES: ModuleDoc[] = [
     ],
     safetyRule: "Enquiry lookups of admitted patients are logged in the audit trail.",
     screenshots: [
-      { id: "10-frontdesk", caption: "Enquiry desk: free beds, on-duty doctors and patient locations", route: "/frontdesk/enquiry" },
+      { id: "10-frontdesk", caption: "Information desk: free beds, on-duty doctors and patient locations", route: "/frontdesk/enquiry" },
       { id: "11-visitors", caption: "Visitor and attendant passes register", route: "/frontdesk/visitors" },
     ],
   },
@@ -913,7 +913,7 @@ export const MODULES: ModuleDoc[] = [
     whoUsesIt: ["Patient relations", "Front desk"],
     routes: [
       { label: "Enquiries", href: "/crm" },
-      { label: "Follow-ups", href: "/crm/tasks" },
+      { label: "Call-backs", href: "/crm?tab=due" },
       { label: "Campaigns", href: "/crm/campaigns" },
       { label: "Complaints", href: "/crm/complaints" },
     ],
@@ -1084,7 +1084,7 @@ export const ROLES: RoleDoc[] = [
   { name: "Hospital admin", key: "hospital_admin", summary: "Runs the hospital (users, roles, masters, all departments) excluding system infrastructure.", sidebarAreas: ["All clinical, finance and admin groups"] },
   { name: "Doctor", key: "doctor", summary: "OPD consultations, e-prescriptions, IPD rounds, ICU/OT notes, discharge summary, EMR, AI drafts.", sidebarAreas: ["Patients", "Emergency", "In-patient care", "Diagnostics"] },
   { name: "Nurse", key: "nurse", summary: "Vitals, MAR doses, SBAR shift handover, I/O chart, ICU flowsheet, ward indents, housekeeping requests.", sidebarAreas: ["Patients", "In-patient care", "Emergency", "Wards and beds", "Pharmacy (ward indents)"] },
-  { name: "Front desk", key: "front_desk", summary: "Registration, appointments, queue TV, enquiry desk, visitor passes, admissions, OPD billing & ambulance.", sidebarAreas: ["Front desk", "Patients", "Emergency", "Wards and beds", "Billing"] },
+  { name: "Front desk", key: "front_desk", summary: "Registration, appointments, queue TV, information desk, visitor passes, admissions, OPD billing & ambulance.", sidebarAreas: ["Front desk", "Patients", "Emergency", "Wards and beds", "Billing"] },
   { name: "Billing", key: "billing", summary: "Bills, payments, deposits, refunds, credit notes, discharge clearance and payment links.", sidebarAreas: ["Billing", "In-patient care (discharge clearance)"] },
   { name: "Accountant", key: "accountant", summary: "Chart of accounts, vouchers, day-end billing posting, trial balance and Tally export.", sidebarAreas: ["Accounts", "Billing (read)", "Reports"] },
   { name: "Insurance desk", key: "insurance_desk", summary: "Insurers/TPAs, patient policies, admission pre-authorisations and claims settlement.", sidebarAreas: ["Billing (pre-auths, claims, TPAs)", "In-patient care (read)"] },

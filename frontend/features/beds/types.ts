@@ -234,6 +234,16 @@ export const RESERVATION_STATUS_INFO: Record<BedReservationStatus, { label: stri
   RELEASED: { label: 'Released', tone: 'neutral' },
   EXPIRED: { label: 'Expired', tone: 'warning' },
 };
+// How long a hold has left, in words, and whether it is about to end (under two hours).
+export function holdCountdown(expiresAt: string, now: number) {
+  const minutes = Math.floor((new Date(expiresAt).getTime() - now) / 60_000);
+  if (minutes <= 0) return { text: 'Hold has ended', soon: true };
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const text = days > 0 ? `${days} d ${hours} h left` : hours > 0 ? `${hours} h ${String(minutes % 60).padStart(2, '0')} min left` : `${minutes} min left`;
+  return { text, soon: minutes < 120 };
+}
+
 export interface ListReservationsQuery {
   page?: number;
   pageSize?: number;

@@ -11,7 +11,7 @@ async function Passes({ searchParams }: { searchParams: PageProps<"/frontdesk/vi
   return <VisitorPassesPage patientId={typeof patient === "string" && patient ? patient : undefined} />;
 }
 
-// ?patient= opens the issue dialog for that patient (from the enquiry desk).
+// ?patient= opens the issue dialog for that patient (from the information desk).
 export default function Page(props: PageProps<"/frontdesk/visitors">) {
   return (
     <RequirePermission permission="frontdesk.visitors.manage">

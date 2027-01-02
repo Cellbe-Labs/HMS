@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/shared/test/render";
-import { ShiftCashPage, zonedInstant } from "./shift-cash-page";
+import { CashReconcile, rupeesToMinor, ShiftCashPage, zonedInstant } from "./shift-cash-page";
 
 const hospital = { id: "h1", name: "City Hospital", legalName: null, logoUrl: null, addressLine1: null, addressLine2: null, city: null, state: null, postalCode: null, phone: null, email: null, website: null, taxNumber: null, registrationNumber: null };
 const shift = {
@@ -39,13 +39,31 @@ describe("ShiftCashPage", () => {
     expect(screen.getByRole("button", { name: /Print/ })).toBeInTheDocument();
   });
 
-  it("warns when the shift ends before it starts and asks for nothing", async () => {
+  it("picks a shift from the quick buttons, and a night shift ends the next morning", async () => {
+    useShiftCash.mockReturnValue({ isError: false, data: undefined });
+    const { default: userEvent } = await import("@testing-library/user-event");
+    renderWithApp(<ShiftCashPage />, { permissions: ["billing.payments.record"] });
+    await userEvent.click(screen.getByRole("button", { name: "Night 20:00-08:00" }));
+    expect(screen.getByLabelText("From")).toHaveValue("20:00");
+    expect(screen.getByLabelText("Until")).toHaveValue("08:00");
+    const range = useShiftCash.mock.calls.at(-1)![0] as { from: string; to: string };
+    expect(new Date(range.to).getTime() - new Date(range.from).getTime()).toBe(12 * 3600_000);
+  });
+
+  it("works out the difference between counted cash and what should be in the drawer", () => {
+    expect(rupeesToMinor("1,300")).toBeNull();
+    expect(rupeesToMinor("2500.50")).toBe(250050);
+    renderWithApp(<CashReconcile expectedMinor={130000} opening="500" counted="1750" signedBy="" onOpening={() => {}} onCounted={() => {}} onSignedBy={() => {}} currency="INR" />);
+    expect(screen.getByText("Short by ₹50.00")).toBeInTheDocument();
+  });
+
+  it("warns when the shift has no length and asks for nothing", async () => {
     useShiftCash.mockReturnValue({ isError: false, data: undefined });
     const { default: userEvent } = await import("@testing-library/user-event");
     renderWithApp(<ShiftCashPage />, { permissions: ["billing.payments.record"] });
     const until = screen.getByLabelText("Until");
     await userEvent.clear(until);
-    await userEvent.type(until, "07:00");
+    await userEvent.type(until, "08:00");
     expect(screen.getByText("Check the times")).toBeInTheDocument();
     expect(useShiftCash).toHaveBeenLastCalledWith(null);
   });

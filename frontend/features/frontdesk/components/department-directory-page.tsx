@@ -17,16 +17,8 @@ const KIND_LABELS: Record<Kind, string> = {
   ADMINISTRATIVE: "Administrative",
 };
 
-// A missing detail: a muted dash with a word for screen readers.
-const notSet = (
-  <span className="text-ink-muted">
-    <span aria-hidden>—</span>
-    <span className="sr-only">Not set</span>
-  </span>
-);
-
-// Read-only reception lookup: where each active department is, when its OPD runs and how to call
-// its desk. The list is paginated and searched on the API. Details are kept in Settings, Departments.
+// Read-only reception lookup: where each active department is, when its OPD runs and who to call
+// at its desk. Details that are not set are left blank. The list is paginated and searched on the API. Details are kept in Settings, Departments.
 export function DepartmentDirectoryPage() {
   const list = useListState({ filters: { kind: "" }, sort: { key: "name", direction: "asc" } });
   const departments = useDepartments({ ...list.query, isActive: true, kind: (list.filters.kind as Kind) || undefined });
@@ -49,26 +41,24 @@ export function DepartmentDirectoryPage() {
     {
       key: "where",
       header: "Where",
-      cell: (d) => (d.floor || d.wing ? [d.floor, d.wing].filter(Boolean).join(", ") : notSet),
+      cell: (d) => [d.floor, d.wing].filter(Boolean).join(", "),
     },
-    { key: "timings", header: "OPD timings", cell: (d) => (d.opdTimings ? <span className="font-mono text-sm">{d.opdTimings}</span> : notSet) },
+    { key: "timings", header: "OPD timings", cell: (d) => (d.opdTimings ? <span className="font-mono text-sm">{d.opdTimings}</span> : null) },
     {
       key: "phone",
-      header: "Desk phone",
+      header: "Who to call",
       cell: (d) =>
         d.phone ? (
-          <a href={`tel:${d.phone}`} className="whitespace-nowrap font-mono text-primary underline-offset-2 hover:underline" aria-label={`Call ${d.name} desk, ${formatPhone(d.phone)}`}>
+          <a href={`tel:${d.phone}`} className="whitespace-nowrap font-mono text-body font-semibold text-primary underline-offset-2 hover:underline" aria-label={`Call ${d.name} desk, ${formatPhone(d.phone)}`}>
             {formatPhone(d.phone)}
           </a>
-        ) : (
-          notSet
-        ),
+        ) : null,
     },
   ];
 
   return (
     <>
-      <PageHeader title="Department directory" description="Where to send a visitor, OPD timings and the desk phone of each department" />
+      <PageHeader title="Department directory" description="Where to send a visitor, OPD timings and who to call at each department" />
       <DataTable
         caption="Department directory"
         columns={columns}

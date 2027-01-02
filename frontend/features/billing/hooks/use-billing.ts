@@ -120,6 +120,11 @@ export function useCollections(date: string) {
   return useQuery({ queryKey: billingKeys.collectionsOn(date), queryFn: () => billingApi.getCollections(date), enabled: date !== "" });
 }
 
+// The day's unpaid OPD bills, for the front desk home. Idle until allowed and the day is known.
+export function useFeesPending(date: string, enabled = true) {
+  return useQuery({ queryKey: ["billing", "fees-pending", date] as const, queryFn: () => billingApi.getFeesPending(date), enabled: enabled && date !== "", staleTime: 30_000 });
+}
+
 // The signed-in user's own payments between two instants (ISO), by mode. Idle until both are set.
 export function useShiftCash(range: { from: string; to: string } | null) {
   return useQuery({

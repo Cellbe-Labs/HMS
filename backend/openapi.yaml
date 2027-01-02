@@ -2733,6 +2733,24 @@ paths:
                     properties:
                       data: { type: array, items: { $ref: '#/components/schemas/ServiceUsed' } }
 
+  /billing/fees-pending:
+    get:
+      tags: [ Billing ]
+      summary: Unpaid OPD bills made on one day
+      description: 'Permission: billing.read. A count and the total the patients still owe, for the front desk home. Final OPD bills only; the payer''s share is left out.'
+      parameters:
+        - { name: date, in: query, required: true, description: Day in the hospital's time zone, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/FeesPending' }
+
   /billing/collections:
     get:
       tags: [ Billing ]
@@ -19124,6 +19142,13 @@ components:
         totalMinor: { type: integer }
         at: { type: string, format: date-time }
 
+    FeesPending:
+      type: object
+      required: [ date, count, dueMinor ]
+      properties:
+        date: { type: string, format: date }
+        count: { type: integer }
+        dueMinor: { type: integer }
     Collections:
       type: object
       properties:
