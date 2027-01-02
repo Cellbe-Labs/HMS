@@ -34,6 +34,7 @@ import { DischargePanel, type PendingTestsHook } from './discharge-panel';
 import { ReasonDialog } from './reason-dialog';
 import { StayBillPanel } from './stay-bill-panel';
 import { DatePicker } from "@/shared/components/date-picker";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 export type StayTab = 'summary' | 'notes' | 'vitals' | 'orders' | 'results' | 'medications' | 'handover' | 'intake' | 'diet' | 'bill' | 'discharge';
 type Tab = StayTab;
@@ -260,6 +261,7 @@ function MedicationsTab({ admission, suggest }: { admission: IpdAdmissionDetail;
   const { hospital } = useSessionInfo();
   const canOrder = usePermission('ipd.medications.order');
   const canGive = usePermission('ipd.medications.give');
+  const canRequest = usePermission('pharmacy.indents.create');
   const { medications } = useAdmissionMedications(admission.id);
   const order = useOrderMedication(admission.id);
   const stop = useStopMedication(admission.id);
@@ -390,6 +392,11 @@ function MedicationsTab({ admission, suggest }: { admission: IpdAdmissionDetail;
                   <Button size="sm" disabled={recordDose.isPending} onClick={() => chart(m.id, 'GIVEN')}>
                     Record given
                   </Button>
+                  {canRequest && (
+                    <Link href={`/pharmacy/indents/new?admissionId=${admission.id}&medicine=${encodeURIComponent(m.medicine)}`} className={buttonClass('secondary', 'sm')}>
+                      Send to pharmacy
+                    </Link>
+                  )}
                   <Button size="sm" variant="secondary" onClick={() => setSkipping({ id: m.id, medicine: m.medicine, status: 'HELD' })}>
                     Record held
                   </Button>
@@ -577,13 +584,7 @@ type EmbeddedSlot = (admission: { id: string; patientId: string; status: string 
 
 // One stay: the patient name and Back always on top, then one row of tabs.
 export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders, usePendingTests, handover, intake, diet, medicineSuggestions }: { id: string; handover?: EmbeddedSlot; intake?: EmbeddedSlot; diet?: EmbeddedSlot; usePendingTests?: PendingTestsHook; initialTab?: StayTab; medicineSuggestions?: Suggest; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
-  // The page is kept while an order form is open, so returning with another ?tab= has to be noticed.
-  const [askedTab, setAskedTab] = useState(initialTab);
-  if (askedTab !== initialTab) {
-    setAskedTab(initialTab);
-    setTab(initialTab);
-  }
+  const [tab, setTab] = useTabParam<Tab>(initialTab, STAY_TABS);
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
   const canIndent = usePermission('pharmacy.indents.create');

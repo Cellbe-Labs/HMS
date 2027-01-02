@@ -28,6 +28,7 @@ import { leadSchema, leadToBody, lostSchema, taskSchema, type LeadFormInput, typ
 import { LEAD_NEXT, LEAD_SOURCES, LEAD_STATUS_LABELS, LEAD_STATUS_TONES, LEAD_STATUSES, SOURCE_LABELS, type CrmLead, type LeadSource, type LeadStatus } from "../types";
 import { AssigneeSelect } from "./assignee-select";
 import { TasksPanel } from "./tasks-page";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 // Campaigns and referral sources can grow past one page, so they are searched on the server.
 function CampaignPicker({ control }: { control: Control<LeadFormInput, unknown, LeadFormValues> }) {
@@ -384,7 +385,7 @@ export function LeadsPage({ initialTab = "all" }: { initialTab?: EnquiryTab }) {
   const canManageCrm = usePermission("crm.manage");
   const canLogEnquiries = usePermission("crm.enquiries.manage");
   const canManage = canManageCrm || canLogEnquiries;
-  const [tab, setTab] = useState<EnquiryTab>(initialTab);
+  const [tab, setTab] = useTabParam<EnquiryTab>(initialTab, ["all", "due"]);
   const [creating, setCreating] = useState(false);
   const due = useTasks({ page: 1, pageSize: 1, due: "TODAY" }).data?.meta.total;
   return (

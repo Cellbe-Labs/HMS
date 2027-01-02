@@ -8,8 +8,8 @@ export const metadata: Metadata = { title: "Order medicines" };
 
 // Started from an admission (?admissionId=...). The search params are only known at request time.
 async function NewIndent({ searchParams }: { searchParams: PageProps<"/pharmacy/indents/new">["searchParams"] }) {
-  const { admissionId } = await searchParams;
-  return <NewIndentPage admissionId={typeof admissionId === "string" && admissionId ? admissionId : undefined} />;
+  const { admissionId, medicine } = await searchParams;
+  return <NewIndentPage admissionId={typeof admissionId === "string" && admissionId ? admissionId : undefined} medicineName={typeof medicine === "string" ? medicine : undefined} />;
 }
 
 export default function Page({ searchParams }: PageProps<"/pharmacy/indents/new">) {

@@ -1,6 +1,5 @@
 "use client";
 
-import { StatusPill } from "@/shared/components/status-pill";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -493,7 +492,11 @@ export function AppointmentActions({
         </Button>
       )}
 
-      {a.feeBill?.paid && <StatusPill tone="success">Fee paid</StatusPill>}
+      {a.feeBill?.paid && (
+        <Link href={`/billing/${a.feeBill.billId}`} className={buttonClass("ghost", "sm")}>
+          Fee paid, view bill
+        </Link>
+      )}
       {a.status === "COMPLETED" && canBill && a.patient.id && (
         <Link href={`/billing/new?patientId=${a.patient.id}`} className={buttonClass("primary", "sm")}>
           Bill

@@ -15,7 +15,7 @@ import { useMinimumLoading } from "@/shared/hooks/use-minimum-loading";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { toast } from "@/shared/lib/toast";
 import { formErrorOf } from "../api/pharmacy-api";
-import { useCreateIndent, useIndentAdmission } from "../hooks/use-pharmacy";
+import { useCreateIndent, useIndentAdmission, useMedicines } from "../hooks/use-pharmacy";
 import { allergyMatches, indentFormSchema, indentFormToBody, type IndentFormInput, type IndentFormValues } from "../schemas/pharmacy-schemas";
 import type { PharmacyIndentAdmission } from "../types";
 import { AdmissionSearch } from "./admission-search";
@@ -28,7 +28,7 @@ const EMPTY_LINE = { medicineId: "", quantity: "", note: "" };
 
 // The ward asks the pharmacy for an admitted patient's medicines. Started from the admission
 // (?admissionId=...), so the patient, ward and bed are known.
-export function NewIndentPage({ admissionId: startAdmissionId }: { admissionId?: string }) {
+export function NewIndentPage({ admissionId: startAdmissionId, medicineName }: { admissionId?: string; medicineName?: string }) {
   const canReadIpd = usePermission("ipd.read");
   const canListIpd = usePermission("ipd.list.read");
   const canOpenIpd = canReadIpd || canListIpd;
@@ -70,17 +70,35 @@ export function NewIndentPage({ admissionId: startAdmissionId }: { admissionId?:
           Medicines are asked for from the ward only during the stay.
         </Alert>
       ) : (
-        <IndentForm admission={a} />
+        <PrefilledIndentForm admission={a} medicineName={medicineName} />
       )}
     </div>
   );
 }
 
-function IndentForm({ admission }: { admission: PharmacyIndentAdmission }) {
+// Sent from a doctor's order on the stay: the medicine is already chosen when the pharmacy's list has it.
+function PrefilledIndentForm({ admission, medicineName }: { admission: PharmacyIndentAdmission; medicineName?: string }) {
+  const found = useMedicines({ page: 1, pageSize: 5, search: medicineName, isActive: true });
+  if (medicineName && found.isPending) return <PageSkeleton />;
+  const wanted = medicineName?.trim().toLowerCase();
+  const match = (found.data?.data ?? []).find((m) => m.name.toLowerCase() === wanted);
+  return (
+    <>
+      {medicineName && !match && (
+        <Alert tone="info" title={`Choose the medicine for "${medicineName}"`}>
+          The pharmacy list has no medicine with exactly that name.
+        </Alert>
+      )}
+      <IndentForm admission={admission} initial={match} />
+    </>
+  );
+}
+
+function IndentForm({ admission, initial }: { admission: PharmacyIndentAdmission; initial?: Picked }) {
   const router = useRouter();
   const createIndent = useCreateIndent();
   // What each chosen medicine is, for the stock hint and the allergy check.
-  const [known, setKnown] = useState<Record<string, Picked>>({});
+  const [known, setKnown] = useState<Record<string, Picked>>(initial ? { [initial.id]: initial } : {});
   const [formError, setFormError] = useState<{ title: string; message: string } | null>(null);
   const {
     register,
@@ -90,7 +108,7 @@ function IndentForm({ admission }: { admission: PharmacyIndentAdmission }) {
     formState: { errors },
   } = useForm<IndentFormInput, unknown, IndentFormValues>({
     resolver: zodResolver(indentFormSchema),
-    defaultValues: { note: "", lines: [EMPTY_LINE] },
+    defaultValues: { note: "", lines: [initial ? { ...EMPTY_LINE, medicineId: initial.id } : EMPTY_LINE] },
   });
   const { fields, append, remove } = useFieldArray({ control, name: "lines" });
   const lines = useWatch({ control, name: "lines" });

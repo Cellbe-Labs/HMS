@@ -15,6 +15,7 @@ import { useWorklistSummary } from "../hooks/use-safety";
 import { PendingItemsPanel } from "./pending-items-panel";
 import { PRESCRIPTION_STATUS_INFO, type PharmacyPrescriptionSummary } from "../types";
 import { DispenseFormDialog } from "./dispense-form-dialog";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 // Prescriptions from completed OPD visits, waiting at the pharmacy counter.
 export function DispenseWorklistPage() {
@@ -23,7 +24,7 @@ export function DispenseWorklistPage() {
   const prescriptions = usePrescriptions(list.query);
   // Polled: a prescription finished in a consulting room shows up here without a reload.
   const summary = useWorklistSummary();
-  const [tab, setTab] = useState<"prescriptions" | "balances">("prescriptions");
+  const [tab, setTab] = useTabParam<"prescriptions" | "balances">("prescriptions", ["prescriptions",  "balances"]);
   const waiting = summary.data?.waitingPrescriptions ?? 0;
   const balances = summary.data?.openBalances ?? 0;
   const [visitId, setVisitId] = useState<string | null>(null);

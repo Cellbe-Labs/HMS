@@ -37,6 +37,7 @@ import {
   type CrmFeedback,
 } from "../types";
 import { AssigneeSelect } from "./assignee-select";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 export function NewComplaintDialog({ onClose }: { onClose: () => void }) {
   const create = useCreateComplaint();
@@ -306,7 +307,7 @@ function FeedbackList() {
 }
 
 export function ComplaintsPage() {
-  const [tab, setTab] = useState<"complaints" | "feedback">("complaints");
+  const [tab, setTab] = useTabParam<"complaints" | "feedback">("complaints", ["complaints",  "feedback"]);
   return (
     <>
       <PageHeader title="Complaints and feedback" description="Complaints logged by staff, and feedback patients leave on the portal." />

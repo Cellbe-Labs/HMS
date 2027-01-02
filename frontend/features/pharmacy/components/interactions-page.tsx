@@ -29,6 +29,7 @@ import {
 } from "../schemas/safety-schemas";
 import { SEVERITY_INFO, type InteractionSeverity, type PharmacyInteraction } from "../safety-types";
 import { MedicinePicker } from "./pickers";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 const SEVERITIES = Object.keys(SEVERITY_INFO) as InteractionSeverity[];
 
@@ -252,7 +253,7 @@ function InteractionTable() {
 
 export function InteractionsPage() {
   const canManage = usePermission("pharmacy.medicines.manage");
-  const [tab, setTab] = useState<"pairs" | "limits">("pairs");
+  const [tab, setTab] = useTabParam<"pairs" | "limits">("pairs", ["pairs",  "limits"]);
   return (
     <>
       <PageHeader title="Drug safety" description="Interactions and dose limits checked at every sale and dispense" />

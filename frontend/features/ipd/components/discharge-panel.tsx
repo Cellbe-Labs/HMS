@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import Link from 'next/link';
 import { Alert } from '@/shared/components/alert';
+import { ConfirmDialog } from '@/shared/components/confirm-dialog';
 import { Button, buttonClass } from '@/shared/components/button';
 import { DetailList, DetailRow } from '@/shared/components/detail-list';
 import { Field, Input, Select } from '@/shared/components/field';
@@ -400,7 +401,9 @@ function Clearance({
   ];
   const ready = checklistReady(items);
 
+  const [confirmingBill, setConfirmingBill] = useState(false);
   const makeFinalBill = () => {
+    setConfirmingBill(false);
     setFormError(null);
     finalise.mutate(admission.version, {
       onSuccess: ({ data }) => toast(`Final bill ${data.billNumber} made`),
@@ -541,12 +544,15 @@ function Clearance({
         {!billFinal && (
           <Button
             variant="secondary"
-            onClick={makeFinalBill}
+            onClick={() => setConfirmingBill(true)}
             disabled={!signed || finalise.isPending}
           >
             {finalise.isPending ? 'Making bill…' : 'Make final bill'}
           </Button>
         )}
+        <ConfirmDialog open={confirmingBill} onClose={() => setConfirmingBill(false)} title="Make the final bill?" confirmLabel="Make final bill" onConfirm={makeFinalBill}>
+          Room charges up to now are added, the deposit is used, and the bill can no longer be edited.
+        </ConfirmDialog>
         <Button type="submit" disabled={!ready || discharge.isPending}>
           {discharge.isPending ? 'Discharging…' : 'Discharge patient'}
         </Button>

@@ -965,13 +965,13 @@ export const billingService = {
   async finaliseRunningBill(
     ctx: AuthedContext,
     billId: string,
-    roomLines: { code: string; name: string; quantity: number; unitPriceMinor: number; tax: { name: string; rateBasisPoints: number } | null }[],
+    roomLines: { code: string; name: string; hsnSac?: string; quantity: number; unitPriceMinor: number; tax: { name: string; rateBasisPoints: number } | null }[],
     tx: Db,
   ) {
     const before = await billOrThrow(ctx, billId, tx);
     if (before.status !== 'DRAFT') throw businessRule('BILL_NOT_DRAFT', 'This bill is already final or cancelled.');
     const kept = before.items.filter((i) => i.category !== 'ROOM');
-    const rooms = roomLines.map((r) => priceLine({ id: null, code: r.code, name: r.name, category: 'ROOM', priceMinor: r.unitPriceMinor, tax: r.tax }, r.quantity, 0));
+    const rooms = roomLines.map((r) => priceLine({ id: null, code: r.code, name: r.name, category: 'ROOM', hsnSac: r.hsnSac ?? null, priceMinor: r.unitPriceMinor, tax: r.tax }, r.quantity, 0));
     const lines = [...kept, ...rooms];
     const totals = billTotals(lines);
     const discounted = totals.discountMinor > 0;

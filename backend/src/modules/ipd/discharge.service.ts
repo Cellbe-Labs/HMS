@@ -23,10 +23,16 @@ import {
 import { admissionsService } from './admissions.service.ts';
 
 // Room charge lines as the running bill will carry them.
+// SAC for inpatient services, printed against room charges.
+const ROOM_SAC = '999311';
+// 2027-01-02 as it is written elsewhere on a bill: 02 Jan 2027.
+const billDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 function roomBillLines(lines: Awaited<ReturnType<typeof bedsService.chargeableDays>>['lines']) {
   return lines.map((l) => ({
     code: `ROOM-${l.bedType}`,
-    name: `Room charge, ${l.wardName} bed ${l.bedCode} (${l.from === l.to ? l.from : `${l.from} to ${l.to}`})`,
+    name: `Room charge, ${l.wardName} bed ${l.bedCode} (${l.from === l.to ? billDay(l.from) : `${billDay(l.from)} to ${billDay(l.to)}`})`,
+    hsnSac: ROOM_SAC,
     quantity: l.days,
     unitPriceMinor: l.dailyRateMinor,
     tax:
