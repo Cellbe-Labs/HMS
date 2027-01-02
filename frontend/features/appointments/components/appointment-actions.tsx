@@ -380,7 +380,7 @@ export function AppointmentActions({
   const past = a.startAt !== null && new Date(a.startAt).getTime() < shownAt;
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
+    <div className="flex min-w-[21rem] flex-wrap items-center justify-end gap-x-1 gap-y-1">
       {a.mode === "TELECONSULT" &&
         a.videoLink &&
         (a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION") && (

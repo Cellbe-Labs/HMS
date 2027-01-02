@@ -127,7 +127,7 @@ function NotificationPanel({ hasCritical, onClose }: { hasCritical: boolean; onC
     <div
       role="dialog"
       aria-label="Notifications"
-      className="absolute right-0 z-30 mt-1 flex max-h-[min(560px,calc(100vh-64px))] w-[min(380px,calc(100vw-16px))] flex-col rounded-md border border-border bg-surface shadow-overlay"
+      className="absolute top-full right-0 z-30 mt-1 flex max-h-[min(560px,calc(100vh-64px))] w-[min(380px,calc(100vw-16px))] flex-col rounded-md border border-border bg-surface shadow-overlay"
     >
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
         <h2 className="text-label font-semibold">Notifications</h2>
