@@ -94,9 +94,10 @@ export const billingRepository = {
     return db.billingPayment.create({ data, include: paymentInclude });
   },
 
-  async listPayments(branchId: string, query: ListPaymentsQuery, received: DateRange) {
+  async listPayments(branchId: string, query: ListPaymentsQuery, received: DateRange, userId?: string) {
     const where: Prisma.BillingPaymentWhereInput = {
       branchId,
+      ...(query.mine && userId ? { createdBy: userId } : {}),
       patientId: query.patientId,
       billId: query.billId,
       kind: query.kind,
@@ -259,6 +260,21 @@ export const billingRepository = {
       GROUP BY mode`;
   },
 
+  // ---- Shift sign-offs ----
+
+  async createShiftHandover(data: Prisma.BillingShiftHandoverUncheckedCreateInput, db: Db = prisma) {
+    return db.billingShiftHandover.create({ data });
+  },
+
+  async listShiftHandovers(branchId: string, page: { page: number; pageSize: number }, userId?: string) {
+    const where: Prisma.BillingShiftHandoverWhereInput = { branchId, ...(userId ? { userId } : {}) };
+    const [rows, total] = await prisma.$transaction([
+      prisma.billingShiftHandover.findMany({ where, orderBy: { shiftEnd: 'desc' }, skip: (page.page - 1) * page.pageSize, take: page.pageSize }),
+      prisma.billingShiftHandover.count({ where }),
+    ]);
+    return { rows, total };
+  },
+
   // ---- For reports (read-only aggregates) ----
 
   // Live lines of bills finalised in the range, summed per bill and service.
@@ -306,5 +322,50 @@ export const billingRepository = {
         SELECT COUNT(*)::bigint AS count, SUM(total_minor - credited_minor - paid_minor)::bigint AS due FROM billing.billing_bill WHERE ${where}`,
     ]);
     return { rows, total: Number(totals[0]?.count ?? 0), dueMinor: Number(totals[0]?.due ?? 0) };
+  },
+
+  // Count and total of final bills with money still due (for the staff home).
+  async unpaidTotals(branchId: string) {
+    const [row] = await prisma.$queryRaw<{ count: bigint; due: bigint | null }[]>`
+      SELECT COUNT(*)::bigint AS count, SUM(total_minor - credited_minor - paid_minor)::bigint AS due
+      FROM billing.billing_bill
+      WHERE branch_id = ${branchId}::uuid AND status = 'FINAL' AND paid_minor + credited_minor < total_minor`;
+    return { count: Number(row?.count ?? 0), dueMinor: Number(row?.due ?? 0) };
+  },
+
+  // Payments taken in the range, by the user who recorded them and the mode.
+  async collectionByUserAndMode(branchId: string, range: Required<DateRange>) {
+    return prisma.$queryRaw<{ userId: string | null; mode: string; received: bigint | null; refunded: bigint | null; count: bigint }[]>`
+      SELECT created_by AS "userId", mode::text AS mode,
+             SUM(amount_minor) FILTER (WHERE kind <> 'REFUND') AS received,
+             SUM(amount_minor) FILTER (WHERE kind = 'REFUND') AS refunded,
+             COUNT(*) AS count
+      FROM billing.billing_payment
+      WHERE branch_id = ${branchId}::uuid AND received_at >= ${range.start} AND received_at < ${range.end}
+      GROUP BY created_by, mode`;
+  },
+
+  // Draft bills, oldest first.
+  async draftBillsReport(branchId: string, q: { skip: number; take: number; search?: string }) {
+    const where: Prisma.BillingBillWhereInput = {
+      branchId,
+      status: 'DRAFT',
+      ...(q.search ? { note: { contains: q.search, mode: 'insensitive' } } : {}),
+    };
+    const [rows, total, sum] = await prisma.$transaction([
+      prisma.billingBill.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], skip: q.skip, take: q.take }),
+      prisma.billingBill.count({ where }),
+      prisma.billingBill.aggregate({ where, _sum: { totalMinor: true } }),
+    ]);
+    return { rows, total, totalMinor: sum._sum.totalMinor ?? 0 };
+  },
+
+  // Bills among these ids that are not cancelled and still have a balance.
+  async billsWithBalance(branchId: string, ids: string[]) {
+    return prisma.$queryRaw<{ id: string; billNumber: string | null; totalMinor: number; paidMinor: number; creditedMinor: number }[]>`
+      SELECT id, bill_number AS "billNumber", total_minor AS "totalMinor", paid_minor AS "paidMinor", credited_minor AS "creditedMinor"
+      FROM billing.billing_bill
+      WHERE branch_id = ${branchId}::uuid AND id = ANY(${ids}::uuid[]) AND status <> 'CANCELLED'
+        AND paid_minor + credited_minor < total_minor`;
   },
 };

@@ -1,9 +1,10 @@
 "use client";
 
-import { UserPlus } from "lucide-react";
+import { SlidersHorizontal, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { buttonClass } from "@/shared/components/button";
+import { useState } from "react";
+import { Button, buttonClass } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
@@ -33,6 +34,10 @@ export function PatientsPage() {
     registeredFrom: list.filters.registeredFrom || undefined,
     registeredTo: list.filters.registeredTo || undefined,
   });
+
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters = Object.values(list.filters).filter(Boolean).length;
+  const showFilters = filtersOpen || activeFilters > 0;
 
   const columns: Column<PatientSummary>[] = [
     { key: "mrn", header: "MRN", sortKey: "mrn", cell: (p) => <span className="font-mono">{p.mrn}</span> },
@@ -107,6 +112,11 @@ export function PatientsPage() {
           >
             <SearchInput label="Search patients" placeholder="Name, phone number or MRN" value={list.search} onChange={list.setSearch} />
           </form>
+          <Button variant="secondary" aria-expanded={showFilters} aria-controls="patient-filters" onClick={() => setFiltersOpen(!showFilters)}>
+            <SlidersHorizontal size={18} aria-hidden /> Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
+          </Button>
+          {showFilters && (
+          <div id="patient-filters" className="flex w-full flex-wrap items-end gap-3">
           <Select aria-label="Category" className="max-w-56" value={list.filters.category} onChange={(e) => list.setFilter("category", e.target.value)}>
             <option value="">All categories</option>
             {PATIENT_CATEGORIES.map((c) => (
@@ -132,8 +142,16 @@ export function PatientsPage() {
             ))}
           </Select>
           <Input aria-label="City" placeholder="City" className="max-w-40" value={list.filters.city} onChange={(e) => list.setFilter("city", e.target.value)} />
-          <Input aria-label="Registered from" type="date" className="max-w-44" value={list.filters.registeredFrom} max={list.filters.registeredTo || undefined} onChange={(e) => list.setFilter("registeredFrom", e.target.value)} />
-          <Input aria-label="Registered to" type="date" className="max-w-44" value={list.filters.registeredTo} min={list.filters.registeredFrom || undefined} onChange={(e) => list.setFilter("registeredTo", e.target.value)} />
+          <label className="flex flex-col gap-1 text-label text-ink-muted">
+            Registered from
+            <Input aria-label="Registered from" type="date" className="w-44" value={list.filters.registeredFrom} max={list.filters.registeredTo || undefined} onChange={(e) => list.setFilter("registeredFrom", e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-label text-ink-muted">
+            Registered to
+            <Input aria-label="Registered to" type="date" className="w-44" value={list.filters.registeredTo} min={list.filters.registeredFrom || undefined} onChange={(e) => list.setFilter("registeredTo", e.target.value)} />
+          </label>
+          </div>
+          )}
           </div>
         }
       />

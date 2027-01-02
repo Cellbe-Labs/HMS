@@ -30,6 +30,7 @@ const staff: StaffProfile = {
   specialty: null,
   qualifications: null,
   registrationNumber: null,
+  sex: null,
   hprId: null,
   phone: null,
   email: null,

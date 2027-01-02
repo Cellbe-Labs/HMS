@@ -226,9 +226,16 @@ export interface Payment {
   bill: { id: string; billNumber: string | null } | null;
   receivedAt: string;
   receivedBy: Person | null;
+  // On one receipt only: what its bill still owed once this receipt was in.
+  billDueAfterMinor?: number | null;
 }
 
 export interface BillDetail extends BillSummary {
+  patientDetails: { gender: string | null; dateOfBirth: string | null; phone: string | null; address: string | null };
+  // Stay bills only: who treated, which department, and when the patient came and left.
+  stay?: { admissionNumber: string; doctorName: string | null; departmentName: string | null; admittedAt: string; dischargedAt: string | null } | null;
+  // Advance the patient holds now, not yet used on a bill.
+  depositHeldMinor: number;
   note: string | null;
   discountReason: string | null;
   tariffOverrideReason: string | null;
@@ -314,6 +321,7 @@ export interface PaymentsQuery extends ListQuery {
   mode?: PaymentMode;
   from?: string;
   to?: string;
+  mine?: boolean;
 }
 
 // ---- Tariffs, corporate clients and credit notes --------------------------------------------------
@@ -452,4 +460,74 @@ export interface PaymentLink {
 // A walk-in lab order is billed as a visit bill whose note names the lab order; say so instead of "OPD visit".
 export function billSourceLabel(b: { source: BillSource; note?: string | null }) {
   return b.source === "OPD" && b.note?.startsWith("Imaging") ? "Walk-in imaging" : b.source === "OPD" && b.note?.startsWith("Lab order") ? "Walk-in lab order" : BILL_SOURCE_LABELS[b.source];
+}
+
+// One saved end-of-shift sign-off (POST and GET /billing/shift-handovers).
+export interface ShiftHandover {
+  id: string;
+  userId: string;
+  userName: string | null;
+  shiftStart: string;
+  shiftEnd: string;
+  byMode: ShiftCash["byMode"];
+  netMinor: number;
+  openingCashMinor: number;
+  expectedCashMinor: number;
+  countedCashMinor: number;
+  differenceMinor: number;
+  signedOffBy: string;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface ShiftHandoverBody {
+  from: string;
+  to: string;
+  openingCashMinor: number;
+  countedCashMinor: number;
+  signedOffBy: string;
+  notes?: string | null;
+}
+
+// ---- Refund requests (a second person approves) ----
+
+export const REFUND_STATUS: Record<"REQUESTED" | "APPROVED" | "PAID" | "REJECTED", { label: string; tone: Tone }> = {
+  REQUESTED: { label: "Waiting for approval", tone: "warning" },
+  APPROVED: { label: "Approved, not paid yet", tone: "info" },
+  PAID: { label: "Paid", tone: "success" },
+  REJECTED: { label: "Rejected", tone: "neutral" },
+};
+
+export interface RefundRequest {
+  id: string;
+  status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED";
+  patient: PatientRef;
+  billId: string | null;
+  billNumber: string | null;
+  mode: PaymentMode;
+  amountMinor: number;
+  reason: string;
+  requestedBy: Person | null;
+  requestedAt: string;
+  approvedBy: Person | null;
+  approvedAt: string | null;
+  paymentId: string | null;
+  version: number;
+}
+
+export interface DiscountApproval {
+  id: string;
+  patient: PatientRef;
+  subtotalMinor: number;
+  discountMinor: number;
+  totalMinor: number;
+  discountReason: string | null;
+  requestedBy: Person | null;
+  requestedAt: string;
+  version: number;
+}
+
+export interface Approvals {
+  refunds: RefundRequest[];
+  discounts: DiscountApproval[];
 }

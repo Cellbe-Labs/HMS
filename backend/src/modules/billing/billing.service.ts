@@ -6,10 +6,11 @@ import { assertVersion } from '../../common/optimistic-lock.ts';
 import { publish } from '../../common/events.ts';
 import { dayRangeIn } from '../../common/time-zone.ts';
 import { prisma, type Db } from '../../database/client.ts';
-import type { BillingBill, BillingBillItem, BillingPayment } from '../../database/generated/client.ts';
+import type { BillingBill, BillingBillItem, BillingPayment, BillingShiftHandover } from '../../database/generated/client.ts';
 import { usersService } from '../auth/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
+import { ipdService } from '../ipd/index.ts';
 import { billingRepository as repo, type DateRange } from './billing.repository.ts';
 import { resolveTariff, type ResolvedTariff } from './tariffs.service.ts';
 import { applyPackageCoverage, packageIncludesOf, remainingIncludes } from './package-coverage.ts';
@@ -21,6 +22,8 @@ import type {
   CancelBillInput,
   CreateBillInput,
   CreatePaymentInput,
+  CreateShiftHandoverInput,
+  ListShiftHandoversQuery,
   ListBillsQuery,
   ListPaymentsQuery,
   PatientServicesQuery,
@@ -30,6 +33,25 @@ import type {
 const stamp = (ctx: AuthedContext) => ({ createdBy: ctx.user.id, updatedBy: ctx.user.id });
 // Every row carries its tenant (hospital) and site (branch): see decision 0014.
 const scope = (ctx: AuthedContext) => ({ hospitalId: ctx.user.hospitalId, branchId: ctx.user.branchId });
+
+function toHandover(r: BillingShiftHandover, names: Map<string, string | null>) {
+  return {
+    id: r.id,
+    userId: r.userId,
+    userName: names.get(r.userId) ?? null,
+    shiftStart: r.shiftStart,
+    shiftEnd: r.shiftEnd,
+    byMode: r.totalsByMode,
+    netMinor: r.netMinor,
+    openingCashMinor: r.openingCashMinor,
+    expectedCashMinor: r.expectedCashMinor,
+    countedCashMinor: r.countedCashMinor,
+    differenceMinor: r.differenceMinor,
+    signedOffBy: r.signedOffBy,
+    notes: r.notes,
+    createdAt: r.createdAt,
+  };
+}
 
 const rupees = (minor: number) => `₹${(minor / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -188,6 +210,8 @@ function toPayment(p: PaymentRow, patients: Patients, names: Names) {
     bill: p.bill,
     receivedAt: p.receivedAt,
     receivedBy: who(p.createdBy, names),
+    // Filled in only on a single receipt (getPayment).
+    billDueAfterMinor: null as number | null,
   };
 }
 
@@ -335,7 +359,7 @@ export const billingService = {
 
   async getBill(ctx: AuthedContext, id: string) {
     const bill = await billOrThrow(ctx, id);
-    const detail = await this.billDetail(ctx, bill);
+    const [detail, stay] = await Promise.all([this.billDetail(ctx, bill), ipdService.stayForBill(ctx, id)]);
     await auditService.record(ctx, {
       action: 'read',
       entity: 'bill',
@@ -343,17 +367,21 @@ export const billingService = {
       patientId: bill.patientId,
       summary: `Viewed ${bill.billNumber ?? 'draft bill'} of ${detail.patient.fullName} (${detail.patient.mrn})`,
     });
-    return detail;
+    return { ...detail, stay };
   },
 
   async billDetail(ctx: AuthedContext, bill: NonNullable<Awaited<ReturnType<typeof repo.findBill>>>, db: Db = prisma) {
     const payments = await repo.paymentsForBill(bill.id, db);
-    const [patients, names] = await Promise.all([
+    const [patients, names, patientBrief, depositHeldMinor] = await Promise.all([
       patientsService.briefs(ctx, [bill.patientId]),
       usersService.names(ctx, [bill.createdBy, bill.finalisedBy, bill.cancelledBy, bill.discountApprovedBy, ...payments.map((p) => p.createdBy)]),
+      patientsService.brief(ctx, bill.patientId, db),
+      repo.depositBalance(ctx.user.branchId, bill.patientId, db),
     ]);
     return {
       ...toSummary(bill, patients),
+      patientDetails: { gender: patientBrief.gender ?? null, dateOfBirth: patientBrief.dateOfBirth ?? null, phone: patientBrief.phone ?? null, address: patientBrief.address ?? null },
+      depositHeldMinor,
       note: bill.note,
       discountReason: bill.discountReason,
       tariffOverrideReason: bill.tariffOverrideReason,
@@ -639,6 +667,8 @@ export const billingService = {
   // With `outerTx` (payment links), the payment joins the caller's transaction.
   async recordPayment(ctx: AuthedContext, input: CreatePaymentInput, outerTx?: Db) {
     if (input.kind === 'REFUND' && !ctx.user.permissions.has('billing.refunds.create')) throw forbidden('Only someone allowed to give refunds can do this.');
+    // A refund comes only from an approved request (refund-requests.service), which joins its transaction.
+    if (input.kind === 'REFUND' && !outerTx) throw businessRule('REFUND_NEEDS_APPROVAL', 'A refund is requested, approved by a second person, then paid. Ask for it from the bill.');
     if (input.kind === 'PAYMENT' && !input.billId) throw businessRule('INVALID_PAYMENT', 'Choose the bill this payment is for.');
     if (input.kind === 'DEPOSIT' && input.billId) throw businessRule('INVALID_PAYMENT', 'An advance deposit is not for one bill. Take it without a bill.');
     if (input.mode === 'ADVANCE' && input.kind === 'DEPOSIT') throw businessRule('INVALID_PAYMENT', 'A deposit is paid in cash, card, UPI or bank transfer.');
@@ -698,7 +728,7 @@ export const billingService = {
 
   async listPayments(ctx: AuthedContext, query: ListPaymentsQuery) {
     const range = await hospitalDayRange(ctx, query.from, query.to);
-    const { rows, total } = await repo.listPayments(ctx.user.branchId, query, range);
+    const { rows, total } = await repo.listPayments(ctx.user.branchId, query, range, ctx.user.id);
     const [patients, names] = await Promise.all([patientsService.briefs(ctx, rows.map((r) => r.patientId)), usersService.names(ctx, rows.map((r) => r.createdBy))]);
     if (query.patientId) {
       const patient = patients.get(query.patientId);
@@ -713,6 +743,17 @@ export const billingService = {
     if (!payment) throw notFound('Receipt');
     const [patients, names] = await Promise.all([patientsService.briefs(ctx, [payment.patientId]), usersService.names(ctx, [payment.createdBy])]);
     const result = toPayment(payment, patients, names);
+    if (payment.billId) {
+      // What the bill still owed once this receipt was in (later receipts do not count).
+      const bill = await repo.findBill(ctx.user.branchId, payment.billId);
+      if (bill) {
+        const siblings = await repo.paymentsForBill(bill.id);
+        const paid = siblings
+          .filter((p) => p.receivedAt <= payment.receivedAt)
+          .reduce((sum, p) => (p.kind === 'PAYMENT' ? sum + p.amountMinor : p.kind === 'REFUND' ? sum - p.amountMinor : sum), 0);
+        result.billDueAfterMinor = bill.totalMinor - bill.creditedMinor - paid;
+      }
+    }
     await auditService.record(ctx, {
       action: 'read',
       entity: 'payment',
@@ -1066,6 +1107,47 @@ export const billingService = {
     return { userId, from: input.from, to: input.to, byMode, receivedMinor, refundedMinor, netMinor: receivedMinor - refundedMinor };
   },
 
+  // Saves a cashier's own shift sign-off. Totals come from the payments, not from the browser.
+  async createShiftHandover(ctx: AuthedContext, input: CreateShiftHandoverInput) {
+    const shift = await this.shiftCash(ctx, { from: input.from, to: input.to });
+    const cashNet = shift.byMode.find((m) => m.mode === 'CASH')?.netMinor ?? 0;
+    const expectedCashMinor = input.openingCashMinor + cashNet;
+    return prisma.$transaction(async (tx) => {
+      const row = await repo.createShiftHandover(
+        {
+          ...scope(ctx),
+          ...stamp(ctx),
+          userId: ctx.user.id,
+          shiftStart: input.from,
+          shiftEnd: input.to,
+          totalsByMode: shift.byMode,
+          netMinor: shift.netMinor,
+          openingCashMinor: input.openingCashMinor,
+          expectedCashMinor,
+          countedCashMinor: input.countedCashMinor,
+          differenceMinor: input.countedCashMinor - expectedCashMinor,
+          signedOffBy: input.signedOffBy,
+          notes: input.notes,
+        },
+        tx,
+      );
+      await auditService.record(
+        ctx,
+        { action: 'create', entity: 'billing_shift_handover', entityId: row.id, summary: `Signed off a shift: counted ${row.countedCashMinor} against ${row.expectedCashMinor} paise expected` },
+        tx,
+      );
+      return toHandover(row, new Map([[ctx.user.id, ctx.user.name]]));
+    });
+  },
+
+  // Past sign-offs, newest first: your own, or everyone's with accounts.post.
+  async listShiftHandovers(ctx: AuthedContext, query: ListShiftHandoversQuery) {
+    const all = ctx.user.permissions.has('accounts.post');
+    const { rows, total } = await repo.listShiftHandovers(ctx.user.branchId, query, all ? undefined : ctx.user.id);
+    const names = await usersService.names(ctx, rows.map((r) => r.userId));
+    return toPage(rows.map((r) => toHandover(r, names)), total, query);
+  },
+
   // ---- For reports (read-only; the reports module audits what it shows) ----
 
   // Revenue lines of bills finalised in [start, end), summed per bill and service.
@@ -1111,6 +1193,59 @@ export const billingService = {
       total,
       dueMinor,
     };
+  },
+
+  // For the staff home: final bills with money still due.
+  async unpaidTotals(ctx: AuthedContext) {
+    return repo.unpaidTotals(ctx.user.branchId);
+  },
+
+  // Payments in [start, end) by the user who recorded them, with that user's name and a per-mode split.
+  async collectionByUser(ctx: AuthedContext, range: Required<DateRange>) {
+    const rows = await repo.collectionByUserAndMode(ctx.user.branchId, range);
+    const names = await usersService.names(ctx, rows.map((r) => r.userId));
+    const users = new Map<string, { userId: string | null; userName: string; receivedMinor: number; refundedMinor: number; netMinor: number; count: number; byMode: { mode: string; netMinor: number }[] }>();
+    for (const r of rows) {
+      // ADVANCE only moves money inside the books, so it is not money collected.
+      if (r.mode === 'ADVANCE') continue;
+      const key = r.userId ?? '';
+      const u = users.get(key) ?? { userId: r.userId, userName: r.userId ? (names.get(r.userId) ?? 'Unknown user') : 'System', receivedMinor: 0, refundedMinor: 0, netMinor: 0, count: 0, byMode: [] };
+      const received = Number(r.received ?? 0);
+      const refunded = Number(r.refunded ?? 0);
+      u.receivedMinor += received;
+      u.refundedMinor += refunded;
+      u.netMinor += received - refunded;
+      u.count += Number(r.count);
+      u.byMode.push({ mode: r.mode, netMinor: received - refunded });
+      users.set(key, u);
+    }
+    return [...users.values()].map((u) => ({ ...u, byMode: u.byMode.sort((a, b) => a.mode.localeCompare(b.mode)) })).sort((a, b) => b.netMinor - a.netMinor || a.userName.localeCompare(b.userName));
+  },
+
+  // Draft bills, oldest first, with the patient.
+  async draftBills(ctx: AuthedContext, query: { page: number; pageSize: number; search?: string }) {
+    const { rows, total, totalMinor } = await repo.draftBillsReport(ctx.user.branchId, { ...query, skip: (query.page - 1) * query.pageSize, take: query.pageSize });
+    const [patients, names] = await Promise.all([patientsService.briefs(ctx, rows.map((r) => r.patientId)), usersService.names(ctx, rows.map((r) => r.createdBy))]);
+    return {
+      rows: rows.map((r) => ({
+        billId: r.id,
+        patient: patientRef(r.patientId, patients),
+        source: r.source as string,
+        note: r.note,
+        totalMinor: r.totalMinor,
+        createdAt: r.createdAt,
+        createdByName: r.createdBy ? (names.get(r.createdBy) ?? null) : null,
+      })),
+      total,
+      totalMinor,
+    };
+  },
+
+  // Of these bills, the ones not cancelled that still have a balance (for the discharge report).
+  async balancesOf(ctx: AuthedContext, billIds: string[]) {
+    if (billIds.length === 0) return new Map<string, { billNumber: string | null; totalMinor: number; paidMinor: number; dueMinor: number }>();
+    const rows = await repo.billsWithBalance(ctx.user.branchId, billIds);
+    return new Map(rows.map((r) => [r.id, { billNumber: r.billNumber, totalMinor: r.totalMinor, paidMinor: r.paidMinor, dueMinor: r.totalMinor - r.creditedMinor - r.paidMinor }]));
   },
 
   // For Pharmacy, inside its transaction: drops the draft bill of a cancelled sale. A bill that is

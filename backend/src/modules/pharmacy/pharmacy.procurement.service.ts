@@ -140,6 +140,8 @@ export const procurementService = {
     const order = await proc.findOrderById(ctx.user.branchId, id);
     if (!order) throw notFound('Purchase order');
     if (order.status !== 'DRAFT') throw businessRule('ORDER_NOT_DRAFT', `${order.orderNumber} is not a draft.`);
+    // Four eyes: whoever drafted the order cannot approve it.
+    if (order.createdBy === ctx.user.id) throw businessRule('SAME_PERSON_APPROVE', 'You drafted this purchase order. Someone else must approve it.');
     assertVersion('purchase order', order, input.version);
     return moveOrder(ctx, order, ['DRAFT'], { status: 'APPROVED', approvedAt: new Date(), approvedBy: ctx.user.id }, `Approved purchase order ${order.orderNumber}`);
   },

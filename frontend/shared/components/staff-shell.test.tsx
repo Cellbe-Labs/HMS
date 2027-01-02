@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const permissions = ["patients.read", "lab.read", "beds.read", "appointments.read", "pharmacy.read", "pharmacy.dispense"];
+const permissions = ["frontdesk.enquiry.read", "patients.read", "lab.read", "beds.read", "appointments.read", "pharmacy.read", "pharmacy.dispense"];
 
 function renderShell(roleKeys: string[] = []) {
   return renderWithApp(<StaffShell userMenu={null}>page</StaffShell>, { permissions, roleKeys });

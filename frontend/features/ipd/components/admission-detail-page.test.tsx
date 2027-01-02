@@ -49,7 +49,7 @@ function setup(permissions: string[], over: Parameters<typeof admission>[0] = {}
   vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission(over) });
   vi.spyOn(ipdApi, "listNotes").mockResolvedValue({ data: [note] });
   vi.spyOn(ipdApi, "listMedications").mockResolvedValue({ data: [order] });
-  renderWithApp(<AdmissionDetailPage id="adm-1" />, { permissions: ["ipd.read", ...permissions] });
+  renderWithApp(<AdmissionDetailPage id="adm-1" />, { permissions: ["ipd.read", "ipd.clinical.read", ...permissions] });
   return userEvent.setup();
 }
 
@@ -168,7 +168,7 @@ describe("dose chart corrections", () => {
     vi.spyOn(ipdApi, "listNotes").mockResolvedValue({ data: [] });
     vi.spyOn(ipdApi, "listMedications").mockResolvedValue({ data: [{ ...order, doses: [dose] } as IpdMedicationOrderDetail] });
     const mark = vi.spyOn(ipdApi, "markDoseError").mockResolvedValue({ data: { ...dose, isEnteredInError: true, errorReason: "Wrong patient" } as never });
-    renderWithApp(<AdmissionDetailPage id="adm-1" />, { permissions: ["ipd.read", "ipd.medications.give"] });
+    renderWithApp(<AdmissionDetailPage id="adm-1" />, { permissions: ["ipd.read", "ipd.clinical.read", "ipd.medications.give"] });
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("tab", { name: "Medicines" }));
@@ -183,7 +183,7 @@ describe("dose chart corrections", () => {
 describe("AdmissionDetailPage investigations tab", () => {
   it("shows a Results tab with the slot the page passes in", async () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
-    renderWithApp(<AdmissionDetailPage id="adm-1" investigations={() => <p>Lab and imaging here</p>} />, { permissions: ["ipd.read"] });
+    renderWithApp(<AdmissionDetailPage id="adm-1" investigations={() => <p>Lab and imaging here</p>} />, { permissions: ["ipd.read", "ipd.clinical.read"] });
     await userEvent.setup().click(await screen.findByRole("tab", { name: "Results" }));
     expect(await screen.findByText("Lab and imaging here")).toBeInTheDocument();
   });
@@ -192,7 +192,7 @@ describe("AdmissionDetailPage investigations tab", () => {
 describe("AdmissionDetailPage vitals tab", () => {
   it("shows a Vitals tab with the slot the page passes in", async () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
-    renderWithApp(<AdmissionDetailPage id="adm-1" vitals={() => <p>Ward vitals here</p>} />, { permissions: ["ipd.read"] });
+    renderWithApp(<AdmissionDetailPage id="adm-1" vitals={() => <p>Ward vitals here</p>} />, { permissions: ["ipd.read", "ipd.clinical.read"] });
     await userEvent.setup().click(await screen.findByRole("tab", { name: "Vitals" }));
     expect(await screen.findByText("Ward vitals here")).toBeInTheDocument();
   });
@@ -201,7 +201,7 @@ describe("AdmissionDetailPage vitals tab", () => {
 describe("one tab row", () => {
   it("lists the tabs in ward-round order, Summary first", async () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
-    renderWithApp(<AdmissionDetailPage id="adm-1" vitals={() => null} investigations={() => null} />, { permissions: ["ipd.read"] });
+    renderWithApp(<AdmissionDetailPage id="adm-1" vitals={() => null} investigations={() => null} />, { permissions: ["ipd.read", "ipd.clinical.read"] });
     await screen.findByRole("heading", { name: "Asha Patel" });
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Summary", "Notes", "Vitals", "Orders", "Results", "Medicines", "Bill", "Discharge"]);
     expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
@@ -209,7 +209,7 @@ describe("one tab row", () => {
 
   it("opens on the tab it is told to", async () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
-    renderWithApp(<AdmissionDetailPage id="adm-1" initialTab="results" investigations={() => <p>Lab and imaging here</p>} />, { permissions: ["ipd.read"] });
+    renderWithApp(<AdmissionDetailPage id="adm-1" initialTab="results" investigations={() => <p>Lab and imaging here</p>} />, { permissions: ["ipd.read", "ipd.clinical.read"] });
     expect(await screen.findByText("Lab and imaging here")).toBeInTheDocument();
   });
 
@@ -227,7 +227,7 @@ describe("one tab row", () => {
     vi.spyOn(ipdApi, "getAdmission").mockResolvedValue({ data: admission() });
     renderWithApp(
       <AdmissionDetailPage id="adm-1" initialTab="handover" handover={() => <p>Handover here</p>} intake={() => <p>Chart here</p>} diet={() => <p>Diet here</p>} />,
-      { permissions: ["ipd.read"] },
+      { permissions: ["ipd.read", "ipd.clinical.read"] },
     );
     expect(await screen.findByText("Handover here")).toBeInTheDocument();
     const names = screen.getAllByRole("tab").map((t) => t.textContent);

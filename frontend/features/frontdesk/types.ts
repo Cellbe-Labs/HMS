@@ -109,6 +109,7 @@ export interface PassesQuery {
   status?: PassStatus | "ACTIVE";
   kind?: PassKind;
   patientId?: string;
+  search?: string;
 }
 
 // A pass that was not closed stops working at its end time, whatever the list still says.

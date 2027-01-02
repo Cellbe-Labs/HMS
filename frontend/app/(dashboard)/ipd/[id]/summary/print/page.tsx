@@ -13,7 +13,7 @@ async function Print({ params }: { params: PageProps<"/ipd/[id]/summary/print">[
 
 export default function Page({ params }: PageProps<"/ipd/[id]/summary/print">) {
   return (
-    <RequirePermission permission="ipd.read">
+    <RequirePermission permission="ipd.clinical.read">
       <Suspense fallback={<PageSkeleton />}>
         <Print params={params} />
       </Suspense>

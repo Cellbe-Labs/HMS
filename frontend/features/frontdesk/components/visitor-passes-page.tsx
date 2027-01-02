@@ -14,6 +14,7 @@ import { DataTable, type Column } from "@/shared/components/data-table";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
+import { SearchInput } from "@/shared/components/search-input";
 import { StatusPill } from "@/shared/components/status-pill";
 import { useListState } from "@/shared/hooks/use-list-state";
 import { applyApiErrors } from "@/shared/lib/forms";
@@ -22,7 +23,7 @@ import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useIssuePass, usePassAction, usePasses } from "../hooks/use-frontdesk";
 import { cancelPassSchema, passSchema, passToBody, type PassFormInput, type PassFormValues } from "../schemas/pass-schemas";
-import { MAX_ACTIVE_VISITORS, PASS_KIND_LABELS, PASS_KINDS, PASS_STATUS, PASS_STATUSES, passExpired, type PassStatus, type VisitorPass } from "../types";
+import { MAX_ACTIVE_VISITORS, PASS_KIND_LABELS, PASS_KINDS, PASS_STATUS, PASS_STATUSES, passExpired, type PassKind, type PassStatus, type VisitorPass } from "../types";
 
 const noSubscribe = () => () => {};
 
@@ -197,8 +198,9 @@ export function VisitorPassesPage({ patientId }: { patientId?: string }) {
   const patient: PickedPatient | null = fromDesk.data ? { id: fromDesk.data.id, mrn: fromDesk.data.mrn, fullName: fromDesk.data.fullName } : null;
   const { hospital } = useSessionInfo();
   const now = useSyncExternalStore(noSubscribe, () => Math.floor(Date.now() / 60_000) * 60_000, () => 0);
-  const list = useListState({ filters: { status: "ACTIVE" as string } });
-  const passes = usePasses({ ...list.query, status: (list.filters.status || undefined) as PassStatus | "ACTIVE" | undefined });
+  const list = useListState({ filters: { status: "ACTIVE" as string, kind: "" as string } });
+  const passes = usePasses({ ...list.query, status: (list.filters.status || undefined) as PassStatus | "ACTIVE" | undefined, kind: (list.filters.kind || undefined) as PassKind | undefined });
+  const inside = usePasses({ page: 1, pageSize: 1, status: "CHECKED_IN" });
   const act = usePassAction();
   const [issuing, setIssuing] = useState(Boolean(patientId));
   const [cancelling, setCancelling] = useState<VisitorPass | null>(null);
@@ -270,7 +272,7 @@ export function VisitorPassesPage({ patientId }: { patientId?: string }) {
     <>
       <PageHeader
         title="Visitor passes"
-        description="Passes for visitors and attendants of admitted patients. Check them in and out at the ward door."
+        description={inside.data ? `${inside.data.meta.total} ${inside.data.meta.total === 1 ? "person is" : "people are"} inside now. Check visitors in and out at the ward door.` : "Passes for visitors and attendants of admitted patients. Check them in and out at the ward door."}
         actions={
           <Button onClick={() => setIssuing(true)}>
             <Plus size={18} aria-hidden /> Issue pass
@@ -290,8 +292,20 @@ export function VisitorPassesPage({ patientId }: { patientId?: string }) {
         loading={passes.isPending}
         busy={passes.isPlaceholderData}
         error={passes.error?.message}
-        emptyMessage={list.filters.status === "ACTIVE" ? "No live passes. Issue one for a visitor at the counter." : "No pass matches."}
+        emptyMessage={list.filters.status === "ACTIVE" && !list.search && !list.filters.kind ? "No live passes. Issue one for a visitor at the counter." : "No pass matches."}
         toolbar={
+          <div className="flex flex-wrap items-end gap-3">
+            <SearchInput label="Search passes" placeholder="Pass number, visitor or patient" value={list.search} onChange={list.setSearch} />
+            <Field label="Pass for" htmlFor="pass-kind-filter">
+              <Select id="pass-kind-filter" className="max-w-48" value={list.filters.kind} onChange={(e) => list.setFilter("kind", e.target.value)}>
+                <option value="">Visitors and attendants</option>
+                {PASS_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {PASS_KIND_LABELS[k]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           <Field label="Show" htmlFor="pass-filter">
             <Select id="pass-filter" className="max-w-64" value={list.filters.status} onChange={(e) => list.setFilter("status", e.target.value)}>
               {FILTERS.map((f) => (
@@ -301,6 +315,7 @@ export function VisitorPassesPage({ patientId }: { patientId?: string }) {
               ))}
             </Select>
           </Field>
+          </div>
         }
         actions={(p) => (
           <span className="flex flex-wrap justify-end gap-1">

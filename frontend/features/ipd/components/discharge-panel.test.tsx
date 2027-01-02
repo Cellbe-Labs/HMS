@@ -7,7 +7,7 @@ import { ipdApi } from '../api/ipd-api';
 import { admission, stayBill } from '../test-fixtures';
 import { DischargePanel } from './discharge-panel';
 
-const clearer = ['ipd.read', 'ipd.discharge.clear'];
+const clearer = ['ipd.read', 'ipd.clinical.read', 'ipd.discharge.clear'];
 
 // A stay whose summary is complete, so the checklist is not what these tests are about.
 const complete = () =>
@@ -273,7 +273,7 @@ describe('DischargePanel', () => {
   });
 
   it('shows the bill but no clearance to someone without ipd.discharge.clear', async () => {
-    setup(stayBill(), admission(), ['ipd.read']);
+    setup(stayBill(), admission(), ['ipd.read', 'ipd.clinical.read']);
     expect(await screen.findByText('Balance due')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Discharge patient' })).not.toBeInTheDocument();
   });

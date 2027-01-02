@@ -380,3 +380,76 @@ model BillingPaymentLink {
   @@map("billing_payment_link")
   @@schema("billing")
 }
+
+// A cashier's end-of-shift cash count, signed off and kept. One row per sign-off.
+model BillingShiftHandover {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  hospitalId        String   @map("hospital_id") @db.Uuid
+  branchId          String   @map("branch_id") @db.Uuid
+  // auth_user (owned by auth): whose shift this was.
+  userId            String   @map("user_id") @db.Uuid
+  shiftStart        DateTime @map("shift_start") @db.Timestamptz(3)
+  shiftEnd          DateTime @map("shift_end") @db.Timestamptz(3)
+  // Net per payment mode for the shift: [{ mode, receivedMinor, refundedMinor, netMinor, count }].
+  totalsByMode      Json     @map("totals_by_mode")
+  netMinor          Int      @map("net_minor")
+  openingCashMinor  Int      @map("opening_cash_minor")
+  expectedCashMinor Int      @map("expected_cash_minor")
+  countedCashMinor  Int      @map("counted_cash_minor")
+  differenceMinor   Int      @map("difference_minor")
+  signedOffBy       String   @map("signed_off_by")
+  notes             String?
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?  @map("created_by") @db.Uuid
+  updatedBy         String?  @map("updated_by") @db.Uuid
+
+  @@index([branchId, shiftEnd])
+  @@index([branchId, userId, shiftEnd])
+  @@map("billing_shift_handover")
+  @@schema("billing")
+}
+
+enum BillingRefundRequestStatus {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
+
+  @@map("billing_refund_request_status")
+  @@schema("billing")
+}
+
+// A refund asked for by one person and approved by another (never the same person) before the
+// money goes out. PAID means the refund receipt was made (paymentId).
+model BillingRefundRequest {
+  id           String                     @id @default(uuid(7)) @db.Uuid
+  hospitalId   String                     @map("hospital_id") @db.Uuid
+  branchId     String                     @map("branch_id") @db.Uuid
+  patientId    String                     @map("patient_id") @db.Uuid
+  // Null: a refund from the patient's deposit.
+  billId       String?                    @map("bill_id") @db.Uuid
+  mode         BillingPaymentMode
+  amountMinor  Int                        @map("amount_minor")
+  reason       String
+  reference    String?
+  status       BillingRefundRequestStatus @default(REQUESTED)
+  approvedBy   String?                    @map("approved_by") @db.Uuid
+  approvedAt   DateTime?                  @map("approved_at") @db.Timestamptz(3)
+  rejectedBy   String?                    @map("rejected_by") @db.Uuid
+  rejectedAt   DateTime?                  @map("rejected_at") @db.Timestamptz(3)
+  rejectReason String?                    @map("reject_reason")
+  paidBy       String?                    @map("paid_by") @db.Uuid
+  paidAt       DateTime?                  @map("paid_at") @db.Timestamptz(3)
+  paymentId    String?                    @map("payment_id") @db.Uuid
+  version      Int                        @default(1)
+  createdAt    DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy    String?                    @map("created_by") @db.Uuid
+  updatedBy    String?                    @map("updated_by") @db.Uuid
+
+  @@index([branchId, status, createdAt])
+  @@index([branchId, patientId])
+  @@map("billing_refund_request")
+  @@schema("billing")
+}

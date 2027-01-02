@@ -7,7 +7,9 @@ import { useAdmissions } from "../hooks/use-ipd";
 
 // The patient's inpatient stays on their timeline: admission and discharge.
 export function IpdTimelineSource({ patientId, onEvents }: TimelineSourceProps) {
-  const allowed = usePermission("ipd.read");
+  const canRead = usePermission("ipd.read");
+  const canList = usePermission("ipd.list.read");
+  const allowed = canRead || canList;
   return allowed ? <Stays patientId={patientId} onEvents={onEvents} /> : null;
 }
 

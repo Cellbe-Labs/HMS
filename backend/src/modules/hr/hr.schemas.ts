@@ -117,6 +117,7 @@ const leaveTypeFields = {
   name: z.string().trim().min(1, 'Enter the name').max(60),
   yearlyQuota: z.coerce.number().int().min(0).max(365),
   isPaid: z.boolean(),
+  eligibleSex: z.enum(['ANY', 'FEMALE', 'MALE']).default('ANY'),
 };
 
 export const createLeaveTypeBody = z.object(leaveTypeFields);

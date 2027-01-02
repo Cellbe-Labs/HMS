@@ -1,6 +1,6 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
 import type { BillBody, PaymentBody } from "../schemas/billing-schemas";
-import type { BillDetail, BillingPackage, BillsQuery, BillSummary, PaymentLink, PaymentLinkMode, Collections, Corporate, FeesPending, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, ShiftCash, Tariff, TariffDetail, TariffRate } from "../types";
+import type { BillDetail, BillingPackage, BillsQuery, BillSummary, PaymentLink, PaymentLinkMode, Collections, Corporate, FeesPending, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, ShiftCash, ShiftHandover, ShiftHandoverBody, Tariff, TariffDetail, TariffRate, Approvals, PaymentMode, RefundRequest } from "../types";
 
 export type TariffBody = Pick<Tariff, "code" | "name" | "payerKind" | "categories" | "payerShareBasisPoints" | "isActive" | "note"> & { corporateId: string | null };
 export type PackageBody = Omit<BillingPackage, "id" | "version" | "services"> & { services: { serviceId: string; quantity: number }[] };
@@ -25,6 +25,13 @@ export const billingApi = {
   recordPayment: (body: PaymentBody, idempotencyKey?: string) =>
     apiRequest<{ data: Payment }>("/billing/payments", { method: "POST", body, idempotencyKey }).then(unwrap),
 
+  getApprovals: () => apiRequest<{ data: Approvals }>("/billing/approvals").then(unwrap),
+  requestRefund: (body: { patientId: string; billId: string | null; mode: PaymentMode; amountMinor: number; reason: string; reference: string | null }, idempotencyKey?: string) =>
+    apiRequest<{ data: RefundRequest }>("/billing/refund-requests", { method: "POST", body, idempotencyKey }).then(unwrap),
+  approveRefund: (id: string, version: number, idempotencyKey?: string) => apiRequest<{ data: RefundRequest }>(`/billing/refund-requests/${id}/approve`, { method: "POST", body: { version }, idempotencyKey }).then(unwrap),
+  rejectRefund: (id: string, body: { reason: string; version: number }, idempotencyKey?: string) => apiRequest<{ data: RefundRequest }>(`/billing/refund-requests/${id}/reject`, { method: "POST", body, idempotencyKey }).then(unwrap),
+  payRefund: (id: string, version: number, idempotencyKey?: string) => apiRequest<{ data: RefundRequest & { receiptNumber: string } }>(`/billing/refund-requests/${id}/pay`, { method: "POST", body: { version }, idempotencyKey }).then(unwrap),
+
   getPatientAccount: (patientId: string) => apiRequest<{ data: PatientAccount }>(`/billing/patients/${patientId}/account`).then(unwrap),
   listPatientServices: (patientId: string, query: { page: number; pageSize: number }) =>
     apiRequest<Page<ServiceUsed>>(`/billing/patients/${patientId}/services`, { query: { ...query } }),
@@ -32,6 +39,8 @@ export const billingApi = {
   getCollections: (date: string) => apiRequest<{ data: Collections }>("/billing/collections", { query: { date } }).then(unwrap),
 
   getShiftCash: (query: { from: string; to: string }) => apiRequest<{ data: ShiftCash }>("/billing/shift-cash", { query }).then(unwrap),
+  listShiftHandovers: (query: { page: number; pageSize: number }) => apiRequest<Page<ShiftHandover>>("/billing/shift-handovers", { query: { ...query } }),
+  signOffShift: (body: ShiftHandoverBody, idempotencyKey?: string) => apiRequest<{ data: ShiftHandover }>("/billing/shift-handovers", { method: "POST", body, idempotencyKey }).then(unwrap),
 
   listTariffs: (query: { page: number; pageSize: number; search?: string; active?: "true" | "false" }) => apiRequest<Page<Tariff>>("/billing/tariffs", { query: { ...query } }),
   getTariff: (id: string) => apiRequest<{ data: TariffDetail }>(`/billing/tariffs/${id}`).then(unwrap),

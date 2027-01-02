@@ -48,6 +48,12 @@ function ServiceDialog({ service, open, onClose }: { service: Service | null; op
 
   const onSubmit = handleSubmit(({ price, ...rest }) => {
     setFormError(null);
+    // A taxable service needs its HSN/SAC code for the GST bill.
+    const tax = taxes.data?.find((t) => t.id === rest.taxId);
+    if (tax && tax.rateBasisPoints > 0 && !rest.hsnSac) {
+      setError("hsnSac", { message: "Enter the HSN/SAC code: a taxable service needs one on the GST bill" });
+      return;
+    }
     save.mutate(
       { id: service?.id, body: { ...rest, priceMinor: price }, version: service?.version },
       {
@@ -115,7 +121,7 @@ function ServiceDialog({ service, open, onClose }: { service: Service | null; op
             ))}
           </Select>
         </Field>
-        <Field label="HSN/SAC code (optional)" htmlFor="svc-hsn" hint="Printed on GST bills." error={errors.hsnSac?.message}>
+        <Field label="HSN/SAC code" htmlFor="svc-hsn" hint="Required when the service has a tax. Printed on GST bills." error={errors.hsnSac?.message}>
           <Input id="svc-hsn" inputMode="numeric" className="max-w-40 font-mono" invalid={!!errors.hsnSac} {...register("hsnSac")} />
         </Field>
         <Field label="Department (optional)" htmlFor="svc-dept" error={errors.departmentId?.message} className="sm:col-span-2">
@@ -166,6 +172,18 @@ export function ServicesPage() {
     { key: "department", header: "Department", cell: (s) => s.department?.name ?? <span className="text-ink-muted">—</span> },
     { key: "price", header: "Price", numeric: true, sortKey: "price", cell: (s) => formatMoney(s.priceMinor, hospital.currency) },
     { key: "tax", header: "Tax", cell: (s) => (s.tax ? formatRate(s.tax.rateBasisPoints) : <span className="text-ink-muted">None</span>) },
+    {
+      key: "hsn",
+      header: "HSN/SAC",
+      cell: (s) =>
+        s.hsnSac ? (
+          <span className="font-mono">{s.hsnSac}</span>
+        ) : s.tax && s.tax.rateBasisPoints > 0 ? (
+          <StatusPill tone="warning">Code missing</StatusPill>
+        ) : (
+          <span className="text-ink-muted">—</span>
+        ),
+    },
     { key: "status", header: "Status", cell: (s) => (s.isActive ? <StatusPill tone="success">Active</StatusPill> : <StatusPill tone="neutral">Inactive</StatusPill>) },
   ];
 

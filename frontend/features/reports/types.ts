@@ -105,6 +105,65 @@ export interface PendingDuesPage {
   summary: PendingDuesSummary;
 }
 
+export interface CollectionByUserRow {
+  userId: string | null;
+  userName: string;
+  receivedMinor: number;
+  refundedMinor: number;
+  netMinor: number;
+  count: number;
+  byMode: { mode: string; netMinor: number }[];
+}
+
+export interface CollectionByUserReport {
+  from: string;
+  to: string;
+  receivedMinor: number;
+  refundedMinor: number;
+  netMinor: number;
+  byUser: CollectionByUserRow[];
+}
+
+export interface DischargeUnpaid {
+  admissionId: string;
+  admissionNumber: string;
+  billId: string;
+  billNumber: string | null;
+  patient: { id: string; mrn: string; fullName: string };
+  dischargedAt: string;
+  totalMinor: number;
+  paidMinor: number;
+  dueMinor: number;
+}
+
+export interface DischargesUnpaidPage {
+  data: DischargeUnpaid[];
+  meta: { page: number; pageSize: number; total: number };
+  summary: PendingDuesSummary;
+}
+
+export interface DraftBillRow {
+  billId: string;
+  patient: { id: string; mrn: string; fullName: string };
+  source: string;
+  note: string | null;
+  totalMinor: number;
+  createdAt: string;
+  createdByName: string | null;
+  daysOpen: number;
+}
+
+export interface DraftBillsSummary {
+  billCount: number;
+  totalMinor: number;
+}
+
+export interface DraftBillsPage {
+  data: DraftBillRow[];
+  meta: { page: number; pageSize: number; total: number };
+  summary: DraftBillsSummary;
+}
+
 export interface DateRange {
   from: string;
   to: string;
@@ -126,6 +185,9 @@ export const REPORTS = {
   "bed-occupancy": { title: "Bed occupancy", description: "Beds in use now, by ward", permission: "reports.read" },
   pharmacy: { title: "Pharmacy sales and stock", description: "Sales, returns, and the value of stock now", permission: "reports.revenue" },
   "pending-dues": { title: "Pending dues", description: "Final bills with money still to collect, by patient", permission: "reports.dues" },
+  "collection-by-user": { title: "Collection by user (shift)", description: "Money each person took in a date range, by payment mode", permission: "reports.revenue" },
+  "discharges-unpaid": { title: "Discharges with unpaid bills", description: "Patients sent home whose bill still has a balance", permission: "reports.dues" },
+  "draft-bills": { title: "Draft bills", description: "Bills started but not finalised, oldest first", permission: "reports.dues" },
 } as const;
 
 export type ReportKey = keyof typeof REPORTS;
@@ -158,5 +220,8 @@ export interface DashboardSummaryResponse {
   staff?: { activeTotal: number };
   inventory?: { lowStockCount: number };
   users?: { activeTotal: number };
+  today?: { visits?: number; admissions?: number; collectedMinor?: number };
+  unpaidBills?: { count: number; dueMinor: number };
+  backup?: { lastSuccessfulAt: string | null; stale: boolean };
   recentPatients?: { id: string; mrn: string; fullName: string; sex: "MALE" | "FEMALE" | "OTHER" | "UNKNOWN"; ageYears: number; createdAt: string }[];
 }

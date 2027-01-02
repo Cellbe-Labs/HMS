@@ -184,6 +184,22 @@ async function seedStarterInteractions(hospitalId: string, branchId: string) {
   if (added > 0) console.log(`Added ${added} starter drug interactions (a first draft: a pharmacist must review them in Pharmacy > Interactions)`);
 }
 
+// Maternity and paternity leave, only when the branch does not have them yet (an admin may have changed or renamed them).
+async function seedLeaveTypes(hospitalId: string, branchId: string) {
+  const starters = [
+    { code: 'MAT', name: 'Maternity leave', yearlyQuota: 182, eligibleSex: 'FEMALE' as const },
+    { code: 'PAT', name: 'Paternity leave', yearlyQuota: 15, eligibleSex: 'MALE' as const },
+  ];
+  for (const t of starters) {
+    const made = await prisma.hrLeaveType.upsert({
+      where: { branchId_code: { branchId, code: t.code } },
+      create: { hospitalId, branchId, ...t, isPaid: true },
+      update: {},
+    });
+    if (made.createdAt.getTime() > Date.now() - 5000) console.log(`Added leave type ${t.name}`);
+  }
+}
+
 async function main() {
   const { hospital, branch } = await seedHospital();
   const newPermissions = await seedPermissions();
@@ -191,6 +207,7 @@ async function main() {
   await seedIdSequences(hospital.id, branch.id);
   await seedAdmin(hospital.id, branch.id);
   await seedStarterInteractions(hospital.id, branch.id);
+  await seedLeaveTypes(hospital.id, branch.id);
   console.log('Seed complete.');
 }
 

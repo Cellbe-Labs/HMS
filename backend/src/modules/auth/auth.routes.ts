@@ -19,6 +19,8 @@ r.post('/auth/login', 'public', loginLimiter, c.login);
 r.post('/auth/refresh', 'public', sessionLimiter, c.refresh);
 r.post('/auth/logout', 'public', sessionLimiter, c.logout);
 r.get('/auth/me', 'session', c.me);
+r.get('/auth/me/preferences', 'authenticated', c.getPreferences);
+r.put('/auth/me/preferences', 'authenticated', c.setPreferences);
 r.post('/auth/change-password', 'session', c.changePassword);
 r.get('/auth/sessions', 'authenticated', c.mySessions);
 r.post('/auth/sessions/end-others', 'authenticated', c.endMyOtherSessions);
@@ -38,6 +40,13 @@ r.delete('/users/:id/sessions/:sessionId', { permission: 'users.sessions.manage'
 
 r.get('/roles', { permission: 'roles.read' }, c.listRoles);
 r.get('/permissions', { permission: 'roles.read' }, c.listPermissions);
+r.post('/roles', { permission: 'roles.update' }, c.createRole);
+r.patch('/roles/:id', { permission: 'roles.update' }, c.renameRole);
+r.delete('/roles/:id', { permission: 'roles.update' }, c.deleteRole);
+r.get('/roles/:id/default', { permission: 'roles.read' }, c.roleDefault);
+r.post('/roles/:id/reset', { permission: 'roles.update' }, c.resetRole);
+// Who changed the role and when, from the audit log.
+r.get('/roles/:id/history', { permission: 'roles.read' }, c.roleHistory);
 r.put('/roles/:id/permissions', { permission: 'roles.update' }, c.updateRolePermissions);
 
 export const authRoutes = r.router;

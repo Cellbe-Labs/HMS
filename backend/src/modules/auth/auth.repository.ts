@@ -40,6 +40,9 @@ export interface MeUser {
   passwordChangedAt: Date | null; mustChangePassword: boolean; roles: RoleRef[];
 }
 
+// What findMe returns: the user plus their stored settings (not part of the user object in the API).
+export type MeRow = MeUser & { preferences: unknown };
+
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 // The API shape of a user's full detail: roles as a flat list sorted by name. No hospital or branch id.
@@ -102,10 +105,11 @@ const meSelect = {
   lastLoginAt: true,
   passwordChangedAt: true,
   mustChangePassword: true,
+  preferences: true,
   roles: { select: { role: { select: { id: true, key: true, name: true } } } },
 } satisfies Prisma.UserSelect;
 
-function toMeUser(row: Prisma.UserGetPayload<{ select: typeof meSelect }>): MeUser {
+function toMeUser(row: Prisma.UserGetPayload<{ select: typeof meSelect }>): MeRow {
   return {
     id: row.id,
     fullName: row.fullName,
@@ -114,6 +118,7 @@ function toMeUser(row: Prisma.UserGetPayload<{ select: typeof meSelect }>): MeUs
     lastLoginAt: row.lastLoginAt,
     passwordChangedAt: row.passwordChangedAt,
     mustChangePassword: row.mustChangePassword,
+    preferences: row.preferences,
     roles: row.roles.map((r) => r.role).sort(byName),
   };
 }
@@ -128,6 +133,8 @@ function statusWhere(status: ListUsersQuery['status']): Prisma.UserWhereInput {
       return { isActive: true, lockedUntil: { gt: now } };
     case 'password_pending':
       return { isActive: true, mustChangePassword: true };
+    case 'never_logged_in':
+      return { isActive: true, lastLoginAt: null };
     case 'deactivated':
       return { isActive: false };
     default:
@@ -170,6 +177,14 @@ export const authRepository = {
   async findMe(hospitalId: string, id: string) {
     const row = await prisma.user.findFirst({ where: { id, hospitalId }, select: meSelect });
     return row ? toMeUser(row) : null;
+  },
+
+  async getPreferences(id: string): Promise<unknown> {
+    return (await prisma.user.findUnique({ where: { id }, select: { preferences: true } }))?.preferences ?? {};
+  },
+
+  async setPreferences(id: string, preferences: Prisma.InputJsonValue) {
+    await prisma.user.update({ where: { id }, data: { preferences }, select: { id: true } });
   },
 
   async listUsers(hospitalId: string, query: ListUsersQuery) {
@@ -283,6 +298,27 @@ export const authRepository = {
       where: { hospitalId, id: { in: ids } },
       include: { permissions: { select: { permissionKey: true } } },
     });
+  },
+
+  async createRole(data: Prisma.RoleUncheckedCreateInput, keys: string[], db: Db) {
+    return db.role.create({ data: { ...data, permissions: { create: keys.map((permissionKey) => ({ permissionKey, createdBy: data.createdBy })) } } });
+  },
+
+  async roleKeyExists(hospitalId: string, key: string, db: Db = prisma) {
+    return (await db.role.count({ where: { hospitalId, key } })) > 0;
+  },
+
+  async renameRole(id: string, data: { name: string; description: string | null; updatedBy: string }, expectedVersion: number, db: Db) {
+    return db.role.update({ where: { id, ...versionWhere(expectedVersion) }, data: { ...data, ...bumpVersion } });
+  },
+
+  // Every user row, active or not: the user_role link has no cascade, so any of them blocks a delete.
+  async countUsersWithRole(roleId: string, db: Db = prisma) {
+    return db.userRole.count({ where: { roleId } });
+  },
+
+  async deleteRole(id: string, db: Db) {
+    await db.role.delete({ where: { id } });
   },
 
   async replaceRolePermissions(roleId: string, keys: string[], userId: string, db: Db, expectedVersion?: number) {

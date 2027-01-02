@@ -122,6 +122,18 @@
 }
 
 @layer base {
+  /* My preferences > Text size: the page scales as one, so every px size follows. */
+  html {
+    --text-zoom: 1;
+    zoom: var(--text-zoom);
+  }
+  html[data-text-size="small"] {
+    --text-zoom: 0.93;
+  }
+  html[data-text-size="large"] {
+    --text-zoom: 1.15;
+  }
+
   html,
   body {
     height: 100%;

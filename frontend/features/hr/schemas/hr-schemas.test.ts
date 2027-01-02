@@ -33,7 +33,7 @@ describe("hr schemas", () => {
   });
 
   it("upper-cases the leave type code and reads the quota as a number", () => {
-    expect(leaveTypeSchema.parse({ code: "cl", name: "Casual", yearlyQuota: "12", isPaid: true })).toEqual({ code: "CL", name: "Casual", yearlyQuota: 12, isPaid: true });
+    expect(leaveTypeSchema.parse({ code: "cl", name: "Casual", yearlyQuota: "12", isPaid: true, eligibleSex: "ANY" })).toEqual({ code: "CL", name: "Casual", yearlyQuota: 12, isPaid: true, eligibleSex: "ANY" });
   });
 
   it("refuses an expiry before the issue date", () => {

@@ -61,6 +61,17 @@ export interface MeResponse {
     currency: string;
     sessionIdleMinutes: number;
   };
+  preferences: Preferences;
+}
+
+export type TextSize = "small" | "normal" | "large";
+export type Language = "en" | "hi";
+
+// A person's own settings (GET/PUT /auth/me/preferences). startPage is a path, or null for Home.
+export interface Preferences {
+  startPage: string | null;
+  textSize: TextSize;
+  language: Language;
 }
 
 export interface Role {
@@ -75,13 +86,22 @@ export interface Role {
   activeUserCount: number;
 }
 
+export interface RoleHistoryEntry {
+  id: string;
+  occurredAt: string;
+  userName: string | null;
+  action: string;
+  summary: string | null;
+  changes: Record<string, unknown> | null;
+}
+
 export interface PermissionInfo {
   key: string;
   module: string;
   description: string;
 }
 
-export const USER_STATUSES = ["active", "locked", "password_pending", "deactivated"] as const;
+export const USER_STATUSES = ["active", "locked", "password_pending", "never_logged_in", "deactivated"] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
 export interface UsersQuery {

@@ -246,7 +246,9 @@ export const admissionsService = {
     ]);
     const patient = patientMap.get(admission.patientId);
     const bed = bedMap.get(admission.bedId);
-    const summary = admission.dischargeSummary;
+    // Reception and billing see where the patient lies, not the clinical content.
+    const clinical = ctx.user.permissions.has('ipd.clinical.read');
+    const summary = clinical ? admission.dischargeSummary : null;
 
     return {
       id: admission.id,
@@ -278,8 +280,8 @@ export const admissionsService = {
       dischargeDisposition: admission.dischargeDisposition ?? null,
       referralTo: admission.referralTo ?? null,
       dispositionNote: admission.dispositionNote ?? null,
-      notesCount: admission._count?.notes ?? 0,
-      medicationsCount: admission._count?.medicationOrders ?? 0,
+      notesCount: clinical ? (admission._count?.notes ?? 0) : 0,
+      medicationsCount: clinical ? (admission._count?.medicationOrders ?? 0) : 0,
       version: admission.version,
       dischargeSummary: summary
         ? {
@@ -433,6 +435,27 @@ export const admissionsService = {
 
   async countMovements(ctx: AuthedContext, range: { start: Date; end: Date }) {
     return repo.countMovements(ctx.user.branchId, range);
+  },
+
+  async dischargedWithBill(ctx: AuthedContext, range: { start: Date; end: Date }, take: number) {
+    return repo.dischargedWithBill(ctx.user.branchId, range, take);
+  },
+
+  // The stay behind a bill, for the bill print and detail: doctor, department and dates. Null when the bill is not a stay bill.
+  async stayForBill(ctx: AuthedContext, billId: string) {
+    const a = await repo.findByBill(ctx.user.branchId, billId);
+    if (!a) return null;
+    const [doctors, departments] = await Promise.all([
+      namesOfDoctors(ctx, [a.admittingDoctorId]),
+      a.departmentId ? settingsService.departmentNames(ctx, [a.departmentId]) : Promise.resolve(new Map<string, string>()),
+    ]);
+    return {
+      admissionNumber: a.admissionNumber,
+      doctorName: doctors.get(a.admittingDoctorId) ?? null,
+      departmentName: a.departmentId ? (departments.get(a.departmentId) ?? null) : null,
+      admittedAt: a.admittedAt,
+      dischargedAt: a.dischargedAt,
+    };
   },
 
   async billLinks(ctx: AuthedContext, billIds: string[]) {

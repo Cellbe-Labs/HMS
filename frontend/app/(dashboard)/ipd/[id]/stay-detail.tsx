@@ -59,7 +59,7 @@ export function StayDetail({ id, tab, next }: { id: string; tab?: string; next?:
         </>
       )}
       vitals={(admission) => (
-        <RequirePermission permission="patients.read" fallback={<p className="text-label text-ink-muted">Your role cannot see vitals.</p>}>
+        <RequirePermission permission="patients.vitals.read" fallback={<p className="text-label text-ink-muted">Your role cannot see vitals.</p>}>
           <VitalsTab
             patientId={admission.patientId}
             recordOnOpen={tab === "vitals"}

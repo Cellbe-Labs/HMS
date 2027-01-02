@@ -14,6 +14,7 @@ export const AUDIT_ACTIONS = [
   'password_change',
   'password_reset',
   'permissions_change',
+  'export',
   // Security events: a refused permission, or an attempt to grant or take over more access.
   'access_denied',
   'privilege_escalation_attempt',
@@ -21,7 +22,8 @@ export const AUDIT_ACTIONS = [
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const auditLogQuery = paginationQuery.extend({
+const filters = {
+  search: paginationQuery.shape.search,
   userId: z.uuid().optional(),
   action: z.enum(AUDIT_ACTIONS).optional(),
   entity: z.string().max(64).optional(),
@@ -29,7 +31,10 @@ export const auditLogQuery = paginationQuery.extend({
   patientId: z.uuid().optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
-  sort: sortQuery(['occurredAt']),
-});
+};
+
+export const auditLogQuery = paginationQuery.extend({ ...filters, sort: sortQuery(['occurredAt']) });
+export const auditExportQuery = z.object(filters);
 
 export type AuditLogQuery = z.infer<typeof auditLogQuery>;
+export type AuditExportQuery = z.infer<typeof auditExportQuery>;

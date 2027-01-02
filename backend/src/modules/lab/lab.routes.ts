@@ -21,7 +21,7 @@ r.get('/lab/packages/:id', { permission: 'lab.read' }, c.getPackage);
 r.patch('/lab/packages/:id', { permission: 'lab.packages.manage' }, c.updatePackage);
 
 // Orders worklist & flow
-r.get('/lab/orders', { permission: 'lab.read' }, c.listOrders);
+r.get('/lab/orders', { anyPermission: ['lab.read', 'lab.orders.status.read'] }, c.listOrders);
 r.post('/lab/orders', { permission: 'lab.orders.create' }, c.createOrder);
 r.get('/lab/orders/:id', { permission: 'lab.read' }, c.getOrder);
 r.post('/lab/orders/:id/cancel', { permission: 'lab.orders.create' }, c.cancelOrder);

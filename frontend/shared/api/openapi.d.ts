@@ -234,6 +234,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your own settings
+         * @description Start page, text size and language. Defaults are returned for anything not saved.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Preferences"];
+                        };
+                    };
+                };
+                401: components["responses"]["Error"];
+            };
+        };
+        /**
+         * Save your own settings
+         * @description Replaces all three settings. The start page is a sidebar path, or null for Home; the web app opens it after login only if the user can open it. Language is stored only; screens are not translated yet.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Preferences"];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/change-password": {
         parameters: {
             query?: never;
@@ -412,7 +485,7 @@ export interface paths {
                     sort?: "fullName" | "-fullName" | "email" | "-email" | "lastLoginAt" | "-lastLoginAt";
                     roleId?: string;
                     isActive?: "true" | "false";
-                    status?: "active" | "locked" | "password_pending" | "deactivated";
+                    status?: "active" | "locked" | "password_pending" | "never_logged_in" | "deactivated";
                 };
                 header?: never;
                 path?: never;
@@ -920,6 +993,274 @@ export interface paths {
                         };
                     };
                 };
+            };
+        };
+        put?: never;
+        /**
+         * Create a role, empty or copied from another role
+         * @description Permission: roles.update. 422 ROLE_EXISTS for a name already used. 403 PRIVILEGE_ESCALATION when copying permissions you do not have. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        description?: string | null;
+                        /** Format: uuid */
+                        cloneFromId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Role"];
+                        };
+                    };
+                };
+                400: components["responses"]["Error"];
+                403: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a role nobody holds
+         * @description Permission: roles.update. 422 ROLE_IN_USE when any user holds it; 422 ROLE_BUILT_IN for a built-in role. Audited.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Rename a role or change its description
+         * @description Permission: roles.update. 422 SYSTEM_ROLE_LOCKED for System admin. Audited.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        description?: string | null;
+                    } & components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Role"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/roles/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The default permission bundle of a built-in role
+         * @description Permission: roles.read. `permissions` is null for a role made in the app (it has no default).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: {
+                                permissions?: string[] | null;
+                            };
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/roles/{id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a built-in role back to its default permissions
+         * @description Permission: roles.update. Same rules and audit as changing permissions (SYSTEM_ROLE_LOCKED, OWN_ROLE_LOCKED, PRIVILEGE_ESCALATION). 422 NO_DEFAULT for a role made in the app.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Role"];
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/roles/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Who changed a role, newest first (from the audit log)
+         * @description Permission: roles.read. The latest entries only (`pageSize`, at most 50).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["RoleHistoryEntry"][];
+                            meta?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                404: components["responses"]["Error"];
             };
         };
         put?: never;
@@ -1872,6 +2213,55 @@ export interface paths {
         };
         trace?: never;
     };
+    "/audit-logs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the filtered audit log as CSV
+         * @description Permission: audit.read. Same filters as the list, newest first, at most 10000 rows, streamed. The export is itself recorded in the audit log (action export).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    search?: components["parameters"]["search"];
+                    userId?: string;
+                    action?: components["schemas"]["AuditAction"];
+                    entity?: string;
+                    entityId?: string;
+                    patientId?: string;
+                    from?: string;
+                    /** @description Exclusive */
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/audit-logs": {
         parameters: {
             query?: never;
@@ -2427,7 +2817,7 @@ export interface paths {
         };
         /**
          * Vitals readings, newest first
-         * @description Permission: patients.read
+         * @description Permission: patients.vitals.read
          */
         get: {
             parameters: {
@@ -4912,6 +5302,8 @@ export interface paths {
                     mode?: components["schemas"]["PaymentMode"];
                     from?: string;
                     to?: string;
+                    /** @description Only receipts taken by the signed-in user */
+                    mine?: "true" | "false";
                 };
                 header?: never;
                 path?: never;
@@ -4934,11 +5326,10 @@ export interface paths {
         };
         put?: never;
         /**
-         * Take a payment or an advance deposit, or give a refund
-         * @description Permission: billing.payments.record; a REFUND needs billing.refunds.create.
+         * Take a payment or an advance deposit
+         * @description Permission: billing.payments.record. A REFUND is not accepted here (422 REFUND_NEEDS_APPROVAL): ask with POST /billing/refund-requests.
          *     - PAYMENT settles a final bill (billId required), up to its balance due (422 AMOUNT_OVER_BALANCE). Mode ADVANCE pays from the patient's deposit (422 NOT_ENOUGH_DEPOSIT).
          *     - DEPOSIT is an advance with no bill. Mode ADVANCE is not allowed.
-         *     - REFUND gives money back: against a bill up to what was paid on it, or without a bill from the deposit balance. Mode ADVANCE puts a bill refund back into the deposit.
          *     Every receipt gets a receipt number. 422 BILL_NOT_FINAL, INVALID_PAYMENT.
          */
         post: {
@@ -5253,6 +5644,91 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/shift-handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Past shift sign-offs
+         * @description Permission: billing.payments.record (own sign-offs) or accounts.post (everyone's). Newest first.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageMeta"] & {
+                            data: components["schemas"]["ShiftHandover"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Sign off a shift
+         * @description Permission: billing.payments.record. Saves the caller's own shift: the server recomputes the totals per mode from the payments, takes the cash net as expected, and stores opening cash, counted cash and the difference (counted minus opening minus cash net). Audited. Idempotent with Idempotency-Key.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        from: string;
+                        /** Format: date-time */
+                        to: string;
+                        openingCashMinor: number;
+                        countedCashMinor: number;
+                        signedOffBy: string;
+                        notes?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["ShiftHandover"];
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6091,7 +6567,7 @@ export interface paths {
         /**
          * Move an appointment along the queue
          * @description BOOKED -> CHECKED_IN (arrived), NO_SHOW (after its time), CANCELLED;
-         *     CHECKED_IN -> IN_CONSULTATION, CANCELLED; IN_CONSULTATION -> COMPLETED.
+         *     CHECKED_IN -> IN_CONSULTATION, BOOKED (undo check-in), CANCELLED; IN_CONSULTATION -> COMPLETED.
          *     Starting and completing a consultation need appointments.consult; the rest appointments.book.
          *     A cancel needs a reason. 422 INVALID_STATUS_CHANGE, TOO_EARLY_FOR_NO_SHOW (before the slot time plus OPD_NO_SHOW_GRACE_MINUTES and any announced delay), SESSION_ENDED (check-in after the doctor ended OPD).
          */
@@ -6111,7 +6587,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        status: "CHECKED_IN" | "IN_CONSULTATION" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+                        status: "BOOKED" | "CHECKED_IN" | "IN_CONSULTATION" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                         reason?: string | null;
                     } & components["schemas"]["Versioned"];
                 };
@@ -7641,7 +8117,7 @@ export interface paths {
         };
         /**
          * Worklist of lab orders
-         * @description Permission: lab.read
+         * @description Permission: lab.read, or lab.orders.status.read for order status only: order number, patient, status, times, bill and item count; no doctor, source, result flags or outside-lab detail.
          */
         get: {
             parameters: {
@@ -11667,7 +12143,7 @@ export interface paths {
         };
         /**
          * Admission counts by status
-         * @description Permission: ipd.read.
+         * @description Permission: ipd.read or ipd.list.read.
          */
         get: {
             parameters: {
@@ -11708,7 +12184,7 @@ export interface paths {
         };
         /**
          * Is this patient admitted now (for lab and imaging order forms)
-         * @description Permission: ipd.read, lab.orders.create or radiology.orders.create. Answers only whether the patient has an open stay, so an order form can default to Admitted and charge the running bill. No clinical detail. Not audited as a read of the record.
+         * @description Permission: ipd.read, ipd.list.read, lab.orders.create or radiology.orders.create. Answers only whether the patient has an open stay, so an order form can default to Admitted and charge the running bill. No clinical detail. Not audited as a read of the record.
          */
         get: {
             parameters: {
@@ -11754,7 +12230,7 @@ export interface paths {
         };
         /**
          * List inpatient admissions
-         * @description Permission: ipd.read. Filter by status, patient, ward, doctor. `search` matches the admission number, the reason, or the patient's name, MRN or phone. Paginated: page, pageSize, total.
+         * @description Permission: ipd.read or ipd.list.read. Filter by status, patient, ward, doctor. `search` matches the admission number, the reason, or the patient's name, MRN or phone. Paginated: page, pageSize, total.
          */
         get: {
             parameters: {
@@ -11835,7 +12311,7 @@ export interface paths {
         };
         /**
          * Get admission details
-         * @description Permission: ipd.read. Returns stay details, occupant, bed, doctor, and discharge summary.
+         * @description Permission: ipd.read or ipd.list.read. Returns stay details, occupant, bed and doctor; the discharge summary and note counts only with ipd.clinical.read.
          */
         get: {
             parameters: {
@@ -11925,7 +12401,7 @@ export interface paths {
         };
         /**
          * List clinical notes for an admission
-         * @description Permission: ipd.read. Round notes, progress notes, nursing notes.
+         * @description Permission: ipd.clinical.read. Round notes, progress notes, nursing notes.
          */
         get: {
             parameters: {
@@ -12047,7 +12523,7 @@ export interface paths {
         };
         /**
          * List medication orders and administration chart (MAR)
-         * @description Permission: ipd.read. Active and stopped drug orders with doses.
+         * @description Permission: ipd.clinical.read. Active and stopped drug orders with doses.
          */
         get: {
             parameters: {
@@ -12266,7 +12742,7 @@ export interface paths {
         };
         /**
          * Get running bill breakdown for an admission
-         * @description Permission: ipd.read. Calculates room charges based on midnight crossing rule, deposits, and outstanding balance.
+         * @description Permission: ipd.read or ipd.list.read. Calculates room charges based on midnight crossing rule, deposits, and outstanding balance.
          */
         get: {
             parameters: {
@@ -12520,7 +12996,7 @@ export interface paths {
         };
         /**
          * Admission cost estimate (read-only, nothing is saved)
-         * @description Permission: ipd.read. Room tariff in force today for the bed type x expected days, plus the package price when one is chosen, each with its tax, in whole paise.
+         * @description Permission: ipd.read or ipd.list.read. Room tariff in force today for the bed type x expected days, plus the package price when one is chosen, each with its tax, in whole paise.
          *     The suggested deposit is half the total, rounded up to whole rupees 100. 422 NO_TARIFF when the bed type has no tariff today; 404 when the package is not found; 422 PACKAGE_INACTIVE.
          */
         get: {
@@ -13419,7 +13895,7 @@ export interface paths {
         };
         /**
          * The staff home numbers and newest patients in one call
-         * @description Any signed-in user. Each section is left out when the caller lacks its permission (patients: patients.read with reports.read or mis.read; staff: staff.read with staff.manage, reports.read or mis.read; inventory: inventory.read with a purchasing permission; users: users.read; recentPatients: patients.read and patients.create).
+         * @description Any signed-in user. Each section is left out when the caller lacks its permission (patients: patients.read with reports.read or mis.read; staff: staff.read with staff.manage, reports.read or mis.read; inventory: inventory.read with a purchasing permission; users: users.read; recentPatients: patients.read and patients.create; today.visits: opd.visits.list or reports.read; today.admissions: ipd.read or reports.read; today.collectedMinor: billing.read or reports.read; unpaidBills: billing.read with reports.dues; backup: sysadmin.read).
          */
         get: {
             parameters: {
@@ -13787,6 +14263,200 @@ export interface paths {
                     };
                     content: {
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/collection-by-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Money taken in a date range by the user who recorded it (shift handover)
+         * @description Permission: reports.revenue. Payments less refunds, split by payment mode; deposits used from advance are left out.
+         */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["CollectionByUserReport"];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/collection-by-user/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Collection by user as an Excel workbook
+         * @description Permission: reports.revenue.
+         */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The workbook */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/discharges-unpaid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Patients discharged in a date range whose bill still has a balance
+         * @description Permission: reports.dues. Names patients; each one shown is written to the audit log. Looks at the 2000 most recent discharges of the range.
+         */
+        get: {
+            parameters: {
+                query: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DischargeUnpaid"][];
+                            meta: {
+                                page: number;
+                                pageSize: number;
+                                total: number;
+                            };
+                            summary: components["schemas"]["PendingDuesSummary"];
+                        };
+                    };
+                };
+                403: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/draft-bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Draft bills not yet finalised, oldest first
+         * @description Permission: reports.dues. Names patients; each one shown is written to the audit log.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["page"];
+                    pageSize?: components["parameters"]["pageSize"];
+                    /** @description Text in the bill note */
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DraftBillRow"][];
+                            meta: {
+                                page: number;
+                                pageSize: number;
+                                total: number;
+                            };
+                            summary: components["schemas"]["DraftBillsSummary"];
+                        };
                     };
                 };
                 403: components["responses"]["Error"];
@@ -15745,7 +16415,7 @@ export interface paths {
         };
         /**
          * Imaging orders (the radiology worklist), newest first
-         * @description Permission: radiology.read. Search by accession number, study, or patient name/MRN. OPEN means ordered, scheduled, performed or reported (not yet released). Audited when filtered by patientId.
+         * @description Permission: radiology.read, or radiology.orders.status.read for order status only (no ordering doctor, room or image link). Search by accession number, study, or patient name/MRN. OPEN means ordered, scheduled, performed or reported (not yet released). Audited when filtered by patientId.
          */
         get: {
             parameters: {
@@ -33743,6 +34413,263 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/refund-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a refund
+         * @description Permission: billing.payments.record. Records the ask (status REQUESTED); no money moves. A different person with billing.refunds.approve must approve it, then someone with billing.refunds.create pays it out. Against a bill up to what was paid on it, or without a bill from the deposit balance, counting requests already waiting. 422 AMOUNT_OVER_BALANCE, BILL_NOT_FINAL, INVALID_PAYMENT.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RefundRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Requested */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RefundRequest"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/refund-requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a refund request
+         * @description Permission: billing.refunds.approve. Never the person who asked (422 SAME_PERSON_APPROVE). 422 REFUND_NOT_PENDING, 409 STALE_RECORD. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RefundRequest"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/refund-requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a refund request
+         * @description Permission: billing.refunds.approve. Works on a REQUESTED or APPROVED request. 422 REFUND_NOT_PENDING, 409 STALE_RECORD. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RefundRequest"];
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/refund-requests/{id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay out an approved refund
+         * @description Permission: billing.refunds.create. Makes the refund receipt and moves the request to PAID in one transaction. 422 REFUND_NOT_APPROVED, AMOUNT_OVER_BALANCE, NOT_ENOUGH_DEPOSIT, 409 STALE_RECORD. Audited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Versioned"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RefundRequest"] & {
+                                receiptNumber?: string;
+                            };
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What waits for an approver
+         * @description Permission: billing.refunds.approve or billing.discount.approve. refunds (REQUESTED and APPROVED requests, oldest first) only with billing.refunds.approve; discounts (draft bills with a discount, finalised with POST /billing/bills/{id}/finalise) only with billing.discount.approve. At most 100 of each.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                refunds: components["schemas"]["RefundRequest"][];
+                                discounts: components["schemas"]["DiscountApproval"][];
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/payment-links/{id}/cancel": {
         parameters: {
             query?: never;
@@ -34627,6 +35554,15 @@ export interface components {
                 /** @example 15 */
                 sessionIdleMinutes?: number;
             };
+            preferences?: components["schemas"]["Preferences"];
+        };
+        Preferences: {
+            /** @example /opd */
+            startPage: string | null;
+            /** @enum {string} */
+            textSize: "small" | "normal" | "large";
+            /** @enum {string} */
+            language: "en" | "hi";
         };
         Role: {
             /** Format: uuid */
@@ -34639,6 +35575,17 @@ export interface components {
             activeUserCount?: number;
             /** @description Goes up by one on every save. Send it back when editing. */
             version?: number;
+        };
+        RoleHistoryEntry: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            occurredAt?: string;
+            userName?: string | null;
+            action?: string;
+            summary?: string | null;
+            /** @description { field: { from, to } } */
+            changes?: Record<string, never> | null;
         };
         HospitalInput: {
             name: string;
@@ -34791,7 +35738,7 @@ export interface components {
             priceMinor: number;
             /** Format: uuid */
             taxId?: string | null;
-            /** @description HSN or SAC code printed on GST bills, 4 to 8 digits (e.g. 999312) */
+            /** @description HSN or SAC code printed on GST bills, 4 to 8 digits (e.g. 999312). Required (422 HSN_REQUIRED) when the service has a tax with a rate above 0. */
             hsnSac?: string | null;
         };
         Service: components["schemas"]["ServiceInput"] & {
@@ -34842,7 +35789,7 @@ export interface components {
             invoice?: boolean;
         };
         /** @enum {string} */
-        AuditAction: "read" | "create" | "update" | "delete" | "deactivate" | "reactivate" | "login" | "login_failed" | "logout" | "password_change" | "password_reset" | "permissions_change" | "access_denied" | "privilege_escalation_attempt";
+        AuditAction: "read" | "create" | "update" | "delete" | "deactivate" | "reactivate" | "login" | "login_failed" | "logout" | "password_change" | "password_reset" | "permissions_change" | "export" | "access_denied" | "privilege_escalation_attempt";
         AuditLog: {
             /** Format: uuid */
             id?: string;
@@ -34862,6 +35809,11 @@ export interface components {
             changes?: Record<string, never> | null;
             ip?: string | null;
             userAgent?: string | null;
+            /**
+             * @description Readable browser and system from the user agent, for example Chrome on Windows
+             * @example Chrome on Windows
+             */
+            device?: string | null;
             requestId?: string | null;
         };
         /**
@@ -35151,6 +36103,11 @@ export interface components {
             /** Format: date */
             joinedOn?: string | null;
             /**
+             * @description Used to show only the leave types that fit (maternity, paternity)
+             * @enum {string|null}
+             */
+            sex?: "FEMALE" | "MALE" | "OTHER" | null;
+            /**
              * @description ABDM Healthcare Professional Registry ID. Dashes and spaces are removed.
              * @example 71123456789012
              */
@@ -35167,6 +36124,8 @@ export interface components {
             } | null;
             /** @description Goes up by one on every save. Send it back when editing. */
             version?: number;
+            /** @enum {string|null} */
+            sex?: "FEMALE" | "MALE" | "OTHER" | null;
             /**
              * @description ABDM Healthcare Professional Registry ID. Dashes and spaces are removed.
              * @example 71123456789012
@@ -35971,6 +36930,25 @@ export interface components {
             version?: number;
         };
         BillDetail: components["schemas"]["BillSummary"] & {
+            /** @description For a bill of an inpatient stay (the IPD source): the treating doctor, department and admission and discharge dates. Read from the IPD module; null or left out for other bills. */
+            stay?: {
+                admissionNumber: string;
+                doctorName: string | null;
+                departmentName: string | null;
+                /** Format: date-time */
+                admittedAt: string;
+                /** Format: date-time */
+                dischargedAt: string | null;
+            } | null;
+            /** @description For the printed bill. */
+            patientDetails?: {
+                gender: string | null;
+                dateOfBirth: string | null;
+                phone: string | null;
+                address: string | null;
+            };
+            /** @description Advance the patient holds now, not yet used on a bill. */
+            depositHeldMinor?: number;
             note?: string | null;
             discountReason?: string | null;
             tariffOverrideReason?: string | null;
@@ -36045,6 +37023,69 @@ export interface components {
             /** @description What the patient still has to pay. */
             patientPayableMinor: number;
         };
+        RefundRequestInput: {
+            /** Format: uuid */
+            patientId: string;
+            /**
+             * Format: uuid
+             * @description Without a bill, a refund from the deposit
+             */
+            billId?: string | null;
+            mode: components["schemas"]["PaymentMode"];
+            amountMinor: number;
+            reason: string;
+            reference?: string | null;
+        };
+        RefundRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED";
+            patient: components["schemas"]["PatientRef"];
+            /** Format: uuid */
+            billId: string | null;
+            billNumber: string | null;
+            mode: components["schemas"]["PaymentMode"];
+            amountMinor: number;
+            reason: string;
+            requestedBy: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            } | null;
+            /** Format: date-time */
+            requestedAt: string;
+            approvedBy: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            } | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            /** Format: uuid */
+            paymentId: string | null;
+            version: number;
+        };
+        DiscountApproval: {
+            /**
+             * Format: uuid
+             * @description The draft bill
+             */
+            id: string;
+            patient: components["schemas"]["PatientRef"];
+            subtotalMinor: number;
+            discountMinor: number;
+            totalMinor: number;
+            discountReason: string | null;
+            requestedBy: {
+                /** Format: uuid */
+                id?: string;
+                name?: string | null;
+            } | null;
+            /** Format: date-time */
+            requestedAt: string;
+            version: number;
+        };
         PaymentInput: {
             /** Format: uuid */
             patientId: string;
@@ -36079,6 +37120,8 @@ export interface components {
                 id?: string;
                 name?: string | null;
             } | null;
+            /** @description On one receipt only: what its bill still owed once this receipt was in; null in lists and without a bill. */
+            billDueAfterMinor?: number | null;
         };
         PatientAccount: {
             /** @description Total of final bills */
@@ -36136,6 +37179,35 @@ export interface components {
             /** @description Money out, all modes except ADVANCE */
             refundedMinor?: number;
             netMinor?: number;
+        };
+        ShiftHandover: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            userName: string | null;
+            /** Format: date-time */
+            shiftStart: string;
+            /** Format: date-time */
+            shiftEnd: string;
+            byMode: {
+                mode?: components["schemas"]["PaymentMode"];
+                receivedMinor?: number;
+                refundedMinor?: number;
+                netMinor?: number;
+                count?: number;
+            }[];
+            netMinor: number;
+            openingCashMinor: number;
+            /** @description Opening cash plus the net cash of the shift */
+            expectedCashMinor: number;
+            countedCashMinor: number;
+            /** @description Counted minus expected; negative is short */
+            differenceMinor: number;
+            signedOffBy: string;
+            notes: string | null;
+            /** Format: date-time */
+            createdAt: string;
         };
         ShiftCash: {
             /** Format: uuid */
@@ -39163,6 +40235,59 @@ export interface components {
             dueMinor: number;
             /** @description Whole days since the bill was finalised */
             daysOutstanding: number;
+        };
+        CollectionByUserReport: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            receivedMinor: number;
+            refundedMinor: number;
+            netMinor: number;
+            byUser: {
+                /** Format: uuid */
+                userId: string | null;
+                userName: string;
+                receivedMinor: number;
+                refundedMinor: number;
+                netMinor: number;
+                count: number;
+                byMode: {
+                    mode: string;
+                    netMinor: number;
+                }[];
+            }[];
+        };
+        DischargeUnpaid: {
+            /** Format: uuid */
+            admissionId: string;
+            admissionNumber: string;
+            /** Format: uuid */
+            billId: string;
+            /** @description Null while the bill is still a draft */
+            billNumber: string | null;
+            patient: components["schemas"]["PatientRef"];
+            /** Format: date-time */
+            dischargedAt: string;
+            totalMinor: number;
+            paidMinor: number;
+            dueMinor: number;
+        };
+        DraftBillRow: {
+            /** Format: uuid */
+            billId: string;
+            patient: components["schemas"]["PatientRef"];
+            source: string;
+            note: string | null;
+            totalMinor: number;
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string | null;
+            daysOpen: number;
+        };
+        DraftBillsSummary: {
+            billCount: number;
+            totalMinor: number;
         };
         PendingDuesSummary: {
             billCount: number;
@@ -43212,6 +44337,24 @@ export interface components {
             users?: {
                 activeTotal: number;
             };
+            /** @description Today in the hospital's time zone. Each number is left out when the caller may not see it. */
+            today?: {
+                /** @description OPD visits started today */
+                visits?: number;
+                admissions?: number;
+                /** @description Money received less refunds today */
+                collectedMinor?: number;
+            };
+            unpaidBills?: {
+                count: number;
+                dueMinor: number;
+            };
+            backup?: {
+                /** Format: date-time */
+                lastSuccessfulAt: string | null;
+                /** @description No successful backup */
+                stale: boolean;
+            };
             recentPatients?: {
                 /** Format: uuid */
                 id: string;
@@ -43304,6 +44447,12 @@ export interface components {
             yearlyQuota: number;
             /** @description Unpaid leave reduces the month's salary */
             isPaid: boolean;
+            /**
+             * @description Who may use it: ANY, or only staff recorded as FEMALE (maternity) or MALE (paternity). Applying with a type that does not fit the staff member is refused.
+             * @default ANY
+             * @enum {string}
+             */
+            eligibleSex: "ANY" | "FEMALE" | "MALE";
         };
         HrLeaveType: {
             /** Format: uuid */
@@ -43312,6 +44461,8 @@ export interface components {
             name: string;
             yearlyQuota: number;
             isPaid: boolean;
+            /** @enum {string} */
+            eligibleSex: "ANY" | "FEMALE" | "MALE";
             isActive: boolean;
             version: number;
         };

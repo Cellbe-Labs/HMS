@@ -27,7 +27,7 @@ export function StaffPage() {
     isActive: status === "" ? undefined : status === "true",
   });
 
-  const columns: Column<StaffMember>[] = [
+  const allColumns: Column<StaffMember>[] = [
     {
       key: "name",
       header: "Name",
@@ -44,10 +44,12 @@ export function StaffPage() {
     { key: "type", header: "Type", sortKey: "staffType", cell: (s) => STAFF_TYPE_LABELS[s.staffType] },
     { key: "dept", header: "Department", cell: (s) => s.department?.name ?? <span className="text-ink-muted">—</span> },
     { key: "specialty", header: "Specialty", cell: (s) => s.specialty ?? <span className="text-ink-muted">—</span> },
-    { key: "phone", header: "Phone", cell: (s) => <span className="font-mono whitespace-nowrap">{s.phone ? formatPhone(s.phone) : "—"}</span> },
+    { key: "phone", header: "Phone / extension", cell: (s) => <span className="font-mono whitespace-nowrap">{s.phone ? formatPhone(s.phone) : "—"}</span> },
     { key: "login", header: "Login", cell: (s) => (s.userId ? <StatusPill tone="primary">Linked</StatusPill> : <StatusPill tone="neutral">None</StatusPill>) },
     { key: "status", header: "Status", cell: (s) => (s.isActive ? <StatusPill tone="success">Active</StatusPill> : <StatusPill tone="neutral">Inactive</StatusPill>) },
   ];
+  // Without staff.manage this is a directory: name, department and how to reach them.
+  const columns = canManage ? allColumns : allColumns.filter((c) => ["name", "dept", "phone"].includes(c.key));
 
   return (
     <>

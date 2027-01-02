@@ -10,7 +10,10 @@ import { Button } from "@/shared/components/button";
 import { Field, Input } from "@/shared/components/field";
 import { ApiError } from "@/shared/lib/api-client";
 import { applyApiErrors } from "@/shared/lib/forms";
-import { useLogin } from "../hooks/use-auth";
+import { useQueryClient } from "@tanstack/react-query";
+import { NAVIGATION } from "@/shared/config/navigation";
+import { authApi } from "../api/auth-api";
+import { authKeys, useLogin } from "../hooks/use-auth";
 import { loginSchema, type LoginValues } from "../schemas/auth-schemas";
 
 const LOGIN_ERROR_TITLES: Record<string, string> = {
@@ -38,9 +41,16 @@ function loginErrorAlert(error: unknown): { title: string; message: string } | n
 }
 
 // Only same-app paths, so a crafted link cannot send staff to another site after login.
-function safeNextPath() {
+function explicitNextPath() {
   const next = new URLSearchParams(window.location.search).get("next");
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+}
+
+// The saved start page counts only if it is a sidebar page this person has the permission for.
+function openableStartPage(startPage: string | null, permissions: string[]) {
+  if (!startPage) return null;
+  const item = NAVIGATION.flatMap((g) => g.items).find((i) => i.href === startPage);
+  return item && (!item.permission || permissions.includes(item.permission)) ? startPage : null;
 }
 
 const noSubscribe = () => () => {};
@@ -56,6 +66,7 @@ function loggedOutReason() {
 export function LoginForm() {
   const router = useRouter();
   const login = useLogin();
+  const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
   const reason = useSyncExternalStore(noSubscribe, loggedOutReason, () => null);
   const {
@@ -82,7 +93,12 @@ export function LoginForm() {
 
   const onSubmit = handleSubmit((values) => {
     login.mutate(values, {
-      onSuccess: () => router.replace(safeNextPath()),
+      onSuccess: async () => {
+        const next = explicitNextPath();
+        if (next) return router.replace(next);
+        const me = await queryClient.fetchQuery({ queryKey: authKeys.me, queryFn: authApi.me, staleTime: 5 * 60_000 }).catch(() => null);
+        router.replace((me && openableStartPage(me.preferences.startPage, me.permissions)) ?? "/dashboard");
+      },
       onError: (err) => applyApiErrors(err, setError, ["email", "password"]),
     });
   });

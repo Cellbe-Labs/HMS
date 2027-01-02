@@ -24,7 +24,6 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
   const { hospital } = useSessionInfo();
   const canMake = usePermission("billing.bills.create");
   const canTake = usePermission("billing.payments.record");
-  const canRefund = usePermission("billing.refunds.create");
   const account = usePatientAccount(patientId);
   const billList = useListState({ pageSize: 10 });
   const receiptList = useListState({ pageSize: 10 });
@@ -59,9 +58,9 @@ export function PatientBillingTab({ patientId }: { patientId: string }) {
             <Wallet size={18} aria-hidden /> Take deposit
           </Button>
         )}
-        {canRefund && a && a.depositBalanceMinor > 0 && (
+        {canTake && a && a.depositBalanceMinor > 0 && (
           <Button variant="secondary" onClick={() => deposit("REFUND")}>
-            <Undo2 size={18} aria-hidden /> Refund deposit
+            <Undo2 size={18} aria-hidden /> Ask for deposit refund
           </Button>
         )}
       </div>

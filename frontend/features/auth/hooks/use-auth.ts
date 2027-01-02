@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { authApi } from "../api/auth-api";
-import type { UsersQuery } from "../types";
+import type { MeResponse, UsersQuery } from "../types";
 import type { CreateUserValues, UpdateUserValues } from "../schemas/auth-schemas";
 
 export const authKeys = {
@@ -15,10 +15,21 @@ export const authKeys = {
   mySessions: ["auth", "my-sessions"] as const,
   roles: ["auth", "roles"] as const,
   permissions: ["auth", "permissions"] as const,
+  roleDefault: (id: string) => ["auth", "roles", "default", id] as const,
+  roleHistory: (id: string) => ["auth", "roles", "history", id] as const,
 };
 
 export function useMe() {
   return useQuery({ queryKey: authKeys.me, queryFn: authApi.me, staleTime: 5 * 60_000, refetchOnWindowFocus: false, retry: false });
+}
+
+// Saves the person's own settings and shows them at once: they ride along in the cached /auth/me.
+export function useSavePreferences() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: authApi.savePreferences,
+    onSuccess: (preferences) => queryClient.setQueryData<MeResponse>(authKeys.me, (me) => (me ? { ...me, preferences } : me)),
+  });
 }
 
 export function useLogin() {
@@ -155,4 +166,29 @@ export function useUpdateRolePermissions() {
       queryClient.invalidateQueries({ queryKey: authKeys.me });
     },
   });
+}
+
+function useRoleMutation<V>(fn: (v: V) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: authKeys.roles });
+      queryClient.invalidateQueries({ queryKey: authKeys.me });
+    },
+  });
+}
+
+export const useCreateRole = () => useRoleMutation((v: { name: string; description?: string | null; cloneFromId?: string }) => authApi.createRole(v));
+export const useRenameRole = () => useRoleMutation((v: { id: string; name: string; description: string | null; version: number }) => authApi.renameRole(v.id, v));
+export const useDeleteRole = () => useRoleMutation((id: string) => authApi.deleteRole(id));
+export const useResetRole = () => useRoleMutation((v: { id: string; version: number }) => authApi.resetRole(v.id, v.version));
+
+// The built-in bundle of a role (null for a role made in the app), to show what differs.
+export function useRoleDefault(id: string) {
+  return useQuery({ queryKey: authKeys.roleDefault(id), queryFn: () => authApi.roleDefault(id), staleTime: Infinity });
+}
+
+export function useRoleHistory(id: string, enabled: boolean) {
+  return useQuery({ queryKey: authKeys.roleHistory(id), queryFn: () => authApi.roleHistory(id), enabled });
 }

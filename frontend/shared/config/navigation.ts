@@ -84,6 +84,7 @@ import {
   DatabaseBackup,
   Server,
   Phone,
+  MessageSquare,
 } from "lucide-react";
 
 export interface NavItem {
@@ -94,6 +95,8 @@ export interface NavItem {
   description: string;
   // Shown only to roles with this permission. Omit for everyone.
   permission?: string;
+  // Shown to roles with any of these instead (when more than one permission opens the page).
+  anyPermission?: string[];
   // A nested heading inside a big group (Pharmacy: Selling, Stock, Buying). Links with the same
   // section sit together under it, folded until opened; links without one sit above the sections.
   section?: string;
@@ -124,14 +127,14 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Front desk",
     items: [
-      { href: "/frontdesk", label: "Desk home", icon: Home, description: "Today's counts and the jobs reception does most", permission: "appointments.read" },
+      { href: "/frontdesk", label: "Desk home", icon: Home, description: "Today's counts and the jobs reception does most", permission: "frontdesk.enquiry.read" },
       { href: "/frontdesk/enquiry", label: "Information desk", icon: ConciergeBell, description: "Free beds, doctors on duty and where an admitted patient is", permission: "frontdesk.enquiry.read" },
       { href: "/crm", label: "Enquiries", icon: PhoneCall, description: "Log walk-in and phone enquiries, and the call-backs due", permission: "crm.enquiries.manage" },
       { href: "/frontdesk/visitors", label: "Visitor passes", icon: BadgeCheck, description: "Passes for visitors and attendants of admitted patients", permission: "frontdesk.visitors.manage" },
-      { href: "/frontdesk/directory", label: "Directory", icon: Building2, description: "Where each department is, its OPD timings and desk phone", permission: "frontdesk.enquiry.read" },
       { href: "/frontdesk/shift-cash", label: "Shift cash", icon: Wallet, description: "End-of-shift handover: what you collected, to count against the cash drawer", permission: "billing.payments.record" },
+      { href: "/frontdesk/directory", label: "Directory", icon: Building2, description: "Where each department is, its OPD timings and desk phone", permission: "frontdesk.enquiry.read" },
+      { href: "/messages", label: "Patient messages", icon: MessageSquare, description: "Texts and WhatsApp sent to patients, and whether they arrived", permission: "notifications.outbound.read" },
       { href: "/queue-display", label: "Token screen", icon: MonitorPlay, description: "Token numbers for the TV in the waiting area", permission: "appointments.queue.display" },
-      { href: "/portal/family-links", label: "Family links", icon: Users, description: "Approve portal users seeing a family member's records", permission: "portal.links.approve" },
     ],
   },
   {
@@ -145,6 +148,7 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/appointments/my-opd", label: "My OPD", icon: Stethoscope, description: "Start, pause or end your OPD for today", permission: "appointments.session.run" },
       { href: "/appointments", label: "Today's queue", icon: ListOrdered, description: "Appointments and walk-ins in token order, check in and call in", permission: "appointments.read" },
       { href: "/opd", label: "OPD visits", icon: ClipboardCheck, description: "Consultations, prescriptions, orders and bills", permission: "opd.visits.list" },
+      { href: "/portal/family-links", label: "Family links", icon: Users, description: "Approve portal users seeing a family member's records", permission: "portal.links.approve" },
       { href: "/patients/duplicates", label: "Duplicate records", icon: Copy, description: "Records that may be the same person, and merging them", permission: "patients.merge" },
     ],
   },
@@ -165,16 +169,20 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "In-patient care",
     items: [
-      { href: "/ipd", label: "Admitted patients", icon: Building2, description: "Active admissions, ward rounds, MAR chart and discharge", permission: "ipd.read" },
-      { href: "/ipd/estimate", label: "Cost estimate", icon: Calculator, description: "Printable cost estimate: room tariff x days, package, deposit", permission: "ipd.read" },
       { href: "/nursing/tasks", label: "Nurse tasks", icon: ClipboardList, description: "Doses and vitals due this shift, by ward", permission: "nursing.tasks.read" },
+      { href: "/ipd", label: "Admitted patients", icon: Building2, description: "Active admissions, ward rounds, MAR chart and discharge", anyPermission: ["ipd.read", "ipd.list.read"] },
+      { href: "/ipd/estimate", label: "Cost estimate", icon: Calculator, description: "Printable cost estimate: room tariff x days, package, deposit", anyPermission: ["ipd.read", "ipd.list.read"] },
       { href: "/nursing/handover", label: "Shift handover", icon: ClipboardPlus, description: "SBAR handover per patient, by ward, and acknowledgement", permission: "nursing.read" },
       { href: "/nursing/intake-output", label: "Intake and output", icon: Droplets, description: "Fluid intake, output and 24-hour balance per patient", permission: "nursing.read" },
       { href: "/icu", label: "ICU charts", icon: HeartPulse, description: "Hourly vitals, ventilator settings and urine output", permission: "icu.read" },
+    ],
+  },
+  {
+    label: "Theatre and clinics",
+    items: [
       { href: "/ot", label: "Theatre schedule", icon: Scissors, description: "Surgery bookings, safety checklist and operation notes", permission: "ot.read" },
       { href: "/specialty", label: "Specialty clinics", icon: Stethoscope, description: "Antenatal care, dialysis sessions and physiotherapy plans", permission: "specialty.read" },
       { href: "/cssd", label: "Instrument sets", icon: SprayCan, description: "Sterile sets on the shelf, issued, returned and in cycle", permission: "cssd.read" },
-      { href: "/ot/theatres", label: "OT setup", icon: Wrench, description: "Operation theatres that can be booked", permission: "ot.theatres.manage" },
     ],
   },
   {
@@ -187,19 +195,17 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/housekeeping/checklists", label: "Cleaning checks", icon: ListChecks, description: "Items to tick for each type of cleaning", permission: "housekeeping.read" },
       { href: "/diet/kitchen", label: "Kitchen meals", icon: Utensils, description: "Today's meals by ward with counts per diet, and mark served", permission: "diet.read" },
       { href: "/diet/pantry", label: "Pantry orders", icon: Coffee, description: "Tea, snacks and items ordered to a bed: prepare, deliver and charge", permission: "diet.pantry.order" },
-      { href: "/beds/setup", label: "Bed setup", icon: Layers, description: "Configure wards, rooms, bed units and tariffs", permission: "beds.manage" },
     ],
   },
   {
     // Lab tests, imaging (X-ray, CT, MRI, ultrasound) and the blood bank: each takes an order and returns a result.
     label: "Diagnostics",
     items: [
-      { href: "/lab", label: "Lab worklist", icon: FlaskConical, description: "Specimens, orders, results and verified reports", permission: "lab.read" },
-      { href: "/radiology", label: "Imaging worklist", icon: ScanLine, description: "X-ray, CT, MRI and ultrasound from order to released report", permission: "radiology.read" },
+      { href: "/lab", label: "Lab worklist", icon: FlaskConical, description: "Specimens, orders, results and verified reports", anyPermission: ["lab.read", "lab.orders.status.read"] },
+      { href: "/radiology", label: "Imaging worklist", icon: ScanLine, description: "X-ray, CT, MRI and ultrasound from order to released report", anyPermission: ["radiology.read", "radiology.orders.status.read"] },
       { href: "/bloodbank", label: "Blood stock", icon: Droplet, description: "Bags in stock by group and component, and what is near expiry", permission: "bloodbank.read" },
       { href: "/bloodbank/requests", label: "Blood requests", icon: ClipboardList, description: "Blood asked for patients: cross-match and issue", permission: "bloodbank.read" },
       { href: "/bloodbank/donors", label: "Blood donors", icon: HeartHandshake, description: "Register donors, check who may give, record donations", permission: "bloodbank.read" },
-      { href: "/lab/tests", label: "Test master", icon: ListOrdered, description: "Catalog of tests, specimens and normal ranges", permission: "lab.tests.manage" },
       { href: "/lab/packages", label: "Lab packages", icon: Boxes, description: "Panels such as a full body checkup, billed at one price", permission: "lab.read" },
     ],
   },
@@ -235,6 +241,15 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
+    label: "Patient relations",
+    items: [
+      { href: "/crm/campaigns", label: "Campaigns", icon: Megaphone, description: "Camps and campaigns, and messages to their leads", permission: "crm.read" },
+      { href: "/crm/complaints", label: "Complaints", icon: MessageSquareWarning, description: "Complaints desk and patient feedback", permission: "crm.read" },
+      { href: "/crm/referrals", label: "Referral sources", icon: Handshake, description: "Referring doctors and agents, with referrals per month", permission: "crm.read" },
+      { href: "/portal/feedback", label: "Portal feedback", icon: Star, description: "Ratings and complaints patients sent from the portal", permission: "portal.feedback.read" },
+    ],
+  },
+  {
     label: "Store",
     items: [
       { href: "/inventory", label: "Store overview", icon: LayoutGrid, description: "Stock value, what to order and what is expiring", permission: "inventory.read" },
@@ -249,45 +264,11 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    // Insurance (pre-auths, claims, TPAs) sits with billing: the same desk settles both.
-    label: "Billing",
+    label: "Equipment",
     items: [
-      { href: "/billing", label: "Bills", icon: Receipt, description: "Patient bills, what is paid and what is due", permission: "billing.read" },
-      { href: "/billing/payments", label: "Receipts", icon: Wallet, description: "Payments, deposits, refunds and the day's collection", permission: "billing.read" },
-      { href: "/insurance/preauths", label: "Pre-auths", icon: FileCheck2, description: "TPA pre-authorisations for admissions, queries and enhancements", permission: "insurance.read" },
-      { href: "/insurance/claims", label: "Claims", icon: FileText, description: "Claims on final bills, their age and settlement", permission: "insurance.read" },
-      { href: "/insurance/policies", label: "Patient policies", icon: ShieldPlus, description: "A patient's insurance policies", permission: "insurance.read" },
-      { href: "/insurance", label: "Insurers and TPAs", icon: Building2, description: "Insurers, TPAs, corporate and scheme payers", permission: "insurance.read" },
-      { href: "/billing/tariffs", label: "Tariffs", icon: Tags, description: "Rate lists for cash, corporate, insurance and scheme patients", permission: "billing.tariffs.manage" },
-      { href: "/billing/corporates", label: "Corporate clients", icon: Briefcase, description: "Companies that pay for their staff, and their credit terms", permission: "billing.corporates.manage" },
-      { href: "/billing/packages", label: "Packages", icon: PackageOpen, description: "Fixed-price surgeries and bundles, applied to draft bills", permission: "billing.packages.manage" },
-    ],
-  },
-  {
-    label: "Accounts",
-    items: [
-      { href: "/accounts", label: "Chart of accounts", icon: BookOpen, description: "Account groups and ledgers", permission: "accounts.read" },
-      { href: "/accounts/vouchers", label: "Vouchers", icon: FileText, description: "Receipts, payments, journals and contra entries", permission: "accounts.read" },
-      { href: "/accounts/trial-balance", label: "Trial balance", icon: Scale, description: "Ledger balances as on a date, and the Tally export", permission: "accounts.read" },
-      { href: "/accounts/pharmacy", label: "Pharmacy postings", icon: Pill, description: "Pharmacy documents posted to the books, and what is still pending", permission: "accounts.read" },
-      { href: "/accounts/day-end", label: "Day-end posting", icon: CalendarCheck, description: "Post a day's billing to the books, and the day book", permission: "accounts.read" },
-    ],
-  },
-  {
-    label: "Patient relations",
-    items: [
-      { href: "/crm", label: "Enquiries", icon: PhoneCall, description: "Leads from calls, walk-ins, camps and referrals, and where each one stands", permission: "crm.read" },
-      { href: "/crm/campaigns", label: "Campaigns", icon: Megaphone, description: "Camps and campaigns, and messages to their leads", permission: "crm.read" },
-      { href: "/crm/complaints", label: "Complaints", icon: MessageSquareWarning, description: "Complaints desk and patient feedback", permission: "crm.read" },
-      { href: "/crm/referrals", label: "Referral sources", icon: Handshake, description: "Referring doctors and agents, with referrals per month", permission: "crm.read" },
-      { href: "/portal/feedback", label: "Portal feedback", icon: Star, description: "Ratings and complaints patients sent from the portal", permission: "portal.feedback.read" },
-    ],
-  },
-  {
-    label: "Reports",
-    items: [
-      { href: "/reports", label: "Reports", icon: BarChart3, description: "Daily summary, revenue, beds, pharmacy and dues, with Excel export", permission: "reports.read" },
-      { href: "/mis", label: "MIS dashboard", icon: Gauge, description: "Hospital KPIs against the previous period, doctor performance, disease statistics", permission: "mis.read" },
+      { href: "/assets", label: "Asset register", icon: Wrench, description: "Equipment and assets, warranty, AMC and book value", permission: "assets.read" },
+      { href: "/assets/maintenance", label: "Maintenance due", icon: CalendarCheck, description: "Preventive maintenance due and overdue", permission: "assets.read" },
+      { href: "/assets/breakdowns", label: "Breakdowns", icon: TriangleAlert, description: "Report a faulty asset and follow the repair", permission: "assets.report" },
     ],
   },
   {
@@ -301,11 +282,37 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    label: "Equipment",
+    // Insurance (pre-auths, claims, TPAs) sits with billing: the same desk settles both.
+    label: "Billing",
     items: [
-      { href: "/assets", label: "Asset register", icon: Wrench, description: "Equipment and assets, warranty, AMC and book value", permission: "assets.read" },
-      { href: "/assets/maintenance", label: "Maintenance due", icon: CalendarCheck, description: "Preventive maintenance due and overdue", permission: "assets.read" },
-      { href: "/assets/breakdowns", label: "Breakdowns", icon: TriangleAlert, description: "Report a faulty asset and follow the repair", permission: "assets.report" },
+      { href: "/billing", label: "Bills", icon: Receipt, description: "Patient bills, what is paid and what is due", permission: "billing.read" },
+      { href: "/billing/payments", label: "Receipts", icon: Wallet, description: "Payments, deposits, refunds and the day's collection", permission: "billing.read" },
+      { href: "/insurance/preauths", label: "Pre-auths", icon: FileCheck2, description: "TPA pre-authorisations for admissions, queries and enhancements", permission: "insurance.read" },
+      { href: "/insurance/claims", label: "Claims", icon: FileText, description: "Claims on final bills, their age and settlement", permission: "insurance.read" },
+      { href: "/insurance/policies", label: "Patient policies", icon: ShieldPlus, description: "A patient's insurance policies", permission: "insurance.read" },
+      { href: "/insurance", label: "Insurers and TPAs", icon: Building2, description: "Insurers, TPAs, corporate and scheme payers", permission: "insurance.read" },
+      { href: "/settings/services", label: "Price list", icon: ReceiptText, description: "What the hospital charges for, and how much (read-only)", permission: "settings.read" },
+      { href: "/billing/tariffs", label: "Tariffs", icon: Tags, description: "Rate lists for cash, corporate, insurance and scheme patients", permission: "billing.read" },
+      { href: "/billing/corporates", label: "Corporate clients", icon: Briefcase, description: "Companies that pay for their staff, and their credit terms", permission: "billing.read" },
+      { href: "/billing/packages", label: "Packages", icon: PackageOpen, description: "Fixed-price surgeries and bundles, applied to draft bills", permission: "billing.read" },
+      { href: "/billing/approvals", label: "Approvals", icon: ShieldCheck, description: "Refund requests and discounted bills waiting for an approver", anyPermission: ["billing.refunds.approve", "billing.discount.approve"] },
+    ],
+  },
+  {
+    label: "Accounts",
+    items: [
+      { href: "/accounts", label: "Chart of accounts", icon: BookOpen, description: "Account groups and ledgers", permission: "accounts.read" },
+      { href: "/accounts/vouchers", label: "Vouchers", icon: FileText, description: "Receipts, payments, journals and contra entries", permission: "accounts.read" },
+      { href: "/accounts/trial-balance", label: "Trial balance", icon: Scale, description: "Ledger balances as on a date, and the Tally export", permission: "accounts.read" },
+      { href: "/accounts/pharmacy", label: "Pharmacy postings", icon: Pill, description: "Pharmacy documents posted to the books, and what is still pending", permission: "accounts.read" },
+      { href: "/accounts/day-end", label: "Day-end posting", icon: CalendarCheck, description: "Post a day's billing to the books, and the day book", permission: "accounts.read" },
+    ],
+  },
+  {
+    label: "Reports",
+    items: [
+      { href: "/reports", label: "Reports", icon: BarChart3, description: "Daily summary, revenue, beds, pharmacy and dues, with Excel export", permission: "reports.read" },
+      { href: "/mis", label: "MIS dashboard", icon: Gauge, description: "Hospital KPIs against the previous period, doctor performance, disease statistics", permission: "mis.read" },
     ],
   },
   {
@@ -332,12 +339,14 @@ export const NAVIGATION: NavGroup[] = [
     label: "Hospital setup",
     items: [
       { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address, phone and registration details", permission: "settings.hospital.update" },
-      { href: "/settings/departments", label: "Departments", icon: Layers, description: "Clinical and support departments", permission: "settings.masters.manage" },
-      { href: "/settings/services", label: "Services", icon: ReceiptText, description: "What the hospital charges for, and how much", permission: "billing.read" },
-      { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.masters.manage" },
-      { href: "/settings/id-formats", label: "ID formats", icon: Hash, description: "How MRNs and bill numbers are made", permission: "settings.masters.manage" },
+      { href: "/settings/departments", label: "Departments", icon: Layers, description: "Clinical and support departments", permission: "settings.read" },
+      { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.read" },
+      { href: "/settings/id-formats", label: "ID formats", icon: Hash, description: "How MRNs and bill numbers are made", permission: "settings.read" },
       { href: "/diet/types", label: "Diet types", icon: Salad, description: "Diets that can be ordered and their daily charge", permission: "diet.masters.manage" },
       { href: "/diet/pantry/menu", label: "Pantry menu", icon: Coffee, description: "Pantry items, prices and the diets they suit", permission: "diet.pantry.manage" },
+      { href: "/lab/tests", label: "Test master", icon: ListOrdered, description: "Catalog of tests, specimens and normal ranges", permission: "lab.tests.manage" },
+      { href: "/beds/setup", label: "Bed setup", icon: Layers, description: "Configure wards, rooms, bed units and tariffs", permission: "beds.manage" },
+      { href: "/ot/theatres", label: "OT setup", icon: Wrench, description: "Operation theatres that can be booked", permission: "ot.theatres.manage" },
     ],
   },
   {
@@ -365,6 +374,10 @@ export const ROLE_HOME_GROUPS: Record<string, string[]> = {
   insurance_desk: ["Billing", "Patients", "In-patient care"],
   pharmacist: ["Pharmacy", "Patients", "Store", "Billing", "In-patient care", "Reports"],
   lab: ["Diagnostics", "Patients", "Store"],
+  lab_supervisor: ["Diagnostics", "Patients"],
+  radiology: ["Diagnostics", "Patients"],
+  pharmacy_manager: ["Pharmacy", "Store", "Reports"],
+  billing_supervisor: ["Billing", "Patients", "Front desk", "Accounts"],
   cssd: ["In-patient care", "Equipment", "Store"],
   blood_bank: ["Diagnostics", "Patients", "Emergency"],
   dietitian: ["Wards and beds", "In-patient care", "Patients"],
@@ -393,4 +406,23 @@ const STAY_PAGES = /^\/(nursing\/handover|nursing\/intake-output|icu|diet\/admis
 // The sidebar link a path belongs to when it is not the link's own page (undefined otherwise).
 export function navOwnerHref(pathname: string): string | undefined {
   return STAY_PAGES.test(pathname) ? "/ipd" : undefined;
+}
+
+// Permissions nearly every role holds. A group whose only open links need these (Quality with
+// "Report incident", HR with "My attendance", Staff and access with the staff list) would show
+// for everyone, so it stays hidden; those links live in the account menu instead.
+export const UNIVERSAL_PERMISSIONS: ReadonlySet<string> = new Set(["settings.read", "staff.read", "quality.incidents.report", "hr.attendance.self", "hr.leave.apply"]);
+
+// Whether these permissions open a menu item: its one permission, any of its alternatives, or none needed.
+export function canOpen(item: Pick<NavItem, "permission" | "anyPermission">, permissions: ReadonlySet<string>): boolean {
+  if (item.anyPermission) return item.anyPermission.some((p) => permissions.has(p));
+  return !item.permission || permissions.has(item.permission);
+}
+
+// The groups (with only the links the user may open) in sidebar order. A group is kept only when
+// at least one open link needs a permission that is not universal, or the user searches for it.
+export function visibleNavigation<G extends NavGroup>(groups: G[], permissions: ReadonlySet<string>, keepSelfService = false): G[] {
+  return groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => canOpen(item, permissions)) }))
+    .filter((group) => group.items.length > 0 && (keepSelfService || group.label === undefined || group.items.some((i) => i.anyPermission || !i.permission || !UNIVERSAL_PERMISSIONS.has(i.permission))));
 }

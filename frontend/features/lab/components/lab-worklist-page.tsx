@@ -18,6 +18,11 @@ export function LabWorklistPage() {
   const canCreate = usePermission("lab.orders.create");
   const canManageTests = usePermission("lab.tests.manage");
   const canManagePackages = usePermission("lab.packages.manage");
+  const canCollect = usePermission("lab.samples.collect");
+  const canEnter = usePermission("lab.results.enter");
+  const canVerify = usePermission("lab.results.verify");
+  // Without any lab-work permission (the front desk) this is an order-status view, not the technician screen.
+  const statusOnly = !canCollect && !canEnter && !canVerify;
 
   const [page, setPage] = useState(1);
   const [pageSize] = useState(25);
@@ -66,8 +71,8 @@ export function LabWorklistPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Lab worklist"
-        description="Manage orders, sample collection, result entry, and verified reports."
+        title={statusOnly ? "Lab order status" : "Lab worklist"}
+        description={statusOnly ? "Where each lab order is: ordered, in the lab, or ready. Reports are ready once verified." : "Manage orders, sample collection, result entry, and verified reports."}
         actions={
           <div className="flex items-center gap-2">
             {canManageTests && (
@@ -95,7 +100,7 @@ export function LabWorklistPage() {
           <div className="flex items-center gap-2">
             <input
               type="search"
-              aria-label="Search or scan lab barcode"
+              aria-label={statusOnly ? "Search lab orders" : "Search or scan lab barcode"}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -103,23 +108,25 @@ export function LabWorklistPage() {
                 setPage(1);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !statusOnly) {
                   e.preventDefault();
                   void handleBarcodeOpen();
                 }
               }}
-              placeholder="Scan barcode (SMP-/LAB-) or search order…"
+              placeholder={statusOnly ? "Search by patient or order number…" : "Scan barcode (SMP-/LAB-) or search order…"}
               className="w-full rounded-md border border-border bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus:border-primary focus:outline-none"
             />
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!search.trim() || scanning}
-              onClick={() => void handleBarcodeOpen()}
-            >
-              <ScanBarcode size={16} aria-hidden /> Open
-            </Button>
+            {!statusOnly && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!search.trim() || scanning}
+                onClick={() => void handleBarcodeOpen()}
+              >
+                <ScanBarcode size={16} aria-hidden /> Open
+              </Button>
+            )}
           </div>
           {scanMessage && <p className="text-caption text-warning">{scanMessage}</p>}
         </div>
@@ -137,7 +144,7 @@ export function LabWorklistPage() {
                 : "bg-surface-sunken text-ink-muted hover:bg-surface-sunken/80"
             }`}
           >
-            To do
+            {statusOnly ? "Open orders" : "To do"}
           </button>
           <button
             type="button"
@@ -194,6 +201,7 @@ export function LabWorklistPage() {
       </div>
 
       <LabOrdersTable
+        statusOnly={statusOnly}
         orders={ordersQuery.data?.data}
         loading={ordersQuery.isPending}
         error={ordersQuery.error?.message}

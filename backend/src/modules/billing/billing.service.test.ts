@@ -13,6 +13,7 @@ vi.mock('../settings/index.ts', () => ({
   },
 }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map()) } }));
+vi.mock('../ipd/index.ts', () => ({ ipdService: { stayForBill: vi.fn(async () => null) } }));
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
     brief: vi.fn(async (_ctx: unknown, id: string) => ({ id, mrn: 'MRN-2026-000001', fullName: 'Asha Rao', phone: '9876543210', dateOfBirth: '1984-03-14', category: 'GENERAL', corporateName: null, insurerName: null })),
@@ -39,6 +40,8 @@ vi.mock('./billing.repository.ts', () => ({
     collectionsByMode: vi.fn(),
     feesPending: vi.fn(),
     shiftCashByMode: vi.fn(),
+    createShiftHandover: vi.fn(async (data: Record<string, unknown>) => ({ id: 'ho-1', createdAt: new Date(), ...data })),
+    listShiftHandovers: vi.fn(async () => ({ rows: [], total: 0 })),
     creditNotesIssued: vi.fn(),
   },
 }));
@@ -265,13 +268,16 @@ describe('payments', () => {
   it('refunds need their own permission, and take back what was paid on the bill', async () => {
     vi.mocked(repo.findBill).mockResolvedValue(finalBill() as never);
     await expect(billingService.recordPayment(cashier, pay({ kind: 'REFUND' }))).rejects.toMatchObject({ status: 403 });
-    await billingService.recordPayment(manager, pay({ kind: 'REFUND', amountMinor: 5000 }));
+    // A refund made straight from the payments route is refused: it goes through a request.
+    await expect(billingService.recordPayment(manager, pay({ kind: 'REFUND', amountMinor: 5000 }))).rejects.toMatchObject({ code: 'REFUND_NEEDS_APPROVAL' });
+    // The approved request pays it inside its own transaction.
+    await billingService.recordPayment(manager, pay({ kind: 'REFUND', amountMinor: 5000 }), {} as never);
     expect(repo.changePaid).toHaveBeenCalledWith('bill-1', -5000, expect.anything());
   });
 
   it('refunds from the deposit up to its balance', async () => {
     vi.mocked(repo.depositBalance).mockResolvedValue(3000);
-    await expect(billingService.recordPayment(manager, pay({ kind: 'REFUND', billId: null, amountMinor: 5000 }))).rejects.toMatchObject({ code: 'NOT_ENOUGH_DEPOSIT' });
+    await expect(billingService.recordPayment(manager, pay({ kind: 'REFUND', billId: null, amountMinor: 5000 }), {} as never)).rejects.toMatchObject({ code: 'NOT_ENOUGH_DEPOSIT' });
   });
 
   it("will not use one patient's bill for another", async () => {
@@ -437,5 +443,27 @@ describe('creditNoteTotals', () => {
       { source: 'PHARMACY', amountMinor: 6900, taxMinor: 900 },
       { source: 'IPD', amountMinor: 20000, taxMinor: 0 },
     ]);
+  });
+});
+
+describe('shift handover', () => {
+  const from = new Date('2026-12-10T03:30:00Z');
+  const to = new Date('2026-12-10T11:30:00Z');
+
+  it('saves the sign-off with totals worked out by the server and the difference from expected cash', async () => {
+    vi.mocked(repo.shiftCashByMode).mockResolvedValue([{ mode: 'CASH', received: 150000n, refunded: 20000n, count: 4n }]);
+    const saved = await billingService.createShiftHandover(cashier, { from, to, openingCashMinor: 50000, countedCashMinor: 175000, signedOffBy: 'Meera', notes: null });
+    // Opening 500 + cash net 1,300 = 1,800 expected; 1,750 counted is 50 short.
+    expect(saved).toMatchObject({ expectedCashMinor: 180000, countedCashMinor: 175000, differenceMinor: -5000, netMinor: 130000 });
+    expect(vi.mocked(repo.createShiftHandover).mock.calls.at(-1)![0]).toMatchObject({ userId: cashier.user.id, openingCashMinor: 50000 });
+    expect(vi.mocked(auditService.record)).toHaveBeenCalledWith(cashier, expect.objectContaining({ entity: 'billing_shift_handover' }), expect.anything());
+  });
+
+  it("lists only the caller's own sign-offs without accounts.post", async () => {
+    await billingService.listShiftHandovers(cashier, { page: 1, pageSize: 10 });
+    expect(vi.mocked(repo.listShiftHandovers)).toHaveBeenLastCalledWith(cashier.user.branchId, { page: 1, pageSize: 10 }, cashier.user.id);
+    const closer = makeCtx(['billing.read', 'accounts.post']);
+    await billingService.listShiftHandovers(closer, { page: 1, pageSize: 10 });
+    expect(vi.mocked(repo.listShiftHandovers)).toHaveBeenLastCalledWith(closer.user.branchId, { page: 1, pageSize: 10 }, undefined);
   });
 });

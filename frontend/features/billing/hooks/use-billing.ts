@@ -5,7 +5,7 @@ import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { CACHE } from "@/shared/lib/query-policy";
 import { billingApi, type CorporateBody, type PackageBody, type TariffBody } from "../api/billing-api";
 import type { BillBody, PaymentBody } from "../schemas/billing-schemas";
-import type { BillDetail, BillsQuery, PaymentLinkMode, PaymentsQuery, TariffRate } from "../types";
+import type { BillDetail, BillsQuery, PaymentLinkMode, PaymentsQuery, ShiftHandoverBody, TariffRate } from "../types";
 
 export const billingKeys = {
   all: ["billing"] as const,
@@ -28,6 +28,7 @@ export const billingKeys = {
   corporates: ["billing", "corporates"] as const,
   corporateList: (query: object) => ["billing", "corporates", query] as const,
   packages: ["billing", "packages"] as const,
+  approvals: ["billing", "approvals"] as const,
   packageList: (query: object) => ["billing", "packages", query] as const,
   paymentLinks: (billId: string) => ["billing", "bills", billId, "payment-links"] as const,
 };
@@ -87,6 +88,36 @@ export function useCancelBill(id: string) {
 
 export function usePayments(query: PaymentsQuery, enabled = true) {
   return useQuery({ queryKey: billingKeys.paymentList(query), queryFn: () => billingApi.listPayments(query), placeholderData: keepPreviousData, enabled });
+}
+
+export function useRequestRefund() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof billingApi.requestRefund>[0]) => billingApi.requestRefund(body, idem.keyFor(body)),
+    onSuccess: () => {
+      idem.reset();
+      queryClient.invalidateQueries({ queryKey: billingKeys.approvals });
+    },
+  });
+}
+
+// ---- Approvals: refund requests and discounted bills waiting for an approver ----
+
+export function useApprovals() {
+  return useQuery({ queryKey: billingKeys.approvals, queryFn: () => billingApi.getApprovals() });
+}
+
+export function useRefundDecision() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { action: "approve" | "reject" | "pay"; id: string; version: number; reason?: string }) =>
+      v.action === "approve" ? billingApi.approveRefund(v.id, v.version) : v.action === "reject" ? billingApi.rejectRefund(v.id, { reason: v.reason ?? "", version: v.version }) : billingApi.payRefund(v.id, v.version),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: billingKeys.approvals });
+      invalidateMoney(queryClient);
+    },
+  });
 }
 
 export function useRecordPayment() {
@@ -283,4 +314,21 @@ export function useCancelPaymentLink(billId: string) {
 
 export function useMarkPaymentLinkPaid(billId: string) {
   return usePaymentLinkMutation(billId, ({ id, ...body }: { id: string; mode: PaymentLinkMode; reference: string | null; version: number }, key) => billingApi.markPaymentLinkPaid(id, body, key));
+}
+
+// Past shift sign-offs, newest first.
+export function useShiftHandovers(query: { page: number; pageSize: number }) {
+  return useQuery({ queryKey: ["billing", "shift-handovers", query] as const, queryFn: () => billingApi.listShiftHandovers(query), placeholderData: keepPreviousData });
+}
+
+export function useSignOffShift() {
+  const queryClient = useQueryClient();
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (body: ShiftHandoverBody) => billingApi.signOffShift(body, idem.keyFor(body)),
+    onSuccess: () => {
+      idem.reset();
+      queryClient.invalidateQueries({ queryKey: ["billing", "shift-handovers"] });
+    },
+  });
 }

@@ -7,6 +7,7 @@ export { UsersPage } from "./components/users-page";
 export { RolesPage } from "./components/roles-page";
 export { UserDetailPage } from "./components/user-detail-page";
 export { MyAccountPage } from "./components/my-account-page";
+export { MyPreferencesPage } from "./components/my-preferences-page";
 export { TemporaryPasswordNotice } from "./components/temporary-password-notice";
 export { UserStatus } from "./components/user-status";
 export { UserCountStat } from "./components/user-count-stat";

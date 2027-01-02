@@ -3,7 +3,7 @@ import { makeCtx } from '../test/context.ts';
 import { mockDbModule } from '../test/mock-db.ts';
 
 vi.mock('../database/client.ts', () => mockDbModule());
-vi.mock('./audit.repository.ts', () => ({ auditRepository: { create: vi.fn(), createMany: vi.fn(), list: vi.fn() } }));
+vi.mock('./audit.repository.ts', () => ({ auditRepository: { create: vi.fn(), createMany: vi.fn(), list: vi.fn(), exportBatch: vi.fn() } }));
 
 const { auditService, diffChanges } = await import('./audit.service.ts');
 const { auditRepository } = await import('./audit.repository.ts');
@@ -42,5 +42,19 @@ describe('auditService.recordMany', () => {
     await auditService.recordMany(ctx, []);
     expect(auditRepository.createMany).toHaveBeenCalledTimes(1);
     expect(vi.mocked(auditRepository.createMany).mock.calls[0]![0].map((r) => [r.patientId, r.userId])).toEqual([['p1', ctx.user.id], ['p2', ctx.user.id]]);
+  });
+});
+
+describe('auditService.exportCsv', () => {
+  it('writes a header and rows, then audits the export', async () => {
+    vi.mocked(auditRepository.exportBatch).mockResolvedValueOnce([
+      { id: 'a1', occurredAt: new Date('2026-01-01T00:00:00Z'), userName: 'Asha', action: 'update', entity: 'user', entityId: 'u1', patientId: null, summary: '=bad', ip: '1.1.1.1', userAgent: null },
+    ] as never);
+    const chunks: string[] = [];
+    const ctx = makeCtx();
+    const sent = await auditService.exportCsv(ctx, { search: undefined }, (c) => void chunks.push(c));
+    expect(sent).toBe(1);
+    expect(chunks.join('')).toContain("'=bad");
+    expect(vi.mocked(auditRepository.create).mock.calls.at(-1)![0]).toMatchObject({ action: 'export', entity: 'audit_log' });
   });
 });

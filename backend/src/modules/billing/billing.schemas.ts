@@ -90,6 +90,8 @@ export const listPaymentsQuery = paginationQuery.extend({
   mode: z.enum(PAYMENT_MODES).optional(),
   from: day.optional(),
   to: day.optional(),
+  // Only receipts taken by the signed-in user.
+  mine: booleanQuery,
 });
 
 export const patientServicesQuery = paginationQuery.pick({ page: true, pageSize: true });
@@ -247,3 +249,37 @@ export const cancelPaymentLinkBody = z.object({ version });
 export type CreatePaymentLinkInput = z.infer<typeof createPaymentLinkBody>;
 export type MarkPaymentLinkPaidInput = z.infer<typeof markPaymentLinkPaidBody>;
 export type CancelPaymentLinkInput = z.infer<typeof cancelPaymentLinkBody>;
+
+// ---- Shift sign-off ----------------------------------------------------------------------------
+
+export const createShiftHandoverBody = z
+  .object({
+    from: z.coerce.date(),
+    to: z.coerce.date(),
+    openingCashMinor: money.min(0),
+    countedCashMinor: money.min(0),
+    signedOffBy: z.string().trim().min(1, 'Enter who signs off').max(120),
+    notes: optionalText(500),
+  })
+  .refine((b) => b.to > b.from, { message: 'The end must be after the start', path: ['to'] });
+export const listShiftHandoversQuery = paginationQuery.pick({ page: true, pageSize: true });
+export type CreateShiftHandoverInput = z.infer<typeof createShiftHandoverBody>;
+export type ListShiftHandoversQuery = z.infer<typeof listShiftHandoversQuery>;
+
+// ---- Refund requests (two-person approval) ------------------------------------------------------
+
+export const createRefundRequestBody = z.object({
+  patientId: id,
+  // A refund of what was paid on a bill; without it, a refund from the patient's deposit.
+  billId: id.nullish().transform((value) => value ?? null),
+  mode: z.enum(PAYMENT_MODES),
+  amountMinor: money.positive('Enter an amount above 0'),
+  reason: z.string().trim().min(3, 'Give the reason').max(300),
+  reference: optionalText(60),
+});
+export const approveRefundRequestBody = z.object({ version });
+export const rejectRefundRequestBody = z.object({ reason: z.string().trim().min(1, 'Give the reason').max(300), version });
+export const payRefundRequestBody = z.object({ version });
+
+export type CreateRefundRequestInput = z.infer<typeof createRefundRequestBody>;
+export type RejectRefundRequestInput = z.infer<typeof rejectRefundRequestBody>;

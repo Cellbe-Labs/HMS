@@ -5,7 +5,7 @@ import { Alert } from "@/shared/components/alert";
 import { PrintLayout } from "@/shared/components/print-layout";
 import { PageSkeleton } from "@/shared/components/skeleton";
 import { ApiError } from "@/shared/lib/api-client";
-import { formatDate, formatMoney, formatRate } from "@/shared/lib/format";
+import { formatAge, formatDate, formatMoney, formatPhone, formatRate } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { amountInWords, taxableValueOf, taxSummary } from "../gst";
 import { useBill } from "../hooks/use-billing";
@@ -74,7 +74,7 @@ function LinesByHead({ bill, money }: { bill: BillDetail; money: (minor: number)
 }
 
 // Head-wise summary of an inpatient bill and who pays what.
-function HeadSummary({ bill, money }: { bill: BillDetail; money: (minor: number) => string }) {
+function HeadSummary({ bill, money, interim }: { bill: BillDetail; money: (minor: number) => string; interim: boolean }) {
   const p = bill.payable;
   return (
     <table className="w-full border-collapse text-[9pt]" aria-label="Summary by head">
@@ -112,12 +112,29 @@ function HeadSummary({ bill, money }: { bill: BillDetail; money: (minor: number)
             <td className={num}>{money(p.payerShareMinor)}</td>
           </tr>
         )}
-        <tr>
-          <td className={cell} colSpan={4}>
-            Deposit used
-          </td>
-          <td className={num}>{money(p.depositAppliedMinor)}</td>
-        </tr>
+        {interim ? (
+          <>
+            <tr>
+              <td className={cell} colSpan={4}>
+                Deposit held
+              </td>
+              <td className={num}>{money(bill.depositHeldMinor)}</td>
+            </tr>
+            <tr>
+              <td className={cell} colSpan={4}>
+                Receipts so far
+              </td>
+              <td className={num}>{money(p.depositAppliedMinor + p.otherPaidMinor)}</td>
+            </tr>
+          </>
+        ) : (
+          <tr>
+            <td className={cell} colSpan={4}>
+              Deposit used
+            </td>
+            <td className={num}>{money(p.depositAppliedMinor)}</td>
+          </tr>
+        )}
         {p.otherPaidMinor > 0 && (
           <tr>
             <td className={cell} colSpan={4}>
@@ -132,6 +149,14 @@ function HeadSummary({ bill, money }: { bill: BillDetail; money: (minor: number)
           </td>
           <td className={num}>{money(p.patientPayableMinor)}</td>
         </tr>
+        {interim && (
+          <tr className="font-bold">
+            <td className={cell} colSpan={4}>
+              Balance after deposit
+            </td>
+            <td className={num}>{money(Math.max(0, p.patientPayableMinor - bill.depositHeldMinor))}</td>
+          </tr>
+        )}
       </tbody>
     </table>
   );
@@ -306,12 +331,59 @@ export function BillPrintPage({ billId }: { billId: string }) {
             <dd>{b.patient.fullName}</dd>
             <dt className="font-bold">MRN</dt>
             <dd className="font-mono">{b.patient.mrn}</dd>
+            {b.patientDetails.dateOfBirth && (
+              <>
+                <dt className="font-bold">Age / sex</dt>
+                <dd>
+                  {formatAge(b.patientDetails.dateOfBirth)}
+                  {b.patientDetails.gender ? ` / ${b.patientDetails.gender.charAt(0)}${b.patientDetails.gender.slice(1).toLowerCase()}` : ""}
+                </dd>
+              </>
+            )}
+            {b.patientDetails.phone && (
+              <>
+                <dt className="font-bold">Phone</dt>
+                <dd className="font-mono">{formatPhone(b.patientDetails.phone)}</dd>
+              </>
+            )}
+            {b.patientDetails.address && (
+              <>
+                <dt className="font-bold">Address</dt>
+                <dd>{b.patientDetails.address}</dd>
+              </>
+            )}
           </dl>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3">
             <dt className="font-bold">Bill no.</dt>
             <dd className="font-mono">{b.billNumber ?? "Not numbered yet"}</dd>
             <dt className="font-bold">Date</dt>
             <dd className="font-mono">{formatDate(b.finalisedAt ?? b.createdAt, tz)}</dd>
+            {interim && (
+              <>
+                <dt className="font-bold">Printed on</dt>
+                <dd className="font-mono">{formatDate(new Date().toISOString(), tz)}</dd>
+              </>
+            )}
+            {b.stay && (
+              <>
+                {b.stay.doctorName && (
+                  <>
+                    <dt className="font-bold">Treating doctor</dt>
+                    <dd>{b.stay.doctorName}</dd>
+                  </>
+                )}
+                {b.stay.departmentName && (
+                  <>
+                    <dt className="font-bold">Department</dt>
+                    <dd>{b.stay.departmentName}</dd>
+                  </>
+                )}
+                <dt className="font-bold">Admitted</dt>
+                <dd className="font-mono">{formatDate(b.stay.admittedAt, tz)}</dd>
+                <dt className="font-bold">{b.stay.dischargedAt ? "Discharged" : "Discharge"}</dt>
+                <dd className="font-mono">{b.stay.dischargedAt ? formatDate(b.stay.dischargedAt, tz) : "Not yet"}</dd>
+              </>
+            )}
             {hospital.data.state && (
               <>
                 <dt className="font-bold">Place of supply</dt>
@@ -322,7 +394,7 @@ export function BillPrintPage({ billId }: { billId: string }) {
         </div>
 
         {b.source === "IPD" && b.heads.length > 0 ? <LinesByHead bill={b} money={money} /> : <Lines bill={b} money={money} />}
-        {b.source === "IPD" && b.heads.length > 0 && <HeadSummary bill={b} money={money} />}
+        {b.source === "IPD" && b.heads.length > 0 && <HeadSummary bill={b} money={money} interim={interim} />}
 
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="min-w-0 flex-1">

@@ -74,6 +74,7 @@ const profile = {
   specialty: text(80),
   qualifications: text(200),
   registrationNumber: text(40),
+  sex: z.enum(['FEMALE', 'MALE', 'OTHER']).nullish().transform((v) => v ?? null),
   // ABDM Healthcare Professional Registry ID: 14 digits, typed with or without dashes.
   hprId: z
     .string()
@@ -103,6 +104,7 @@ export const updateStaffBody = z.object({
   specialty: profile.specialty.optional(),
   qualifications: profile.qualifications.optional(),
   registrationNumber: profile.registrationNumber.optional(),
+  sex: profile.sex.optional(),
   hprId: profile.hprId.optional(),
   phone: profile.phone.optional(),
   email: profile.email.optional(),

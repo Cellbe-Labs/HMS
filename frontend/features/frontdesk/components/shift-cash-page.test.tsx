@@ -18,7 +18,8 @@ const shift = {
   netMinor: 180000,
 };
 const useShiftCash = vi.hoisted(() => vi.fn());
-vi.mock("@/features/billing", () => ({ useShiftCash, PAYMENT_MODE_LABELS: { CASH: "Cash", CARD: "Card", UPI: "UPI", BANK_TRANSFER: "Bank transfer", CHEQUE: "Cheque", ADVANCE: "From deposit" } }));
+const signOff = vi.hoisted(() => vi.fn());
+vi.mock("@/features/billing", () => ({ useShiftCash, useSignOffShift: () => ({ mutate: signOff, isPending: false, isSuccess: false }), useShiftHandovers: () => ({ isError: false, data: { data: [], meta: { page: 1, pageSize: 10, total: 0 } } }), PAYMENT_MODE_LABELS: { CASH: "Cash", CARD: "Card", UPI: "UPI", BANK_TRANSFER: "Bank transfer", CHEQUE: "Cheque", ADVANCE: "From deposit" } }));
 vi.mock("@/features/settings", () => ({ useHospital: () => ({ isPending: false, isError: false, data: hospital }) }));
 
 describe("zonedInstant", () => {
@@ -66,5 +67,19 @@ describe("ShiftCashPage", () => {
     await userEvent.type(until, "08:00");
     expect(screen.getByText("Check the times")).toBeInTheDocument();
     expect(useShiftCash).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe("ShiftCashPage sign-off", () => {
+  it("saves the count when signed off, and needs a counted amount first", async () => {
+    useShiftCash.mockReturnValue({ isError: false, data: shift });
+    const { default: userEvent } = await import("@testing-library/user-event");
+    renderWithApp(<ShiftCashPage />, { permissions: ["billing.payments.record"] });
+    expect(screen.getByRole("button", { name: "Sign off and save" })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/Opening cash/), "500");
+    await userEvent.type(screen.getByLabelText(/Counted cash/), "1800");
+    await userEvent.click(screen.getByRole("button", { name: "Sign off and save" }));
+    expect(signOff).toHaveBeenCalledWith(expect.objectContaining({ openingCashMinor: 50000, countedCashMinor: 180000 }), expect.anything());
+    expect(screen.getByText("No shifts signed off yet.")).toBeInTheDocument();
   });
 });

@@ -98,6 +98,14 @@ async function assertActiveTax(ctx: AuthedContext, taxId: string | null | undefi
   if (!taxId) return;
   const tax = await repo.findTax(ctx.user.hospitalId, taxId, db);
   if (!tax || !tax.isActive) throw businessRule('INVALID_TAX', 'Choose an active tax.');
+  return tax;
+}
+
+// A taxable service needs an HSN/SAC code: it is printed on the GST bill.
+function assertHsnForTax(tax: { rateBasisPoints: number } | undefined | null, hsnSac: string | null | undefined) {
+  if (tax && tax.rateBasisPoints > 0 && !hsnSac) {
+    throw businessRule('HSN_REQUIRED', 'Enter the HSN/SAC code: a taxable service needs one for the GST bill.', [{ path: 'hsnSac', message: 'Required for a taxable service' }]);
+  }
 }
 
 // The API shape of an ID format: no hospital/branch ids or audit columns.
@@ -310,7 +318,8 @@ export const settingsService = {
   async createService(ctx: AuthedContext, input: CreateServiceInput) {
     return prisma.$transaction(async (tx) => {
       await assertDepartmentInBranch(ctx, input.departmentId, tx);
-      await assertActiveTax(ctx, input.taxId, tx);
+      const tax = await assertActiveTax(ctx, input.taxId, tx);
+      assertHsnForTax(tax, input.hsnSac);
       const service = await repo.createService({ ...input, ...stamp(ctx), branchId: ctx.user.branchId }, tx);
       await auditService.record(ctx, { action: 'create', entity: 'service', entityId: service.id, summary: `Created service ${service.name}` }, tx);
       return service;
@@ -325,6 +334,11 @@ export const settingsService = {
       assertVersion('service', before, version);
       await assertDepartmentInBranch(ctx, input.departmentId, tx);
       if (input.taxId !== undefined && input.taxId !== before.taxId) await assertActiveTax(ctx, input.taxId, tx);
+      if (input.taxId !== undefined || input.hsnSac !== undefined) {
+        const taxId = input.taxId !== undefined ? input.taxId : before.taxId;
+        const tax = taxId ? await repo.findTax(ctx.user.hospitalId, taxId, tx) : null;
+        assertHsnForTax(tax, input.hsnSac !== undefined ? input.hsnSac : before.hsnSac);
+      }
       const after = await repo.updateService(id, { ...fields, updatedBy: ctx.user.id }, tx, version);
       const changes = diffChanges(before, after, SERVICE_FIELDS);
       if (changes) {

@@ -51,7 +51,7 @@ export function BillsPage() {
             <SearchInput label="Search bills" placeholder="Search by bill number, patient name or MRN" value={list.search} onChange={list.setSearch} />
             <Select aria-label="Which bills" className="max-w-48" value={show} onChange={(e) => list.setFilter("show", e.target.value)}>
               <option value="">All bills</option>
-              <option value="unpaid">With money due</option>
+              <option value="unpaid">Unpaid</option>
               {BILL_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {BILL_STATUS[s].label}

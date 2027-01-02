@@ -71,8 +71,7 @@ describe("BillDetailPage", () => {
     const lines = screen.getByRole("table", { name: "Services on the bill" });
     expect(within(lines).getByText("₹36.00 (18%)")).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "Receipts on this bill" })).getByText("RCPT-26-27-000001")).toBeInTheDocument();
-    // A cashier cannot refund or cancel a final bill.
-    expect(screen.queryByRole("button", { name: "Refund" })).not.toBeInTheDocument();
+    // A cashier cannot cancel a final bill.
     expect(screen.queryByRole("button", { name: "Cancel bill" })).not.toBeInTheDocument();
     // No patients.read, so no link to a patient record that would refuse.
     expect(screen.queryByRole("link", { name: "Open patient record" })).not.toBeInTheDocument();
@@ -130,6 +129,9 @@ describe("BillDetailPage", () => {
     const user = setup(draft, [...cashier, "billing.discount.approve"]);
     const finalise = vi.spyOn(billingApi, "finaliseBill").mockResolvedValue(bill());
     await user.click(await screen.findByRole("button", { name: "Finalise bill" }));
+    expect(finalise).not.toHaveBeenCalled(); // asks first, with the patient and the total
+    expect(within(screen.getByRole("dialog")).getByText(/Asha Rao/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm finalise" }));
     await vi.waitFor(() => expect(finalise).toHaveBeenCalledWith("bill-1", 3, expect.any(String)));
   });
 
@@ -138,6 +140,9 @@ describe("BillDetailPage", () => {
     const user = setup(draft, ["billing.read", "billing.discount.approve"]);
     const finalise = vi.spyOn(billingApi, "finaliseBill").mockResolvedValue(bill());
     await user.click(await screen.findByRole("button", { name: "Finalise bill" }));
+    expect(finalise).not.toHaveBeenCalled(); // asks first, with the patient and the total
+    expect(within(screen.getByRole("dialog")).getByText(/Asha Rao/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm finalise" }));
     await vi.waitFor(() => expect(finalise).toHaveBeenCalledWith("bill-1", 3, expect.any(String)));
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel bill" })).not.toBeInTheDocument();
@@ -167,10 +172,10 @@ describe("BillDetailPage", () => {
     expect(screen.queryByRole("button", { name: "Cancel bill" })).not.toBeInTheDocument();
   });
 
-  it("lets a manager refund, and cancel only once nothing is paid", async () => {
+  it("lets a cashier ask for a refund, and a manager cancel only once nothing is paid", async () => {
     const manager = [...cashier, "billing.refunds.create", "billing.bills.cancel"];
     setup(bill(), manager);
-    expect(await screen.findByRole("button", { name: "Refund" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Ask for refund" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel bill" })).not.toBeInTheDocument();
   });
 

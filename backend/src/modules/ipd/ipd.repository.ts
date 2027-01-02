@@ -250,6 +250,23 @@ export const ipdRepository = {
     return { admissions, discharges };
   },
 
+  // Discharged in the range and linked to a bill, most recent first (capped).
+  async dischargedWithBill(branchId: string, range: { start: Date; end: Date }, take: number) {
+    return prisma.ipdAdmission.findMany({
+      where: { branchId, status: 'DISCHARGED', billId: { not: null }, dischargedAt: { gte: range.start, lt: range.end } },
+      select: { id: true, admissionNumber: true, patientId: true, billId: true, dischargedAt: true },
+      orderBy: { dischargedAt: 'desc' },
+      take,
+    });
+  },
+
+  async findByBill(branchId: string, billId: string) {
+    return prisma.ipdAdmission.findFirst({
+      where: { branchId, billId },
+      select: { admissionNumber: true, admittingDoctorId: true, departmentId: true, admittedAt: true, dischargedAt: true },
+    });
+  },
+
   async billLinks(branchId: string, billIds: string[]) {
     return prisma.ipdAdmission.findMany({
       where: { branchId, billId: { in: billIds } },

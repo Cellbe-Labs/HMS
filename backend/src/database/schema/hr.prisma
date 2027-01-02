@@ -173,6 +173,8 @@ model HrLeaveType {
   yearlyQuota Int      @map("yearly_quota")
   // Unpaid leave reduces the month's salary.
   isPaid      Boolean  @default(true) @map("is_paid")
+  // Who may use it: ANY, or only staff whose sex is FEMALE (maternity) or MALE (paternity).
+  eligibleSex HrLeaveEligibleSex @default(ANY) @map("eligible_sex")
   isActive    Boolean  @default(true) @map("is_active")
   version     Int      @default(1)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -330,5 +332,14 @@ model HrPayslip {
   @@unique([runId, staffId])
   @@index([staffId])
   @@map("hr_payslip")
+  @@schema("hr")
+}
+
+enum HrLeaveEligibleSex {
+  ANY
+  FEMALE
+  MALE
+
+  @@map("hr_leave_eligible_sex")
   @@schema("hr")
 }
