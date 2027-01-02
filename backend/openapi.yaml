@@ -22038,6 +22038,14 @@ components:
             medicationsCount: { type: integer }
             version: { type: integer, description: 'Send back on finalise and discharge (optimistic locking).' }
             dischargeSummary: { allOf: [ { $ref: '#/components/schemas/IpdDischargeSummaryDetail' } ], x-optional: true, description: Only once the doctor has signed it }
+            summaryCheck:
+              type: object
+              description: 'Whether the summary is complete, with none of its content, so roles without ipd.clinical.read can clear a discharge'
+              required: [ signed, hasMedicines, hasFollowUp ]
+              properties:
+                signed: { type: boolean }
+                hasMedicines: { type: boolean }
+                hasFollowUp: { type: boolean }
 
     CreateIpdAdmissionInput:
       type: object

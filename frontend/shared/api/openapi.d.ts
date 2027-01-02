@@ -5174,7 +5174,7 @@ export interface paths {
         put?: never;
         /**
          * Finalise a draft bill and give it its bill number
-         * @description Permission: billing.bills.create or billing.discount.approve. A bill with a discount also needs billing.discount.approve (403 DISCOUNT_APPROVAL_REQUIRED); the approver is recorded. The bill can then take payments and no longer changes. 422 BILL_NOT_DRAFT, BILL_EMPTY, IPD_BILL (an inpatient running bill is finalised at discharge).
+         * @description Permission: billing.bills.create or billing.discount.approve. A bill with a discount also needs billing.discount.approve (403 DISCOUNT_APPROVAL_REQUIRED); the approver is recorded, and must not be the person who last saved the bill (403 SAME_PERSON_DISCOUNT). The bill can then take payments and no longer changes. 422 BILL_NOT_DRAFT, BILL_EMPTY, IPD_BILL (an inpatient running bill is finalised at discharge).
          */
         post: {
             parameters: {
@@ -39662,6 +39662,12 @@ export interface components {
             version: number;
             /** @description Only once the doctor has signed it */
             dischargeSummary?: components["schemas"]["IpdDischargeSummaryDetail"];
+            /** @description Whether the summary is complete, with none of its content, so roles without ipd.clinical.read can clear a discharge */
+            summaryCheck?: {
+                signed: boolean;
+                hasMedicines: boolean;
+                hasFollowUp: boolean;
+            };
         };
         CreateIpdAdmissionInput: {
             /** Format: uuid */

@@ -321,6 +321,12 @@ export const admissionsService = {
       notesCount: clinical ? (admission._count?.notes ?? 0) : 0,
       medicationsCount: clinical ? (admission._count?.medicationOrders ?? 0) : 0,
       version: admission.version,
+      // Billing and reception clear a discharge without reading it: only whether it is complete.
+      summaryCheck: {
+        signed: Boolean(admission.dischargeSummary),
+        hasMedicines: Boolean(admission.dischargeSummary?.medicinesAdvice?.trim()),
+        hasFollowUp: Boolean(admission.dischargeSummary?.followUpAdvice?.trim()),
+      },
       dischargeSummary: summary
         ? {
             id: summary.id,

@@ -301,7 +301,7 @@ function Clearance({
   // until the bill is read again, so a balance paid at billing stops showing as unpaid.
   const [serverDueFor, setServerDueFor] = useState<number | null>(null);
   const balanceDue = Math.max(bill.balanceDueMinor, serverDueFor === bill.balanceDueMinor ? (serverDue ?? 0) : 0);
-  const signed = Boolean(admission.dischargeSummary);
+  const signed = admission.summaryCheck?.signed ?? Boolean(admission.dischargeSummary);
   const billFinal = bill.billStatus === 'FINAL';
   const {
     register,
@@ -322,8 +322,8 @@ function Clearance({
   });
   const watchedDisposition = useWatch({ control, name: 'disposition' });
   const summary = admission.dischargeSummary;
-  const hasMedicines = Boolean(summary?.medicinesAdvice?.trim());
-  const hasFollowUp = Boolean(summary?.followUpAdvice?.trim());
+  const hasMedicines = admission.summaryCheck?.hasMedicines ?? Boolean(summary?.medicinesAdvice?.trim());
+  const hasFollowUp = admission.summaryCheck?.hasFollowUp ?? Boolean(summary?.followUpAdvice?.trim());
   const unpaidReason = useWatch({ control, name: 'unpaidReason' });
   const testsDone = pendingTests === null || pendingTests === 0;
   const draftCount = bill.draftBills.length;
@@ -353,7 +353,8 @@ function Clearance({
       key: 'tests',
       label: 'Lab and imaging results',
       done: testsDone,
-      status: testsDone ? 'All resulted' : `${pendingTests} pending`,
+      // Null: this role cannot see the orders (or they are still loading), so nothing is claimed.
+      status: pendingTests === null ? 'Not checked here' : testsDone ? 'All resulted' : `${pendingTests} pending`,
       action: onJump && <LinkButton onClick={() => onJump('investigations')}>Open results</LinkButton>,
     },
     {

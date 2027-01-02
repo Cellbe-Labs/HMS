@@ -22,6 +22,7 @@ function usePendingTests(admission: { patientId: string; admittedAt: string }): 
   const since = Date.parse(admission.admittedAt);
   const lab = useLabOrders({ page: 1, pageSize: 100, patientId: admission.patientId }, { enabled: canLab });
   const imaging = useRadiologyOrders({ page: 1, pageSize: 100, patientId: admission.patientId, status: "OPEN" }, { enabled: canImaging });
+  if (!canLab && !canImaging) return null;
   if ((canLab && !lab.data) || (canImaging && !imaging.data)) return null;
   const labPending = canLab
     ? (lab.data?.data ?? []).filter((o) => Date.parse(o.createdAt) >= since && !LAB_DONE.includes(o.status)).length
