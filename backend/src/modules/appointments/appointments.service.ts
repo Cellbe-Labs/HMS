@@ -45,7 +45,7 @@ export function slotTimes(sessions: Session[]) {
 // Which status may follow which, and who may make the change.
 export const TRANSITIONS: Record<Status, Partial<Record<Status, 'appointments.book' | 'appointments.consult'>>> = {
   BOOKED: { CHECKED_IN: 'appointments.book', NO_SHOW: 'appointments.book', CANCELLED: 'appointments.book' },
-  CHECKED_IN: { IN_CONSULTATION: 'appointments.consult', CANCELLED: 'appointments.book' },
+  CHECKED_IN: { IN_CONSULTATION: 'appointments.consult', BOOKED: 'appointments.book', CANCELLED: 'appointments.book' },
   IN_CONSULTATION: { COMPLETED: 'appointments.consult' },
   COMPLETED: {},
   NO_SHOW: {},
@@ -718,6 +718,8 @@ export const appointmentsService = {
         {
           status: input.status,
           ...(input.status === 'CHECKED_IN' ? { checkedInAt: now } : {}),
+          // Undo check-in: back to booked, out of the waiting line.
+          ...(input.status === 'BOOKED' ? { checkedInAt: null, queueRank: null } : {}),
           ...(input.status === 'IN_CONSULTATION' ? { startedAt: now } : {}),
           ...(input.status === 'COMPLETED' ? { completedAt: now } : {}),
           ...(input.status === 'CANCELLED' ? { cancelledAt: now, cancelReason: input.reason } : {}),

@@ -4,7 +4,7 @@ import { ApiError } from "@/shared/lib/api-client";
 import { renderWithApp } from "@/shared/test/render";
 import { appointmentsApi } from "../api/appointments-api";
 import type { QueueBoard } from "../types";
-import { groupByDepartment, paginate, QueueDisplay } from "./queue-display";
+import { groupByDepartment, onlyActive, paginate, QueueDisplay } from "./queue-display";
 
 type Column = QueueBoard["doctors"][number];
 
@@ -47,9 +47,9 @@ describe("QueueDisplay", () => {
     vi.spyOn(appointmentsApi, "queueBoard").mockResolvedValue(
       board([
         column("A", "OPD", { delayMinutes: 20, delayReason: "In surgery" }),
-        column("B", "OPD", { sessionStatus: "PAUSED" }),
-        column("C", "OPD", { sessionStatus: "NOT_STARTED" }),
-        column("D", "OPD", { sessionStatus: "ENDED", delayMinutes: 15 }),
+        column("B", "OPD", { sessionStatus: "PAUSED", waiting: 1 }),
+        column("C", "OPD", { sessionStatus: "NOT_STARTED", waiting: 1 }),
+        column("D", "OPD", { sessionStatus: "ENDED", delayMinutes: 15, waiting: 1 }),
       ]),
     );
     renderWithApp(<QueueDisplay />);
@@ -95,5 +95,17 @@ describe("paginate", () => {
   it("puts doctors whose OPD ended after those still seeing patients", () => {
     const [group] = groupByDepartment([column("A", "X", { sessionStatus: "ENDED" }), column("B", "X")]);
     expect(group!.doctors.map((d) => d.doctor.id)).toEqual(["B", "A"]);
+  });
+});
+
+describe("onlyActive", () => {
+  it("keeps running clinics and doctors with patients, drops idle ones", () => {
+    const list = [
+      column("Idle", "X", { sessionStatus: "NOT_STARTED" }),
+      column("Running", "X"),
+      column("Waiting", "X", { sessionStatus: "PAUSED", waiting: 2 }),
+      column("Ended", "X", { sessionStatus: "ENDED" }),
+    ];
+    expect(onlyActive(list).map((c) => c.doctor.id)).toEqual(["Running", "Waiting"]);
   });
 });
