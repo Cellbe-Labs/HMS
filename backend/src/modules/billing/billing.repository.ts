@@ -331,7 +331,7 @@ export const billingRepository = {
   },
 
   // Draft bills, oldest first.
-  async draftBills(branchId: string, q: { skip: number; take: number; search?: string }) {
+  async draftBillsReport(branchId: string, q: { skip: number; take: number; search?: string }) {
     const where: Prisma.BillingBillWhereInput = {
       branchId,
       status: 'DRAFT',

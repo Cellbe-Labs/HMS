@@ -2744,7 +2744,7 @@ export interface paths {
         };
         /**
          * Vitals readings, newest first
-         * @description Permission: patients.read
+         * @description Permission: patients.vitals.read
          */
         get: {
             parameters: {
@@ -5229,6 +5229,8 @@ export interface paths {
                     mode?: components["schemas"]["PaymentMode"];
                     from?: string;
                     to?: string;
+                    /** @description Only receipts taken by the signed-in user */
+                    mine?: "true" | "false";
                 };
                 header?: never;
                 path?: never;
@@ -6408,7 +6410,7 @@ export interface paths {
         /**
          * Move an appointment along the queue
          * @description BOOKED -> CHECKED_IN (arrived), NO_SHOW (after its time), CANCELLED;
-         *     CHECKED_IN -> IN_CONSULTATION, CANCELLED; IN_CONSULTATION -> COMPLETED.
+         *     CHECKED_IN -> IN_CONSULTATION, BOOKED (undo check-in), CANCELLED; IN_CONSULTATION -> COMPLETED.
          *     Starting and completing a consultation need appointments.consult; the rest appointments.book.
          *     A cancel needs a reason. 422 INVALID_STATUS_CHANGE, TOO_EARLY_FOR_NO_SHOW (before the slot time plus OPD_NO_SHOW_GRACE_MINUTES and any announced delay), SESSION_ENDED (check-in after the doctor ended OPD).
          */
@@ -6428,7 +6430,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        status: "CHECKED_IN" | "IN_CONSULTATION" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+                        status: "BOOKED" | "CHECKED_IN" | "IN_CONSULTATION" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                         reason?: string | null;
                     } & components["schemas"]["Versioned"];
                 };
@@ -12152,7 +12154,7 @@ export interface paths {
         };
         /**
          * Get admission details
-         * @description Permission: ipd.read. Returns stay details, occupant, bed, doctor, and discharge summary.
+         * @description Permission: ipd.read. Returns stay details, occupant, bed and doctor; the discharge summary and note counts only with ipd.clinical.read.
          */
         get: {
             parameters: {
@@ -12242,7 +12244,7 @@ export interface paths {
         };
         /**
          * List clinical notes for an admission
-         * @description Permission: ipd.read. Round notes, progress notes, nursing notes.
+         * @description Permission: ipd.clinical.read. Round notes, progress notes, nursing notes.
          */
         get: {
             parameters: {
@@ -12364,7 +12366,7 @@ export interface paths {
         };
         /**
          * List medication orders and administration chart (MAR)
-         * @description Permission: ipd.read. Active and stopped drug orders with doses.
+         * @description Permission: ipd.clinical.read. Active and stopped drug orders with doses.
          */
         get: {
             parameters: {
@@ -35313,7 +35315,7 @@ export interface components {
             priceMinor: number;
             /** Format: uuid */
             taxId?: string | null;
-            /** @description HSN or SAC code printed on GST bills, 4 to 8 digits (e.g. 999312) */
+            /** @description HSN or SAC code printed on GST bills, 4 to 8 digits (e.g. 999312). Required (422 HSN_REQUIRED) when the service has a tax with a rate above 0. */
             hsnSac?: string | null;
         };
         Service: components["schemas"]["ServiceInput"] & {
@@ -36498,6 +36500,15 @@ export interface components {
             version?: number;
         };
         BillDetail: components["schemas"]["BillSummary"] & {
+            /** @description For the printed bill. */
+            patientDetails?: {
+                gender: string | null;
+                dateOfBirth: string | null;
+                phone: string | null;
+                address: string | null;
+            };
+            /** @description Advance the patient holds now, not yet used on a bill. */
+            depositHeldMinor?: number;
             note?: string | null;
             discountReason?: string | null;
             tariffOverrideReason?: string | null;
@@ -36606,6 +36617,8 @@ export interface components {
                 id?: string;
                 name?: string | null;
             } | null;
+            /** @description On one receipt only: what its bill still owed once this receipt was in; null in lists and without a bill. */
+            billDueAfterMinor?: number | null;
         };
         PatientAccount: {
             /** @description Total of final bills */

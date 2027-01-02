@@ -1159,7 +1159,7 @@ export const billingService = {
 
   // Draft bills, oldest first, with the patient.
   async draftBills(ctx: AuthedContext, query: { page: number; pageSize: number; search?: string }) {
-    const { rows, total, totalMinor } = await repo.draftBills(ctx.user.branchId, { ...query, skip: (query.page - 1) * query.pageSize, take: query.pageSize });
+    const { rows, total, totalMinor } = await repo.draftBillsReport(ctx.user.branchId, { ...query, skip: (query.page - 1) * query.pageSize, take: query.pageSize });
     const [patients, names] = await Promise.all([patientsService.briefs(ctx, rows.map((r) => r.patientId)), usersService.names(ctx, rows.map((r) => r.createdBy))]);
     return {
       rows: rows.map((r) => ({
