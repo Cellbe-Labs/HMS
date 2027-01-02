@@ -12,3 +12,21 @@ describe("dashboard summary", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("home today cards and backup banner", () => {
+  it("shows today's cards only for numbers present and warns when no backup is recorded", async () => {
+    vi.spyOn(reportsApi, "getDashboardSummary").mockResolvedValue({ today: { visits: 7 }, unpaidBills: { count: 3, dueMinor: 120000 }, backup: { lastSuccessfulAt: null, stale: true } });
+    const { TodayStats, BackupWarning } = await import("./components/today-stats");
+    renderWithApp(
+      <>
+        <TodayStats />
+        <BackupWarning />
+      </>,
+      { permissions: ["sysadmin.read"] },
+    );
+    expect(await screen.findByText("Visits today")).toBeInTheDocument();
+    expect(screen.getByText("Unpaid bills")).toBeInTheDocument();
+    expect(screen.queryByText("Admissions today")).not.toBeInTheDocument();
+    expect(screen.getByText("No backup recorded")).toBeInTheDocument();
+  });
+});

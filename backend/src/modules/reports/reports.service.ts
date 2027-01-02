@@ -14,12 +14,14 @@ import { patientsService } from '../patients/index.ts';
 import { pharmacyService } from '../pharmacy/index.ts';
 import { settingsService } from '../settings/index.ts';
 import { usersService } from '../auth/index.ts';
+import { sysadminService } from '../sysadmin/index.ts';
 import { staffService } from '../staff/index.ts';
-import type { DailySummaryQuery, PendingDuesExportQuery, PendingDuesQuery, RangeQuery } from './reports.schemas.ts';
+import type { DailySummaryQuery, DischargesUnpaidQuery, DraftBillsQuery, PendingDuesExportQuery, PendingDuesQuery, RangeQuery } from './reports.schemas.ts';
 
 const NO_DEPARTMENT = 'No department';
 const NO_DOCTOR = 'No doctor';
 export const DUES_EXPORT_LIMIT = 5000;
+const DISCHARGE_SCAN_LIMIT = 2000;
 const DAY_MS = 86_400_000;
 
 async function timezoneOf(ctx: AuthedContext) {
@@ -175,6 +177,66 @@ export const reportsService = {
     return result;
   },
 
+  // Money taken in the range by the user who recorded it, with a split by payment mode (shift handover).
+  async collectionByUser(ctx: AuthedContext, query: RangeQuery) {
+    const timezone = await timezoneOf(ctx);
+    const users = await billingService.collectionByUser(ctx, rangeIn(timezone, query.from, query.to));
+    return {
+      from: query.from,
+      to: query.to,
+      receivedMinor: users.reduce((sum, u) => sum + u.receivedMinor, 0),
+      refundedMinor: users.reduce((sum, u) => sum + u.refundedMinor, 0),
+      netMinor: users.reduce((sum, u) => sum + u.netMinor, 0),
+      byUser: users,
+    };
+  },
+
+  // Discharged in the range whose bill still has a balance. Balance is read per bill, so the page
+  // is cut after filtering; at most DISCHARGE_SCAN_LIMIT discharges of the range are looked at.
+  async dischargesUnpaid(ctx: AuthedContext, query: DischargesUnpaidQuery) {
+    const timezone = await timezoneOf(ctx);
+    const admissions = await ipdService.dischargedWithBill(ctx, rangeIn(timezone, query.from, query.to), DISCHARGE_SCAN_LIMIT);
+    const balances = await billingService.balancesOf(ctx, admissions.flatMap((a) => (a.billId ? [a.billId] : [])));
+    const owing = admissions.flatMap((a) => {
+      const bill = a.billId ? balances.get(a.billId) : undefined;
+      return bill && a.dischargedAt ? [{ a, bill }] : [];
+    });
+    const pageRows = owing.slice((query.page - 1) * query.pageSize, query.page * query.pageSize);
+    const patients = await patientsService.briefs(ctx, pageRows.map((r) => r.a.patientId));
+    const data = pageRows.map(({ a, bill }) => ({
+      admissionId: a.id,
+      admissionNumber: a.admissionNumber,
+      billId: a.billId as string,
+      billNumber: bill.billNumber,
+      patient: patients.get(a.patientId) ?? { id: a.patientId, mrn: '', fullName: 'Unknown patient' },
+      dischargedAt: a.dischargedAt as Date,
+      totalMinor: bill.totalMinor,
+      paidMinor: bill.paidMinor,
+      dueMinor: bill.dueMinor,
+    }));
+    await auditService.recordMany(
+      ctx,
+      data.map((d) => ({ action: 'read' as const, entity: 'report', entityId: 'discharges-unpaid', patientId: d.patient.id, summary: `Viewed discharge with unpaid bill of ${d.patient.fullName} (${d.patient.mrn})` })),
+    );
+    return {
+      data,
+      meta: { page: query.page, pageSize: query.pageSize, total: owing.length },
+      summary: { billCount: owing.length, dueMinor: owing.reduce((sum, r) => sum + r.bill.dueMinor, 0) },
+    };
+  },
+
+  // Draft bills, oldest first, with how many days each has been open.
+  async draftBills(ctx: AuthedContext, query: DraftBillsQuery) {
+    const { rows, total, totalMinor } = await billingService.draftBills(ctx, query);
+    const now = Date.now();
+    const data = rows.map((r) => ({ ...r, daysOpen: Math.max(0, Math.floor((now - r.createdAt.getTime()) / DAY_MS)) }));
+    await auditService.recordMany(
+      ctx,
+      data.filter((d) => d.patient.id).map((d) => ({ action: 'read' as const, entity: 'report', entityId: 'draft-bills', patientId: d.patient.id, summary: `Viewed draft bill of ${d.patient.fullName} (${d.patient.mrn})` })),
+    );
+    return { data, meta: { page: query.page, pageSize: query.pageSize, total }, summary: { billCount: total, totalMinor } };
+  },
+
   async dues(ctx: AuthedContext, query: PendingDuesQuery) {
     const timezone = query.from || query.to ? await timezoneOf(ctx) : null;
     const finalised = timezone
@@ -201,6 +263,10 @@ export interface DashboardSummaryResponse {
   staff?: { activeTotal: number };
   inventory?: { lowStockCount: number };
   users?: { activeTotal: number };
+  // Today in the hospital's time zone.
+  today?: { visits?: number; admissions?: number; collectedMinor?: number };
+  unpaidBills?: { count: number; dueMinor: number };
+  backup?: { lastSuccessfulAt: Date | null; stale: boolean };
   recentPatients?: { id: string; mrn: string; fullName: string; sex: string; ageYears: number; createdAt: Date }[];
 }
 
@@ -214,6 +280,22 @@ export const dashboardService = {
     const users = has(ctx, 'users.read');
     const recent = has(ctx, 'patients.read') && has(ctx, 'patients.create');
     const now = Date.now();
+    const visits = has(ctx, 'opd.visits.list', 'reports.read');
+    const admissions = has(ctx, 'ipd.read', 'reports.read');
+    const collected = has(ctx, 'billing.read', 'reports.read');
+    const unpaid = has(ctx, 'billing.read', 'reports.dues');
+    const backup = has(ctx, 'sysadmin.read');
+    const anyToday = visits || admissions || collected;
+    const timezone = anyToday ? await timezoneOf(ctx) : null;
+    const date = timezone ? todayIn(timezone) : '';
+    const range = timezone ? dayRangeIn(timezone, date) : null;
+    const [opdCount, ipdCount, collections, unpaidTotals, backupState] = await Promise.all([
+      visits && range ? opdService.visitCounts(ctx, range) : null,
+      admissions && range ? ipdService.countMovements(ctx, range) : null,
+      collected ? billingService.collections(ctx, date) : null,
+      unpaid ? billingService.unpaidTotals(ctx) : null,
+      backup ? sysadminService.backupState(ctx) : null,
+    ]);
     const [patientPage, staffPage, lowStock, userPage, recentPage] = await Promise.all([
       patients ? patientsService.search(ctx, { ...ONE } as Parameters<typeof patientsService.search>[1]) : null,
       staff ? staffService.list(ctx, { ...ONE, isActive: true } as Parameters<typeof staffService.list>[1]) : null,
@@ -221,11 +303,15 @@ export const dashboardService = {
       users ? usersService.list(ctx, { ...ONE, isActive: true } as Parameters<typeof usersService.list>[1]) : null,
       recent ? patientsService.search(ctx, { page: 1, pageSize: 5, sort: { field: 'createdAt', direction: 'desc' } } as Parameters<typeof patientsService.search>[1]) : null,
     ]);
+    const today = { ...(opdCount ? { visits: opdCount.visits } : {}), ...(ipdCount ? { admissions: ipdCount.admissions } : {}), ...(collections ? { collectedMinor: collections.netMinor } : {}) };
     return {
       ...(patientPage ? { patients: { total: patientPage.meta.total } } : {}),
       ...(staffPage ? { staff: { activeTotal: staffPage.meta.total } } : {}),
       ...(lowStock ? { inventory: { lowStockCount: lowStock.meta.total } } : {}),
       ...(userPage ? { users: { activeTotal: userPage.meta.total } } : {}),
+      ...(Object.keys(today).length > 0 ? { today } : {}),
+      ...(unpaidTotals ? { unpaidBills: unpaidTotals } : {}),
+      ...(backupState ? { backup: backupState } : {}),
       ...(recentPage
         ? {
             recentPatients: recentPage.data.map((p) => ({

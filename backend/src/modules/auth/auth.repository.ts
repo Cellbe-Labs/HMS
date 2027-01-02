@@ -128,6 +128,8 @@ function statusWhere(status: ListUsersQuery['status']): Prisma.UserWhereInput {
       return { isActive: true, lockedUntil: { gt: now } };
     case 'password_pending':
       return { isActive: true, mustChangePassword: true };
+    case 'never_logged_in':
+      return { isActive: true, lastLoginAt: null };
     case 'deactivated':
       return { isActive: false };
     default:
@@ -283,6 +285,27 @@ export const authRepository = {
       where: { hospitalId, id: { in: ids } },
       include: { permissions: { select: { permissionKey: true } } },
     });
+  },
+
+  async createRole(data: Prisma.RoleUncheckedCreateInput, keys: string[], db: Db) {
+    return db.role.create({ data: { ...data, permissions: { create: keys.map((permissionKey) => ({ permissionKey, createdBy: data.createdBy })) } } });
+  },
+
+  async roleKeyExists(hospitalId: string, key: string, db: Db = prisma) {
+    return (await db.role.count({ where: { hospitalId, key } })) > 0;
+  },
+
+  async renameRole(id: string, data: { name: string; description: string | null; updatedBy: string }, expectedVersion: number, db: Db) {
+    return db.role.update({ where: { id, ...versionWhere(expectedVersion) }, data: { ...data, ...bumpVersion } });
+  },
+
+  // Every user row, active or not: the user_role link has no cascade, so any of them blocks a delete.
+  async countUsersWithRole(roleId: string, db: Db = prisma) {
+    return db.userRole.count({ where: { roleId } });
+  },
+
+  async deleteRole(id: string, db: Db) {
+    await db.role.delete({ where: { id } });
   },
 
   async replaceRolePermissions(roleId: string, keys: string[], userId: string, db: Db, expectedVersion?: number) {

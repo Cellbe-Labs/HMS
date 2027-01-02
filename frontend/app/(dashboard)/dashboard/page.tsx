@@ -5,6 +5,7 @@ import { MyOpdCard } from "@/features/appointments";
 import { UserCountStat } from "@/features/auth";
 import { MyCheckInCard } from "@/features/hr";
 import { LowStockStat } from "@/features/inventory";
+import { BackupWarning, TodayStats } from "@/features/reports";
 import { FindPatientButton, PatientCountStat, RecentPatientsCard } from "@/features/patients";
 import { StaffCountStat } from "@/features/staff";
 import { buttonClass } from "@/shared/components/button";
@@ -35,6 +36,8 @@ export default function HomePage() {
         }
       />
 
+      <BackupWarning />
+
       <RequirePermission permission="hr.attendance.self" fallback={null}>
         <MyCheckInCard />
       </RequirePermission>
@@ -49,6 +52,8 @@ export default function HomePage() {
         <LowStockStat />
         <UserCountStat />
       </section>
+
+      <TodayStats />
 
       <RecentPatientsCard />
 

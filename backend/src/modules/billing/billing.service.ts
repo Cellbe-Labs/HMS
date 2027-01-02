@@ -1113,6 +1113,59 @@ export const billingService = {
     };
   },
 
+  // For the staff home: final bills with money still due.
+  async unpaidTotals(ctx: AuthedContext) {
+    return repo.unpaidTotals(ctx.user.branchId);
+  },
+
+  // Payments in [start, end) by the user who recorded them, with that user's name and a per-mode split.
+  async collectionByUser(ctx: AuthedContext, range: Required<DateRange>) {
+    const rows = await repo.collectionByUserAndMode(ctx.user.branchId, range);
+    const names = await usersService.names(ctx, rows.map((r) => r.userId));
+    const users = new Map<string, { userId: string | null; userName: string; receivedMinor: number; refundedMinor: number; netMinor: number; count: number; byMode: { mode: string; netMinor: number }[] }>();
+    for (const r of rows) {
+      // ADVANCE only moves money inside the books, so it is not money collected.
+      if (r.mode === 'ADVANCE') continue;
+      const key = r.userId ?? '';
+      const u = users.get(key) ?? { userId: r.userId, userName: r.userId ? (names.get(r.userId) ?? 'Unknown user') : 'System', receivedMinor: 0, refundedMinor: 0, netMinor: 0, count: 0, byMode: [] };
+      const received = Number(r.received ?? 0);
+      const refunded = Number(r.refunded ?? 0);
+      u.receivedMinor += received;
+      u.refundedMinor += refunded;
+      u.netMinor += received - refunded;
+      u.count += Number(r.count);
+      u.byMode.push({ mode: r.mode, netMinor: received - refunded });
+      users.set(key, u);
+    }
+    return [...users.values()].map((u) => ({ ...u, byMode: u.byMode.sort((a, b) => a.mode.localeCompare(b.mode)) })).sort((a, b) => b.netMinor - a.netMinor || a.userName.localeCompare(b.userName));
+  },
+
+  // Draft bills, oldest first, with the patient.
+  async draftBills(ctx: AuthedContext, query: { page: number; pageSize: number; search?: string }) {
+    const { rows, total, totalMinor } = await repo.draftBills(ctx.user.branchId, { ...query, skip: (query.page - 1) * query.pageSize, take: query.pageSize });
+    const [patients, names] = await Promise.all([patientsService.briefs(ctx, rows.map((r) => r.patientId)), usersService.names(ctx, rows.map((r) => r.createdBy))]);
+    return {
+      rows: rows.map((r) => ({
+        billId: r.id,
+        patient: patientRef(r.patientId, patients),
+        source: r.source as string,
+        note: r.note,
+        totalMinor: r.totalMinor,
+        createdAt: r.createdAt,
+        createdByName: r.createdBy ? (names.get(r.createdBy) ?? null) : null,
+      })),
+      total,
+      totalMinor,
+    };
+  },
+
+  // Of these bills, the ones not cancelled that still have a balance (for the discharge report).
+  async balancesOf(ctx: AuthedContext, billIds: string[]) {
+    if (billIds.length === 0) return new Map<string, { billNumber: string | null; totalMinor: number; paidMinor: number; dueMinor: number }>();
+    const rows = await repo.billsWithBalance(ctx.user.branchId, billIds);
+    return new Map(rows.map((r) => [r.id, { billNumber: r.billNumber, totalMinor: r.totalMinor, paidMinor: r.paidMinor, dueMinor: r.totalMinor - r.creditedMinor - r.paidMinor }]));
+  },
+
   // For Pharmacy, inside its transaction: drops the draft bill of a cancelled sale. A bill that is
   // already final (it may have been paid) is refused: it is cancelled and refunded from Billing.
   async cancelSaleBill(ctx: AuthedContext, billId: string, reason: string, tx: Db) {

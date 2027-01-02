@@ -25,7 +25,8 @@ const STATUS_FILTERS: { value: Status | ""; label: string }[] = [
   { value: "", label: "All accounts" },
   { value: "active", label: "Active" },
   { value: "locked", label: "Locked" },
-  { value: "password_pending", label: "Temporary password" },
+  { value: "password_pending", label: "Still on initial password" },
+  { value: "never_logged_in", label: "Never logged in" },
   { value: "deactivated", label: "Deactivated" },
 ];
 

@@ -137,6 +137,13 @@ export const sysadminService = {
     };
   },
 
+  // For the staff home banner: when the last successful backup ran, and whether that is overdue.
+  async backupState(ctx: AuthedContext) {
+    const last = await repo.lastSuccessfulBackup(ctx.user.hospitalId);
+    const ageHours = last ? Math.floor((Date.now() - last.ranAt.getTime()) / HOUR) : null;
+    return { lastSuccessfulAt: last ? last.ranAt : null, stale: ageHours === null || ageHours >= BACKUP_STALE_HOURS };
+  },
+
   // ---- Announcements ---------------------------------------------------------------------------
 
   async listAnnouncements(ctx: AuthedContext, query: ListAnnouncementsQuery) {

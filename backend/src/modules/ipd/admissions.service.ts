@@ -435,6 +435,10 @@ export const admissionsService = {
     return repo.countMovements(ctx.user.branchId, range);
   },
 
+  async dischargedWithBill(ctx: AuthedContext, range: { start: Date; end: Date }, take: number) {
+    return repo.dischargedWithBill(ctx.user.branchId, range, take);
+  },
+
   async billLinks(ctx: AuthedContext, billIds: string[]) {
     return billIds.length > 0 ? repo.billLinks(ctx.user.branchId, billIds) : [];
   },
