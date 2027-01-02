@@ -533,6 +533,17 @@ describe('lab order rules', () => {
       expect(rows[0]).toMatchObject({ flag: 'LL', unit: 'g/dL', referenceRange: '11.5 – 15 g/dL', numericValue: 6.5, previousResultId: null, enteredBy: labStaff.user.id });
     });
 
+    it('keeps the order at sample collected while another test still has no result', async () => {
+      const base = orderWith('COLLECTED', []) as unknown as { items: Array<Record<string, unknown>> };
+      const order = { ...base, items: [...base.items, { ...base.items[0], id: 'item-2', testName: 'Urea', results: [] }] };
+      vi.mocked(repo.findOrderById).mockResolvedValueOnce(order as never);
+      vi.mocked(repo.findParameters).mockResolvedValueOnce([hbParam] as never);
+      vi.mocked(repo.findOrderById).mockResolvedValueOnce(orderWith('COLLECTED', []) as never);
+
+      await labService.enterResults(labStaff, 'order-1', { results: [entry()], version: 2 });
+      expect(repo.updateOrder).toHaveBeenCalledWith('order-1', expect.objectContaining({ status: 'COLLECTED' }), 2, expect.anything());
+    });
+
     it('re-entering a value adds a row that replaces the old one', async () => {
       vi.mocked(repo.findOrderById).mockResolvedValueOnce(orderWith('RESULT_ENTERED', [result({ id: 'res-1' })]) as never);
       vi.mocked(repo.findParameters).mockResolvedValueOnce([hbParam] as never);

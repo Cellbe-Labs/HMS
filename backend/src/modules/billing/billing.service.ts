@@ -698,7 +698,7 @@ export const billingService = {
 
   async listPayments(ctx: AuthedContext, query: ListPaymentsQuery) {
     const range = await hospitalDayRange(ctx, query.from, query.to);
-    const { rows, total } = await repo.listPayments(ctx.user.branchId, query, range);
+    const { rows, total } = await repo.listPayments(ctx.user.branchId, query, range, ctx.user.id);
     const [patients, names] = await Promise.all([patientsService.briefs(ctx, rows.map((r) => r.patientId)), usersService.names(ctx, rows.map((r) => r.createdBy))]);
     if (query.patientId) {
       const patient = patients.get(query.patientId);

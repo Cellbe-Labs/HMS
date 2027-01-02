@@ -25,6 +25,10 @@ const STATUS_FILTERS: { value: RadiologyOrderStatus | "OPEN" | ""; label: string
 export function RadiologyWorklistPage() {
   const { hospital } = useSessionInfo();
   const canOrder = usePermission("radiology.orders.create");
+  const canWrite = usePermission("radiology.reports.write");
+  const canVerify = usePermission("radiology.reports.verify");
+  // Without any imaging-work permission (the front desk) this is an order-status view.
+  const statusOnly = !canOrder && !canWrite && !canVerify;
   const list = useListState({ filters: { status: "OPEN", modality: "" } });
   const orders = useRadiologyOrders({
     ...list.query,
@@ -32,7 +36,7 @@ export function RadiologyWorklistPage() {
     modality: (list.filters.modality || undefined) as Modality | undefined,
   });
 
-  const columns: Column<RadiologyOrderSummary>[] = [
+  const allColumns: Column<RadiologyOrderSummary>[] = [
     {
       key: "accession",
       header: "Accession",
@@ -95,15 +99,21 @@ export function RadiologyWorklistPage() {
     {
       key: "status",
       header: "Status",
-      cell: (o) => <StatusPill tone={STATUS_INFO[o.status].tone}>{STATUS_INFO[o.status].label}</StatusPill>,
+      cell: (o) =>
+        statusOnly && o.status === "VERIFIED" ? (
+          <StatusPill tone="success">Ready</StatusPill>
+        ) : (
+          <StatusPill tone={STATUS_INFO[o.status].tone}>{STATUS_INFO[o.status].label}</StatusPill>
+        ),
     },
   ];
+  const columns = statusOnly ? allColumns.filter((c) => c.key !== "priority") : allColumns;
 
   return (
     <>
       <PageHeader
-        title="Radiology worklist"
-        description="Imaging studies from order to released report"
+        title={statusOnly ? "Imaging order status" : "Radiology worklist"}
+        description={statusOnly ? "Where each imaging order is: ordered, booked, or ready" : "Imaging studies from order to released report"}
         actions={
           canOrder && (
             <Link href="/radiology/orders/new" className={buttonClass("primary")}>
@@ -149,7 +159,7 @@ export function RadiologyWorklistPage() {
           </div>
         }
         actions={(o) =>
-          o.viewerUrl ? (
+          !statusOnly && o.viewerUrl ? (
             <a href={o.viewerUrl} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")}>
               <ExternalLink size={16} aria-hidden /> Open images
             </a>

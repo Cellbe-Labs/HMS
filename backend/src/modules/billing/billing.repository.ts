@@ -94,9 +94,10 @@ export const billingRepository = {
     return db.billingPayment.create({ data, include: paymentInclude });
   },
 
-  async listPayments(branchId: string, query: ListPaymentsQuery, received: DateRange) {
+  async listPayments(branchId: string, query: ListPaymentsQuery, received: DateRange, userId?: string) {
     const where: Prisma.BillingPaymentWhereInput = {
       branchId,
+      ...(query.mine && userId ? { createdBy: userId } : {}),
       patientId: query.patientId,
       billId: query.billId,
       kind: query.kind,

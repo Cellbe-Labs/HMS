@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/shared/test/render";
 import { billingApi } from "../api/billing-api";
@@ -25,5 +26,21 @@ describe("ReceiptsPage", () => {
     renderWithApp(<ReceiptsPage />, { permissions: ["billing.read", permission] });
     expect(await screen.findByRole("heading", { name: "Collection" })).toBeInTheDocument();
     expect(await screen.findByText("Total money")).toBeInTheDocument();
+  });
+
+  it("starts with the user's own receipts for today and lets a cashier lead switch to all", async () => {
+    const list = vi.spyOn(billingApi, "listPayments").mockResolvedValue(page);
+    vi.spyOn(billingApi, "getCollections").mockResolvedValue(day);
+    renderWithApp(<ReceiptsPage />, { permissions: ["billing.read", "reports.read"] });
+    await vi.waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ mine: true, from: expect.any(String), to: expect.any(String) })));
+    await userEvent.click(screen.getByRole("checkbox", { name: "All receipts" }));
+    await vi.waitFor(() => expect(list.mock.calls.at(-1)![0]).not.toHaveProperty("mine"));
+  });
+
+  it("gives a counter no All receipts switch", async () => {
+    vi.spyOn(billingApi, "listPayments").mockResolvedValue(page);
+    renderWithApp(<ReceiptsPage />, { permissions: ["billing.read", "billing.payments.record"] });
+    expect(await screen.findByText("RCPT-26-27-000001")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "All receipts" })).not.toBeInTheDocument();
   });
 });

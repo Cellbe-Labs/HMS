@@ -68,7 +68,11 @@ export const labResultsService = {
 
       await repo.createResults(rows, tx);
       await repo.setItemsStatus([...new Set(input.results.map((r) => r.orderItemId))], 'RESULT_ENTERED', tx);
-      await repo.updateOrder(id, { status: 'RESULT_ENTERED', updatedBy: ctx.user.id }, input.version, tx);
+      // The order reads "results entered" only when every test on it has a result; until then it
+      // stays "sample collected", matching the tests that are still waiting.
+      const entered = new Set([...currentResults(order.results).map((r) => r.orderItemId), ...input.results.map((r) => r.orderItemId)]);
+      const allEntered = order.items.filter((i) => i.status !== 'CANCELLED').every((i) => entered.has(i.id));
+      await repo.updateOrder(id, { status: allEntered ? 'RESULT_ENTERED' : 'COLLECTED', updatedBy: ctx.user.id }, input.version, tx);
       await auditService.record(
         ctx,
         { action: 'update', entity: 'lab_order', entityId: id, patientId: order.patientId, summary: `Entered test results for lab order ${order.orderNumber}` },
