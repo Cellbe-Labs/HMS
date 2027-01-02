@@ -172,4 +172,5 @@ export interface AppointmentsQuery {
   phoned?: boolean;
 }
 
-export type StatusTarget = Exclude<AppointmentStatus, "BOOKED">;
+// BOOKED is the "undo check-in" target.
+export type StatusTarget = AppointmentStatus;

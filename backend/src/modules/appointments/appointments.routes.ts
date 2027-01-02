@@ -27,6 +27,8 @@ r.post('/appointments/:id/assign-doctor', { permission: 'appointments.book' }, c
 r.post('/appointments/:id/link-patient', { permission: 'appointments.book' }, c.linkPatient);
 // The desk decides who goes next.
 r.post('/appointments/:id/queue-move', { permission: 'appointments.book' }, c.moveInQueue);
+// The consultation bill at the quoted fee, for the desk to finalise and take payment on.
+r.post('/appointments/:id/collect-fee', { permission: 'billing.bills.create' }, c.collectFee);
 r.post('/appointments/:id/remind', { permission: 'appointments.book' }, c.remind);
 r.put('/appointments/:id/video-link', { anyPermission: ['appointments.book', 'appointments.consult'] }, c.setVideoLink);
 

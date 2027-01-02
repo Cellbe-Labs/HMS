@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { Alert } from "./alert";
+import { buttonClass } from "./button";
 
 interface RequirePermissionProps {
   // One permission, or `anyOf` to let in anyone holding at least one of several.
@@ -14,7 +16,7 @@ interface RequirePermissionProps {
   fallback?: ReactNode;
 }
 
-// Shows a plain explanation instead of a screen of failed requests.
+// Shows a plain explanation instead of a screen of failed requests. Never names a permission.
 export function RequirePermission({ permission, anyOf, children, fallback }: RequirePermissionProps) {
   const { permissions } = useSessionInfo();
   const needed = anyOf ?? (permission ? [permission] : []);
@@ -22,8 +24,13 @@ export function RequirePermission({ permission, anyOf, children, fallback }: Req
   if (allowed) return <>{children}</>;
   if (fallback !== undefined) return <>{fallback}</>;
   return (
-    <Alert tone="info" title="You don't have access to this page">
-      Ask an admin to give your role the &ldquo;{needed.join("\u201d or \u201c")}&rdquo; permission if you need it.
-    </Alert>
+    <div className="flex flex-col items-start gap-3">
+      <Alert tone="info" title="Only an admin can open this page">
+        If you need it, ask an admin.
+      </Alert>
+      <Link href="/dashboard" className={buttonClass("secondary")}>
+        Go to home
+      </Link>
+    </div>
   );
 }

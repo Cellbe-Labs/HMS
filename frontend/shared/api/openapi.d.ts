@@ -6314,6 +6314,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/appointments/{id}/collect-fee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make the consultation bill of an appointment at the quoted fee
+         * @description Permission: billing.bills.create. Makes one draft bill with the consultation line at the doctor's fee for the visit type (the fee shown when booking), the price stored on the line now. Asked again, it returns the bill already made (created false); a cancelled bill is made afresh. Opening the visit's bill after the visit skips the fee when this bill exists. 422 PATIENT_FIRST, DOCTOR_FIRST, INVALID_STATUS_CHANGE, NO_FEE_SET.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Send a random key (8 to 100 letters, digits, - or _) to make a retried request safe. The same key with the same request within 24 hours replays the first successful response (header Idempotent-Replayed: true) instead of creating again. 409 REQUEST_IN_PROGRESS while the first is still running; 422 IDEMPOTENCY_KEY_REUSED for a different request. Errors are not stored, so a corrected request can reuse the key. */
+                    "Idempotency-Key"?: components["parameters"]["idempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["id"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The bill */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: {
+                                /** Format: uuid */
+                                billId: string;
+                                feeMinor: number;
+                                created: boolean;
+                            };
+                        };
+                    };
+                };
+                422: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/appointments/{id}/queue-move": {
         parameters: {
             query?: never;
@@ -12419,7 +12473,7 @@ export interface paths {
         put?: never;
         /**
          * Discharge patient from hospital
-         * @description Permission: ipd.discharge.clear. In one transaction on the admission version the user loaded: needs the signed summary, finalises the running bill with room charges if it is still a draft, uses the deposit, then clears the patient and releases the bed to cleaning. A balance still unpaid, on the stay bill or on any other final bill of the patient (walk-in lab or imaging), is refused (UNPAID_BALANCE, details.dueMinor is the total, details.otherBills lists the other bills) unless unpaidReason is given; the reason is kept and audited.
+         * @description Permission: ipd.discharge.clear. In one transaction on the admission version the user loaded: needs the signed summary, finalises the running bill with room charges if it is still a draft, uses the deposit, then clears the patient and releases the bed to cleaning. Any other draft bill of the patient is refused (DRAFT_BILLS_OPEN, details.draftBills). A balance still unpaid, on the stay bill or on any other final bill of the patient (walk-in lab or imaging), is refused (UNPAID_BALANCE, details.dueMinor is the total, details.otherBills lists the other bills) unless unpaidReason is given; the reason is kept and audited.
          */
         post: {
             parameters: {
@@ -38728,6 +38782,19 @@ export interface components {
             }[];
             /** @description Sum of otherUnpaidBills. */
             otherUnpaidMinor: number;
+            /** @description Draft bills of the patient (not the stay bill). Discharge is refused with DRAFT_BILLS_OPEN until each is finalised or cancelled. Not part of balanceDueMinor (nothing is due on a draft yet). */
+            draftBills: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                source: "MANUAL" | "OPD" | "IPD" | "PHARMACY";
+                note?: string | null;
+                totalMinor: number;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
+            /** @description Sum of draftBills. */
+            draftBillsMinor: number;
             /** @description Stay balance plus other unpaid bills. */
             balanceDueMinor: number;
             /** @description The stay by bill head, room charges so far included (draft). */

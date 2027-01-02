@@ -18,8 +18,8 @@ export const patientKeys = {
   timeline: (id: string) => ["patients", id, "timeline"] as const,
 };
 
-export function usePatientSearch(query: Parameters<typeof patientsApi.search>[0]) {
-  return useQuery({ queryKey: patientKeys.search(query), queryFn: () => patientsApi.search(query), placeholderData: keepPreviousData });
+export function usePatientSearch(query: Parameters<typeof patientsApi.search>[0], options: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: patientKeys.search(query), queryFn: () => patientsApi.search(query), placeholderData: keepPreviousData, enabled: options.enabled ?? true });
 }
 
 export function useDuplicatePairs(query: { page: number; pageSize: number }) {

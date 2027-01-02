@@ -28,6 +28,8 @@ describe("NewLeadDialog", () => {
     await user.type(screen.getByLabelText(/Caller name/), "Ravi Kumar");
     await user.type(screen.getByLabelText(/Phone/), "98765 43210");
     await user.selectOptions(screen.getByLabelText(/Source/), "REFERRAL");
+    expect(screen.queryByLabelText(/Interested in/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /More details/ }));
     await user.type(screen.getByRole("combobox", { name: "Referred by" }), "Mehta");
     await vi.waitFor(() => expect(listSources).toHaveBeenCalledWith(expect.objectContaining({ search: "Mehta", activeOnly: "true" })));
     await user.click(await screen.findByRole("option", { name: /Dr Mehta/ }));

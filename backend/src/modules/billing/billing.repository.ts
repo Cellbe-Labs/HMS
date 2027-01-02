@@ -160,6 +160,21 @@ export const billingRepository = {
     return rows.filter((r) => r.totalMinor - r.creditedMinor - r.paidMinor > 0);
   },
 
+  // The live bill of a patient with exactly this note (an appointment's fee bill), if any.
+  async findLiveBillByNote(branchId: string, patientId: string, note: string, db: Db = prisma) {
+    return db.billingBill.findFirst({ where: { branchId, patientId, note, status: { not: 'CANCELLED' } }, select: { id: true, status: true }, orderBy: { createdAt: 'desc' } });
+  },
+
+  // Draft bills of a patient other than the stay's running bill: walk-in consultation, lab, pharmacy ...
+  async draftBills(branchId: string, patientId: string, excludeBillId: string | null, db: Db = prisma) {
+    return db.billingBill.findMany({
+      where: { branchId, patientId, status: 'DRAFT', source: { not: 'IPD' }, ...(excludeBillId ? { id: { not: excludeBillId } } : {}) },
+      select: { id: true, source: true, note: true, totalMinor: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+    });
+  },
+
   // ---- Patient account ----
 
   async accountTotals(branchId: string, patientId: string) {

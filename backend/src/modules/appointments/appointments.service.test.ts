@@ -14,7 +14,8 @@ vi.mock('../patients/index.ts', () => ({
   },
 }));
 vi.mock('../hr/index.ts', () => ({ hrService: { presenceOn: vi.fn(async () => new Map()) } }));
-vi.mock('../staff/index.ts', () => ({ staffService: { doctorsOn: vi.fn(), staffIdForUser: vi.fn(async () => null), names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
+vi.mock('../billing/index.ts', () => ({ billingService: { createAppointmentFeeBill: vi.fn(async () => ({ billId: 'bill-1', created: true })) } }));
+vi.mock('../staff/index.ts', () => ({ staffService: { consultationFee: vi.fn(async () => 80000), doctorsOn: vi.fn(), staffIdForUser: vi.fn(async () => null), names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
 vi.mock('./appointments.repository.ts', () => ({
   appointmentsRepository: {
     lockDoctorDay: vi.fn(),
@@ -44,6 +45,7 @@ const { appointmentsService, displayName, slotTimes, TRANSITIONS } = await impor
 const { outboundService } = await import('../notifications/index.ts');
 const { appointmentsRepository: repo } = await import('./appointments.repository.ts');
 const { staffService } = await import('../staff/index.ts');
+const { billingService } = await import('../billing/index.ts');
 const { hrService } = await import('../hr/index.ts');
 const { auditService } = await import('../../audit/index.ts');
 const { patientsService } = await import('../patients/index.ts');
@@ -255,10 +257,42 @@ describe('doctor presence today', () => {
   });
 });
 
+describe('collecting the fee', () => {
+  it('bills the fee that was quoted (the doctor\'s fee for the visit type) once', async () => {
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment() as never);
+    expect(await appointmentsService.collectFee(desk, 'appt-1')).toEqual({ billId: 'bill-1', feeMinor: 80000, created: true });
+    expect(staffService.consultationFee).toHaveBeenCalledWith(desk, 'doc-1', 'NEW', expect.anything());
+    expect(billingService.createAppointmentFeeBill).toHaveBeenCalledWith(
+      desk,
+      { patientId: 'patient-1', appointmentId: 'appt-1', feeName: 'Consultation: Dr Meera Iyer', feeMinor: 80000 },
+      expect.anything(),
+    );
+  });
+
+  it('refuses a booking without a patient or fee, and a cancelled one', async () => {
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment({ patientId: null }) as never);
+    await expect(appointmentsService.collectFee(desk, 'appt-1')).rejects.toMatchObject({ code: 'PATIENT_FIRST' });
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment({ status: 'CANCELLED' }) as never);
+    await expect(appointmentsService.collectFee(desk, 'appt-1')).rejects.toMatchObject({ code: 'INVALID_STATUS_CHANGE' });
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment() as never);
+    vi.mocked(staffService.consultationFee).mockResolvedValueOnce(null);
+    await expect(appointmentsService.collectFee(desk, 'appt-1')).rejects.toMatchObject({ code: 'NO_FEE_SET' });
+    expect(billingService.createAppointmentFeeBill).not.toHaveBeenCalled();
+  });
+});
+
 describe('the queue', () => {
+  it('undoes a check-in: back to booked, out of the line, audited', async () => {
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment({ status: 'CHECKED_IN' }) as never);
+    await appointmentsService.changeStatus(desk, 'appt-1', { status: 'BOOKED', reason: null, version: 2 });
+    expect(repo.update).toHaveBeenCalledWith('appt-1', expect.objectContaining({ status: 'BOOKED', checkedInAt: null, queueRank: null }), expect.anything(), 2);
+    expect(auditService.record).toHaveBeenCalled();
+  });
+
   it('only allows the next steps, each by the right person', () => {
     expect(Object.keys(TRANSITIONS.BOOKED)).toEqual(['CHECKED_IN', 'NO_SHOW', 'CANCELLED']);
     expect(TRANSITIONS.CHECKED_IN.IN_CONSULTATION).toBe('appointments.consult');
+    expect(TRANSITIONS.CHECKED_IN.BOOKED).toBe('appointments.book');
     expect(TRANSITIONS.COMPLETED).toEqual({});
   });
 

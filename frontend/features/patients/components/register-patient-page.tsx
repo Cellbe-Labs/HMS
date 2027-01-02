@@ -3,8 +3,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { Dialog } from "@/shared/components/dialog";
@@ -12,7 +12,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { ApiError } from "@/shared/lib/api-client";
 import { formatDay, formatPhone } from "@/shared/lib/format";
 import { applyApiErrors } from "@/shared/lib/forms";
-import { useRegisterPatient } from "../hooks/use-patients";
+import { usePatientSearch, useRegisterPatient } from "../hooks/use-patients";
 import { GENDER_LABELS } from "../labels";
 import { emptyPatientDetails, formToPatientBody, patientDetailsSchema, type PatientDetailsForm, type PatientDetailsValues } from "../schemas/patient-schemas";
 import type { DuplicateCandidate } from "../types";
@@ -39,6 +39,31 @@ const API_FIELD_MAP: Record<string, keyof PatientDetailsForm> = {
 // The rest of the API's fields have the same names as the form's.
 const FORM_FIELDS = Object.keys(emptyPatientDetails);
 
+// Warns as soon as a full 10-digit mobile number is typed and a patient already has it.
+// Shows only their name and MRN, with a link to the record.
+export function PhoneDuplicateNotice({ phone }: { phone: string }) {
+  const digits = phone.replace(/\D/g, "").slice(-10);
+  const valid = digits.length === 10;
+  const [typed, setTyped] = useState("");
+  useEffect(() => {
+    if (!valid) return;
+    const t = setTimeout(() => setTyped(digits), 400);
+    return () => clearTimeout(t);
+  }, [digits, valid]);
+  const found = usePatientSearch({ page: 1, pageSize: 5, search: typed }, { enabled: valid && typed === digits });
+  if (!valid || typed !== digits) return null;
+  const match = found.data?.data.find((p) => p.phone.replace(/\D/g, "").slice(-10) === digits);
+  if (!match) return null;
+  return (
+    <Alert tone="warning" title="A patient with this number already exists">
+      <Link href={`/patients/${match.id}`} className="font-semibold underline">
+        {match.fullName}
+      </Link>{" "}
+      <span className="font-mono">{match.mrn}</span>. Open the record instead of registering again.
+    </Alert>
+  );
+}
+
 // `prefill` fills the name and phone (a phone booking being registered). `afterRegister` runs once the
 // patient is saved and returns where to go next (the caller decides what else happens).
 export function RegisterPatientPage({
@@ -62,6 +87,8 @@ export function RegisterPatientPage({
     setError,
     formState: { errors },
   } = useForm<PatientDetailsForm>({ resolver: zodResolver(patientDetailsSchema), defaultValues: prefill ? prefilled(prefill) : emptyPatientDetails });
+
+  const phone = useWatch({ control, name: "phone" }) ?? "";
 
   const send = (body: PatientDetailsValues, confirmNotDuplicate: boolean) => {
     setFormError(null);
@@ -120,6 +147,7 @@ export function RegisterPatientPage({
         </nav>
         <form onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-5">
           {formError && <Alert tone="critical" title="Not registered">{formError}</Alert>}
+          <PhoneDuplicateNotice phone={phone} />
           <PatientDetailsFields register={register} control={control} errors={errors} showPayment={false} />
           <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-4 py-3">
             <Button type="submit" disabled={registerPatient.isPending}>

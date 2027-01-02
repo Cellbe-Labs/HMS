@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Controller, useForm, type Control } from "react-hook-form";
@@ -79,6 +79,8 @@ function ReferralSourcePicker({ control }: { control: Control<LeadFormInput, unk
 export function NewLeadDialog({ onClose }: { onClose: () => void }) {
   const create = useCreateLead();
   const [formError, setFormError] = useState<string | null>(null);
+  // Name, phone and source are enough to log a call; the rest sits under "More details".
+  const [more, setMore] = useState(false);
   const {
     register,
     control,
@@ -138,6 +140,18 @@ export function NewLeadDialog({ onClose }: { onClose: () => void }) {
               ))}
             </Select>
           </Field>
+        </div>
+        <button
+          type="button"
+          className="inline-flex w-fit cursor-pointer items-center gap-1 text-label font-medium text-primary hover:underline"
+          aria-expanded={more}
+          onClick={() => setMore((v) => !v)}
+        >
+          {more ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />} More details
+        </button>
+        {more && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Interested in" htmlFor="lead-interest" hint="Service or treatment">
             <Input id="lead-interest" {...register("interest")} />
           </Field>
@@ -162,10 +176,12 @@ export function NewLeadDialog({ onClose }: { onClose: () => void }) {
           <Field label="Call back on" htmlFor="lead-follow" error={errors.nextFollowUpOn?.message}>
             <DatePicker id="lead-follow" className="font-mono" {...register("nextFollowUpOn")} />
           </Field>
-        </div>
-        <Field label="Note (optional)" htmlFor="lead-note">
-          <Textarea id="lead-note" rows={2} {...register("note")} />
-        </Field>
+            </div>
+          <Field label="Note (optional)" htmlFor="lead-note">
+            <Textarea id="lead-note" rows={2} {...register("note")} />
+          </Field>
+          </>
+        )}
       </form>
     </Dialog>
   );

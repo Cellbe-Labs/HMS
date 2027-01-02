@@ -26,6 +26,9 @@ export const appointmentsApi = {
     apiRequest<{ data: Appointment }>(`/appointments/${id}/queue-move`, { method: "POST", body, idempotencyKey }).then(unwrap),
   remind: (id: string, idempotencyKey?: string) =>
     apiRequest<{ data: Appointment }>(`/appointments/${id}/remind`, { method: "POST", idempotencyKey }).then(unwrap),
+  // The consultation bill at the quoted fee (a draft), made once per appointment.
+  collectFee: (id: string, idempotencyKey?: string) =>
+    apiRequest<{ data: { billId: string; feeMinor: number; created: boolean } }>(`/appointments/${id}/collect-fee`, { method: "POST", idempotencyKey }).then(unwrap),
   setVideoLink: (id: string, body: { videoLink: string | null; version: number }) =>
     apiRequest<{ data: Appointment }>(`/appointments/${id}/video-link`, { method: "PUT", body }).then(unwrap),
   callNext: (doctorId: string, idempotencyKey?: string) =>
