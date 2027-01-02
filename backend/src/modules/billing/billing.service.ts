@@ -188,6 +188,8 @@ function toPayment(p: PaymentRow, patients: Patients, names: Names) {
     bill: p.bill,
     receivedAt: p.receivedAt,
     receivedBy: who(p.createdBy, names),
+    // Filled in only on a single receipt (getPayment).
+    billDueAfterMinor: null as number | null,
   };
 }
 
@@ -348,12 +350,16 @@ export const billingService = {
 
   async billDetail(ctx: AuthedContext, bill: NonNullable<Awaited<ReturnType<typeof repo.findBill>>>, db: Db = prisma) {
     const payments = await repo.paymentsForBill(bill.id, db);
-    const [patients, names] = await Promise.all([
+    const [patients, names, patientBrief, depositHeldMinor] = await Promise.all([
       patientsService.briefs(ctx, [bill.patientId]),
       usersService.names(ctx, [bill.createdBy, bill.finalisedBy, bill.cancelledBy, bill.discountApprovedBy, ...payments.map((p) => p.createdBy)]),
+      patientsService.brief(ctx, bill.patientId, db),
+      repo.depositBalance(ctx.user.branchId, bill.patientId, db),
     ]);
     return {
       ...toSummary(bill, patients),
+      patientDetails: { gender: patientBrief.gender ?? null, dateOfBirth: patientBrief.dateOfBirth ?? null, phone: patientBrief.phone ?? null, address: patientBrief.address ?? null },
+      depositHeldMinor,
       note: bill.note,
       discountReason: bill.discountReason,
       tariffOverrideReason: bill.tariffOverrideReason,
@@ -713,6 +719,17 @@ export const billingService = {
     if (!payment) throw notFound('Receipt');
     const [patients, names] = await Promise.all([patientsService.briefs(ctx, [payment.patientId]), usersService.names(ctx, [payment.createdBy])]);
     const result = toPayment(payment, patients, names);
+    if (payment.billId) {
+      // What the bill still owed once this receipt was in (later receipts do not count).
+      const bill = await repo.findBill(ctx.user.branchId, payment.billId);
+      if (bill) {
+        const siblings = await repo.paymentsForBill(bill.id);
+        const paid = siblings
+          .filter((p) => p.receivedAt <= payment.receivedAt)
+          .reduce((sum, p) => (p.kind === 'PAYMENT' ? sum + p.amountMinor : p.kind === 'REFUND' ? sum - p.amountMinor : sum), 0);
+        result.billDueAfterMinor = bill.totalMinor - bill.creditedMinor - paid;
+      }
+    }
     await auditService.record(ctx, {
       action: 'read',
       entity: 'payment',

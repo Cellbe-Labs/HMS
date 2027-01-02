@@ -64,6 +64,19 @@ describe("BillPrintPage", () => {
     expect(within(summary).getByText("Payable by patient").closest("tr")).toHaveTextContent("₹210.00");
   });
 
+  it("prints the interim bill with deposit held, balance after deposit, patient details and a printed-on date", async () => {
+    vi.spyOn(billingApi, "getBill").mockResolvedValue({ ...ipdLines(), status: "DRAFT", billNumber: null, depositHeldMinor: 10000 });
+    renderWithApp(<BillPrintPage billId="bill-1" />, { permissions: ["billing.read"] });
+    const summary = await screen.findByRole("table", { name: "Summary by head" });
+    expect(within(summary).getByText("Deposit held").closest("tr")).toHaveTextContent("₹100.00");
+    expect(within(summary).getByText("Balance after deposit").closest("tr")).toHaveTextContent("₹110.00");
+    expect(within(summary).queryByText("Deposit used")).not.toBeInTheDocument();
+    expect(screen.getByText("Printed on")).toBeInTheDocument();
+    expect(screen.getByText("12 Lake Road, Pune")).toBeInTheDocument();
+    expect(screen.getByText("98765 43210")).toBeInTheDocument();
+    expect(screen.getByText(/Female/)).toBeInTheDocument();
+  });
+
   it("prints the hospital header, the lines with taxable value and the GST summary split into CGST and SGST", async () => {
     vi.spyOn(billingApi, "getBill").mockResolvedValue(bill());
     const { container } = renderWithApp(<BillPrintPage billId="bill-1" />, { permissions: ["billing.read"] });
@@ -131,5 +144,12 @@ describe("ReceiptPrintPage", () => {
     expect(screen.getByLabelText("Amount")).toHaveTextContent("₹200.00");
     expect(screen.getByText("Rupees Two Hundred only")).toBeInTheDocument();
     expect(screen.getByText("UPI · UPI-778899")).toBeInTheDocument();
+  });
+
+  it("shows the balance still due after this payment", async () => {
+    vi.spyOn(billingApi, "getPayment").mockResolvedValue(payment({ billDueAfterMinor: 53600 }));
+    renderWithApp(<ReceiptPrintPage paymentId="pay-1" />, { permissions: ["billing.read"] });
+    expect(await screen.findByText("Balance due")).toBeInTheDocument();
+    expect(screen.getByText("₹536.00")).toBeInTheDocument();
   });
 });

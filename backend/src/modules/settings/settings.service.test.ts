@@ -150,6 +150,11 @@ describe('settingsService.nextId', () => {
 });
 
 describe('settingsService.createService', () => {
+  it('requires an HSN/SAC code on a taxable service', async () => {
+    vi.mocked(repo.findTax).mockResolvedValue({ id: 'tax-1', isActive: true, rateBasisPoints: 1800 } as never);
+    await expect(settingsService.createService(ctx, { code: 'ECG', name: 'ECG', category: 'PROCEDURE' as const, departmentId: null, priceMinor: 30000, taxId: 'tax-1', hsnSac: null })).rejects.toMatchObject({ code: 'HSN_REQUIRED' });
+  });
+
   const input = { code: 'ECG', name: 'ECG', category: 'PROCEDURE' as const, departmentId: null, priceMinor: 30000, taxId: 'tax-1', hsnSac: '999312' };
 
   it('rejects an inactive tax', async () => {
@@ -165,7 +170,7 @@ describe('settingsService.createService', () => {
   });
 
   it('saves the price in minor units, scoped to the branch', async () => {
-    vi.mocked(repo.findTax).mockResolvedValue({ id: 'tax-1', isActive: true } as never);
+    vi.mocked(repo.findTax).mockResolvedValue({ id: 'tax-1', isActive: true, rateBasisPoints: 1800 } as never);
     vi.mocked(repo.createService).mockImplementation(async (data) => ({ id: 'svc-1', ...data }) as never);
 
     await settingsService.createService(ctx, input);

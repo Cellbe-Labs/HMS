@@ -69,6 +69,7 @@ export function ReceiptPrintPage({ paymentId }: { paymentId: string }) {
           {p.bill && row("HSN/SAC", <BillHsnSac billId={p.bill.id} />, true)}
           {row("Mode", `${PAYMENT_MODE_LABELS[p.mode]}${p.reference ? ` · ${p.reference}` : ""}`)}
           {p.note && row("Note", p.note)}
+          {p.billDueAfterMinor != null && row("Balance due", formatMoney(p.billDueAfterMinor, session.currency), true)}
         </dl>
 
         <div className="flex items-baseline justify-between border-y-2 border-ink py-2">

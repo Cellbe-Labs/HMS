@@ -226,9 +226,14 @@ export interface Payment {
   bill: { id: string; billNumber: string | null } | null;
   receivedAt: string;
   receivedBy: Person | null;
+  // On one receipt only: what its bill still owed once this receipt was in.
+  billDueAfterMinor?: number | null;
 }
 
 export interface BillDetail extends BillSummary {
+  patientDetails: { gender: string | null; dateOfBirth: string | null; phone: string | null; address: string | null };
+  // Advance the patient holds now, not yet used on a bill.
+  depositHeldMinor: number;
   note: string | null;
   discountReason: string | null;
   tariffOverrideReason: string | null;
