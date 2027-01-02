@@ -8,7 +8,6 @@ import { Button } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Select, Textarea } from "@/shared/components/field";
-import { PageHeader } from "@/shared/components/page-header";
 import { StatusPill } from "@/shared/components/status-pill";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { useListState } from "@/shared/hooks/use-list-state";
@@ -24,13 +23,13 @@ function OutcomeDialog({ task, onClose }: { task: CrmTask; onClose: () => void }
   const [formError, setFormError] = useState<string | null>(null);
   const { register, handleSubmit, formState: { errors } } = useForm({ resolver: zodResolver(outcomeSchema), defaultValues: { outcome: "" } });
   const submit = handleSubmit(({ outcome }) =>
-    complete.mutate({ id: task.id, version: task.version, outcome }, { onSuccess: () => (toast("Follow-up done"), onClose()), onError: (e) => setFormError(e.message) }),
+    complete.mutate({ id: task.id, version: task.version, outcome }, { onSuccess: () => (toast("Call-back done"), onClose()), onError: (e) => setFormError(e.message) }),
   );
   return (
     <Dialog
       open
       onClose={onClose}
-      title={`Follow-up: ${task.lead.fullName}`}
+      title={`Call-back: ${task.lead.fullName}`}
       description={task.note ?? undefined}
       footer={
         <>
@@ -53,7 +52,8 @@ function OutcomeDialog({ task, onClose }: { task: CrmTask; onClose: () => void }
   );
 }
 
-export function TasksPage() {
+// The call-backs tab of the Enquiries page: calls due today, overdue and done.
+export function TasksPanel() {
   const canManageCrm = usePermission("crm.manage");
   const canLogEnquiries = usePermission("crm.enquiries.manage");
   const canManage = canManageCrm || canLogEnquiries;
@@ -87,16 +87,15 @@ export function TasksPage() {
 
   return (
     <>
-      <PageHeader title="Follow-ups" description="Calls due today and overdue. Record what happened after each call." />
       <DataTable
-        caption="Follow-ups"
+        caption="Call-backs"
         columns={columns}
         rows={tasks.data?.data}
         rowKey={(t) => t.id}
         loading={tasks.isPending}
         busy={tasks.isPlaceholderData}
         error={tasks.error?.message}
-        emptyMessage="Nothing due."
+        emptyMessage={list.filters.due === "DONE" ? "No call-back has been done yet." : "No call-backs due. Add a call-back from an enquiry when someone asks to be called again."}
         toolbar={
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Show" htmlFor="task-filter-due">

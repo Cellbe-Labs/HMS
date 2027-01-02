@@ -16,7 +16,7 @@ export { TariffsPage } from "./components/tariffs-page";
 export { TariffRatesPage, type RateService } from "./components/tariff-rates-page";
 export { CorporatesPage } from "./components/corporates-page";
 export type { Tariff, Corporate, CreditNote, ShiftCash } from "./types";
-export { useShiftCash } from "./hooks/use-billing";
+export { useShiftCash, useFeesPending } from "./hooks/use-billing";
 export { PAYMENT_MODE_LABELS } from "./types";
 export { PackagesPage } from "./components/packages-page";
 export { billSourceLabel } from "./types";

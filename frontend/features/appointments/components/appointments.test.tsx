@@ -58,6 +58,27 @@ describe("AppointmentsTable", () => {
     await vi.waitFor(() => expect(change).toHaveBeenCalledWith("appt-1", { status: "CHECKED_IN", reason: null, version: 1 }, expect.any(String)));
   });
 
+  it("hides reorder buttons for a lone waiting patient and offers undo and no-show", async () => {
+    const change = vi.spyOn(appointmentsApi, "changeStatus").mockResolvedValue(appointment({ status: "BOOKED" }));
+    render([appointment({ status: "CHECKED_IN", queueRank: 1, doctor: { id: "doc-1", name: "Dr Meera Iyer" } })], ["appointments.read", "appointments.book"]);
+    expect(screen.queryByRole("button", { name: "Move up one" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Move to front" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Move down one" })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Undo check-in" }));
+    await vi.waitFor(() => expect(change).toHaveBeenCalledWith("appt-1", { status: "BOOKED", reason: null, version: 1 }, expect.any(String)));
+  });
+
+  it("shows reorder buttons only where a move is possible", () => {
+    const d = { id: "doc-1", name: "Dr Meera Iyer" };
+    render(
+      [appointment({ status: "CHECKED_IN", queueRank: 1, doctor: d }), appointment({ id: "appt-2", status: "CHECKED_IN", queueRank: 2, tokenNumber: 2, doctor: d })],
+      ["appointments.read", "appointments.book"],
+    );
+    const first = within(screen.getAllByRole("row")[1]!);
+    expect(first.queryByRole("button", { name: "Move up one" })).not.toBeInTheDocument();
+    expect(first.getByRole("button", { name: "Move down one" })).toBeInTheDocument();
+  });
+
   it("lets the doctor call in the waiting patient and complete the visit", async () => {
     const change = vi.spyOn(appointmentsApi, "changeStatus").mockResolvedValue(appointment({ status: "IN_CONSULTATION" }));
     const { rerender } = render([appointment({ status: "CHECKED_IN" })], ["appointments.read", "appointments.consult"]);
@@ -78,6 +99,13 @@ describe("AppointmentsTable", () => {
   it("links a seen patient to billing for staff who can bill", () => {
     render([appointment({ status: "COMPLETED", patient: { id: "pat-1", mrn: "M1", fullName: "Asha" } })], ["appointments.read", "billing.bills.create"]);
     expect(screen.getByRole("link", { name: "Bill" })).toHaveAttribute("href", "/billing/new?patientId=pat-1");
+  });
+
+  it("makes the bill at the quoted fee from the queue row and opens it", async () => {
+    const collect = vi.spyOn(appointmentsApi, "collectFee").mockResolvedValue({ billId: "bill-5", feeMinor: 80000, created: true });
+    render([appointment({ status: "CHECKED_IN", patient: { id: "pat-1", mrn: "M1", fullName: "Asha" } })], ["appointments.read", "billing.bills.create"]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Collect fee" }));
+    await vi.waitFor(() => expect(collect).toHaveBeenCalledWith("appt-1", expect.any(String)));
   });
 
   it("cancels only with a reason", async () => {

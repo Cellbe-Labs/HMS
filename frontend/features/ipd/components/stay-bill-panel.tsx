@@ -34,7 +34,7 @@ export function StayBillTotals({ bill }: { bill: IpdRunningBillDetail }) {
   return (
     <dl className="grid gap-1 text-body">
       <div className="flex justify-between gap-4">
-        <dt className="text-ink-muted">{final ? 'Bill total' : 'Total so far'}</dt>
+        <dt className="text-ink-muted">{final ? 'Stay bill total' : 'Stay bill so far'}</dt>
         <dd className="font-mono">{money(bill.estimatedTotalMinor)}</dd>
       </div>
       <div className="flex justify-between gap-4">
@@ -51,6 +51,18 @@ export function StayBillTotals({ bill }: { bill: IpdRunningBillDetail }) {
         <dt className="text-ink-muted">Deposit still held</dt>
         <dd className="font-mono">{money(bill.depositBalanceMinor)}</dd>
       </div>
+      <div className="flex justify-between gap-4">
+        <dt className="text-ink-muted">Stay bill balance</dt>
+        <dd className="font-mono">{money(bill.stayBalanceDueMinor)}</dd>
+      </div>
+      {bill.otherUnpaidBills.length > 0 && (
+        <div className="flex justify-between gap-4">
+          <dt className="text-ink-muted">
+            Other unpaid bills ({bill.otherUnpaidBills.length}, listed below)
+          </dt>
+          <dd className="font-mono">{money(bill.otherUnpaidMinor)}</dd>
+        </div>
+      )}
       <div className="flex justify-between gap-4 border-t border-border pt-2 font-semibold">
         <dt>Balance due</dt>
         <dd className={`font-mono ${bill.balanceDueMinor > 0 ? 'text-critical' : ''}`}>{money(bill.balanceDueMinor)}</dd>
@@ -82,6 +94,37 @@ export function OtherUnpaidBills({ bill }: { bill: IpdRunningBillDetail }) {
               <span className="text-ink-muted">{billSourceLabel(b)}</span>
             </span>
             <span className="font-mono text-critical">{formatMoney(b.dueMinor, hospital.currency)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// Draft bills of the patient (walk-in consultation, lab ...) not finished yet. Discharge is refused
+// until each is finalised or cancelled; nothing is due on a draft, so they are outside the balance due.
+export function DraftBills({ bill }: { bill: IpdRunningBillDetail }) {
+  const { hospital } = useSessionInfo();
+  const canReadBilling = usePermission('billing.read');
+  if (bill.draftBills.length === 0) return null;
+  return (
+    <section aria-label="Draft bills" className="flex flex-col gap-2">
+      <h3 className="text-label font-semibold">Draft bills to finish</h3>
+      <p className="text-caption text-ink-muted">Finalise or cancel each one before discharge. They are not in the balance due until final.</p>
+      <ul className="grid gap-1 text-body">
+        {bill.draftBills.map((b) => (
+          <li key={b.id} className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {canReadBilling ? (
+                <Link href={`/billing/${b.id}`} className="font-medium text-primary underline">
+                  Draft bill
+                </Link>
+              ) : (
+                <span>Draft bill</span>
+              )}{' '}
+              <span className="text-ink-muted">{billSourceLabel(b)}</span>
+            </span>
+            <span className="font-mono">{formatMoney(b.totalMinor, hospital.currency)}</span>
           </li>
         ))}
       </ul>
@@ -209,6 +252,7 @@ export function StayBillPanel({ admissionId }: { admissionId: string }) {
       <div className="ml-auto flex w-full max-w-sm flex-col gap-3">
         <StayBillTotals bill={bill} />
         <OtherUnpaidBills bill={bill} />
+        <DraftBills bill={bill} />
         {showRecord && (
           <div className="flex flex-col gap-1">
             <Button variant="primary" onClick={record}>

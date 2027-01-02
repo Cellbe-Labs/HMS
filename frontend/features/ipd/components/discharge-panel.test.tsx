@@ -116,6 +116,38 @@ describe('DischargePanel', () => {
     expect(screen.getByRole('button', { name: 'Discharge patient' })).toBeDisabled();
   });
 
+  it('shows lines that add up to the balance due: stay bill balance plus each other unpaid bill', async () => {
+    setup(
+      stayBill({
+        stayBalanceDueMinor: 150000,
+        otherUnpaidBills: [{ id: 'bill-9', billNumber: 'BILL-9', source: 'OPD', note: 'Lab order LAB-1', dueMinor: 110000, createdAt: '2026-11-02T05:00:00Z' }],
+        otherUnpaidMinor: 110000,
+        balanceDueMinor: 260000,
+      }),
+    );
+    expect(await screen.findByText('Stay bill so far')).toBeInTheDocument();
+    expect(screen.getByText('Stay bill balance').nextSibling).toHaveTextContent('₹1,500.00');
+    expect(screen.getByText(/Other unpaid bills \(1, listed below\)/).nextSibling).toHaveTextContent('₹1,100.00');
+    expect(screen.getByText('Balance due').nextSibling).toHaveTextContent('₹2,600.00');
+  });
+
+  it('counts draft bills in the checklist, lists them with links and holds the button back', async () => {
+    setup(
+      stayBill({
+        draftBills: [{ id: 'draft-1', source: 'OPD', note: 'OPD appointment a1', totalMinor: 75000, createdAt: '2026-11-02T05:00:00Z' }],
+        draftBillsMinor: 75000,
+      }),
+      complete(),
+      [...clearer, 'billing.read'],
+    );
+    const list = await screen.findByRole('region', { name: 'Draft bills' });
+    expect(within(list).getByRole('link', { name: 'Draft bill' })).toHaveAttribute('href', '/billing/draft-1');
+    expect(within(list).getByText('₹750.00')).toBeInTheDocument();
+    expect(screen.getByText('1 open')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open draft/ })).toHaveAttribute('href', '/billing/draft-1');
+    expect(screen.getByRole('button', { name: 'Discharge patient' })).toBeDisabled();
+  });
+
   it('shows the other bill number without a link when the user cannot read billing', async () => {
     setup(
       stayBill({

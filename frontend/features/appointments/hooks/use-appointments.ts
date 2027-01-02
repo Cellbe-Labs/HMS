@@ -5,7 +5,7 @@ import { CACHE, POLL } from "@/shared/lib/query-policy";
 import { useIdempotencyKey } from "@/shared/hooks/use-idempotency-key";
 import { appointmentsApi } from "../api/appointments-api";
 import type { BookingBody } from "../schemas/appointment-schemas";
-import type { AppointmentsQuery, OpdSessionAction, StatusTarget } from "../types";
+import type { Appointment, AppointmentsQuery, OpdSessionAction, StatusTarget } from "../types";
 
 export const appointmentKeys = {
   all: ["appointments"] as const,
@@ -98,6 +98,14 @@ export function useSendReminder() {
   });
 }
 
+export function useCollectFee() {
+  const idem = useIdempotencyKey();
+  return useMutation({
+    mutationFn: (id: string) => appointmentsApi.collectFee(id, idem.keyFor({ id, collectFee: true })),
+    onSuccess: () => idem.reset(),
+  });
+}
+
 export function useSetVideoLink() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -159,8 +167,12 @@ export function useReschedule() {
   const idem = useIdempotencyKey();
   return useMutation({
     mutationFn: ({ id, ...body }: { id: string; date: string; time: string; doctorId?: string; version: number }) => appointmentsApi.reschedule(id, body, idem.keyFor({ id, ...body })),
-    onSuccess: () => {
+    onSuccess: (moved) => {
       idem.reset();
+      // Show the new time in every open list at once; the refetch below confirms it.
+      queryClient.setQueriesData<{ data?: Appointment[] }>({ queryKey: appointmentKeys.lists }, (old) =>
+        old?.data ? { ...old, data: old.data.map((a) => (a.id === moved.id ? moved : a)) } : old,
+      );
       invalidateAll(queryClient);
     },
   });

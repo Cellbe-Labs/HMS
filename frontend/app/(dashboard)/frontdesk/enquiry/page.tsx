@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { EnquiryPage } from "@/features/frontdesk";
 import { RequirePermission } from "@/shared/components/require-permission";
 
-export const metadata: Metadata = { title: "Enquiry desk" };
+export const metadata: Metadata = { title: "Information desk" };
 
 export default function Page() {
   return (

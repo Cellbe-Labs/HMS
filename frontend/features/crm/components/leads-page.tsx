@@ -1,17 +1,19 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Controller, useForm, type Control } from "react-hook-form";
 import { DepartmentPicker } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
-import { Button } from "@/shared/components/button";
+import { Button, buttonClass } from "@/shared/components/button";
 import { Combobox } from "@/shared/components/combobox";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Dialog } from "@/shared/components/dialog";
 import { Field, Input, Select, Textarea } from "@/shared/components/field";
 import { DatePicker } from "@/shared/components/date-picker";
+import { Tabs } from "@/shared/components/tabs";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
 import { StatusPill } from "@/shared/components/status-pill";
@@ -21,10 +23,11 @@ import { useListState } from "@/shared/hooks/use-list-state";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { formatDay, formatPhone } from "@/shared/lib/format";
 import { toast } from "@/shared/lib/toast";
-import { useCampaigns, useChangeLeadStatus, useCreateLead, useCreateTask, useLeads, useReferralSources } from "../hooks/use-crm";
+import { useCampaigns, useChangeLeadStatus, useCreateLead, useCreateTask, useLeads, useReferralSources, useTasks } from "../hooks/use-crm";
 import { leadSchema, leadToBody, lostSchema, taskSchema, type LeadFormInput, type LeadFormValues, type TaskFormInput, type TaskFormValues } from "../schemas/crm-schemas";
 import { LEAD_NEXT, LEAD_SOURCES, LEAD_STATUS_LABELS, LEAD_STATUS_TONES, LEAD_STATUSES, SOURCE_LABELS, type CrmLead, type LeadSource, type LeadStatus } from "../types";
 import { AssigneeSelect } from "./assignee-select";
+import { TasksPanel } from "./tasks-page";
 
 // Campaigns and referral sources can grow past one page, so they are searched on the server.
 function CampaignPicker({ control }: { control: Control<LeadFormInput, unknown, LeadFormValues> }) {
@@ -76,6 +79,8 @@ function ReferralSourcePicker({ control }: { control: Control<LeadFormInput, unk
 export function NewLeadDialog({ onClose }: { onClose: () => void }) {
   const create = useCreateLead();
   const [formError, setFormError] = useState<string | null>(null);
+  // Name, phone and source are enough to log a call; the rest sits under "More details".
+  const [more, setMore] = useState(false);
   const {
     register,
     control,
@@ -135,6 +140,18 @@ export function NewLeadDialog({ onClose }: { onClose: () => void }) {
               ))}
             </Select>
           </Field>
+        </div>
+        <button
+          type="button"
+          className="inline-flex w-fit cursor-pointer items-center gap-1 text-label font-medium text-primary hover:underline"
+          aria-expanded={more}
+          onClick={() => setMore((v) => !v)}
+        >
+          {more ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />} More details
+        </button>
+        {more && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Interested in" htmlFor="lead-interest" hint="Service or treatment">
             <Input id="lead-interest" {...register("interest")} />
           </Field>
@@ -156,13 +173,15 @@ export function NewLeadDialog({ onClose }: { onClose: () => void }) {
           <Field label="Owner" htmlFor="lead-owner">
             <AssigneeSelect id="lead-owner" emptyLabel="Me" {...register("ownerId")} />
           </Field>
-          <Field label="Follow up on" htmlFor="lead-follow" error={errors.nextFollowUpOn?.message}>
+          <Field label="Call back on" htmlFor="lead-follow" error={errors.nextFollowUpOn?.message}>
             <DatePicker id="lead-follow" className="font-mono" {...register("nextFollowUpOn")} />
           </Field>
-        </div>
-        <Field label="Note (optional)" htmlFor="lead-note">
-          <Textarea id="lead-note" rows={2} {...register("note")} />
-        </Field>
+            </div>
+          <Field label="Note (optional)" htmlFor="lead-note">
+            <Textarea id="lead-note" rows={2} {...register("note")} />
+          </Field>
+          </>
+        )}
       </form>
     </Dialog>
   );
@@ -209,20 +228,20 @@ export function AddFollowUpDialog({ lead, onClose }: { lead: CrmLead; onClose: (
   const [formError, setFormError] = useState<string | null>(null);
   const { register, handleSubmit, formState: { errors } } = useForm<TaskFormInput, unknown, TaskFormValues>({ resolver: zodResolver(taskSchema), defaultValues: { dueOn: "", note: "", ownerId: "" } });
   const submit = handleSubmit((v) =>
-    create.mutate({ leadId: lead.id, ...v }, { onSuccess: () => (toast("Follow-up added"), onClose()), onError: (e) => setFormError(e.message) }),
+    create.mutate({ leadId: lead.id, ...v }, { onSuccess: () => (toast("Call-back added"), onClose()), onError: (e) => setFormError(e.message) }),
   );
   return (
     <Dialog
       open
       onClose={onClose}
-      title={`Add follow-up: ${lead.fullName}`}
+      title={`Add call-back: ${lead.fullName}`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" form="task-form" disabled={create.isPending}>
-            Add follow-up
+            Add call-back
           </Button>
         </>
       }
@@ -245,15 +264,14 @@ export function AddFollowUpDialog({ lead, onClose }: { lead: CrmLead; onClose: (
 
 const NEXT_ACTION: Partial<Record<LeadStatus, string>> = { CONTACTED: "Mark contacted", APPOINTMENT_BOOKED: "Appointment booked", CONVERTED: "Mark converted" };
 
-export function LeadsPage() {
-  // The enquiry desk (front desk) logs and moves enquiries too.
+function AllEnquiries() {
+  // The front desk logs and moves enquiries too.
   const canManageCrm = usePermission("crm.manage");
   const canLogEnquiries = usePermission("crm.enquiries.manage");
   const canManage = canManageCrm || canLogEnquiries;
   const list = useListState({ filters: { status: "", source: "" } });
   const leads = useLeads({ ...list.query, status: (list.filters.status || undefined) as LeadStatus | undefined, source: (list.filters.source || undefined) as LeadSource | undefined });
   const change = useChangeLeadStatus();
-  const [creating, setCreating] = useState(false);
   const [losing, setLosing] = useState<CrmLead | null>(null);
   const [following, setFollowing] = useState<CrmLead | null>(null);
 
@@ -285,22 +303,11 @@ export function LeadsPage() {
       ),
     },
     { key: "owner", header: "Owner", cell: (l) => l.owner?.name ?? "Nobody" },
-    { key: "follow", header: "Follow up", sortKey: "nextFollowUpOn", cell: (l) => <span className="font-mono text-label">{formatDay(l.nextFollowUpOn)}</span> },
+    { key: "follow", header: "Call back", sortKey: "nextFollowUpOn", cell: (l) => <span className="font-mono text-label">{formatDay(l.nextFollowUpOn)}</span> },
   ];
 
   return (
     <>
-      <PageHeader
-        title="Enquiries"
-        description="Leads from calls, walk-ins, the website, camps and referrals, and where each one stands."
-        actions={
-          canManage && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus size={18} aria-hidden /> Log enquiry
-            </Button>
-          )
-        }
-      />
       <DataTable
         caption="Enquiries"
         columns={columns}
@@ -309,7 +316,7 @@ export function LeadsPage() {
         loading={leads.isPending}
         busy={leads.isPlaceholderData}
         error={leads.error?.message}
-        emptyMessage="No enquiry matches."
+        emptyMessage={list.debouncedSearch || list.filters.status || list.filters.source ? "No enquiry matches." : "No calls yet. Press Log enquiry when someone phones."}
         sort={list.sort}
         onSortChange={list.setSort}
         toolbar={
@@ -340,6 +347,11 @@ export function LeadsPage() {
         actions={(l) =>
           canManage && LEAD_NEXT[l.status].length > 0 ? (
             <span className="flex flex-wrap gap-2">
+              {!l.patientId && (
+                <Link href={`/patients/new?${new URLSearchParams({ name: l.fullName, phone: l.phone })}`} className={buttonClass("secondary", "sm")}>
+                  Register and book
+                </Link>
+              )}
               {LEAD_NEXT[l.status]
                 .filter((s): s is "CONTACTED" | "APPOINTMENT_BOOKED" | "CONVERTED" => s !== "LOST")
                 .slice(0, 1)
@@ -349,7 +361,7 @@ export function LeadsPage() {
                   </Button>
                 ))}
               <Button size="sm" variant="secondary" onClick={() => setFollowing(l)}>
-                Add follow-up
+                Add call-back
               </Button>
               <Button size="sm" variant="secondary" onClick={() => setLosing(l)}>
                 Mark lost
@@ -359,9 +371,45 @@ export function LeadsPage() {
         }
         pagination={leads.data && { ...leads.data.meta, onPageChange: list.setPage }}
       />
-      {creating && <NewLeadDialog onClose={() => setCreating(false)} />}
       {losing && <LostDialog lead={losing} onClose={() => setLosing(null)} />}
       {following && <AddFollowUpDialog lead={following} onClose={() => setFollowing(null)} />}
+    </>
+  );
+}
+
+type EnquiryTab = "all" | "due";
+
+// One Enquiries page: every enquiry, and the call-backs due today.
+export function LeadsPage({ initialTab = "all" }: { initialTab?: EnquiryTab }) {
+  const canManageCrm = usePermission("crm.manage");
+  const canLogEnquiries = usePermission("crm.enquiries.manage");
+  const canManage = canManageCrm || canLogEnquiries;
+  const [tab, setTab] = useState<EnquiryTab>(initialTab);
+  const [creating, setCreating] = useState(false);
+  const due = useTasks({ page: 1, pageSize: 1, due: "TODAY" }).data?.meta.total;
+  return (
+    <>
+      <PageHeader
+        title="Enquiries"
+        description="Calls, walk-ins, the website, camps and referrals, where each one stands, and the call-backs due."
+        actions={
+          canManage && (
+            <Button onClick={() => setCreating(true)}>
+              <Plus size={18} aria-hidden /> Log enquiry
+            </Button>
+          )
+        }
+      />
+      <Tabs
+        label="Enquiries"
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { key: "all", label: "All", content: <AllEnquiries /> },
+          { key: "due", label: due ? `Due today (${due})` : "Due today", content: <TasksPanel /> },
+        ]}
+      />
+      {creating && <NewLeadDialog onClose={() => setCreating(false)} />}
     </>
   );
 }

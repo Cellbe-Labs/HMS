@@ -2889,6 +2889,24 @@ paths:
                     properties:
                       data: { type: array, items: { $ref: '#/components/schemas/ServiceUsed' } }
 
+  /billing/fees-pending:
+    get:
+      tags: [ Billing ]
+      summary: Unpaid OPD bills made on one day
+      description: 'Permission: billing.read. A count and the total the patients still owe, for the front desk home. Final OPD bills only; the payer''s share is left out.'
+      parameters:
+        - { name: date, in: query, required: true, description: Day in the hospital's time zone, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/FeesPending' }
+
   /billing/collections:
     get:
       tags: [ Billing ]
@@ -3385,7 +3403,7 @@ paths:
       summary: Move an appointment along the queue
       description: |
         BOOKED -> CHECKED_IN (arrived), NO_SHOW (after its time), CANCELLED;
-        CHECKED_IN -> IN_CONSULTATION, CANCELLED; IN_CONSULTATION -> COMPLETED.
+        CHECKED_IN -> IN_CONSULTATION, BOOKED (undo check-in), CANCELLED; IN_CONSULTATION -> COMPLETED.
         Starting and completing a consultation need appointments.consult; the rest appointments.book.
         A cancel needs a reason. 422 INVALID_STATUS_CHANGE, TOO_EARLY_FOR_NO_SHOW (before the slot time plus OPD_NO_SHOW_GRACE_MINUTES and any announced delay), SESSION_ENDED (check-in after the doctor ended OPD).
       parameters:
@@ -3399,7 +3417,7 @@ paths:
                 - type: object
                   required: [ status ]
                   properties:
-                    status: { type: string, enum: [ CHECKED_IN, IN_CONSULTATION, COMPLETED, NO_SHOW, CANCELLED ] }
+                    status: { type: string, enum: [ BOOKED, CHECKED_IN, IN_CONSULTATION, COMPLETED, NO_SHOW, CANCELLED ] }
                     reason: { type: string, nullable: true, maxLength: 300 }
                 - $ref: '#/components/schemas/Versioned'
       responses:
@@ -3507,6 +3525,32 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/Appointment' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  /appointments/{id}/collect-fee:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      tags: [ Appointments ]
+      summary: Make the consultation bill of an appointment at the quoted fee
+      description: 'Permission: billing.bills.create. Makes one draft bill with the consultation line at the doctor''s fee for the visit type (the fee shown when booking), the price stored on the line now. Asked again, it returns the bill already made (created false); a cancelled bill is made afresh. Opening the visit''s bill after the visit skips the fee when this bill exists. 422 PATIENT_FIRST, DOCTOR_FIRST, INVALID_STATUS_CHANGE, NO_FEE_SET.'
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKey"
+      responses:
+        '200':
+          description: The bill
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [ billId, feeMinor, created ]
+                    properties:
+                      billId: { type: string, format: uuid }
+                      feeMinor: { type: integer }
+                      created: { type: boolean }
         '422': { $ref: '#/components/responses/Error' }
 
   /appointments/{id}/queue-move:
@@ -6637,7 +6681,7 @@ paths:
     post:
       tags: [ IPD ]
       summary: Discharge patient from hospital
-      description: 'Permission: ipd.discharge.clear. In one transaction on the admission version the user loaded: needs the signed summary, finalises the running bill with room charges if it is still a draft, uses the deposit, then clears the patient and releases the bed to cleaning. A balance still unpaid, on the stay bill or on any other final bill of the patient (walk-in lab or imaging), is refused (UNPAID_BALANCE, details.dueMinor is the total, details.otherBills lists the other bills) unless unpaidReason is given; the reason is kept and audited.'
+      description: 'Permission: ipd.discharge.clear. In one transaction on the admission version the user loaded: needs the signed summary, finalises the running bill with room charges if it is still a draft, uses the deposit, then clears the patient and releases the bed to cleaning. Any other draft bill of the patient is refused (DRAFT_BILLS_OPEN, details.draftBills). A balance still unpaid, on the stay bill or on any other final bill of the patient (walk-in lab or imaging), is refused (UNPAID_BALANCE, details.dueMinor is the total, details.otherBills lists the other bills) unless unpaidReason is given; the reason is kept and audited.'
       parameters:
         - $ref: '#/components/parameters/id'
       requestBody:
@@ -19359,6 +19403,13 @@ components:
         totalMinor: { type: integer }
         at: { type: string, format: date-time }
 
+    FeesPending:
+      type: object
+      required: [ date, count, dueMinor ]
+      properties:
+        date: { type: string, format: date }
+        count: { type: integer }
+        dueMinor: { type: integer }
     Collections:
       type: object
       properties:
@@ -21775,7 +21826,7 @@ components:
     IpdRunningBillDetail:
       type: object
       description: 'Before the bill is final: lines on the running bill, room charges counted up to now (one day per midnight in a bed, minimum one, tariff of that day), and the deposit that would be used. Once final: the bill as finalised and the deposit actually used.'
-      required: [ admissionId, patientId, admissionVersion, billStatus, items, itemsTotalMinor, roomCharges, roomChargesTotalMinor, estimatedTotalMinor, paidMinor, depositBalanceMinor, depositAppliedMinor, stayBalanceDueMinor, otherUnpaidBills, otherUnpaidMinor, balanceDueMinor, heads, payable ]
+      required: [ admissionId, patientId, admissionVersion, billStatus, items, itemsTotalMinor, roomCharges, roomChargesTotalMinor, estimatedTotalMinor, paidMinor, depositBalanceMinor, depositAppliedMinor, stayBalanceDueMinor, otherUnpaidBills, otherUnpaidMinor, balanceDueMinor, draftBills, draftBillsMinor, heads, payable ]
       properties:
         admissionId: { type: string, format: uuid }
         patientId: { type: string, format: uuid }
@@ -21834,6 +21885,19 @@ components:
               dueMinor: { type: integer }
               createdAt: { type: string, format: date-time }
         otherUnpaidMinor: { type: integer, description: 'Sum of otherUnpaidBills.' }
+        draftBills:
+          type: array
+          description: 'Draft bills of the patient (not the stay bill). Discharge is refused with DRAFT_BILLS_OPEN until each is finalised or cancelled. Not part of balanceDueMinor (nothing is due on a draft yet).'
+          items:
+            type: object
+            required: [ id, source, totalMinor, createdAt ]
+            properties:
+              id: { type: string, format: uuid }
+              source: { type: string, enum: [ MANUAL, OPD, IPD, PHARMACY ] }
+              note: { type: string, nullable: true }
+              totalMinor: { type: integer }
+              createdAt: { type: string, format: date-time }
+        draftBillsMinor: { type: integer, description: 'Sum of draftBills.' }
         balanceDueMinor: { type: integer, description: 'Stay balance plus other unpaid bills.' }
         heads: { type: array, description: 'The stay by bill head, room charges so far included (draft).', items: { $ref: '#/components/schemas/BillHeadTotal' } }
         payable: { $ref: '#/components/schemas/BillPayableSummary' }

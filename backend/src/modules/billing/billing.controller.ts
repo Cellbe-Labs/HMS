@@ -3,6 +3,7 @@ import { validate } from '../../common/validate.ts';
 import {
   cancelBillBody,
   collectionsQuery,
+  feesPendingQuery,
   createBillBody,
   createPaymentBody,
   finaliseBillBody,
@@ -59,6 +60,10 @@ export const billingController = {
 
   patientServices: validate({ params: patientParams, query: patientServicesQuery }, async (req, res) => {
     res.json(await billingService.patientServices(authed(req.ctx), req.valid.params.patientId, req.valid.query));
+  }),
+
+  feesPending: validate({ query: feesPendingQuery }, async (req, res) => {
+    res.json({ data: await billingService.feesPending(authed(req.ctx), req.valid.query.date) });
   }),
 
   collections: validate({ query: collectionsQuery }, async (req, res) => {

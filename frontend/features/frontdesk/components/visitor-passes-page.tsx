@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { LogIn, LogOut, Plus, Printer } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { PatientPicker, usePatient, type PickedPatient } from "@/features/patients";
@@ -22,7 +22,9 @@ import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useIssuePass, usePassAction, usePasses } from "../hooks/use-frontdesk";
 import { cancelPassSchema, passSchema, passToBody, type PassFormInput, type PassFormValues } from "../schemas/pass-schemas";
-import { MAX_ACTIVE_VISITORS, PASS_KIND_LABELS, PASS_KINDS, PASS_STATUS, PASS_STATUSES, type PassStatus, type VisitorPass } from "../types";
+import { MAX_ACTIVE_VISITORS, PASS_KIND_LABELS, PASS_KINDS, PASS_STATUS, PASS_STATUSES, passExpired, type PassStatus, type VisitorPass } from "../types";
+
+const noSubscribe = () => () => {};
 
 const DEFAULT_HOURS = { VISITOR: "4", ATTENDANT: "24" } as const;
 
@@ -189,11 +191,12 @@ const FILTERS: { value: PassStatus | "ACTIVE" | ""; label: string }[] = [
 ];
 
 // Visitor and attendant passes: issue one at the counter, check it at the ward door (in and out).
-// `patientId` comes from the enquiry desk's "Issue visitor pass" (?patient=).
+// `patientId` comes from the information desk's "Issue visitor pass" (?patient=).
 export function VisitorPassesPage({ patientId }: { patientId?: string }) {
   const fromDesk = usePatient(patientId ?? "");
   const patient: PickedPatient | null = fromDesk.data ? { id: fromDesk.data.id, mrn: fromDesk.data.mrn, fullName: fromDesk.data.fullName } : null;
   const { hospital } = useSessionInfo();
+  const now = useSyncExternalStore(noSubscribe, () => Math.floor(Date.now() / 60_000) * 60_000, () => 0);
   const list = useListState({ filters: { status: "ACTIVE" as string } });
   const passes = usePasses({ ...list.query, status: (list.filters.status || undefined) as PassStatus | "ACTIVE" | undefined });
   const act = usePassAction();
@@ -243,7 +246,12 @@ export function VisitorPassesPage({ patientId }: { patientId?: string }) {
     {
       key: "valid",
       header: "Valid until",
-      cell: (p) => <span className="font-mono text-label whitespace-nowrap">{formatDateTime(p.validUntil, hospital.timezone)}</span>,
+      cell: (p) => (
+        <span className="flex flex-col items-start gap-0.5">
+          <span className="font-mono text-label whitespace-nowrap">{formatDateTime(p.validUntil, hospital.timezone)}</span>
+          {now > 0 && passExpired(p, now) && <StatusPill tone="warning">Expired</StatusPill>}
+        </span>
+      ),
     },
     {
       key: "status",
@@ -306,7 +314,7 @@ export function VisitorPassesPage({ patientId }: { patientId?: string }) {
                 <LogOut size={16} aria-hidden /> Check out
               </Button>
             )}
-            {(p.status === "ISSUED" || p.status === "CHECKED_IN") && (
+            {(p.status === "ISSUED" || p.status === "CHECKED_IN") && !(now > 0 && passExpired(p, now)) && (
               <>
                 <Link href={`/frontdesk/visitors/${p.id}/print`} className={buttonClass("ghost", "sm")}>
                   Print

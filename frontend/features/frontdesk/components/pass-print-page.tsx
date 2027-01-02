@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useHospital } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { PrintLayout } from "@/shared/components/print-layout";
@@ -9,7 +10,7 @@ import { ApiError } from "@/shared/lib/api-client";
 import { formatDateTime } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { usePass, usePatientLocation } from "../hooks/use-frontdesk";
-import { PASS_KIND_LABELS, PASS_STATUS } from "../types";
+import { PASS_KIND_LABELS, passExpired, PASS_STATUS } from "../types";
 
 // A pass the visitor carries: their name large enough for the guard to read at arm's length,
 // where they may go, until when, and a QR of the pass number for the ward door.
@@ -17,6 +18,7 @@ import { PASS_KIND_LABELS, PASS_STATUS } from "../types";
 export function PassPrintPage({ passId }: { passId: string }) {
   const { hospital: session } = useSessionInfo();
   const hospital = useHospital();
+  const [now] = useState(() => Date.now());
   const pass = usePass(passId);
   const location = usePatientLocation(pass.data?.patient.id ?? "");
 
@@ -39,13 +41,14 @@ export function PassPrintPage({ passId }: { passId: string }) {
 
   const p = pass.data;
   const admission = location.data?.admission;
-  const live = p.status === "ISSUED" || p.status === "CHECKED_IN";
+  const expired = passExpired(p, now);
+  const live = (p.status === "ISSUED" || p.status === "CHECKED_IN") && !expired;
 
   return (
     <PrintLayout hospital={hospital.data} title={`${PASS_KIND_LABELS[p.kind]} pass`} backHref="/frontdesk/visitors" backLabel="Back to passes">
       {!live && (
         <div className="print:hidden">
-          <Alert tone="warning" title={`This pass is ${PASS_STATUS[p.status].label.toLowerCase()}`}>
+          <Alert tone="warning" title={`This pass is ${expired ? "expired" : PASS_STATUS[p.status].label.toLowerCase()}`}>
             It no longer lets the visitor in. Issue a new pass if they need one.
           </Alert>
         </div>

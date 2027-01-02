@@ -46,7 +46,6 @@ import {
   ShieldPlus,
   FileCheck2,
   PhoneCall,
-  ListTodo,
   Megaphone,
   MessageSquareWarning,
   Handshake,
@@ -126,9 +125,8 @@ export const NAVIGATION: NavGroup[] = [
     label: "Front desk",
     items: [
       { href: "/frontdesk", label: "Desk home", icon: Home, description: "Today's counts and the jobs reception does most", permission: "appointments.read" },
-      { href: "/frontdesk/enquiry", label: "Enquiry desk", icon: ConciergeBell, description: "Free beds, doctors on duty and where an admitted patient is", permission: "frontdesk.enquiry.read" },
-      { href: "/crm", label: "Caller enquiries", icon: PhoneCall, description: "Log walk-in and phone enquiries and see where each one stands", permission: "crm.enquiries.manage" },
-      { href: "/crm/tasks", label: "Call-backs", icon: ListTodo, description: "Call-backs due today and overdue", permission: "crm.enquiries.manage" },
+      { href: "/frontdesk/enquiry", label: "Information desk", icon: ConciergeBell, description: "Free beds, doctors on duty and where an admitted patient is", permission: "frontdesk.enquiry.read" },
+      { href: "/crm", label: "Enquiries", icon: PhoneCall, description: "Log walk-in and phone enquiries, and the call-backs due", permission: "crm.enquiries.manage" },
       { href: "/frontdesk/visitors", label: "Visitor passes", icon: BadgeCheck, description: "Passes for visitors and attendants of admitted patients", permission: "frontdesk.visitors.manage" },
       { href: "/frontdesk/directory", label: "Directory", icon: Building2, description: "Where each department is, its OPD timings and desk phone", permission: "frontdesk.enquiry.read" },
       { href: "/frontdesk/shift-cash", label: "Shift cash", icon: Wallet, description: "End-of-shift handover: what you collected, to count against the cash drawer", permission: "billing.payments.record" },
@@ -279,7 +277,6 @@ export const NAVIGATION: NavGroup[] = [
     label: "Patient relations",
     items: [
       { href: "/crm", label: "Enquiries", icon: PhoneCall, description: "Leads from calls, walk-ins, camps and referrals, and where each one stands", permission: "crm.read" },
-      { href: "/crm/tasks", label: "Follow-ups", icon: ListTodo, description: "Calls due today and overdue, by owner", permission: "crm.read" },
       { href: "/crm/campaigns", label: "Campaigns", icon: Megaphone, description: "Camps and campaigns, and messages to their leads", permission: "crm.read" },
       { href: "/crm/complaints", label: "Complaints", icon: MessageSquareWarning, description: "Complaints desk and patient feedback", permission: "crm.read" },
       { href: "/crm/referrals", label: "Referral sources", icon: Handshake, description: "Referring doctors and agents, with referrals per month", permission: "crm.read" },
@@ -334,7 +331,7 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: "Hospital setup",
     items: [
-      { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address, phone and registration details" },
+      { href: "/settings/hospital", label: "Hospital profile", icon: Building2, description: "Name, address, phone and registration details", permission: "settings.hospital.update" },
       { href: "/settings/departments", label: "Departments", icon: Layers, description: "Clinical and support departments", permission: "settings.masters.manage" },
       { href: "/settings/services", label: "Services", icon: ReceiptText, description: "What the hospital charges for, and how much", permission: "billing.read" },
       { href: "/settings/taxes", label: "Taxes", icon: Percent, description: "GST and other rates on bills", permission: "settings.masters.manage" },

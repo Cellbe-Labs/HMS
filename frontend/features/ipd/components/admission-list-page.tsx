@@ -25,6 +25,7 @@ export function AdmissionListPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 25;
   const canAdmit = usePermission('ipd.admit');
+  const canIssuePass = usePermission('frontdesk.visitors.manage');
 
   // A doctor starts on their own patients; "All patients" is their choice.
   const mine = useMyStaffProfile();
@@ -93,9 +94,16 @@ export function AdmissionListPage() {
       header: '',
       className: 'text-right',
       cell: (r: IpdAdmissionSummary) => (
-        <Link href={`/ipd/${r.id}`} className={buttonClass('ghost', 'sm')}>
-          Open
-        </Link>
+        <span className="flex flex-wrap justify-end gap-1">
+          {canIssuePass && r.status === 'ADMITTED' && (
+            <Link href={`/frontdesk/visitors?patient=${r.patientId}`} className={buttonClass('ghost', 'sm')}>
+              Issue pass
+            </Link>
+          )}
+          <Link href={`/ipd/${r.id}`} className={buttonClass('ghost', 'sm')}>
+            Open
+          </Link>
+        </span>
       ),
     },
   ];

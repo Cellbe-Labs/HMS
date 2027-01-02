@@ -31,10 +31,12 @@ vi.mock('../billing/index.ts', () => ({
     createSaleBill: vi.fn(async () => 'bill-1'),
     billNumber: vi.fn(async () => 'BILL-0001'),
     changeRunningBill: vi.fn(async () => true),
+    isRunningBill: vi.fn(async () => false),
   },
 }));
 vi.mock('../ipd/index.ts', () => ({
   ipdService: {
+    runningBillFor: vi.fn(async () => null),
     admissionBrief: vi.fn(async () => ({ id: 'adm-1', admissionNumber: 'IPD-1', patientId: 'patient-1', billId: 'run-bill-1', status: 'ADMITTED', wardName: 'Ward A', bedCode: 'A-01' })),
   },
 }));
@@ -388,6 +390,28 @@ describe('pharmacyService', () => {
       expect(vi.mocked(repo.createSale).mock.calls[0]![0]).toMatchObject({ subtotalMinor: 10000, taxMinor: 500, totalMinor: 10500 });
       expect(billingService.createSaleBill).toHaveBeenCalled();
       expect(repo.createMovement).toHaveBeenCalledWith(expect.objectContaining({ type: 'DISPENSE', quantity: -5, balanceAfter: 45, referenceId: vi.mocked(repo.createSale).mock.calls[0]![0].id }), expect.anything());
+    });
+
+    it('puts a dispense to an admitted patient on the running stay bill, with no separate bill', async () => {
+      const { ipdService } = await import('../ipd/index.ts');
+      vi.mocked(ipdService.runningBillFor).mockResolvedValueOnce({ admissionId: 'adm-1', admissionNumber: 'IPD-1', billId: 'run-bill-1' });
+      await pharmacyService.dispense(pharmacist, dispenseBody([line]));
+      expect(billingService.createSaleBill).not.toHaveBeenCalled();
+      expect(billingService.changeRunningBill).toHaveBeenCalledWith(
+        pharmacist,
+        'run-bill-1',
+        expect.objectContaining({ add: [expect.objectContaining({ code: 'MED-1', quantity: 5, unitPriceMinor: 2000 })] }),
+        expect.anything(),
+      );
+      expect(vi.mocked(repo.createSale).mock.calls[0]![0]).toMatchObject({ billId: 'run-bill-1' });
+    });
+
+    it('bills the sale on its own when the stay bill is already final', async () => {
+      const { ipdService } = await import('../ipd/index.ts');
+      vi.mocked(ipdService.runningBillFor).mockResolvedValueOnce({ admissionId: 'adm-1', admissionNumber: 'IPD-1', billId: 'run-bill-1' });
+      vi.mocked(billingService.changeRunningBill).mockResolvedValueOnce(false);
+      await pharmacyService.dispense(pharmacist, dispenseBody([line]));
+      expect(billingService.createSaleBill).toHaveBeenCalledTimes(1);
     });
 
     it('can dispense part of a prescription', async () => {
@@ -750,6 +774,14 @@ describe('pharmacyService', () => {
       await pharmacyService.createReturn(pharmacist, body(3));
       expect(vi.mocked(repo.createReturn).mock.calls[0]![1][0]).toMatchObject({ quantity: 3, refundMinor: 6300 });
       expect(repo.changeStock).toHaveBeenCalledWith('med-1', 'batch-1', 3, expect.anything());
+    });
+
+    it('takes the return off the stay bill when the sale was put on it', async () => {
+      vi.mocked(billingService.isRunningBill).mockResolvedValueOnce(true);
+      vi.mocked(repo.findSaleById).mockResolvedValue({ ...sale, billId: 'run-bill-1' } as never);
+      const result = await pharmacyService.createReturn(pharmacist, body(3));
+      expect(billingService.changeRunningBill).toHaveBeenCalledWith(pharmacist, 'run-bill-1', expect.objectContaining({ credit: [{ code: 'PCM', unitPriceMinor: 2000, quantity: 3 }] }), expect.anything());
+      expect(result.refundTo).toBe('RUNNING_BILL');
     });
 
     it('refuses a return against a cancelled sale, whose stock is already back', async () => {

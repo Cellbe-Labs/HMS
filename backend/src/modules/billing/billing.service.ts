@@ -203,6 +203,8 @@ async function hospitalDayRange(ctx: AuthedContext, from?: string, to?: string):
   return { start: from ? dayRangeIn(timezone, from).start : undefined, end: to ? dayRangeIn(timezone, to).end : undefined };
 }
 
+const appointmentFeeNote = (appointmentId: string) => `OPD appointment ${appointmentId}`;
+
 async function draftFromServices(
   ctx: AuthedContext,
   input: { patientId: string; note: string; fee: { name: string; priceMinor: number } | null; serviceIds: string[]; source: 'OPD' | 'IPD' },
@@ -403,6 +405,22 @@ export const billingService = {
   // For OPD (and lab walk-ins), inside its transaction: a draft with the doctor's fee and the tests ordered.
   async createVisitBill(ctx: AuthedContext, input: { patientId: string; note: string; fee: { name: string; priceMinor: number } | null; serviceIds: string[] }, tx: Db) {
     return draftFromServices(ctx, { ...input, source: 'OPD' }, tx);
+  },
+
+  // For Appointments: the consultation bill of one appointment at the fee that was quoted, as a draft
+  // the desk finalises and takes payment on. Made once: asked again, it returns the bill already made
+  // (a cancelled one is made afresh). The price is stored on the bill line as of now.
+  async createAppointmentFeeBill(ctx: AuthedContext, input: { patientId: string; appointmentId: string; feeName: string; feeMinor: number }, tx: Db) {
+    const note = appointmentFeeNote(input.appointmentId);
+    const existing = await repo.findLiveBillByNote(ctx.user.branchId, input.patientId, note, tx);
+    if (existing) return { billId: existing.id, created: false };
+    const billId = await draftFromServices(ctx, { patientId: input.patientId, note, fee: { name: input.feeName, priceMinor: input.feeMinor }, serviceIds: [], source: 'OPD' }, tx);
+    return { billId, created: true };
+  },
+
+  // For OPD: has the appointment's consultation fee already been billed (a bill not cancelled)?
+  async appointmentFeeBilled(ctx: AuthedContext, patientId: string, appointmentId: string, db: Db = prisma) {
+    return Boolean(await repo.findLiveBillByNote(ctx.user.branchId, patientId, appointmentFeeNote(appointmentId), db));
   },
 
   // For IPD, inside the admission's transaction: the empty running bill of a stay.
@@ -779,6 +797,19 @@ export const billingService = {
     }));
   },
 
+  // Draft (not yet final) bills of the patient besides the stay's running bill. A draft has no bill
+  // number yet and no payment, so it is named by its note. Lean rows for the discharge screen and check.
+  async draftBillsForPatient(ctx: AuthedContext, patientId: string, excludeBillId: string | null, db: Db = prisma) {
+    const rows = await repo.draftBills(ctx.user.branchId, patientId, excludeBillId, db);
+    return rows.map((b) => ({ id: b.id, source: b.source, note: b.note, totalMinor: b.totalMinor, createdAt: b.createdAt }));
+  },
+
+  // True when the bill is the running bill of an inpatient stay (a sale to an admitted patient is
+  // added to it, and returns come off it).
+  async isRunningBill(ctx: AuthedContext, billId: string, db: Db = prisma) {
+    return (await repo.findBill(ctx.user.branchId, billId, db))?.source === 'IPD';
+  },
+
   // The bill with its live lines, what was paid and how much of that came from the deposit.
   // The caller audits the read of the patient record.
   async runningBill(ctx: AuthedContext, billId: string, db: Db = prisma) {
@@ -821,7 +852,7 @@ export const billingService = {
     billId: string,
     change: {
       summary: string;
-      add?: { code: string; name: string; quantity: number; unitPriceMinor: number; tax: { name: string; rateBasisPoints: number } | null; hsnSac?: string | null; category?: string }[];
+      add?: { code: string; name: string; quantity: number; unitPriceMinor: number; discountMinor?: number; tax: { name: string; rateBasisPoints: number } | null; hsnSac?: string | null; category?: string }[];
       credit?: { code: string; unitPriceMinor: number; quantity: number }[];
     },
     tx: Db,
@@ -859,7 +890,7 @@ export const billingService = {
       if (left > 0) throw businessRule('CREDIT_OVER_BILL', 'The running bill has fewer of these medicines than are being returned.');
     }
     lines = lines.filter((l) => l.quantity > 0);
-    for (const a of change.add ?? []) lines.push(priceLine({ id: null, code: a.code, name: a.name, category: a.category ?? 'PHARMACY', hsnSac: a.hsnSac ?? null, priceMinor: a.unitPriceMinor, tax: a.tax }, a.quantity, 0));
+    for (const a of change.add ?? []) lines.push(priceLine({ id: null, code: a.code, name: a.name, category: a.category ?? 'PHARMACY', hsnSac: a.hsnSac ?? null, priceMinor: a.unitPriceMinor, tax: a.tax }, a.quantity, a.discountMinor ?? 0));
     const totals = billTotals(lines);
     await repo.replaceItems(billId, lines.map((l, position) => ({ ...scope(ctx), ...stamp(ctx), ...l, billId, position })), tx);
     const after = await repo.updateBill(billId, { ...totals, payerShareMinor: await payerShareFor(ctx, before, totals.totalMinor, tx), updatedBy: ctx.user.id }, tx);
@@ -992,6 +1023,13 @@ export const billingService = {
   },
 
   // ---- Daily collection ----
+
+  // The day's unpaid OPD bills: a count and the amount, for the front desk home.
+  async feesPending(ctx: AuthedContext, date: string) {
+    const { timezone } = await settingsService.getHospitalSummary(ctx.user.hospitalId);
+    const [row] = await repo.feesPending(ctx.user.branchId, dayRangeIn(timezone, date));
+    return { date, count: Number(row?.count ?? 0), dueMinor: Number(row?.due ?? 0) };
+  },
 
   // What each payment mode took in and paid out on a day, for closing the cash drawer.
   async collections(ctx: AuthedContext, date: string) {

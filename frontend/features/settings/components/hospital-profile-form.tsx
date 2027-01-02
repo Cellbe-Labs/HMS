@@ -9,6 +9,7 @@ import { Button } from "@/shared/components/button";
 import { Field, Input, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { usePermission } from "@/shared/hooks/use-permission";
+import { ApiError } from "@/shared/lib/api-client";
 import { applyApiErrors } from "@/shared/lib/forms";
 import { ContentSkeleton } from "@/shared/components/skeleton";
 import { useMinimumLoading } from "@/shared/hooks/use-minimum-loading";
@@ -284,7 +285,11 @@ export function HospitalProfilePage() {
         title={canEdit ? "Hospital profile" : "Hospital details"}
         description={hospital.data ? `Last updated ${formatDateTime(hospital.data.updatedAt, hospital.data.timezone)}` : undefined}
       />
-      {hospital.isError && <Alert tone="critical" title="Hospital profile could not load">{hospital.error.message}</Alert>}
+      {hospital.isError && (hospital.error instanceof ApiError && hospital.error.status === 403 ? (
+        <Alert tone="info" title="Only an admin can open this page">If you need it, ask an admin.</Alert>
+      ) : (
+        <Alert tone="critical" title="Hospital profile could not load">{hospital.error.message}</Alert>
+      ))}
       {showLoading && <ContentSkeleton />}
       {hospital.data && !showLoading && (
         <>
