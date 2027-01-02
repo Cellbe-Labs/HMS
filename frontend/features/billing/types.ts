@@ -191,6 +191,9 @@ export interface BillItem {
   includedInPackage?: boolean;
 }
 
+// The fee bill of a visit is found by its note, which holds an internal id; say what it is instead.
+export const billNoteText = (note: string) => note.replace(/^OPD appointment [0-9a-f-]{36}$/i, "OPD consultation");
+
 export interface BillSummary {
   id: string;
   billNumber: string | null;

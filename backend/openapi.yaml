@@ -20011,6 +20011,14 @@ components:
         isGuest: { type: boolean, description: 'A phone booking whose patient is not registered yet' }
         guestPhone: { type: string, nullable: true, description: 'The caller''s number, while isGuest' }
         queueRank: { type: integer, nullable: true, description: 'Place in the doctor''s waiting line (1 is next); only while waiting' }
+        feeBill:
+          type: object
+          nullable: true
+          description: 'On lists, for staff who make bills: the consultation bill of this visit, if one was made'
+          required: [ billId, paid ]
+          properties:
+            billId: { type: string, format: uuid }
+            paid: { type: boolean }
         doctor: { type: object, properties: { id: { type: string, format: uuid, nullable: true, description: 'Null on a phone booking until the desk chooses a doctor' }, name: { type: string, nullable: true } } }
         date: { type: string, format: date }
         time: { type: string, nullable: true, description: 'HH:MM for scheduled visits' }

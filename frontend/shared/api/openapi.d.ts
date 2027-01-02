@@ -37456,6 +37456,12 @@ export interface components {
             guestPhone?: string | null;
             /** @description Place in the doctor's waiting line (1 is next); only while waiting */
             queueRank?: number | null;
+            /** @description On lists, for staff who make bills: the consultation bill of this visit, if one was made */
+            feeBill?: {
+                /** Format: uuid */
+                billId: string;
+                paid: boolean;
+            } | null;
             doctor?: {
                 /**
                  * Format: uuid

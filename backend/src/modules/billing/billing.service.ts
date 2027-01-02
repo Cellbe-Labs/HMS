@@ -454,6 +454,13 @@ export const billingService = {
     return Boolean(await repo.findLiveBillByNote(ctx.user.branchId, patientId, appointmentFeeNote(appointmentId), db));
   },
 
+  // For Appointments' lists: the consultation bill of each appointment, and whether it is paid.
+  async appointmentFeeBills(ctx: AuthedContext, appointmentIds: string[]) {
+    const rows = appointmentIds.length ? await repo.liveBillsByNotes(ctx.user.branchId, appointmentIds.map(appointmentFeeNote)) : [];
+    const prefix = appointmentFeeNote('');
+    return new Map(rows.map((r) => [r.note!.slice(prefix.length), { billId: r.id, paid: r.status === 'FINAL' && r.totalMinor - r.creditedMinor - r.paidMinor <= 0 }]));
+  },
+
   // For IPD, inside the admission's transaction: the empty running bill of a stay.
   async createRunningBill(ctx: AuthedContext, input: { patientId: string; note: string }, tx: Db) {
     return draftFromServices(ctx, { ...input, fee: null, serviceIds: [], source: 'IPD' }, tx);

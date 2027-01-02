@@ -1,5 +1,7 @@
 "use client";
 
+import { StatusPill } from "@/shared/components/status-pill";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowDown,
@@ -475,7 +477,7 @@ export function AppointmentActions({
           </Button>
         ) : null)}
 
-      {(a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION" || a.status === "COMPLETED") && canBill && a.patient.id && a.doctor.id && (
+      {(a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION" || a.status === "COMPLETED") && canBill && a.patient.id && a.doctor.id && !a.feeBill?.paid && (
         <Button
           size="sm"
           variant="secondary"
@@ -491,6 +493,7 @@ export function AppointmentActions({
         </Button>
       )}
 
+      {a.feeBill?.paid && <StatusPill tone="success">Fee paid</StatusPill>}
       {a.status === "COMPLETED" && canBill && a.patient.id && (
         <Link href={`/billing/new?patientId=${a.patient.id}`} className={buttonClass("primary", "sm")}>
           Bill

@@ -15,6 +15,7 @@ describe("PatientPicker", () => {
     const search = vi.spyOn(patientsApi, "search").mockResolvedValue(page(patient("1", "Asha Rao")));
     const onPick = vi.fn();
     renderWithApp(<PatientPicker title="Whose record?" onPick={onPick} />, { permissions: ["patients.read"] });
+    await userEvent.setup().click(screen.getByRole("searchbox"));
     expect(await screen.findByRole("list", { name: "Recently added patients" })).toBeInTheDocument();
     expect(search).toHaveBeenCalledWith(expect.objectContaining({ sort: "-createdAt", search: undefined }));
     await userEvent.setup().click(screen.getByRole("button", { name: /Asha Rao/ }));
@@ -24,6 +25,7 @@ describe("PatientPicker", () => {
   it("does not offer the recent patients as answers to a search still running", async () => {
     vi.spyOn(patientsApi, "search").mockImplementation((q) => (q.search ? new Promise(() => {}) : Promise.resolve(page(patient("1", "Asha Rao")))));
     renderWithApp(<PatientPicker title="Whose record?" onPick={vi.fn()} />, { permissions: ["patients.read"] });
+    await userEvent.setup().click(screen.getByRole("searchbox"));
     await screen.findByRole("button", { name: /Asha Rao/ });
     await userEvent.setup().type(screen.getByRole("searchbox"), "Meena");
     expect(await screen.findByRole("list", { name: "Searching" })).toBeInTheDocument();
@@ -33,6 +35,7 @@ describe("PatientPicker", () => {
   it("says the search failed instead of saying nobody matches", async () => {
     vi.spyOn(patientsApi, "search").mockRejectedValue(new Error("Server unavailable"));
     renderWithApp(<PatientPicker title="Whose record?" onPick={vi.fn()} />, { permissions: ["patients.read"] });
+    await userEvent.setup().click(screen.getByRole("searchbox"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load patients");
     expect(screen.queryByText(/No patient/)).not.toBeInTheDocument();
   });

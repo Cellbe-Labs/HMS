@@ -68,7 +68,9 @@ export const patientsRepository = {
       if (digits.length >= 4 && !/[A-Za-z]/.test(term)) or.push({ phone: { contains: digits.length > 10 ? digits.slice(-10) : digits } }, { alternatePhone: { contains: digits } });
       where.OR = or;
     }
-    const [rows, total] = await prisma.$transaction([
+    // Side by side, not in a transaction: BEGIN and COMMIT are two more round trips to a remote
+    // database, and a total that is one registration out does no harm.
+    const [rows, total] = await Promise.all([
       prisma.patient.findMany({
         where,
         select: summarySelect,

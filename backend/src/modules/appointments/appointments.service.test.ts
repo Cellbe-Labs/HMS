@@ -14,7 +14,7 @@ vi.mock('../patients/index.ts', () => ({
   },
 }));
 vi.mock('../hr/index.ts', () => ({ hrService: { presenceOn: vi.fn(async () => new Map()) } }));
-vi.mock('../billing/index.ts', () => ({ billingService: { createAppointmentFeeBill: vi.fn(async () => ({ billId: 'bill-1', created: true })) } }));
+vi.mock('../billing/index.ts', () => ({ billingService: { createAppointmentFeeBill: vi.fn(async () => ({ billId: 'bill-1', created: true })), appointmentFeeBills: vi.fn(async () => new Map()) } }));
 vi.mock('../staff/index.ts', () => ({ staffService: { consultationFee: vi.fn(async () => 80000), doctorsOn: vi.fn(), staffIdForUser: vi.fn(async () => null), names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
 vi.mock('./appointments.repository.ts', () => ({
   appointmentsRepository: {

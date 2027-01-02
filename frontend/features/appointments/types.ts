@@ -112,6 +112,8 @@ export interface DoctorSlots {
 }
 
 export interface Appointment {
+  // On lists, for staff who make bills: the visit's consultation bill, if one was made.
+  feeBill?: { billId: string; paid: boolean } | null;
   id: string;
   // A phone booking has no patient record yet: id is null and the name is the caller's.
   patient: { id: string | null; mrn: string; fullName: string };

@@ -39,7 +39,7 @@ export function buildPgConfig(
     connectionString,
     ...(options ? { options } : {}),
     max: pool.max ?? 10,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 10_000,
     // Opening a connection to a remote database costs seconds (TCP, TLS, login), so idle ones are
     // kept for ten minutes rather than reopened on the next click.
     idleTimeoutMillis: 600_000,

@@ -602,7 +602,9 @@ export const appointmentsService = {
         summary: `Viewed appointments of ${patient ? `${patient.fullName} (${patient.mrn})` : 'a patient'}`,
       });
     }
-    return toPage(rows.map((r) => toAppointment(r, l)), total, query);
+    // Only for the desk that collects: whether each visit's fee is already paid.
+    const fees = ctx.user.permissions.has('billing.bills.create') ? await billingService.appointmentFeeBills(ctx, rows.map((r) => r.id)) : null;
+    return toPage(rows.map((r) => ({ ...toAppointment(r, l), feeBill: fees?.get(r.id) ?? null })), total, query);
   },
 
   // One day's counts per status. `waiting` is those checked in and not yet called.

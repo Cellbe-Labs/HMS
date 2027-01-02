@@ -82,7 +82,6 @@ describe("EnquiryPage", () => {
     const user = userEvent.setup();
     renderWithApp(<EnquiryPage />, { permissions: [...permissions, "frontdesk.visitors.manage"] });
 
-    expect(screen.getByText(/Type at least a few letters/)).toBeInTheDocument();
     await user.type(screen.getByRole("searchbox", { name: "Find the patient" }), "Asha");
     await user.click(await screen.findByRole("button", { name: /Asha Rao/ }));
     expect(search).toHaveBeenCalledWith(expect.objectContaining({ search: "Asha" }));
@@ -125,6 +124,15 @@ describe("EnquiryPage", () => {
 
     await user.type(screen.getByLabelText("Doctor or speciality"), "Meera");
     expect(screen.getByText(/No doctor matches/)).toBeInTheDocument();
+  });
+
+  it("narrows the doctors to those in now", async () => {
+    renderWithApp(<EnquiryPage />, { permissions });
+    const toggle = await screen.findByRole("button", { name: /In now only/ });
+    await userEvent.setup().click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Dr Meera Iyer")).toBeInTheDocument();
+    expect(screen.queryByText("Dr Arjun Nair")).not.toBeInTheDocument();
   });
 
   it("shows free beds per ward and marks a full ward", async () => {

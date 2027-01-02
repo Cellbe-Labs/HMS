@@ -9,7 +9,7 @@ import { formatAge, formatDate, formatMoney, formatPhone, formatRate } from "@/s
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { amountInWords, taxableValueOf, taxSummary } from "../gst";
 import { useBill } from "../hooks/use-billing";
-import { PAYMENT_KIND_LABELS, PAYMENT_MODE_LABELS, type BillDetail, type BillItem } from "../types";
+import { PAYMENT_KIND_LABELS, PAYMENT_MODE_LABELS, type BillDetail, type BillItem, billNoteText } from "../types";
 import { groupByHead } from "./bill-head-summary";
 
 const cell = "border border-border-strong px-1.5 py-1";
@@ -409,7 +409,7 @@ export function BillPrintPage({ billId }: { billId: string }) {
         </p>
         {b.tariff && <p className="text-[9pt]">Tariff: {b.tariff.name}</p>}
         {b.discountReason && <p className="text-[9pt]">Discount: {b.discountReason}</p>}
-        {b.note && <p className="text-[9pt]">Note: {b.note}</p>}
+        {b.note && <p className="text-[9pt]">Note: {billNoteText(b.note)}</p>}
 
         {b.payments.length > 0 && (
           <table className="w-full border-collapse text-[9pt]" aria-label="Receipts">
