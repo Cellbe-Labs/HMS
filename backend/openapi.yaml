@@ -17774,7 +17774,7 @@ components:
         departmentId: { type: [ string, 'null' ], format: uuid }
         priceMinor: { type: integer, minimum: 0, description: 'Paise. ₹300.00 = 30000' }
         taxId: { type: [ string, 'null' ], format: uuid }
-        hsnSac: { type: [ string, 'null' ], pattern: '^\d{4,8}$', description: 'HSN or SAC code printed on GST bills, 4 to 8 digits (e.g. 999312)' }
+        hsnSac: { type: [ string, 'null' ], pattern: '^\d{4,8}$', description: 'HSN or SAC code printed on GST bills, 4 to 8 digits (e.g. 999312). Required (422 HSN_REQUIRED) when the service has a tax with a rate above 0.' }
 
     Service:
       allOf:
@@ -19001,6 +19001,16 @@ components:
         - $ref: '#/components/schemas/BillSummary'
         - type: object
           properties:
+            patientDetails:
+              type: object
+              description: For the printed bill.
+              required: [ gender, dateOfBirth, phone, address ]
+              properties:
+                gender: { type: string, nullable: true }
+                dateOfBirth: { type: string, nullable: true }
+                phone: { type: string, nullable: true }
+                address: { type: string, nullable: true }
+            depositHeldMinor: { type: integer, description: 'Advance the patient holds now, not yet used on a bill.' }
             note: { type: string, nullable: true }
             discountReason: { type: string, nullable: true }
             tariffOverrideReason: { type: string, nullable: true }
@@ -19074,6 +19084,7 @@ components:
         bill: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, billNumber: { type: string, nullable: true } } }
         receivedAt: { type: string, format: date-time }
         receivedBy: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string, nullable: true } } }
+        billDueAfterMinor: { type: integer, nullable: true, description: 'On one receipt only: what its bill still owed once this receipt was in; null in lists and without a bill.' }
 
     PatientAccount:
       type: object

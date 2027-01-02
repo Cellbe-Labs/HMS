@@ -130,6 +130,9 @@ describe("BillDetailPage", () => {
     const user = setup(draft, [...cashier, "billing.discount.approve"]);
     const finalise = vi.spyOn(billingApi, "finaliseBill").mockResolvedValue(bill());
     await user.click(await screen.findByRole("button", { name: "Finalise bill" }));
+    expect(finalise).not.toHaveBeenCalled(); // asks first, with the patient and the total
+    expect(screen.getByText(/Asha Rao/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm finalise" }));
     await vi.waitFor(() => expect(finalise).toHaveBeenCalledWith("bill-1", 3, expect.any(String)));
   });
 
@@ -138,6 +141,9 @@ describe("BillDetailPage", () => {
     const user = setup(draft, ["billing.read", "billing.discount.approve"]);
     const finalise = vi.spyOn(billingApi, "finaliseBill").mockResolvedValue(bill());
     await user.click(await screen.findByRole("button", { name: "Finalise bill" }));
+    expect(finalise).not.toHaveBeenCalled(); // asks first, with the patient and the total
+    expect(screen.getByText(/Asha Rao/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm finalise" }));
     await vi.waitFor(() => expect(finalise).toHaveBeenCalledWith("bill-1", 3, expect.any(String)));
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel bill" })).not.toBeInTheDocument();

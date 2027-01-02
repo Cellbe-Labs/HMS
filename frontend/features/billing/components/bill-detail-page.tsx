@@ -202,7 +202,41 @@ function WriteOffDialog({ bill, open, onClose }: { bill: BillDetail; open: boole
   );
 }
 
+// Finalising numbers the bill and locks it, so it asks first, with the patient and the total.
+function FinaliseConfirm({ bill, open, onClose, onConfirm, pending }: { bill: BillDetail; open: boolean; onClose: () => void; onConfirm: () => void; pending: boolean }) {
+  const { hospital } = useSessionInfo();
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Finalise this bill?"
+      description="It gets its bill number and can no longer be edited."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={pending}
+            onClick={() => {
+              onConfirm();
+              onClose();
+            }}
+          >
+            Confirm finalise
+          </Button>
+        </>
+      }
+    >
+      <p>
+        {bill.patient.fullName} ({bill.patient.mrn}), total <span className="font-mono">{formatMoney(bill.totalMinor, hospital.currency)}</span>.
+      </p>
+    </Dialog>
+  );
+}
+
 function DraftBill({ bill }: { bill: BillDetail }) {
+  const [confirming, setConfirming] = useState(false);
   const update = useUpdateBill(bill.id);
   const finalise = useFinaliseBill(bill.id);
   const canApprove = usePermission("billing.discount.approve");
@@ -221,6 +255,7 @@ function DraftBill({ bill }: { bill: BillDetail }) {
           This bill has a discount. Someone who approves discounts must finalise it.
         </Alert>
       )}
+      <FinaliseConfirm bill={bill} open={confirming} onClose={() => setConfirming(false)} pending={finalise.isPending} onConfirm={() => finalise.mutate(bill.version, { onSuccess: (b) => toast(`${b.billNumber} finalised`) })} />
       <BillPackageControl bill={bill} />
       <BillEditor
         key={bill.version}
@@ -235,7 +270,7 @@ function DraftBill({ bill }: { bill: BillDetail }) {
                 variant="secondary"
                 disabled={finalise.isPending || needsApproval || bill.items.length === 0 || dirty}
                 aria-describedby={dirty ? "finalise-unsaved" : undefined}
-                onClick={() => finalise.mutate(bill.version, { onSuccess: (b) => toast(`${b.billNumber} finalised`) })}
+                onClick={() => setConfirming(true)}
               >
                 <BadgeCheck size={18} aria-hidden /> Finalise bill
               </Button>
@@ -256,6 +291,7 @@ function DraftBill({ bill }: { bill: BillDetail }) {
 // A discount approver without billing.bills.create can finalise a draft but not change it.
 function FinaliseDraft({ bill }: { bill: BillDetail }) {
   const finalise = useFinaliseBill(bill.id);
+  const [confirming, setConfirming] = useState(false);
   return (
     <div className="flex flex-col gap-3">
       {finalise.error && (
@@ -267,10 +303,11 @@ function FinaliseDraft({ bill }: { bill: BillDetail }) {
         <Button
           variant="secondary"
           disabled={finalise.isPending || bill.items.length === 0}
-          onClick={() => finalise.mutate(bill.version, { onSuccess: (b) => toast(`${b.billNumber} finalised`) })}
+          onClick={() => setConfirming(true)}
         >
           <BadgeCheck size={18} aria-hidden /> Finalise bill
         </Button>
+        <FinaliseConfirm bill={bill} open={confirming} onClose={() => setConfirming(false)} pending={finalise.isPending} onConfirm={() => finalise.mutate(bill.version, { onSuccess: (b) => toast(`${b.billNumber} finalised`) })} />
       </div>
     </div>
   );

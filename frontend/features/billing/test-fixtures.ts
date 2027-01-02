@@ -41,6 +41,8 @@ export function bill(overrides: Partial<BillDetail> = {}): BillDetail {
     createdAt: "2026-10-30T04:00:00Z",
     finalisedAt: "2026-10-30T04:05:00Z",
     version: 3,
+    patientDetails: { gender: "FEMALE", dateOfBirth: "1984-03-14", phone: "9876543210", address: "12 Lake Road, Pune" },
+    depositHeldMinor: 0,
     note: null,
     discountReason: null,
     tariffOverrideReason: null,
