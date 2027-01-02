@@ -1520,7 +1520,7 @@ paths:
     get:
       tags: [ Patients ]
       summary: Vitals readings, newest first
-      description: 'Permission: patients.read'
+      description: 'Permission: patients.vitals.read'
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/pageSize'
@@ -6355,7 +6355,7 @@ paths:
     get:
       tags: [ IPD ]
       summary: Get admission details
-      description: 'Permission: ipd.read. Returns stay details, occupant, bed, doctor, and discharge summary.'
+      description: 'Permission: ipd.read. Returns stay details, occupant, bed and doctor; the discharge summary and note counts only with ipd.clinical.read.'
       parameters:
         - $ref: '#/components/parameters/id'
       responses:
@@ -6396,7 +6396,7 @@ paths:
     get:
       tags: [ IPD ]
       summary: List clinical notes for an admission
-      description: 'Permission: ipd.read. Round notes, progress notes, nursing notes.'
+      description: 'Permission: ipd.clinical.read. Round notes, progress notes, nursing notes.'
       parameters:
         - $ref: '#/components/parameters/id'
       responses:
@@ -6465,7 +6465,7 @@ paths:
     get:
       tags: [ IPD ]
       summary: List medication orders and administration chart (MAR)
-      description: 'Permission: ipd.read. Active and stopped drug orders with doses.'
+      description: 'Permission: ipd.clinical.read. Active and stopped drug orders with doses.'
       parameters:
         - $ref: '#/components/parameters/id'
       responses:

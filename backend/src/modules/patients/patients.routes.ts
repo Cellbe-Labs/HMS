@@ -22,7 +22,7 @@ r.patch('/patients/:id', { permission: 'patients.update' }, c.update);
 r.put('/patients/:id/medical-history', { permission: 'patients.history.update' }, c.updateMedicalHistory);
 r.get('/patients/:id/timeline', read, c.timeline);
 
-r.get('/patients/:id/vitals', read, c.listVitals);
+r.get('/patients/:id/vitals', { permission: 'patients.vitals.read' }, c.listVitals);
 r.post('/patients/:id/vitals', { permission: 'patients.vitals.record' }, c.recordVitals);
 r.post('/patients/:id/vitals/:vitalsId/entered-in-error', { permission: 'patients.vitals.record' }, c.markVitalsEnteredInError);
 

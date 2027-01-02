@@ -581,6 +581,10 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
   const canIcu = usePermission('icu.read');
   const canPantry = usePermission('diet.pantry.order');
   const canOrderMedicine = usePermission('ipd.medications.order');
+  // Clinical tabs need clinical rights; reception sees the bed, doctor, status and bill only.
+  // The API refuses the same reads.
+  const canClinical = usePermission('ipd.clinical.read');
+  const canClear = usePermission('ipd.discharge.clear');
   const { admission, loading, error } = useAdmission(id);
 
   if (loading) return <PageSkeleton variant="patient" />;
@@ -643,10 +647,10 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
               </div>
             ),
           },
-          { key: 'notes', label: 'Notes', content: <NotesTab admission={admission} /> },
-          ...(vitals ? [{ key: 'vitals' as const, label: 'Vitals', content: vitals(admission) }] : []),
-          {
-            key: 'orders',
+          ...(canClinical ? [{ key: 'notes' as const, label: 'Notes', content: <NotesTab admission={admission} /> }] : []),
+          ...(canClinical && vitals ? [{ key: 'vitals' as const, label: 'Vitals', content: vitals(admission) }] : []),
+          ...(canClinical ? [{
+            key: 'orders' as const,
             label: 'Orders',
             content: !admitted ? (
               <p className="rounded-md border border-dashed border-border p-6 text-center text-ink-muted">This stay is discharged, so nothing more can be ordered.</p>
@@ -665,14 +669,16 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
                 {orders?.(admission)}
               </div>
             ),
-          },
-          ...(investigations ? [{ key: 'results' as const, label: 'Results', content: investigations(admission) }] : []),
-          { key: 'medications', label: 'Medicines', content: <MedicationsTab admission={admission} /> },
+          }] : []),
+          ...(canClinical && investigations ? [{ key: 'results' as const, label: 'Results', content: investigations(admission) }] : []),
+          ...(canClinical ? [{ key: 'medications' as const, label: 'Medicines', content: <MedicationsTab admission={admission} /> }] : []),
           ...(handover ? [{ key: 'handover' as const, label: 'Handover', content: handover(admission) }] : []),
           ...(intake ? [{ key: 'intake' as const, label: 'Intake/output', content: intake(admission) }] : []),
           ...(diet ? [{ key: 'diet' as const, label: 'Diet', content: diet(admission) }] : []),
           { key: 'bill', label: 'Bill', content: <StayBillPanel admissionId={admission.id} /> },
-          { key: 'discharge', label: 'Discharge', content: <DischargePanel admission={admission} usePendingTests={usePendingTests} onJump={(t) => setTab(t === 'investigations' ? (investigations ? 'results' : 'bill') : t)} /> },
+          ...(canClinical || canClear
+            ? [{ key: 'discharge' as const, label: 'Discharge', content: <DischargePanel admission={admission} usePendingTests={usePendingTests} onJump={(t) => setTab(t === 'investigations' ? (investigations && canClinical ? 'results' : 'bill') : t)} /> }]
+            : []),
         ]}
       />
       {transferOpen && <TransferDialog admission={admission} onClose={() => setTransferOpen(false)} />}

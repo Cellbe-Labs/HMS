@@ -167,3 +167,61 @@ Cannot do today:
 1. Decide the list in section 3 and section 2c; reply with what you accept.
 2. Code change in `permissions.ts` (bundles, `REVOKED_FROM_DEFAULT_ROLES`, `ADDED_TO_DEFAULT_ROLES`, new roles), navigation gates (M2, M3, M5, M6, G11), then `npm run db:seed` on the shared database. New roles are created by the seed; existing roles only get additions and revokes. `db:reset-roles` would undo every admin edit and is not recommended for a live hospital.
 3. Meanwhile an admin can do every row in section 3 by hand from Settings > Roles, except creating the new roles (G2).
+
+## 7. What was applied in code (2 Jan 2027, branch `fix/access-rights`)
+
+Code only. Nothing has been written to a database: the user must run `npm run db:seed` in
+`backend/` (see the end of this section). Admin edits made in Settings > Roles are not undone by
+the seed except for the revoke lists named below (G4 is not fixed: the seed still re-applies
+`REVOKED_FROM_DEFAULT_ROLES` and `ADDED_TO_DEFAULT_ROLES` on every run; it needs a per-role
+"customised" flag and a schema change).
+
+New permissions: `ipd.clinical.read` (inpatient notes, medication charts, discharge summary),
+`patients.vitals.read` (vitals list). `ipd.read` now means the admitted list, bed, doctor, status
+and running bill only. The API refuses the clinical reads without the new permission:
+`GET /ipd/admissions/:id/notes`, `.../medications`, `GET /patients/:id/vitals`; `GET
+/ipd/admissions/:id` omits the discharge summary and note counts. Stay tabs Notes, Vitals,
+Orders, Results, Medicines and Discharge (summary half) show only with `ipd.clinical.read`.
+
+| Role | Change |
+|---|---|
+| front_desk | Lost `lab.read`, `lab.orders.create`, `radiology.read`, `radiology.orders.create` (FD-05; an order-status-only permission is not built). Keeps `ipd.read`, `ipd.admit`, `ipd.transfer`, `appointments.session.manage` (after-hours walk-in override). Gains nothing clinical. |
+| doctor, nurse | Gain `ipd.clinical.read`, `patients.vitals.read` |
+| pharmacist | Lost `pharmacy.purchase_orders.approve`, `pharmacy.payments.manage`, `pharmacy.settings.manage`, `pharmacy.pricing.manage`, `pharmacy.stores.manage`, `pharmacy.stock.count.approve`. Keeps discount, recall, stock count, transfers (M1 fixed: the revoke list no longer contradicts the bundle; the four are re-added by `ADDED_TO_DEFAULT_ROLES`). |
+| NEW pharmacy_manager | Approves purchase orders and stock counts, pays suppliers, prices, stores, discount cap |
+| accountant | Already granted `pharmacy.payments.manage` |
+| lab | Lost `lab.results.verify`, `lab.tests.manage`, `lab.packages.manage`, `radiology.orders.create`, `radiology.reports.write`, `radiology.reports.verify` (keeps `radiology.read`) |
+| NEW lab_supervisor | Verifies results, test master, packages, outsource |
+| NEW radiology | Imaging orders, reports, release |
+| billing | Lost `billing.refunds.create`, `billing.credit_notes.create`, `billing.packages.manage` |
+| NEW billing_supervisor | Billing plus refunds, credit notes, discount approval, cancel final bill, tariffs, corporates, packages, revenue report |
+| management | Lost `radiology.read` (still has `ipd.read`, `emergency.read`, `audit.read`: kept, see below) |
+
+Four-eyes guards added in the service: a pharmacy purchase order cannot be approved by the user
+who drafted it; a stock count cannot be approved by the user who submitted or created it
+(`SAME_PERSON_APPROVE`). Inventory PO approval and lab verify already had the same rule.
+
+Checked, no change needed: HR holds `users.create` but `assertCanGrant` only lets it give roles
+whose permissions HR already holds, so HR and IT admin cannot create or become System admin;
+`CANNOT_CHANGE_SELF` stops anyone editing their own roles. Problem U1 (they can hardly create
+clinical users) remains; only Hospital admin can.
+
+Menu (navigation.ts): order is Front desk, Patients, Emergency, In-patient care, Theatre and
+clinics (new), Wards and beds, Diagnostics, Pharmacy, Patient relations, Store, Equipment,
+Quality, Billing, Accounts, Reports, Staff and access, HR, Hospital setup, System. Test master,
+Bed setup, OT setup moved to Hospital setup; Family links to Patients; Token screen last in Front
+desk; Services (menu now `settings.read`, same as the page and API) moved to Billing; Desk home
+now needs `frontdesk.enquiry.read` (M3); Patient messages added (M5). A group is shown only when
+it has an open link needing a non-universal permission (`visibleNavigation`), so Quality, HR and
+Staff and access no longer appear for roles that only hold self-service permissions (M4); Report
+incident and My attendance are in the account menu. The first group the role can open starts
+expanded on Home. Open, not changed (other agents): Departments, Taxes, ID formats menu entries
+still need `settings.masters.manage` while pages need `settings.read`; Tariffs, Corporates,
+Packages pages need `billing.read` while menu needs `.manage`; duplicate `/crm` entries.
+
+Approvals (C): billing discount approval exists (`billing.discount.approve` checked in the
+service); refunds are gated by `billing.refunds.create` only, with no requester/approver pair.
+A request-and-approve flow for refunds needs a new table and screens: not built.
+
+To apply: `cd backend && npm run db:seed` (creates the four new roles, adds the two new
+permissions, applies the revoke and added lists to existing roles). Do not run `db:reset-roles`.

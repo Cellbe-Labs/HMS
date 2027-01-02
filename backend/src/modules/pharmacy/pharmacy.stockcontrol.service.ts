@@ -324,6 +324,8 @@ export const stockControlService = {
     const count = await sc.findCount(ctx.user.branchId, id);
     if (!count) throw notFound('Stock count');
     if (count.status !== 'SUBMITTED') throw businessRule('COUNT_NOT_SUBMITTED', `Count ${count.countNumber} is not waiting for approval.`);
+    // Four eyes: whoever counted the stock cannot approve the correction.
+    if (count.submittedBy === ctx.user.id || count.createdBy === ctx.user.id) throw businessRule('SAME_PERSON_APPROVE', 'You counted this stock. Someone else must approve the count.');
     assertVersion('stock count', count, expected);
     await prisma.$transaction(async (tx) => {
       if (!(await sc.claimCount(id, expected, ['SUBMITTED'], { status: 'APPROVED', approvedAt: new Date(), approvedBy: ctx.user.id, updatedBy: ctx.user.id }, tx))) throw staleRecord('stock count');

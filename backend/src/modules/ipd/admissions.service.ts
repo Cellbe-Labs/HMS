@@ -246,7 +246,9 @@ export const admissionsService = {
     ]);
     const patient = patientMap.get(admission.patientId);
     const bed = bedMap.get(admission.bedId);
-    const summary = admission.dischargeSummary;
+    // Reception and billing see where the patient lies, not the clinical content.
+    const clinical = ctx.user.permissions.has('ipd.clinical.read');
+    const summary = clinical ? admission.dischargeSummary : null;
 
     return {
       id: admission.id,
@@ -278,8 +280,8 @@ export const admissionsService = {
       dischargeDisposition: admission.dischargeDisposition ?? null,
       referralTo: admission.referralTo ?? null,
       dispositionNote: admission.dispositionNote ?? null,
-      notesCount: admission._count?.notes ?? 0,
-      medicationsCount: admission._count?.medicationOrders ?? 0,
+      notesCount: clinical ? (admission._count?.notes ?? 0) : 0,
+      medicationsCount: clinical ? (admission._count?.medicationOrders ?? 0) : 0,
       version: admission.version,
       dischargeSummary: summary
         ? {

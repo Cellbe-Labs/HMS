@@ -50,10 +50,10 @@ describe("orderNavigation", () => {
   it("gates links on the permission their page needs", () => {
     const item = (group: string, label: string) => NAVIGATION.find((g) => g.label === group)?.items.find((i) => i.label === label);
     expect(item("Accounts", "Shift cash")).toBeUndefined();
-    expect(item("Front desk", "Patient messages")).toBeUndefined();
+    expect(item("Front desk", "Patient messages")).toMatchObject({ href: "/messages" });
     expect(item("Staff and access", "Users")).toMatchObject({ href: "/settings/users", permission: "users.read" });
     expect(item("Front desk", "Directory")?.permission).toBe("frontdesk.enquiry.read");
-    expect(item("Hospital setup", "Services")?.permission).toBe("billing.read");
+    expect(item("Billing", "Services")?.permission).toBe("settings.read");
   });
 
   it("shows indenting roles only the store pages they use", () => {
@@ -102,7 +102,7 @@ describe("orderNavigation", () => {
 
 describe("sidebar order", () => {
   it("follows the patient journey for admin", () => {
-    expect(labels(["admin"]).slice(0, 9)).toEqual([undefined, "Front desk", "Patients", "Emergency", "In-patient care", "Wards and beds", "Diagnostics", "Pharmacy", "Store"]);
+    expect(labels(["admin"]).slice(0, 9)).toEqual([undefined, "Front desk", "Patients", "Emergency", "In-patient care", "Theatre and clinics", "Wards and beds", "Diagnostics", "Pharmacy"]);
     expect(labels(["admin"]).slice(-4)).toEqual(["Staff and access", "HR", "Hospital setup", "System"]);
   });
 });
