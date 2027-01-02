@@ -74,7 +74,7 @@ export function DayEndPage() {
         </Alert>
       )}
       <Card title="Summary journal" description={p ? `Billed ${formatMoney(p.billedMinor)}, credited ${formatMoney(p.creditedMinor)}, collected ${formatMoney(p.collectedMinor)}, counter sales ${formatMoney(p.counterSalesMinor)}, goods received ${formatMoney(p.purchasesMinor)}` : undefined}>
-        <DataTable caption="Summary journal lines" columns={lineColumns} rows={p?.lines} rowKey={(l) => l.ledgerId} loading={preview.isPending} error={preview.error?.message} emptyMessage="No bills, collections, counter sales or goods received on this day." />
+        <DataTable caption="Summary journal lines" columns={lineColumns} rows={p?.lines} rowKey={(l) => `${l.ledgerId}:${l.debitMinor > 0 ? "dr" : "cr"}`} loading={preview.isPending} error={preview.error?.message} emptyMessage="No bills, collections, counter sales or goods received on this day." />
         {canPost && p && !p.posted && (
           <div className="mt-3">
             <Button onClick={submit} disabled={post.isPending || p.lines.length === 0 || date >= today}>
