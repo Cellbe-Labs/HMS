@@ -254,6 +254,9 @@ describe('DischargePanel', () => {
       .spyOn(ipdApi, 'finaliseBill')
       .mockResolvedValue({ data: stayBill({ billStatus: 'FINAL', billNumber: 'BILL-1' }) });
     await user.click(await screen.findByRole('button', { name: 'Make final bill' }));
+    // Irreversible, so nothing happens until it is confirmed.
+    expect(finalise).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole('dialog', { name: 'Make the final bill?' })).getByRole('button', { name: 'Make final bill' }));
     expect(finalise).toHaveBeenCalledWith('adm-1', 3, expect.any(String));
   });
 
