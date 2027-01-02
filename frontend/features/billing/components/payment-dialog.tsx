@@ -140,7 +140,7 @@ function PaymentForm({ target, onSaved, onRequested, onPaid }: { target: Payment
       <Field label="Reference (optional)" htmlFor="pay-ref" hint="Card slip, UPI or bank reference" error={errors.reference?.message}>
         <Input id="pay-ref" className="font-mono" invalid={!!errors.reference} {...register("reference")} />
       </Field>
-      <Field label={target.kind === "REFUND" ? "Reason" : "Note (optional)"} htmlFor="pay-note" error={errors.note?.message}>
+      <Field label={target.kind === "REFUND" ? "Reason" : "Note (optional)"} htmlFor="pay-note" required={target.kind === "REFUND"} error={errors.note?.message}>
         <Input id="pay-note" invalid={!!errors.note} {...register("note")} />
       </Field>
     </form>

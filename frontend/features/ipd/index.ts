@@ -6,4 +6,5 @@ export { AdmissionDetailPage, stayTabFrom } from './components/admission-detail-
 export { AdmitDialog, AdmitPage } from './components/admit-dialog';
 export { DischargeSummaryPrintPage } from './components/discharge-summary-print-page';
 export { AdmissionEstimatePage } from './components/admission-estimate-page';
+export { StayBillNotice } from './components/stay-bill-notice';
 export { IpdTimelineSource } from './components/ipd-timeline-source';

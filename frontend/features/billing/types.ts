@@ -205,6 +205,8 @@ export interface BillSummary {
   dueMinor: number;
   // What the patient still owes once the payer (company, insurer, scheme) pays its share.
   patientDueMinor: number;
+  // A running inpatient stay: its cost so far with room charges, and what is due after the deposit.
+  stayEstimate?: { totalMinor: number; dueMinor: number } | null;
   creditedMinor: number;
   payer: { kind: PayerKind; name: string | null; corporateId: string | null; shareMinor: number };
   tariff: { id: string; name: string } | null;

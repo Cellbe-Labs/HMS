@@ -354,7 +354,9 @@ export const billingService = {
       const patient = patients.get(query.patientId);
       await readPatient(ctx, query.patientId, `Viewed bills of ${patient ? `${patient.fullName} (${patient.mrn})` : 'a patient'}`);
     }
-    return toPage(rows.map((r) => toSummary(r, patients)), total, query);
+    const running = rows.filter((r) => r.source === 'IPD' && r.status === 'DRAFT').map((r) => r.id);
+    const stays = running.length ? await ipdService.runningStayTotals(ctx, running) : null;
+    return toPage(rows.map((r) => ({ ...toSummary(r, patients), stayEstimate: stays?.get(r.id) ?? null })), total, query);
   },
 
   async getBill(ctx: AuthedContext, id: string) {
@@ -367,7 +369,8 @@ export const billingService = {
       patientId: bill.patientId,
       summary: `Viewed ${bill.billNumber ?? 'draft bill'} of ${detail.patient.fullName} (${detail.patient.mrn})`,
     });
-    return { ...detail, stay };
+    const stayEstimate = bill.source === 'IPD' && bill.status === 'DRAFT' ? ((await ipdService.runningStayTotals(ctx, [id])).get(id) ?? null) : null;
+    return { ...detail, stay, stayEstimate };
   },
 
   async billDetail(ctx: AuthedContext, bill: NonNullable<Awaited<ReturnType<typeof repo.findBill>>>, db: Db = prisma) {

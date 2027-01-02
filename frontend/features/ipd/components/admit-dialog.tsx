@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { BedPicker, type BedPickerStage } from '@/features/beds';
+import { useEmergencyCases } from '@/features/emergency';
 import { PatientPicker, usePatient, type PickedPatient } from '@/features/patients';
 import { DoctorPicker } from '@/features/staff';
 import { Alert } from '@/shared/components/alert';
@@ -87,12 +88,39 @@ function Section({ n, title, children }: { n: number; title: string; children: R
   );
 }
 
+// The patient's open emergency cases, for an admission that comes from Emergency.
+function EmergencyCaseField({ patientMrn, patientId, value, onChange, error }: { patientMrn: string; patientId: string; value: string; onChange: (id: string) => void; error?: string }) {
+  const cases = useEmergencyCases({ page: 1, pageSize: 25, status: 'OPEN', search: patientMrn });
+  const open = (cases.data?.data ?? []).filter((c) => c.patientId === patientId);
+  const none = cases.data && open.length === 0;
+  return (
+    <Field
+      label="Emergency case"
+      htmlFor="admit-er-case"
+      required
+      error={error ?? (cases.error ? `Cases could not load. ${cases.error.message}` : undefined)}
+      hint={none ? 'This patient has no open emergency case.' : 'The case closes when the patient is admitted.'}
+    >
+      <Select id="admit-er-case" invalid={!!error} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choose the case</option>
+        {open.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.caseNumber}: {c.chiefComplaint}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
 // Rendered only while open, so doctors and beds are read when the desk asks for them.
 function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId = '', initialVisitId, initialBedId = '', asPage = false }: Omit<AdmitDialogProps, 'open'>) {
   const admit = useAdmit();
   // Any active doctor can be chosen; the server stores their login when they have one.
   const [picked, setPicked] = useState<PickedPatient | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [caseId, setCaseId] = useState('');
+  const [caseError, setCaseError] = useState<string>();
   const [bedStage, setBedStage] = useState<BedPickerStage>('floor');
   const [nowMax] = useState(localNow);
   const {
@@ -115,10 +143,11 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
       depositMode: 'CASH',
     },
   });
-  const [patientId, deposit, bedId] = useWatch({ control, name: ['patientId', 'deposit', 'bedId'] });
+  const [patientId, deposit, bedId, source] = useWatch({ control, name: ['patientId', 'deposit', 'bedId', 'source'] });
   const patient = usePatient(patientId);
   const choosePatient = (p: PickedPatient | null) => {
     setPicked(p);
+    setCaseId('');
     setValue('patientId', p?.id ?? '', { shouldValidate: p !== null });
   };
   const chooseBed = useCallback((id: string) => setValue('bedId', id, { shouldValidate: id !== '' }), [setValue]);
@@ -127,8 +156,11 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
 
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
+    setCaseError(undefined);
+    const fromEmergency = values.source === 'EMERGENCY';
+    if (fromEmergency && !caseId) return setCaseError('Choose the emergency case');
     admit.mutate(
-      { ...values, sourceVisitId: initialVisitId ?? null },
+      { ...values, sourceVisitId: fromEmergency ? caseId : (initialVisitId ?? null) },
       {
         onSuccess: (res) => {
           toast(`Admitted to bed ${res.data.bedCode}, admission ${res.data.admissionNumber}`);
@@ -232,6 +264,9 @@ function AdmitForm({ onClose, onAdmitted, initialPatientId = '', initialDoctorId
                   ))}
                 </Select>
               </Field>
+              {source === 'EMERGENCY' && patientId && patientMrn && (
+                <EmergencyCaseField patientId={patientId} patientMrn={patientMrn} value={caseId} onChange={setCaseId} error={caseError} />
+              )}
               <Field label="Advance deposit, ₹ (optional)" htmlFor="admit-deposit" error={errors.deposit?.message}>
                 <Input id="admit-deposit" inputMode="decimal" invalid={!!errors.deposit} {...register('deposit')} />
               </Field>

@@ -12207,6 +12207,8 @@ export interface paths {
                             data: {
                                 admitted: boolean;
                                 admissionNumber?: string | null;
+                                /** Format: uuid */
+                                admissionId?: string | null;
                             };
                         };
                     };
@@ -36909,6 +36911,11 @@ export interface components {
             patientDueMinor?: number;
             /** @description Credit notes issued on this bill */
             creditedMinor?: number;
+            /** @description For the draft bill of a running inpatient stay, what the stay costs so far with room charges, and what is due after the deposit. Only on the bills list and a single bill. */
+            stayEstimate?: {
+                totalMinor: number;
+                dueMinor: number;
+            } | null;
             payer?: {
                 kind?: components["schemas"]["PayerKind"];
                 name?: string | null;
@@ -39662,7 +39669,10 @@ export interface components {
             reason: string;
             /** @default DIRECT */
             source: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Required when source is EMERGENCY: the emergency case, which is closed as admitted
+             */
             sourceVisitId?: string | null;
             depositMinor?: number;
             /** @enum {string} */

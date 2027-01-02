@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { rowsFor } from "./components/results-entry-form";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
@@ -271,3 +272,13 @@ describe("Lab Feature Components", () => {
     });
   });
 });
+
+describe("result entry rows", () => {
+  it("offers boxes only for tests whose sample is in", () => {
+    const item = (id: string, status: string) => ({ id, testId: "t1", testName: id, status, results: [] });
+    const order = { items: [item("collected", "COLLECTED"), item("waiting", "ORDERED")] } as never;
+    const tests = [{ id: "t1", parameters: [{ id: "p1", name: "Sugar", position: 0 }] }] as never;
+    expect(rowsFor(order, tests).map((r) => r.orderItemId)).toEqual(["collected"]);
+  });
+});
+

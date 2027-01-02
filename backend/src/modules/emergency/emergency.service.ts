@@ -400,7 +400,8 @@ export const emergencyService = {
     }
     assertVersion('emergency case', c, input.version);
 
-    const admission = await ipdService.admit(ctx, {
+    // The case is closed by the admission's event, inside the same transaction.
+    await ipdService.admit(ctx, {
       patientId: c.patientId,
       admittingDoctorId: input.admittingDoctorId,
       departmentId: input.departmentId,
@@ -408,28 +409,6 @@ export const emergencyService = {
       reason: input.reason,
       source: 'EMERGENCY',
       sourceVisitId: c.id,
-    });
-    const { id: admissionId, admissionNumber } = admission.data;
-
-    await prisma.$transaction(async (tx) => {
-      await repo.updateCase(
-        id,
-        { status: 'ADMITTED', admissionId, disposition: `Admitted as ${admissionNumber}`, dischargedAt: new Date(), updatedBy: ctx.user.id },
-        input.version,
-        tx,
-      );
-      await auditService.record(
-        ctx,
-        {
-          action: 'update',
-          entity: 'emergency_case',
-          entityId: id,
-          patientId: c.patientId,
-          summary: `Emergency case ${c.caseNumber} admitted as ${admissionNumber}`,
-          changes: { status: { from: c.status, to: 'ADMITTED' } },
-        },
-        tx,
-      );
     });
     return this.getCase(ctx, id);
   },

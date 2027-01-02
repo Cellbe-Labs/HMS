@@ -127,7 +127,7 @@ function NewBillForm({ patientId }: { patientId: string }) {
 
 // A new draft bill. Started from a patient's record the page shows their banner (patientHeader);
 // from the Bills page the patient is chosen first.
-export function NewBillPage({ patientId, patientHeader }: { patientId?: string; patientHeader?: ReactNode }) {
+export function NewBillPage({ patientId, patientHeader, patientNotice }: { patientId?: string; patientHeader?: ReactNode; patientNotice?: (patientId: string) => ReactNode }) {
   const [picked, setPicked] = useState<PickedPatient | null>(null);
   const forPatient = patientId ?? picked?.id;
 
@@ -147,6 +147,7 @@ export function NewBillPage({ patientId, patientHeader }: { patientId?: string; 
               </Button>
             </p>
           )}
+          {patientNotice?.(forPatient)}
           <NewBillForm key={forPatient} patientId={forPatient} />
         </>
       )}

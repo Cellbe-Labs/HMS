@@ -232,8 +232,12 @@ export const labOrdersService = {
     const packageById = new Map(packages.map((p) => [p.id, p]));
     const billedServiceIds = [...packages.map((p) => p.serviceId), ...singleTestIds.map((id) => testById.get(id)!.serviceId)];
 
-    // A doctor who orders without picking one is the ordering doctor.
-    const orderingDoctorId = input.orderingDoctorId ?? (await staffService.staffIdForUser(ctx, ctx.user.id));
+    // A doctor who orders without picking one is the ordering doctor. Anyone else ordering for an
+    // admitted patient orders for the admitting doctor, who then hears of critical results.
+    const orderingDoctorId =
+      input.orderingDoctorId ??
+      ((await staffService.isDoctorLogin(ctx, ctx.user.id)) ? null : await ipdService.admittingDoctorStaffId(ctx, input.patientId)) ??
+      (await staffService.staffIdForUser(ctx, ctx.user.id));
     const orderId = await prisma.$transaction(async (tx) => {
       const orderNumber = await settingsService.nextId(ctx, 'lab_order', tx);
 

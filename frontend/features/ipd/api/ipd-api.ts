@@ -105,8 +105,8 @@ export const ipdApi = {
     return apiRequest<{ data: IpdDischargeSummaryDetail }>(`/ipd/admissions/${id}/discharge-summary`, { method: 'POST', body, idempotencyKey });
   },
 
-  isAdmitted(patientId: string): Promise<{ data: { admitted: boolean; admissionNumber: string | null } }> {
-    return apiRequest<{ data: { admitted: boolean; admissionNumber: string | null } }>('/ipd/admissions/open-for-patient', { query: { patientId } });
+  isAdmitted(patientId: string): Promise<{ data: { admitted: boolean; admissionNumber: string | null; admissionId?: string | null } }> {
+    return apiRequest<{ data: { admitted: boolean; admissionNumber: string | null; admissionId?: string | null } }>('/ipd/admissions/open-for-patient', { query: { patientId } });
   },
 
   addCharge(id: string, body: { serviceId: string; quantity: number; note?: string }, idempotencyKey?: string): Promise<{ data: IpdRunningBillDetail }> {

@@ -46,6 +46,8 @@ type Props = {
   onSubmit: (results: Array<{ orderItemId: string; parameterId: string; value: string; notes?: string | null }>) => void;
   isSubmitting?: boolean;
   onCancel: () => void;
+  // Why the last save failed; shown beside the Save button, where the user is looking.
+  error?: string;
 };
 
 // The usual range from the test master, shown as a guide while typing. The API works out the
@@ -57,11 +59,15 @@ function defaultRange(p: LabTestParameter) {
   return null;
 }
 
+// A result can be saved only for a test whose sample is in (and, sent outside, whose report is back).
+export const readyForResults = (item: LabOrderDetail["items"][number]) =>
+  (item.status === "COLLECTED" || item.status === "RESULT_ENTERED") && !(item.outsource && !item.outsource.receivedAt);
+
 // One row per parameter of each test on the order (from the test master), filled with any
 // result already entered. A result is always for a parameter, never for the test as a whole.
 export function rowsFor(order: LabOrderDetail, tests: LabTestDetail[]): ResultInputState[] {
   const byId = new Map(tests.map((t) => [t.id, t]));
-  return order.items.flatMap((item) => {
+  return order.items.filter(readyForResults).flatMap((item) => {
     const entered = new Map((item.results ?? []).map((r) => [r.parameterId, r]));
     const parameters = [...(byId.get(item.testId)?.parameters ?? [])].sort((a, b) => a.position - b.position);
     return parameters.map((p) => {
@@ -134,7 +140,7 @@ function ReportReader({ orderId, onRead }: { orderId: string; onRead: (found: { 
   );
 }
 
-function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRows, order }: Props & { initialRows: ResultInputState[] }) {
+function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, error, initialRows, order }: Props & { initialRows: ResultInputState[] }) {
   const [rows, setRows] = useState<ResultInputState[]>(initialRows);
   // Boxes filled from a report: marked until the technician changes them.
   const [fromReport, setFromReport] = useState<Set<string>>(new Set());
@@ -210,6 +216,11 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
   return (
     <form onSubmit={handleSubmit} className="space-y-4 pb-2">
       <ReportReader orderId={order.id} onRead={fillFromReport} />
+      {order.items.filter((i) => i.status !== "CANCELLED" && !readyForResults(i)).map((i) => (
+        <Alert key={i.id} tone="info" title={i.testName}>
+          {i.outsource && !i.outsource.receivedAt ? `With ${i.outsource.labName}. Record that the report was received first.` : "Collect its sample first, from the order."}
+        </Alert>
+      ))}
       {readNote && (
         <Alert tone={fromReport.size > 0 ? "info" : "warning"} title={fromReport.size > 0 ? "Report read" : "Nothing filled"}>
           {readNote}
@@ -295,7 +306,14 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
       })}
       </div>
 
-      <div className="sticky bottom-0 -mx-1 flex items-center justify-end gap-3 border-t border-border bg-surface px-1 py-3">
+      <div className="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-1 py-3">
+        {error && (
+          <div className="w-full">
+            <Alert tone="critical" title="Could not save the results">
+              {error}
+            </Alert>
+          </div>
+        )}
         <span className="mr-auto text-label text-ink-muted">{filledCount} of {rows.length} results entered</span>
         <Button variant="ghost" type="button" onClick={onCancel} disabled={isSubmitting}>
           Cancel

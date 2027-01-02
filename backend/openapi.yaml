@@ -6376,6 +6376,7 @@ paths:
                     properties:
                       admitted: { type: boolean }
                       admissionNumber: { type: string, nullable: true }
+                      admissionId: { type: string, format: uuid, nullable: true }
 
   /ipd/admissions:
     get:
@@ -19512,6 +19513,14 @@ components:
         dueMinor: { type: integer, description: 'Balance due on a final bill (total less credit notes and payments), from anyone; 0 for drafts and cancelled bills' }
         patientDueMinor: { type: integer, description: 'What the patient still owes: dueMinor less the payer share' }
         creditedMinor: { type: integer, description: Credit notes issued on this bill }
+        stayEstimate:
+          type: object
+          nullable: true
+          description: 'For the draft bill of a running inpatient stay, what the stay costs so far with room charges, and what is due after the deposit. Only on the bills list and a single bill.'
+          required: [ totalMinor, dueMinor ]
+          properties:
+            totalMinor: { type: integer }
+            dueMinor: { type: integer }
         payer:
           type: object
           properties:
@@ -22032,7 +22041,7 @@ components:
         bedId: { type: string, format: uuid }
         reason: { type: string, minLength: 1 }
         source: { type: string, default: 'DIRECT' }
-        sourceVisitId: { type: string, format: uuid, nullable: true }
+        sourceVisitId: { type: string, format: uuid, nullable: true, description: 'Required when source is EMERGENCY: the emergency case, which is closed as admitted' }
         depositMinor: { type: integer, minimum: 0 }
         depositMode: { type: string, enum: [ CASH, CARD, UPI, BANK_TRANSFER ] }
         admittedAt: { type: string, format: date-time, description: 'When the patient came in; left out, now. Not in the future, at most 7 days back.' }

@@ -64,7 +64,7 @@ function ActionError({ error, fallbackTitle }: { error: Error | null; fallbackTi
 }
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
-  const { hospital } = useSessionInfo();
+  const { hospital, userId } = useSessionInfo();
   const router = useRouter();
   const orderQuery = useLabOrder(orderId);
 
@@ -110,6 +110,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   if (!orderQuery.data) return null;
 
   const order = orderQuery.data;
+  // A second person verifies; the API refuses the one who entered.
+  const ownResults = order.items.some((i) => i.results.some((r) => r.enteredBy?.id === userId));
   const statusInfo = LAB_ORDER_STATUS_INFO[order.status];
   const sample = order.samples[0];
 
@@ -121,11 +123,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         body: { sampleType },
       },
       {
-        onSuccess: () => {
+        onSuccess: (updated) => {
           setBarcodeOpen(false);
           toast("Sample collected");
-          // Next step is the results; go straight there.
-          if (canEnter) router.push(`/lab/orders/${order.id}/results`);
+          // Next step is the results, unless another sample is still to be taken.
+          if (canEnter && !updated?.pendingSampleTypes?.length) router.push(`/lab/orders/${order.id}/results`);
         },
       },
     );
@@ -244,7 +246,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               <Button
                 variant="primary"
                 onClick={() => setVerifyOpen(true)}
-                disabled={verifyMutation.isPending}
+                disabled={verifyMutation.isPending || ownResults}
               >
                 Verify results
               </Button>
@@ -269,6 +271,17 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       />
 
       <ActionError error={collectMutation.error} fallbackTitle="Could not record the sample" />
+
+      {order.status !== "CANCELLED" && (order.pendingSampleTypes ?? []).length > 0 && (
+        <Alert tone="warning" title="Samples still to collect">
+          {(order.pendingSampleTypes ?? []).map((t) => LAB_SAMPLE_TYPE_LABELS[t as LabSampleType] ?? t).join(", ")}
+        </Alert>
+      )}
+      {ownResults && order.status === "RESULT_ENTERED" && canVerify && (
+        <Alert tone="info" title="Someone else must verify these results">
+          You entered results on this order.
+        </Alert>
+      )}
 
       {order.hasCritical && (
         <Alert tone="critical" title="Critical result">

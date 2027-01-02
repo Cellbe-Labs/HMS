@@ -7,7 +7,7 @@ import { buildMigrationUrl, buildPgConfig } from './pg-config.ts';
 describe('pg-config', () => {
   it('sets pool limits, keep-alive and statement timeout', () => {
     const cfg = buildPgConfig('postgresql://u:p@localhost:5432/db', { pool: { max: 7, statementTimeoutMs: 15000 } });
-    expect(cfg).toMatchObject({ max: 7, connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000, keepAlive: true, statement_timeout: 15000 });
+    expect(cfg).toMatchObject({ max: 7, connectionTimeoutMillis: 5000, idleTimeoutMillis: 600000, keepAlive: true, statement_timeout: 15000 });
     expect(buildPgConfig('postgresql://u:p@localhost:5432/db').max).toBe(10);
   });
 

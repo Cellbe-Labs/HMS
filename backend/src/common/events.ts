@@ -56,6 +56,9 @@ export interface IpdPatientAdmittedEvent {
   bedId: string;
   // The doctor the patient is admitted under; notifications alerts them (else everyone with ipd.read).
   admittingDoctorId?: string | null;
+  admissionNumber: string;
+  // Set for an admission from Emergency: that case is closed as admitted.
+  emergencyCaseId?: string | null;
   branchId: string;
   hospitalId: string;
 }

@@ -88,15 +88,11 @@ export function ResultsEntryPage({ orderId }: { orderId: string }) {
         </Alert>
       ) : (
         <>
-          {enter.error && (
-            <Alert tone="critical" title="Could not save the results">
-              {enter.error.message}
-            </Alert>
-          )}
           <ResultsEntryForm
             order={order}
             onCancel={() => router.push(back)}
             isSubmitting={enter.isPending}
+            error={enter.error?.message}
             onSubmit={(results) =>
               enter.mutate(
                 { id: order.id, version: order.version, body: { results } },

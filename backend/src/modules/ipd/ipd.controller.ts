@@ -34,7 +34,7 @@ export const ipdController = {
 
   openForPatient: validate({ query: openForPatientQuery }, async (req, res) => {
     const open = await ipdService.runningBillFor(authed(req.ctx), req.valid.query.patientId);
-    res.json({ data: { admitted: Boolean(open), admissionNumber: open?.admissionNumber ?? null } });
+    res.json({ data: { admitted: Boolean(open), admissionNumber: open?.admissionNumber ?? null, admissionId: open?.admissionId ?? null } });
   }),
 
   admit: validate({ body: createIpdAdmissionSchema }, async (req, res) => {
