@@ -75,13 +75,23 @@ export function AppointmentsTable({
       ),
     },
   ];
+  // Position among the waiting patients shown, per doctor, so the reorder buttons appear only where a move is possible.
+  const line = new Map<string, number[]>();
+  for (const x of appointments ?? []) {
+    if (x.status === "CHECKED_IN" && x.doctor.id) line.set(x.doctor.id, [...(line.get(x.doctor.id) ?? []), x.queueRank ?? Number.MAX_SAFE_INTEGER]);
+  }
+  const moves = (a: Appointment) => {
+    const ranks = line.get(a.doctor.id ?? "") ?? [];
+    const mine = a.queueRank ?? Number.MAX_SAFE_INTEGER;
+    return { canMoveUp: ranks.some((r) => r < mine), canMoveDown: ranks.some((r) => r > mine) };
+  };
   return (
     <DataTable
       caption={caption}
       columns={columns}
       rows={appointments}
       rowKey={(a) => a.id}
-      actions={(a) => <AppointmentActions appointment={a} onHasRecord={onHasRecord} />}
+      actions={(a) => <AppointmentActions appointment={a} onHasRecord={onHasRecord} {...moves(a)} />}
       actionsHeader="Next step"
       emptyMessage={emptyMessage}
       {...table}

@@ -9,7 +9,7 @@ export const VISIT_TYPES = ['NEW', 'FOLLOW_UP'] as const;
 export const APPOINTMENT_CHANNELS = ['FRONT_DESK', 'WALK_IN', 'PHONE', 'ONLINE', 'WHATSAPP'] as const;
 export const APPOINTMENT_MODES = ['IN_PERSON', 'TELECONSULT'] as const;
 // Where an appointment can be moved to with POST /appointments/:id/status.
-export const STATUS_TARGETS = ['CHECKED_IN', 'IN_CONSULTATION', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const;
+export const STATUS_TARGETS = ['BOOKED', 'CHECKED_IN', 'IN_CONSULTATION', 'COMPLETED', 'NO_SHOW', 'CANCELLED'] as const;
 
 const id = z.uuid();
 const day = z.iso.date('Enter a date as YYYY-MM-DD');
