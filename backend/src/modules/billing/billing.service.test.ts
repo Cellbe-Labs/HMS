@@ -13,7 +13,7 @@ vi.mock('../settings/index.ts', () => ({
   },
 }));
 vi.mock('../auth/index.ts', () => ({ usersService: { names: vi.fn(async () => new Map()) } }));
-vi.mock('../ipd/index.ts', () => ({ ipdService: { stayForBill: vi.fn(async () => null) } }));
+vi.mock('../ipd/index.ts', () => ({ ipdService: { stayForBill: vi.fn(async () => null), runningStayTotals: vi.fn() } }));
 vi.mock('../patients/index.ts', () => ({
   patientsService: {
     brief: vi.fn(async (_ctx: unknown, id: string) => ({ id, mrn: 'MRN-2026-000001', fullName: 'Asha Rao', phone: '9876543210', dateOfBirth: '1984-03-14', category: 'GENERAL', corporateName: null, insurerName: null })),
@@ -25,6 +25,8 @@ vi.mock('../patients/index.ts', () => ({
 vi.mock('./tariffs.service.ts', () => ({ resolveTariff: vi.fn(async () => null) }));
 vi.mock('./billing.repository.ts', () => ({
   billingRepository: {
+    toCollectPatients: vi.fn(),
+    openBills: vi.fn(),
     findBill: vi.fn(),
     listBills: vi.fn(async () => ({ rows: [], total: 0 })),
     createBill: vi.fn(),
@@ -46,6 +48,7 @@ vi.mock('./billing.repository.ts', () => ({
   },
 }));
 
+const { ipdService } = await import('../ipd/index.ts');
 const { billingService, priceLine, billTotals } = await import('./billing.service.ts');
 const { billingRepository: repo } = await import('./billing.repository.ts');
 const { settingsService } = await import('../settings/index.ts');
@@ -471,5 +474,19 @@ describe('shift handover', () => {
     const closer = makeCtx(['billing.read', 'accounts.post']);
     await billingService.listShiftHandovers(closer, { page: 1, pageSize: 10 });
     expect(vi.mocked(repo.listShiftHandovers)).toHaveBeenLastCalledWith(closer.user.branchId, { page: 1, pageSize: 10 }, undefined);
+  });
+});
+
+describe('to collect', () => {
+  it('groups open bills by patient, asking what a running stay owes', async () => {
+    vi.mocked(repo.toCollectPatients).mockResolvedValue({ rows: [{ patientId: 'patient-1', dueMinor: 70000, billIds: ['b1', 'b2'] }], total: 1, dueMinor: 70000 });
+    const open = { billNumber: null, totalMinor: 70000, payerShareMinor: 0, creditedMinor: 0, paidMinor: 0, createdAt: new Date(), items: [{ category: 'CONSULTATION' }] };
+    vi.mocked(repo.openBills).mockResolvedValue([{ ...open, id: 'b1', status: 'DRAFT', source: 'OPD' }, { ...open, id: 'b2', status: 'DRAFT', source: 'IPD' }] as never);
+    vi.mocked(ipdService.runningStayTotals).mockResolvedValue(new Map([['b2', { totalMinor: 90000, dueMinor: 40000 }]]));
+
+    const page = await billingService.toCollect(cashier, { page: 1, pageSize: 20 });
+
+    expect(page.summary.dueMinor).toBe(70000);
+    expect(page.data[0]!.bills.map((b) => [b.id, b.running, b.dueMinor])).toEqual([['b1', false, 70000], ['b2', true, 40000]]);
   });
 });

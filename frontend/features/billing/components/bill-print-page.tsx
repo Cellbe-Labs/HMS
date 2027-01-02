@@ -9,7 +9,7 @@ import { formatAge, formatDate, formatMoney, formatPhone, formatRate } from "@/s
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { amountInWords, taxableValueOf, taxSummary } from "../gst";
 import { useBill, usePayments } from "../hooks/use-billing";
-import { PAYMENT_KIND_LABELS, PAYMENT_MODE_LABELS, type BillDetail, type BillItem, billNoteText } from "../types";
+import { BILL_ITEM_CATEGORY_LABELS, PAYMENT_KIND_LABELS, PAYMENT_MODE_LABELS, type BillDetail, type BillItem, billNoteText } from "../types";
 import { groupByHead } from "./bill-head-summary";
 
 const cell = "border border-border-strong px-1.5 py-1";
@@ -185,6 +185,10 @@ function Lines({ bill, money }: { bill: BillDetail; money: (minor: number) => st
             <td className={`${cell} font-mono`}>{index + 1}</td>
             <td className={cell}>
               {item.name}
+              <span className="block text-[8pt]">
+                {BILL_ITEM_CATEGORY_LABELS[item.category] ?? "Other"}
+                {item.includedInPackage ? ", included in your package" : ""}
+              </span>
             </td>
             <td className={`${cell} font-mono`}>{item.hsnSac ?? "—"}</td>
             <td className={num}>{item.quantity}</td>
@@ -241,6 +245,34 @@ function TaxSummary({ bill, money }: { bill: BillDetail; money: (minor: number) 
         </tr>
       </tbody>
     </table>
+  );
+}
+
+// In plain words, before the tax detail: what the money is for and what is still to pay.
+function PayingFor({ bill, money }: { bill: BillDetail; money: (minor: number) => string }) {
+  const due = bill.payer.kind !== "SELF" && bill.payer.shareMinor > 0 ? bill.patientDueMinor : bill.dueMinor;
+  return (
+    <section aria-label="What you are paying for" className="border border-border-strong p-2 text-[9.5pt]">
+      <p className="font-bold uppercase">What you are paying for</p>
+      {/* A stay bill has its own summary by head further down. */}
+      {bill.source !== "IPD" && (
+        <ul>
+          {bill.heads.map((h) => (
+            <li key={h.head} className="flex justify-between gap-4">
+              <span>
+                {h.label} ({h.itemCount} {h.itemCount === 1 ? "item" : "items"})
+              </span>
+              <span className="font-mono">{money(h.totalMinor)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {bill.status === "FINAL" && (
+        <p className="mt-1 border-t border-border-strong pt-1 font-bold">
+          {due > 0 ? `Still to pay: ${money(due)}` : "Paid in full. Nothing more to pay."}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -406,6 +438,8 @@ export function BillPrintPage({ billId }: { billId: string }) {
             )}
           </dl>
         </div>
+
+        {!interim && b.status !== "CANCELLED" && b.heads.length > 0 && <PayingFor bill={b} money={money} />}
 
         {b.source === "IPD" && b.heads.length > 0 ? <LinesByHead bill={b} money={money} /> : <Lines bill={b} money={money} />}
         {b.source === "IPD" && b.heads.length > 0 && <HeadSummary bill={b} money={money} interim={interim} />}

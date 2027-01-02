@@ -6,6 +6,7 @@ import { auditService } from '../../audit/index.ts';
 import type { AuthedContext } from '../../common/request-context.ts';
 import { dayRangeIn, todayIn } from '../../common/time-zone.ts';
 import { bedsService } from '../beds/index.ts';
+import { emergencyService } from '../emergency/index.ts';
 import { billingService } from '../billing/index.ts';
 import { ipdService } from '../ipd/index.ts';
 import { inventoryService } from '../inventory/index.ts';
@@ -285,6 +286,15 @@ export const dashboardService = {
     const collected = has(ctx, 'billing.read', 'reports.read');
     const unpaid = has(ctx, 'billing.read', 'reports.dues');
     const backup = has(ctx, 'sysadmin.read');
+    // Things waiting on someone now, for the roles that act on them.
+    const money = has(ctx, 'billing.read');
+    const beds = has(ctx, 'ipd.read', 'ipd.list.read');
+    const emergency = has(ctx, 'emergency.read');
+    const [toCollect, admitted, er] = await Promise.all([
+      money ? billingService.toCollect(ctx, { page: 1, pageSize: 1 }) : null,
+      beds ? ipdService.admissionsSummary(ctx) : null,
+      emergency ? emergencyService.summary(ctx) : null,
+    ]);
     const anyToday = visits || admissions || collected;
     const timezone = anyToday ? await timezoneOf(ctx) : null;
     const date = timezone ? todayIn(timezone) : '';
@@ -311,6 +321,9 @@ export const dashboardService = {
       ...(userPage ? { users: { activeTotal: userPage.meta.total } } : {}),
       ...(Object.keys(today).length > 0 ? { today } : {}),
       ...(unpaidTotals ? { unpaidBills: unpaidTotals } : {}),
+      ...(toCollect ? { toCollect: { patients: toCollect.meta.total, dueMinor: toCollect.summary.dueMinor } } : {}),
+      ...(admitted ? { admittedNow: admitted.data.admitted } : {}),
+      ...(er ? { emergency: { waiting: er.data.waiting, overdue: er.data.overdue } } : {}),
       ...(backupState ? { backup: backupState } : {}),
       ...(recentPage
         ? {

@@ -83,7 +83,8 @@ function DailyCollection() {
   );
 }
 
-export function ReceiptsPage() {
+// Receipts with their filters: the Receipts page, and the "Payments" tab of Billing.
+export function ReceiptsPage({ embedded = false }: { embedded?: boolean }) {
   const list = useListState({ filters: { kind: "", mode: "" } });
   const { kind, mode } = list.filters;
   // The whole hospital's day of money is a report (head cashier, accounts); a counter sees its own Shift cash.
@@ -93,7 +94,8 @@ export function ReceiptsPage() {
   // Start with the user's own receipts for today; those who may see the whole hospital's can switch.
   const { hospital } = useSessionInfo();
   const today = useSyncExternalStore(noSubscribe, () => todayIn(hospital.timezone), () => "");
-  const [showAll, setShowAll] = useState(false);
+  // Inside Billing the total above counts everyone, so the list does too.
+  const [showAll, setShowAll] = useState(embedded);
   const all = seesCollection && showAll;
   const payments = usePayments({
     ...list.query,
@@ -103,8 +105,8 @@ export function ReceiptsPage() {
   });
   return (
     <>
-      <PageHeader title="Receipts" description={all ? "Payments, deposits and refunds, all days" : "Your receipts for today"} />
-      {seesCollection && <DailyCollection />}
+      {!embedded && <PageHeader title="Receipts" description={all ? "Payments, deposits and refunds, all days" : "Your receipts for today"} />}
+      {!embedded && seesCollection && <DailyCollection />}
       <PaymentsTable
         caption="Receipts"
         payments={payments.data?.data}

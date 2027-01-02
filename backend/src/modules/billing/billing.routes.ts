@@ -9,6 +9,7 @@ const r = createRouter();
 const read = { permission: 'billing.read' } as const;
 const makeBills = { permission: 'billing.bills.create' } as const;
 
+r.get('/billing/to-collect', read, c.toCollect);
 r.get('/billing/bills', read, c.listBills);
 r.post('/billing/bills', makeBills, c.createBill);
 r.get('/billing/bills/:id', read, c.getBill);

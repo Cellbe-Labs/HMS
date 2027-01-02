@@ -1,6 +1,6 @@
 import { apiRequest, type Page } from "@/shared/lib/api-client";
 import type { BillBody, PaymentBody } from "../schemas/billing-schemas";
-import type { BillDetail, BillingPackage, BillsQuery, BillSummary, PaymentLink, PaymentLinkMode, Collections, Corporate, FeesPending, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, ShiftCash, ShiftHandover, ShiftHandoverBody, Tariff, TariffDetail, TariffRate, Approvals, PaymentMode, RefundRequest } from "../types";
+import type { BillDetail, BillingPackage, BillsQuery, BillSummary, PaymentLink, PaymentLinkMode, Collections, Corporate, FeesPending, CreditNote, PatientAccount, PatientTariff, Payment, PaymentsQuery, ServiceUsed, ShiftCash, ShiftHandover, ShiftHandoverBody, Tariff, TariffDetail, TariffRate, Approvals, PaymentMode, RefundRequest, ToCollectPage } from "../types";
 
 export type TariffBody = Pick<Tariff, "code" | "name" | "payerKind" | "categories" | "payerShareBasisPoints" | "isActive" | "note"> & { corporateId: string | null };
 export type PackageBody = Omit<BillingPackage, "id" | "version" | "services"> & { services: { serviceId: string; quantity: number }[] };
@@ -25,6 +25,7 @@ export const billingApi = {
   recordPayment: (body: PaymentBody, idempotencyKey?: string) =>
     apiRequest<{ data: Payment }>("/billing/payments", { method: "POST", body, idempotencyKey }).then(unwrap),
 
+  toCollect: (query: { page: number; pageSize: number; search?: string }) => apiRequest<ToCollectPage>("/billing/to-collect", { query }),
   getApprovals: () => apiRequest<{ data: Approvals }>("/billing/approvals").then(unwrap),
   requestRefund: (body: { patientId: string; billId: string | null; mode: PaymentMode; amountMinor: number; reason: string; reference: string | null }, idempotencyKey?: string) =>
     apiRequest<{ data: RefundRequest }>("/billing/refund-requests", { method: "POST", body, idempotencyKey }).then(unwrap),

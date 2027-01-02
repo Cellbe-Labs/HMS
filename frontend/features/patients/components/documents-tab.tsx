@@ -158,7 +158,7 @@ export function DocumentsTab({ patientId }: { patientId: string }) {
       {documents.isError && <Alert tone="critical" title="Documents could not load">{documents.error.message}</Alert>}
       <DataTable caption="Documents" columns={columns} rows={documents.data} rowKey={(d) => d.id} loading={documents.isPending} emptyMessage="No documents yet." />
 
-      {canUpload && <UploadDialog patientId={patientId} open={uploading} onClose={() => setUploading(false)} />}
+      {canUpload && uploading && <UploadDialog patientId={patientId} open={uploading} onClose={() => setUploading(false)} />}
       <ConfirmDialog
         open={removing !== null}
         onClose={() => setRemoving(null)}

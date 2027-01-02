@@ -12,8 +12,8 @@ import { useBills } from "../hooks/use-billing";
 import { BILL_STATUSES, BILL_STATUS, type BillStatus } from "../types";
 import { BillsTable } from "./bills-table";
 
-export function BillsPage() {
-  const canMake = usePermission("billing.bills.create");
+// The searchable list of every bill: a page of its own, and the "All bills" tab of Billing.
+export function BillsList() {
   const list = useListState({ filters: { show: "" } });
   const show = list.filters.show;
   const bills = useBills({
@@ -23,18 +23,6 @@ export function BillsPage() {
   });
 
   return (
-    <>
-      <PageHeader
-        title="Bills"
-        description="Every patient bill, newest first"
-        actions={
-          canMake && (
-            <Link href="/billing/new" className={buttonClass("primary")}>
-              <Plus size={18} aria-hidden /> New bill
-            </Link>
-          )
-        }
-      />
       <BillsTable
         caption="Bills"
         bills={bills.data?.data}
@@ -61,6 +49,25 @@ export function BillsPage() {
           </>
         }
       />
+  );
+}
+
+export function BillsPage() {
+  const canMake = usePermission("billing.bills.create");
+  return (
+    <>
+      <PageHeader
+        title="Bills"
+        description="Every patient bill, newest first"
+        actions={
+          canMake && (
+            <Link href="/billing/new" className={buttonClass("primary")}>
+              <Plus size={18} aria-hidden /> New bill
+            </Link>
+          )
+        }
+      />
+      <BillsList />
     </>
   );
 }

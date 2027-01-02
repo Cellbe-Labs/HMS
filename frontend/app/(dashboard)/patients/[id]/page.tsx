@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PatientAppointmentsTab } from "@/features/appointments";
-import { BillingTimelineSource, PatientBillingTab, PatientServicesTab } from "@/features/billing";
+import { BillingTimelineSource, PatientBillingTab } from "@/features/billing";
 import { PatientBloodTab } from "@/features/bloodbank";
 import { ClinicalRecordTab } from "@/features/emr";
 import { IpdClinicalSource, IpdTimelineSource } from "@/features/ipd";
@@ -53,8 +53,7 @@ async function Profile({ params }: { params: PageProps<"/patients/[id]">["params
         { key: "imaging", label: "Imaging", permission: "radiology.read", content: <PatientImagingTab patientId={id} /> },
         { key: "blood", label: "Blood", permission: "bloodbank.read", content: <PatientBloodTab patientId={id} /> },
         { key: "pharmacy", label: "Pharmacy", permission: "pharmacy.read", content: <PatientPharmacyTab patientId={id} /> },
-        { key: "billing", label: "Bills and payments", permission: "billing.read", content: <PatientBillingTab patientId={id} /> },
-        { key: "services", label: "Services used", permission: "billing.read", content: <PatientServicesTab patientId={id} /> },
+        { key: "billing", label: "Billing", permission: "billing.read", content: <PatientBillingTab patientId={id} /> },
         { key: "link", label: "Patient link", permission: "portal.links.manage", content: <PatientLinkTab patientId={id} /> },
       ]}
     />

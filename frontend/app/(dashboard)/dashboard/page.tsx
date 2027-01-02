@@ -2,12 +2,10 @@ import { UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MyOpdCard } from "@/features/appointments";
-import { UserCountStat } from "@/features/auth";
 import { MyCheckInCard } from "@/features/hr";
 import { LowStockStat } from "@/features/inventory";
 import { BackupWarning, TodayStats } from "@/features/reports";
-import { FindPatientButton, PatientCountStat, RecentPatientsCard } from "@/features/patients";
-import { StaffCountStat } from "@/features/staff";
+import { FindPatientButton, RecentPatientsCard } from "@/features/patients";
 import { buttonClass } from "@/shared/components/button";
 import { HomeHero } from "@/shared/components/home-hero";
 import { ModuleDirectory } from "@/shared/components/module-directory";
@@ -15,7 +13,7 @@ import { RequirePermission } from "@/shared/components/require-permission";
 
 export const metadata: Metadata = { title: "Home" };
 
-// The staff home page: a welcome with the main actions, today's numbers, the newest patients,
+// The staff home page: a welcome with the main actions, what is waiting, today's numbers, the newest patients,
 // and every module this role can open. Each feature's card checks its own permission, so a
 // role sees only what it may use.
 export default function HomePage() {
@@ -46,14 +44,8 @@ export default function HomePage() {
         <MyOpdCard />
       </RequirePermission>
 
-      <section aria-label="At a glance" className="grid gap-4 empty:hidden sm:grid-cols-2 xl:grid-cols-4">
-        <PatientCountStat />
-        <StaffCountStat />
-        <LowStockStat />
-        <UserCountStat />
-      </section>
-
-      <TodayStats />
+      {/* Only numbers someone can act on, or check against a list. */}
+      <TodayStats extra={<LowStockStat />} />
 
       <RecentPatientsCard />
 

@@ -536,3 +536,25 @@ export interface Approvals {
   refunds: RefundRequest[];
   discounts: DiscountApproval[];
 }
+
+// Who still has to pay (GET /billing/to-collect).
+export interface ToCollectBill {
+  id: string;
+  billNumber: string | null;
+  status: BillStatus;
+  source: BillSummary["source"];
+  running: boolean;
+  dueMinor: number;
+  categories: string[];
+  createdAt: string;
+}
+export interface ToCollectRow {
+  patient: BillSummary["patient"];
+  dueMinor: number;
+  bills: ToCollectBill[];
+}
+export interface ToCollectPage {
+  data: ToCollectRow[];
+  meta: { page: number; pageSize: number; total: number };
+  summary: { dueMinor: number };
+}

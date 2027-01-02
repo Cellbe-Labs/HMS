@@ -207,7 +207,7 @@ export function VitalsTab({ patientId, next, recordOnOpen }: { patientId: string
       </div>
       {vitals.data && vitals.data.meta.total > vitals.data.meta.pageSize && <Pagination {...vitals.data.meta} onPageChange={setPage} />}
 
-      {canRecord && <RecordVitalsDialog patientId={patientId} open={recording} onClose={() => setRecording(false)} onSaved={() => setSaved(true)} />}
+      {canRecord && recording && <RecordVitalsDialog patientId={patientId} open={recording} onClose={() => setRecording(false)} onSaved={() => setSaved(true)} />}
       <ConfirmDialog
         open={voiding !== null}
         onClose={() => setVoiding(null)}

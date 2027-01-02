@@ -60,6 +60,8 @@ export const finaliseBillBody = z.object({ version });
 
 export const cancelBillBody = z.object({ reason: z.string().trim().min(1, 'Give the reason').max(300), version });
 
+export const toCollectQuery = paginationQuery.pick({ page: true, pageSize: true, search: true });
+
 export const listBillsQuery = paginationQuery.extend({
   sort: sortQuery(['createdAt', 'billNumber', 'totalMinor']),
   patientId: id.optional(),

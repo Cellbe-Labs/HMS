@@ -5558,6 +5558,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/to-collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who still has to pay, one row per patient
+         * @description Permission: billing.read. Final bills the patient still owes on, drafts not yet finalised, and running inpatient bills, grouped by patient and newest first. The payer's share is left out. summary.dueMinor is the total across all patients, without running stays (their amount still grows).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    /** @description Patient name, MRN, phone or bill number */
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ToCollectRow"][];
+                            meta: {
+                                page: number;
+                                pageSize: number;
+                                total: number;
+                            };
+                            summary: {
+                                dueMinor: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/collections": {
         parameters: {
             query?: never;
@@ -36936,6 +36990,24 @@ export interface components {
             finalisedAt?: string | null;
             version?: number;
         };
+        ToCollectRow: {
+            patient: components["schemas"]["PatientRef"];
+            /** @description Without running stays */
+            dueMinor: number;
+            bills: {
+                /** Format: uuid */
+                id: string;
+                billNumber: string | null;
+                status: components["schemas"]["BillStatus"];
+                source: components["schemas"]["BillSource"];
+                /** @description An inpatient stay still open */
+                running: boolean;
+                dueMinor: number;
+                categories: string[];
+                /** Format: date-time */
+                createdAt: string;
+            }[];
+        };
         BillDetail: components["schemas"]["BillSummary"] & {
             /** @description For a bill of an inpatient stay (the IPD source): the treating doctor, department and admission and discharge dates. Read from the IPD module; null or left out for other bills. */
             stay?: {
@@ -44355,6 +44427,18 @@ export interface components {
             };
             inventory?: {
                 lowStockCount: number;
+            };
+            /** @description billing.read: money still to collect, as on the Billing screen */
+            toCollect?: {
+                patients: number;
+                dueMinor: number;
+            };
+            /** @description ipd.read or ipd.list.read: patients in a bed now */
+            admittedNow?: number;
+            /** @description emergency.read */
+            emergency?: {
+                waiting: number;
+                overdue: number;
             };
             users?: {
                 activeTotal: number;

@@ -2943,6 +2943,40 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/FeesPending' }
 
+  /billing/to-collect:
+    get:
+      tags: [ Billing ]
+      summary: Who still has to pay, one row per patient
+      description: 'Permission: billing.read. Final bills the patient still owes on, drafts not yet finalised, and running inpatient bills, grouped by patient and newest first. The payer''s share is left out. summary.dueMinor is the total across all patients, without running stays (their amount still grows).'
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: search, in: query, description: 'Patient name, MRN, phone or bill number', schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data, meta, summary ]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ToCollectRow' }
+                  meta:
+                    type: object
+                    required: [ page, pageSize, total ]
+                    properties:
+                      page: { type: integer }
+                      pageSize: { type: integer }
+                      total: { type: integer }
+                  summary:
+                    type: object
+                    required: [ dueMinor ]
+                    properties:
+                      dueMinor: { type: integer }
+
   /billing/collections:
     get:
       tags: [ Billing ]
@@ -19539,6 +19573,27 @@ components:
         finalisedAt: { type: string, format: date-time, nullable: true }
         version: { type: integer }
 
+    ToCollectRow:
+      type: object
+      required: [ patient, dueMinor, bills ]
+      properties:
+        patient: { $ref: '#/components/schemas/PatientRef' }
+        dueMinor: { type: integer, description: Without running stays }
+        bills:
+          type: array
+          items:
+            type: object
+            required: [ id, billNumber, status, source, running, dueMinor, categories, createdAt ]
+            properties:
+              id: { type: string, format: uuid }
+              billNumber: { type: string, nullable: true }
+              status: { $ref: '#/components/schemas/BillStatus' }
+              source: { $ref: '#/components/schemas/BillSource' }
+              running: { type: boolean, description: An inpatient stay still open }
+              dueMinor: { type: integer }
+              categories: { type: array, items: { type: string } }
+              createdAt: { type: string, format: date-time }
+
     BillDetail:
       allOf:
         - $ref: '#/components/schemas/BillSummary'
@@ -26866,6 +26921,9 @@ components:
         patients: { type: object, required: [ total ], properties: { total: { type: integer } } }
         staff: { type: object, required: [ activeTotal ], properties: { activeTotal: { type: integer } } }
         inventory: { type: object, required: [ lowStockCount ], properties: { lowStockCount: { type: integer } } }
+        toCollect: { type: object, description: 'billing.read: money still to collect, as on the Billing screen', required: [ patients, dueMinor ], properties: { patients: { type: integer }, dueMinor: { type: integer } } }
+        admittedNow: { type: integer, description: 'ipd.read or ipd.list.read: patients in a bed now' }
+        emergency: { type: object, description: 'emergency.read', required: [ waiting, overdue ], properties: { waiting: { type: integer }, overdue: { type: integer } } }
         users: { type: object, required: [ activeTotal ], properties: { activeTotal: { type: integer } } }
         today:
           type: object

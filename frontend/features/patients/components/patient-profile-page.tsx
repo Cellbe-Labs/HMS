@@ -127,7 +127,7 @@ export function PatientProfilePage({
           </>
         }
       />
-      {canEdit && <PhotoDialog patientId={p.id} patientName={p.fullName} open={takingPhoto} onClose={() => setTakingPhoto(false)} />}
+      {canEdit && takingPhoto && <PhotoDialog patientId={p.id} patientName={p.fullName} open={takingPhoto} onClose={() => setTakingPhoto(false)} />}
       {registered && (
         <Alert tone="success" title={`Registered as ${p.mrn}`}>
           Print the patient card, and record allergies before the consultation.

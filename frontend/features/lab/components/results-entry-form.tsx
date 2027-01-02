@@ -154,8 +154,12 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, error, ini
   // Boxes filled from a report: marked until the technician changes them.
   const [fromReport, setFromReport] = useState<Set<string>>(new Set());
   const [readNote, setReadNote] = useState<string | null>(null);
-  // Tests folded away, and rows whose note box is open (a saved note always shows).
-  const [folded, setFolded] = useState<Set<string>>(new Set());
+  // Tests opened, and rows whose note box is open (a saved note always shows). Tests start closed so a
+  // long order reads as a list of what is on it; a lone test starts open.
+  const [opened, setOpened] = useState<Set<string>>(() => {
+    const ids = new Set(initialRows.map((r) => r.orderItemId));
+    return ids.size === 1 ? ids : new Set<string>();
+  });
   const [noteOpen, setNoteOpen] = useState<Set<string>>(new Set());
   const toggle = (set: Set<string>, key: string) => {
     const next = new Set(set);
@@ -175,6 +179,8 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, error, ini
       }),
     );
     setFromReport(filled);
+    // What was filled must be seen to be checked.
+    setOpened((prev) => new Set([...prev, ...[...filled].map((k) => k.split(":")[0]!)]));
     setReadNote(filled.size === 0 ? "No result on that report matched a test on this order." : `Filled ${filled.size} of ${asked} results from the report. Check each one before saving.`);
   };
 
@@ -247,14 +253,14 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, error, ini
       )}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
       {groups.map((g) => {
-        const isFolded = folded.has(g.orderItemId);
+        const isFolded = !opened.has(g.orderItemId);
         const done = g.rows.filter((r) => r.row.value.trim()).length;
         return (
           <section key={g.orderItemId} aria-label={g.testName} className="overflow-hidden rounded-md border border-border bg-surface">
             <button
               type="button"
               aria-expanded={!isFolded}
-              onClick={() => setFolded((prev) => toggle(prev, g.orderItemId))}
+              onClick={() => setOpened((prev) => toggle(prev, g.orderItemId))}
               className="flex w-full items-center gap-2 border-b border-border bg-surface-sunken px-4 py-2 text-left"
             >
               {isFolded ? <ChevronRight size={18} aria-hidden className="text-ink-muted" /> : <ChevronDown size={18} aria-hidden className="text-ink-muted" />}

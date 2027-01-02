@@ -153,6 +153,20 @@ describe("ConsentsTab", () => {
     expect(within(select).getByRole("option", { name: "Checking uploaded forms…" })).toBeInTheDocument();
   });
 
+  it("uploads the scanned form from the consent window and uses it", async () => {
+    vi.spyOn(patientsApi, "listConsents").mockResolvedValue([]);
+    vi.spyOn(patientsApi, "listDocuments").mockResolvedValue([]);
+    const upload = vi.spyOn(patientsApi, "uploadDocument").mockResolvedValue({ id: "doc-9", kind: "CONSENT_FORM", title: "signed" } as never);
+    renderWithApp(<ConsentsTab patientId="patient-1" patientName="Asha Rao" />, { permissions: ["patients.read", "patients.consents.record", "patients.documents.upload"] });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Record consent/ }));
+    const dialog = screen.getByRole("dialog");
+    await user.upload(dialog.querySelector<HTMLInputElement>("input[type=file]")!, new File(["x"], "signed.pdf", { type: "application/pdf" }));
+    expect(upload).toHaveBeenCalledWith("patient-1", expect.objectContaining({ kind: "CONSENT_FORM", title: "signed" }), expect.any(String));
+    expect(await within(dialog).findByText("Uploaded and chosen for this consent.")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/signed paper form$/)).toHaveValue("doc-9");
+  });
+
   it("shows no actions without the permission", async () => {
     vi.spyOn(patientsApi, "listConsents").mockResolvedValue([given]);
     renderWithApp(<ConsentsTab patientId="patient-1" patientName="Asha Rao" />, { permissions: ["patients.read"] });

@@ -303,6 +303,41 @@ export const billingRepository = {
   },
 
   // Final bills with money still due (paid_minor is payments less refunds).
+  // Money still to collect, one row per patient: what the patient owes on final bills, the drafts not
+  // yet finalised, and running stays (their amount grows, so the service works it out).
+  async toCollectPatients(branchId: string, q: { skip: number; take: number; search?: string; patientIds: string[] }) {
+    const owed = Prisma.sql`(total_minor - payer_share_minor - credited_minor - paid_minor)`;
+    const running = Prisma.sql`(status = 'DRAFT' AND source = 'IPD')`;
+    const open = Prisma.sql`branch_id = ${branchId}::uuid AND (${running} OR (status <> 'CANCELLED' AND ${owed} > 0))`;
+    const like = `%${(q.search ?? '').replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    // A search picks patients (by name, MRN, phone or bill number); all their open bills are counted.
+    const where = q.search
+      ? Prisma.sql`${open} AND (patient_id = ANY(${q.patientIds}::uuid[]) OR patient_id IN (SELECT patient_id FROM billing.billing_bill WHERE branch_id = ${branchId}::uuid AND bill_number ILIKE ${like}))`
+      : open;
+    const due = Prisma.sql`CASE WHEN ${running} THEN 0 ELSE ${owed} END`;
+    const [rows, totals] = await Promise.all([
+      prisma.$queryRaw<{ patientId: string; dueMinor: bigint; billIds: string[] }[]>`
+        SELECT patient_id AS "patientId", SUM(${due}) AS "dueMinor", array_agg(id::text ORDER BY created_at) AS "billIds"
+        FROM billing.billing_bill WHERE ${where}
+        GROUP BY patient_id ORDER BY MAX(created_at) DESC LIMIT ${q.take} OFFSET ${q.skip}`,
+      prisma.$queryRaw<{ count: bigint; due: bigint | null }[]>`
+        SELECT COUNT(DISTINCT patient_id) AS count, SUM(${due}) AS due FROM billing.billing_bill WHERE ${where}`,
+    ]);
+    return {
+      rows: rows.map((r) => ({ patientId: r.patientId, dueMinor: Number(r.dueMinor), billIds: r.billIds })),
+      total: Number(totals[0]?.count ?? 0),
+      dueMinor: Number(totals[0]?.due ?? 0),
+    };
+  },
+
+  async openBills(branchId: string, ids: string[]) {
+    return prisma.billingBill.findMany({
+      where: { branchId, id: { in: ids } },
+      select: { id: true, billNumber: true, status: true, source: true, totalMinor: true, payerShareMinor: true, creditedMinor: true, paidMinor: true, createdAt: true, items: { select: { category: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+  },
+
   async pendingDues(
     branchId: string,
     q: { skip: number; take: number; search?: string; sort?: { field: 'dueMinor' | 'finalisedAt' | 'billNumber'; direction: 'asc' | 'desc' } },
