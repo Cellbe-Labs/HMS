@@ -228,7 +228,7 @@ describe("Lab Feature Components", () => {
       });
 
       const user = userEvent.setup();
-      renderWithApp(<LabWorklistPage />, { permissions: ["lab.read"] });
+      renderWithApp(<LabWorklistPage />, { permissions: ["lab.read", "lab.samples.collect"] });
 
       const scanBox = await screen.findByLabelText("Search or scan lab barcode");
       await user.type(scanBox, `${FIXTURE_LAB_ORDER_SUMMARY.orderNumber}{Enter}`);

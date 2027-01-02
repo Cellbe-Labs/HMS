@@ -181,16 +181,79 @@ function PackageDialog({ pkg, open, onClose }: { pkg: LabPackage | null; open: b
   );
 }
 
+// What a package offers, for anyone who can read it: the desk can tell a patient what is included.
+function PackageContents({ pkg, onClose }: { pkg: LabPackage; onClose: () => void }) {
+  const saving = pkg.testsTotalMinor - pkg.priceMinor;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={pkg.name}
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        {pkg.description && <p className="text-ink-muted">{pkg.description}</p>}
+        <p className="text-label text-ink-muted">
+          {pkg.testCount} {pkg.testCount === 1 ? "test" : "tests"} included
+        </p>
+        <ul aria-label={`Tests in ${pkg.name}`} className="divide-y divide-border rounded-sm border border-border">
+          {pkg.tests.map((t) => (
+            <li key={t.testId} className="flex items-center justify-between gap-3 px-3 py-2">
+              <span>
+                <span className="font-medium text-ink">{t.name}</span>
+                <span className="ml-2 font-mono text-label text-ink-muted">{t.code}</span>
+                <span className="block text-label text-ink-muted">Sample: {t.sampleType.toLowerCase().replaceAll("_", " ")}</span>
+              </span>
+              <span className="font-mono text-ink-muted">{formatMoney(t.priceMinor)}</span>
+            </li>
+          ))}
+          {pkg.tests.length === 0 && <li className="px-3 py-2 text-label text-ink-muted">No tests added to this package yet.</li>}
+        </ul>
+        <dl className="space-y-1">
+          <div className="flex justify-between">
+            <dt className="text-ink-muted">Tests on their own</dt>
+            <dd className="font-mono text-ink-muted">{formatMoney(pkg.testsTotalMinor)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="font-medium text-ink">Package price</dt>
+            <dd className="font-mono font-medium text-ink">{formatMoney(pkg.priceMinor)}</dd>
+          </div>
+          {saving > 0 && (
+            <div className="flex justify-between">
+              <dt className="text-ink-muted">You save</dt>
+              <dd className="font-mono text-ink">{formatMoney(saving)}</dd>
+            </div>
+          )}
+        </dl>
+        {!pkg.isActive && <p className="text-label text-ink-muted">This package is not offered right now.</p>}
+      </div>
+    </Dialog>
+  );
+}
+
 export function PackagesMasterPage() {
   const canManage = usePermission("lab.packages.manage");
   const list = useListState();
   const packages = useLabPackages(list.query);
   const [editing, setEditing] = useState<LabPackage | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [viewing, setViewing] = useState<LabPackage | null>(null);
 
   const columns: Column<LabPackage>[] = [
     { key: "code", header: "Code", cell: (p) => <span className="font-mono text-ink">{p.code}</span> },
-    { key: "name", header: "Package", cell: (p) => <span className="font-medium text-ink">{p.name}</span> },
+    {
+      key: "name",
+      header: "Package",
+      cell: (p) => (
+        <button type="button" className="text-left font-medium text-primary hover:underline" onClick={() => setViewing(p)}>
+          {p.name}
+        </button>
+      ),
+    },
     { key: "tests", header: "Tests", numeric: true, cell: (p) => p.testCount },
     { key: "price", header: "Package price", numeric: true, cell: (p) => <span className="font-mono">{formatMoney(p.priceMinor)}</span> },
     {
@@ -265,6 +328,7 @@ export function PackagesMasterPage() {
         pagination={packages.data && { ...packages.data.meta, onPageChange: list.setPage }}
       />
 
+      {viewing && <PackageContents pkg={viewing} onClose={() => setViewing(null)} />}
       {dialogOpen && <PackageDialog pkg={editing} open={dialogOpen} onClose={() => setDialogOpen(false)} />}
     </div>
   );
