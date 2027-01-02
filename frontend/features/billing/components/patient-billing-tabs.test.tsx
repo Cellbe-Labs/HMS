@@ -61,8 +61,8 @@ describe("PatientBillingTab", () => {
   });
 
   it("offers a deposit refund only when there is a deposit and the permission", async () => {
-    setup(["billing.read", "billing.refunds.create"], account({ depositBalanceMinor: 50000 }));
-    expect(await screen.findByRole("button", { name: /Refund deposit/ })).toBeInTheDocument();
+    setup(["billing.read", "billing.payments.record"], account({ depositBalanceMinor: 50000 }));
+    expect(await screen.findByRole("button", { name: /Ask for deposit refund/ })).toBeInTheDocument();
   });
 });
 
