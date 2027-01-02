@@ -17,13 +17,13 @@ describe("LabWorklistPage", () => {
     renderWithApp(<LabWorklistPage />, { permissions: ["lab.read", "lab.orders.create"] });
     expect(await screen.findByRole("heading", { name: "Lab order status" })).toBeInTheDocument();
     expect(await screen.findByText("Ready")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Open/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Enter results" })).not.toBeInTheDocument();
   });
 
   it("keeps the technician screen for someone who collects samples", async () => {
     renderWithApp(<LabWorklistPage />, { permissions: ["lab.read", "lab.samples.collect"] });
     expect(await screen.findByRole("heading", { name: "Lab worklist" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Open/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open" })).toBeInTheDocument();
   });
 });

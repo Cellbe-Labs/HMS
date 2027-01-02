@@ -23,7 +23,7 @@ describe("BillsPage columns", () => {
     vi.spyOn(billingApi, "listBills").mockResolvedValue({ data: [bill], meta: { page: 1, pageSize: 25, total: 1 } });
     renderWithApp(<BillsPage />, { permissions: ["billing.read"] });
     expect(await screen.findByRole("columnheader", { name: "Source" })).toBeInTheDocument();
-    expect(screen.getByText("Pharmacy sale")).toBeInTheDocument();
+    expect(await screen.findByText("Pharmacy sale")).toBeInTheDocument();
     expect(screen.getByText("Open 3 days")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Unpaid" })).toBeInTheDocument();
   });
