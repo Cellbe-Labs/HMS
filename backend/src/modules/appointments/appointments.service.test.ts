@@ -256,9 +256,17 @@ describe('doctor presence today', () => {
 });
 
 describe('the queue', () => {
+  it('undoes a check-in: back to booked, out of the line, audited', async () => {
+    vi.mocked(repo.find).mockResolvedValueOnce(appointment({ status: 'CHECKED_IN' }) as never);
+    await appointmentsService.changeStatus(desk, 'appt-1', { status: 'BOOKED', reason: null, version: 2 });
+    expect(repo.update).toHaveBeenCalledWith('appt-1', expect.objectContaining({ status: 'BOOKED', checkedInAt: null, queueRank: null }), expect.anything(), 2);
+    expect(auditService.record).toHaveBeenCalled();
+  });
+
   it('only allows the next steps, each by the right person', () => {
     expect(Object.keys(TRANSITIONS.BOOKED)).toEqual(['CHECKED_IN', 'NO_SHOW', 'CANCELLED']);
     expect(TRANSITIONS.CHECKED_IN.IN_CONSULTATION).toBe('appointments.consult');
+    expect(TRANSITIONS.CHECKED_IN.BOOKED).toBe('appointments.book');
     expect(TRANSITIONS.COMPLETED).toEqual({});
   });
 

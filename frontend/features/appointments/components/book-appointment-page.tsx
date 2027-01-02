@@ -3,13 +3,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarPlus, Check, Phone, Search, UserRound, UserRoundCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { PatientPicker, usePatient, type PickedPatient } from "@/features/patients";
 import { useStaffMember } from "@/features/staff";
 import { Alert } from "@/shared/components/alert";
-import { Button } from "@/shared/components/button";
+import { Button, buttonClass } from "@/shared/components/button";
 import { Checkbox, Field, Input, Select } from "@/shared/components/field";
 import { DatePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
@@ -22,7 +22,7 @@ import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useBookAppointment, useDoctorDays } from "../hooks/use-appointments";
 import { bookingSchema, bookingToBody, guestSchema, type BookingFormInput, type BookingFormValues } from "../schemas/appointment-schemas";
-import { APPOINTMENT_CHANNELS, CHANNEL_LABELS, VISIT_TYPE_LABELS, type DoctorDay, type VisitType } from "../types";
+import { APPOINTMENT_CHANNELS, CHANNEL_LABELS, VISIT_TYPE_LABELS, type Appointment, type DoctorDay, type VisitType } from "../types";
 import { bookedLine, DoctorPresencePill } from "./doctor-presence-pill";
 import { OpdSessionPill } from "./opd-session-pill";
 import { SlotPicker } from "./slot-picker";
@@ -188,7 +188,7 @@ function DoctorList({ doctors, value, onChoose, isToday, timeZone }: { doctors: 
       {shown.length === 0 ? (
         <p className="rounded-sm border border-dashed border-border px-4 py-4 text-center text-label text-ink-muted">No doctor matches. Clear the search or pick another department.</p>
       ) : (
-        <ul aria-label="Doctors" className="flex max-h-[26rem] flex-col gap-2 overflow-y-auto">
+        <ul aria-label="Doctors" className="flex max-h-[min(40rem,70vh)] flex-col gap-2 overflow-y-auto">
           {shown.map((d) => {
             const reason = reasonOf(d);
             const chosen = d.id === value;
@@ -254,10 +254,54 @@ function SummaryRow({ label, value, children }: { label: string; value: string; 
   );
 }
 
-function BookingForm({ patientId, today }: { patientId?: string; today: string }) {
-  const router = useRouter();
+type Booked = Appointment & { warning?: string | null };
+
+// Shown once the visit is booked: the next steps the desk needs without searching for them.
+export function BookedNext({ appointment: a, feeMinor, onAnother }: { appointment: Booked; feeMinor: number | undefined; onAnother: () => void }) {
+  const canCollect = usePermission("billing.bills.create");
+  const canPrint = usePermission("appointments.read");
+  return (
+    <section aria-label="Booked" className="flex flex-col gap-4 rounded-md border border-primary bg-primary-soft p-4 sm:p-5">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-section-title">{a.kind === "WALK_IN" ? `Token ${a.tokenNumber} with ${a.doctor.name}` : `Booked ${formatDay(a.date)}${a.time ? ` at ${a.time}` : ""}, token ${a.tokenNumber}`}</h2>
+        <p className="text-ink-muted">
+          {a.patient.fullName}
+          {a.doctor.name && a.kind !== "WALK_IN" ? ` with ${a.doctor.name}` : ""}
+          {feeMinor !== undefined && (
+            <>
+              {" "}
+              · Fee <span className="font-mono">{formatMoney(feeMinor)}</span>
+            </>
+          )}
+        </p>
+        {a.warning && <p className="text-label">{a.warning}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {canCollect && a.patient.id && (
+          <Link href={`/billing/new?patientId=${a.patient.id}`} className={buttonClass("primary")}>
+            {feeMinor !== undefined ? `Collect ${formatMoney(feeMinor)}` : "Collect fee"}
+          </Link>
+        )}
+        {canPrint && (
+          <Link href={`/appointments/${a.id}/slip`} className={buttonClass("secondary")}>
+            Print slip
+          </Link>
+        )}
+        <Link href={`/appointments?date=${a.date}`} className={buttonClass("secondary")}>
+          Go to queue
+        </Link>
+        <Button variant="ghost" onClick={onAnother}>
+          Book another
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function BookingForm({ patientId, today, onAnother }: { patientId?: string; today: string; onAnother: () => void }) {
   const book = useBookAppointment();
   const [formError, setFormError] = useState<string | null>(null);
+  const [booked, setBooked] = useState<{ appointment: Booked; feeMinor: number | undefined } | null>(null);
   const [picked, setPicked] = useState<PickedPatient | null>(null);
   const [entry, setEntry] = useState<"record" | "phone">("record");
   const [caller, setCaller] = useState<Guest | null>(null);
@@ -324,7 +368,7 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
         toast(a.kind === "WALK_IN" ? `Token ${a.tokenNumber} with ${a.doctor.name}` : `Booked ${formatDay(a.date)} at ${a.time}, token ${a.tokenNumber}`);
         // Booked anyway; the desk still needs to tell the patient.
         if (a.warning) toast(a.warning, "info");
-        router.push(`/appointments?date=${a.date}`);
+        setBooked({ appointment: a, feeMinor: fee });
       },
       onError: (error) => setFormError(applyApiErrors(error, setError, ["doctorId", "date", "time", "visitType", "reason", "mode", "videoLink"])),
     });
@@ -333,6 +377,8 @@ function BookingForm({ patientId, today }: { patientId?: string; today: string }
   const patientName = patientId ? fromRecord.data?.fullName : (picked?.fullName ?? caller?.guestName);
   const strip = Array.from({ length: STRIP_DAYS }, (_, i) => addDays(today, i));
   const when = walkIn ? `Walk-in today, ${formatDay(today)}` : time ? `${formatDay(date)}, ${time}` : `${formatDay(date)}, time not chosen`;
+
+  if (booked) return <BookedNext appointment={booked.appointment} feeMinor={booked.feeMinor} onAnother={onAnother} />;
 
   return (
     <form
@@ -603,11 +649,12 @@ export function BookAppointmentPage({ patientId, patientHeader }: { patientId?: 
   const { hospital } = useSessionInfo();
   // Today is only known in the browser (Cache Components keep render free of the clock).
   const today = useSyncExternalStore(noSubscribe, () => todayIn(hospital.timezone), () => "");
+  const [round, setRound] = useState(0);
   return (
     <>
       {patientId && patientHeader}
       <PageHeader title="Book appointment" description="A time with a doctor, or a walk-in for today. Each gets a token for the queue." />
-      {today ? <BookingForm patientId={patientId} today={today} /> : <ContentSkeleton />}
+      {today ? <BookingForm key={round} patientId={patientId} today={today} onAnother={() => setRound((n) => n + 1)} /> : <ContentSkeleton />}
     </>
   );
 }

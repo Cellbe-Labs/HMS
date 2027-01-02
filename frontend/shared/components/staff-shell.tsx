@@ -304,6 +304,8 @@ export function StaffShell({ userMenu, notifications, children }: { userMenu: Re
     const main = mainRef.current;
     if (!main || prefersReducedMotion()) return;
     const sections = Array.from(main.children) as HTMLElement[];
+    // A page that only redirects renders nothing yet; motion throws on an empty list.
+    if (sections.length === 0) return;
     const controls = animate(
       sections,
       { opacity: [0, 1], y: [18, 0], filter: ["blur(6px)", "blur(0px)"] },

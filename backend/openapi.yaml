@@ -3229,7 +3229,7 @@ paths:
       summary: Move an appointment along the queue
       description: |
         BOOKED -> CHECKED_IN (arrived), NO_SHOW (after its time), CANCELLED;
-        CHECKED_IN -> IN_CONSULTATION, CANCELLED; IN_CONSULTATION -> COMPLETED.
+        CHECKED_IN -> IN_CONSULTATION, BOOKED (undo check-in), CANCELLED; IN_CONSULTATION -> COMPLETED.
         Starting and completing a consultation need appointments.consult; the rest appointments.book.
         A cancel needs a reason. 422 INVALID_STATUS_CHANGE, TOO_EARLY_FOR_NO_SHOW (before the slot time plus OPD_NO_SHOW_GRACE_MINUTES and any announced delay), SESSION_ENDED (check-in after the doctor ended OPD).
       parameters:
@@ -3243,7 +3243,7 @@ paths:
                 - type: object
                   required: [ status ]
                   properties:
-                    status: { type: string, enum: [ CHECKED_IN, IN_CONSULTATION, COMPLETED, NO_SHOW, CANCELLED ] }
+                    status: { type: string, enum: [ BOOKED, CHECKED_IN, IN_CONSULTATION, COMPLETED, NO_SHOW, CANCELLED ] }
                     reason: { type: string, nullable: true, maxLength: 300 }
                 - $ref: '#/components/schemas/Versioned'
       responses:

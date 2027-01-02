@@ -77,6 +77,11 @@ export function groupByDepartment(doctors: Column[]): DepartmentGroup[] {
     }));
 }
 
+// The TV shows only clinics that are running or have patients waiting or being seen.
+export function onlyActive(doctors: Column[]): Column[] {
+  return doctors.filter((d) => d.sessionStatus === "IN_PROGRESS" || d.waiting > 0 || d.now !== null);
+}
+
 // Splits the groups into screens that fit without scrolling. A department too big for one
 // screen carries on to the next, headed "continued".
 export function paginate(groups: DepartmentGroup[], cols: number, availableU: number): DepartmentGroup[][] {
@@ -293,7 +298,7 @@ export function QueueDisplay({ doctorId, departmentId }: { doctorId?: string; de
     if (called) chime(audio.current);
   }, [board.data, sound]);
 
-  const groups = groupByDepartment(board.data?.doctors ?? []);
+  const groups = groupByDepartment(onlyActive(board.data?.doctors ?? []));
   // Under reduced motion nothing rotates: everything is on one long page that scrolls.
   const pages = reduce ? [groups] : paginate(groups, screen.cols, screen.availableU);
   const pageCount = pages.length;

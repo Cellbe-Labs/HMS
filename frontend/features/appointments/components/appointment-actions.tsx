@@ -14,6 +14,7 @@ import {
   PhoneIncoming,
   Printer,
   Stethoscope,
+  Undo2,
   UserPlus,
   UserSearch,
   UserX,
@@ -51,6 +52,7 @@ const iconButton =
   "inline-flex h-8 items-center justify-center gap-1 rounded-sm px-1.5 text-caption whitespace-nowrap text-ink-muted cursor-pointer hover:bg-primary-soft hover:text-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 const DONE_WORDS: Record<StatusTarget, string> = {
+  BOOKED: "moved back to booked",
   CHECKED_IN: "checked in",
   IN_CONSULTATION: "called in",
   COMPLETED: "seen",
@@ -119,6 +121,62 @@ function CancelDialog({
           <Input id="appt-cancel-reason" invalid={!!errors.reason} {...register("reason")} />
         </Field>
       </form>
+    </Dialog>
+  );
+}
+
+function NoShowDialog({
+  appointment,
+  open,
+  onClose,
+}: {
+  appointment: Appointment;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const change = useChangeStatus();
+  const [reason, setReason] = useState("");
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`Mark ${appointment.patient.fullName} as no-show?`}
+      description="The patient did not come. The appointment is kept, marked no-show, and its slot is free."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Keep it
+          </Button>
+          <Button
+            variant="danger"
+            disabled={change.isPending}
+            onClick={() =>
+              change.mutate(
+                { id: appointment.id, status: "NO_SHOW", reason: reason.trim() || null, version: appointment.version },
+                {
+                  onSuccess: () => {
+                    onClose();
+                    toast(`Token ${appointment.tokenNumber} marked as not come`);
+                  },
+                },
+              )
+            }
+          >
+            Mark no-show
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {change.error && (
+          <Alert tone="critical" title="Not marked">
+            {change.error.message}
+          </Alert>
+        )}
+        <Field label="Reason (optional)" htmlFor="appt-noshow-reason">
+          <Input id="appt-noshow-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      </div>
     </Dialog>
   );
 }
@@ -286,9 +344,14 @@ function AssignDoctorDialog({
 export function AppointmentActions({
   appointment,
   onHasRecord,
+  canMoveUp = true,
+  canMoveDown = true,
 }: {
   appointment: Appointment;
   onHasRecord?: (a: Appointment) => void;
+  // False when the patient is already first (or last) among the waiting patients shown.
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
 }) {
   const canBook = usePermission("appointments.book");
   const canConsult = usePermission("appointments.consult");
@@ -298,6 +361,7 @@ export function AppointmentActions({
   const remind = useSendReminder();
   const move = useQueueMove();
   const [cancelling, setCancelling] = useState(false);
+  const [noShow, setNoShow] = useState(false);
   const [moving, setMoving] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [editingLink, setEditingLink] = useState(false);
@@ -352,7 +416,17 @@ export function AppointmentActions({
           )}
         </>
       )}
-      {a.status === "CHECKED_IN" && canBook && (
+      {a.status === "CHECKED_IN" && canOpdConsult && (
+        <Link href={`/opd/consult/${a.id}`} className={buttonClass("primary", "sm")}>
+          <Stethoscope size={16} aria-hidden /> Start visit
+        </Link>
+      )}
+      {a.status === "CHECKED_IN" && canConsult && !canOpdConsult && (
+        <Button size="sm" disabled={change.isPending} onClick={() => step("IN_CONSULTATION")}>
+          <PhoneIncoming size={16} aria-hidden /> Call in
+        </Button>
+      )}
+      {a.status === "CHECKED_IN" && canBook && (canMoveUp || canMoveDown) && (
         <span
           className="flex gap-0.5"
           role="group"
@@ -364,7 +438,9 @@ export function AppointmentActions({
               ["UP", "Move up one", ArrowUp, "Up"],
               ["DOWN", "Move down one", ArrowDown, "Down"],
             ] as const
-          ).map(([m, label, Icon, short]) => (
+          )
+            .filter(([m]) => (m === "DOWN" ? canMoveDown : canMoveUp))
+            .map(([m, label, Icon, short]) => (
             <button
               key={m}
               type="button"
@@ -383,16 +459,6 @@ export function AppointmentActions({
             </button>
           ))}
         </span>
-      )}
-      {a.status === "CHECKED_IN" && canOpdConsult && (
-        <Link href={`/opd/consult/${a.id}`} className={buttonClass("primary", "sm")}>
-          <Stethoscope size={16} aria-hidden /> Start visit
-        </Link>
-      )}
-      {a.status === "CHECKED_IN" && canConsult && !canOpdConsult && (
-        <Button size="sm" disabled={change.isPending} onClick={() => step("IN_CONSULTATION")}>
-          <PhoneIncoming size={16} aria-hidden /> Call in
-        </Button>
       )}
       {a.status === "IN_CONSULTATION" &&
         (canOpdConsult ? (
@@ -476,14 +542,26 @@ export function AppointmentActions({
                 type="button"
                 className={iconButton}
                 disabled={change.isPending}
-                aria-label="Did not come"
-                title="Did not come"
-                onClick={() => step("NO_SHOW")}
+                aria-label="No-show"
+                title="Mark as no-show"
+                onClick={() => setNoShow(true)}
               >
-                <UserX size={16} aria-hidden /> Not come
+                <UserX size={16} aria-hidden /> No-show
               </button>
             )}
           </>
+        )}
+        {a.status === "CHECKED_IN" && canBook && (
+          <button
+            type="button"
+            className={iconButton}
+            disabled={change.isPending}
+            aria-label="Undo check-in"
+            title="Undo check-in"
+            onClick={() => step("BOOKED")}
+          >
+            <Undo2 size={16} aria-hidden /> Undo
+          </button>
         )}
         {(a.status === "BOOKED" || a.status === "CHECKED_IN") && canBook && (
           <button
@@ -503,6 +581,7 @@ export function AppointmentActions({
         </span>
       )}
       <CancelDialog appointment={a} open={cancelling} onClose={() => setCancelling(false)} />
+      <NoShowDialog appointment={a} open={noShow} onClose={() => setNoShow(false)} />
       {a.mode === "TELECONSULT" && (
         <VideoLinkDialog appointment={a} open={editingLink} onClose={() => setEditingLink(false)} />
       )}
