@@ -1,4 +1,3 @@
-import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { BackButton } from "./back-button";
@@ -9,7 +8,7 @@ export interface Crumb {
 }
 
 // Page title row: Back, title, a short context line, and the one primary action on the right.
-// `backHref` makes Back go to a fixed page instead of the last one viewed; `breadcrumb` shows the trail above.
+// Back returns to the page the user came from; `backHref` is the page to open when there is no history; `breadcrumb` shows the trail above.
 export function PageHeader({ title, description, actions, backHref, breadcrumb }: { title: string; description?: string; actions?: ReactNode; backHref?: string; breadcrumb?: Crumb[] }) {
   return (
     <div className="flex flex-col gap-1">
@@ -32,18 +31,8 @@ export function PageHeader({ title, description, actions, backHref, breadcrumb }
         </nav>
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {backHref ? (
-          <Link
-            href={backHref}
-            aria-label="Back"
-            title="Back"
-            className="-ml-2 grid size-9 shrink-0 place-items-center rounded-sm text-ink-muted hover:bg-surface-sunken hover:text-ink print:hidden"
-          >
-            <ArrowLeft size={20} aria-hidden />
-          </Link>
-        ) : (
-          <BackButton fallback="/dashboard" className="-ml-2" />
-        )}
+        {/* A stack, like the browser: Back returns to the page the user came from. `backHref` is only where to go when this tab has no history (a page opened from a link or a new tab). */}
+        <BackButton fallback={backHref ?? "/dashboard"} className="-ml-2" />
         <h1 className="text-page-title">{title}</h1>
         {description && <span className="text-ink-muted">{description}</span>}
         {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
