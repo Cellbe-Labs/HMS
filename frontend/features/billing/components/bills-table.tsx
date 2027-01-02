@@ -6,7 +6,13 @@ import { DataTable, type Column, type DataTableProps } from "@/shared/components
 import { StatusPill } from "@/shared/components/status-pill";
 import { formatDateTime, formatMoney } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
-import { BILL_STATUS, PAYER_KIND_LABELS, type BillSummary } from "../types";
+import { billSourceLabel, BILL_STATUS, PAYER_KIND_LABELS, type BillSummary } from "../types";
+
+// How long a draft has been open, in words: "today", "1 day", "5 days".
+export function draftAge(createdAt: string, now: number = Date.now()) {
+  const days = Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 86_400_000));
+  return days === 0 ? "today" : days === 1 ? "1 day" : `${days} days`;
+}
 
 // Bills in a table: number (or "Draft"), when, total, paid, what is due, and the state in words.
 // Rows open the bill. `showPatient` adds the patient for lists across patients.
@@ -36,6 +42,7 @@ export function BillsTable({
       ),
     },
     { key: "at", header: "Started", sortKey: "createdAt", cell: (b) => <span className="font-mono text-label whitespace-nowrap">{formatDateTime(b.createdAt, hospital.timezone)}</span> },
+    { key: "source", header: "Source", cell: (b) => <span className="whitespace-nowrap text-ink-muted">{billSourceLabel(b)}</span> },
     ...(showPatient
       ? [
           {
@@ -70,7 +77,8 @@ export function BillsTable({
       key: "due",
       header: "Due",
       numeric: true,
-      cell: (b) => (b.status === "FINAL" ? <span className="font-mono">{formatMoney(b.dueMinor, hospital.currency)}</span> : <span className="text-ink-muted">-</span>),
+      cell: (b) =>
+        b.status === "CANCELLED" ? <span className="text-ink-muted">-</span> : <span className="font-mono">{formatMoney(b.dueMinor, hospital.currency)}</span>,
     },
     {
       key: "status",
@@ -83,7 +91,10 @@ export function BillsTable({
         ) : b.source === "IPD" && b.status === "DRAFT" ? (
           <StatusPill tone="info">Running</StatusPill>
         ) : (
-          <StatusPill tone={BILL_STATUS[b.status].tone}>{BILL_STATUS[b.status].label}</StatusPill>
+          <span className="flex flex-col items-start gap-0.5">
+            <StatusPill tone={BILL_STATUS[b.status].tone}>{BILL_STATUS[b.status].label}</StatusPill>
+            {b.status === "DRAFT" && <span className="text-caption text-ink-muted">Open {draftAge(b.createdAt)}</span>}
+          </span>
         ),
     },
   ];

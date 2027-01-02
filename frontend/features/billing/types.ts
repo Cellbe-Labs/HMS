@@ -307,6 +307,7 @@ export interface PaymentsQuery extends ListQuery {
   mode?: PaymentMode;
   from?: string;
   to?: string;
+  mine?: boolean;
 }
 
 // ---- Tariffs, corporate clients and credit notes --------------------------------------------------

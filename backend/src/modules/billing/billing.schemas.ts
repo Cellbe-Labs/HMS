@@ -90,6 +90,8 @@ export const listPaymentsQuery = paginationQuery.extend({
   mode: z.enum(PAYMENT_MODES).optional(),
   from: day.optional(),
   to: day.optional(),
+  // Only receipts taken by the signed-in user.
+  mine: booleanQuery,
 });
 
 export const patientServicesQuery = paginationQuery.pick({ page: true, pageSize: true });

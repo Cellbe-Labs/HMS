@@ -66,6 +66,8 @@ describe("PatientsPage filters", () => {
     const search = vi.spyOn(patientsApi, "search").mockResolvedValue({ data: [], meta: { page: 1, pageSize: 25, total: 0, totalPages: 0 } } as never);
     renderWithApp(<PatientsPage />, { permissions: ["patients.read"] });
     const user = userEvent.setup();
+    expect(screen.queryByLabelText("Gender")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Filters/ }));
     await user.selectOptions(screen.getByLabelText("Gender"), "FEMALE");
     await user.selectOptions(screen.getByLabelText("Blood group"), "O_POS");
     await user.type(screen.getByLabelText("Registered from"), "2026-12-01");

@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { Card } from "@/shared/components/card";
 import { DatePicker } from "@/shared/components/date-picker";
-import { Field, Select } from "@/shared/components/field";
+import { Checkbox, Field, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { SearchInput } from "@/shared/components/search-input";
 import { PanelLoader } from "@/shared/components/skeleton";
@@ -90,10 +90,20 @@ export function ReceiptsPage() {
   const reports = usePermission("reports.read");
   const accounts = usePermission("accounts.post");
   const seesCollection = reports || accounts;
-  const payments = usePayments({ ...list.query, kind: (kind || undefined) as PaymentKind | undefined, mode: (mode || undefined) as PaymentMode | undefined });
+  // Start with the user's own receipts for today; those who may see the whole hospital's can switch.
+  const { hospital } = useSessionInfo();
+  const today = useSyncExternalStore(noSubscribe, () => todayIn(hospital.timezone), () => "");
+  const [showAll, setShowAll] = useState(false);
+  const all = seesCollection && showAll;
+  const payments = usePayments({
+    ...list.query,
+    kind: (kind || undefined) as PaymentKind | undefined,
+    mode: (mode || undefined) as PaymentMode | undefined,
+    ...(all ? {} : { mine: true, from: today || undefined, to: today || undefined }),
+  });
   return (
     <>
-      <PageHeader title="Receipts" description={seesCollection ? "Payments, deposits and refunds, and the day's collection" : "Payments, deposits and refunds"} />
+      <PageHeader title="Receipts" description={all ? "Payments, deposits and refunds, all days" : "Your receipts for today"} />
       {seesCollection && <DailyCollection />}
       <PaymentsTable
         caption="Receipts"
@@ -106,9 +116,10 @@ export function ReceiptsPage() {
         sort={list.sort}
         onSortChange={list.setSort}
         pagination={payments.data && { ...payments.data.meta, onPageChange: list.setPage }}
-        emptyMessage={list.debouncedSearch || kind || mode ? "No receipt matches." : "No receipts yet."}
+        emptyMessage={list.debouncedSearch || kind || mode ? "No receipt matches." : all ? "No receipts yet." : "You have not taken any receipts today."}
         toolbar={
           <>
+            {seesCollection && <Checkbox id="receipts-all" label="All receipts" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />}
             <SearchInput label="Search receipts" placeholder="Receipt number" value={list.search} onChange={list.setSearch} />
             <Select aria-label="Filter by kind" className="max-w-40" value={kind} onChange={(e) => list.setFilter("kind", e.target.value)}>
               <option value="">All kinds</option>

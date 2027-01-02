@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { PatientPicker, type PickedPatient } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
@@ -13,9 +13,28 @@ import { DateTimePicker } from "@/shared/components/date-picker";
 import { PageHeader } from "@/shared/components/page-header";
 import { usePermission } from "@/shared/hooks/use-permission";
 import { applyApiErrors } from "@/shared/lib/forms";
+import { toast } from "@/shared/lib/toast";
 import { useReportIncident } from "../hooks/use-quality";
 import { incidentSchema, incidentToBody, type IncidentFormInput, type IncidentFormValues } from "../schemas/quality-schemas";
 import { INCIDENT_TYPES, SEVERITIES, SEVERITY, TYPE_LABELS, type IncidentReceipt, type IncidentSeverity, type IncidentType } from "../types";
+
+const DRAFT_KEY = "incident-draft";
+
+// Local date and time in the form the datetime-local input takes: 2027-01-02T09:41.
+function nowLocal() {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
+
+function readDraft(): Partial<IncidentFormInput> | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as Partial<IncidentFormInput>) : null;
+  } catch {
+    return null;
+  }
+}
 
 // Any staff member reports an incident here, optionally without their name.
 export function ReportIncidentPage() {
@@ -30,18 +49,41 @@ export function ReportIncidentPage() {
     handleSubmit,
     setError,
     reset,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<IncidentFormInput, unknown, IncidentFormValues>({
     resolver: zodResolver(incidentSchema),
     defaultValues: { type: "" as IncidentType, severity: "" as IncidentSeverity, occurredAt: "", location: "", description: "", anonymous: false },
   });
 
+  // A saved draft comes back on this device; otherwise "When" starts at now.
+  useEffect(() => {
+    const draft = readDraft();
+    if (draft) reset({ ...getValues(), ...draft });
+    else setValue("occurredAt", nowLocal());
+  }, [reset, getValues, setValue]);
+
+  const saveDraft = () => {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(getValues()));
+      toast("Draft saved on this device");
+    } catch {
+      toast("The draft could not be saved");
+    }
+  };
+
   const submit = handleSubmit((values) => {
     setFormError(null);
     report.mutate(incidentToBody(values, patient?.id ?? null), {
       onSuccess: (r) => {
         setDone(r);
-        reset();
+        try {
+          localStorage.removeItem(DRAFT_KEY);
+        } catch {
+          // no storage: nothing to clear
+        }
+        reset({ type: "" as IncidentType, severity: "" as IncidentSeverity, occurredAt: nowLocal(), location: "", description: "", anonymous: false });
         setPatient(null);
       },
       onError: (error) => setFormError(applyApiErrors(error, setError, ["type", "severity", "occurredAt", "location", "description"])),
@@ -134,6 +176,9 @@ export function ReportIncidentPage() {
         <div className="flex gap-3">
           <Button type="submit" disabled={report.isPending}>
             Report incident
+          </Button>
+          <Button type="button" variant="secondary" onClick={saveDraft}>
+            Save draft
           </Button>
           <Link href="/dashboard" className={buttonClass("secondary")}>
             Cancel

@@ -1,3 +1,4 @@
+import { looksLikeMrn } from './mrn-search.ts';
 import { orderByFor, skipTake } from '../../common/pagination.ts';
 import { bumpVersion, versionWhere } from '../../common/optimistic-lock.ts';
 import { prisma, type Db, type Prisma } from '../../database/client.ts';
@@ -51,12 +52,20 @@ export const patientsRepository = {
         : {}),
     };
     if (term) {
+      // A full MRN finds that patient only: no name, phone or partial matches alongside it.
+      const exact = looksLikeMrn(term)
+        ? await prisma.patient.findFirst({ where: { hospitalId, ...active, mrn: { equals: term, mode: 'insensitive' } }, select: { id: true } })
+        : null;
+      if (exact) where.id = exact.id;
+    }
+    if (term && !where.id) {
       const or: Prisma.PatientWhereInput[] = [
         { mrn: { contains: term, mode: 'insensitive' } },
         { fullName: { contains: term, mode: 'insensitive' } },
       ];
       // Phone numbers: match on digits, whatever spacing or +91 was typed.
-      if (digits.length >= 4) or.push({ phone: { contains: digits.length > 10 ? digits.slice(-10) : digits } }, { alternatePhone: { contains: digits } });
+      // A term with letters (a partial MRN, a name) is not a phone number.
+      if (digits.length >= 4 && !/[A-Za-z]/.test(term)) or.push({ phone: { contains: digits.length > 10 ? digits.slice(-10) : digits } }, { alternatePhone: { contains: digits } });
       where.OR = or;
     }
     const [rows, total] = await prisma.$transaction([

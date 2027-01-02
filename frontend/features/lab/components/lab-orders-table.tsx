@@ -29,12 +29,15 @@ export function LabOrdersTable({
   caption = "Lab orders",
   emptyMessage = "No lab orders found.",
   showPatient = true,
+  statusOnly = false,
   ...table
 }: {
   orders: LabOrderSummary[] | undefined;
   caption?: string;
   emptyMessage?: string;
   showPatient?: boolean;
+  // Front-desk view: where each order is (ordered, ready, billed), with no technician actions.
+  statusOnly?: boolean;
   toolbar?: ReactNode;
 } & Pick<DataTableProps<LabOrderSummary>, "loading" | "busy" | "error" | "sort" | "onSortChange" | "pagination">) {
   const { hospital } = useSessionInfo();
@@ -97,7 +100,8 @@ export function LabOrdersTable({
       header: "Status",
       cell: (o) => {
         const conf = LAB_ORDER_STATUS_INFO[o.status];
-        return <StatusPill tone={conf.tone}>{conf.label}</StatusPill>;
+        if (statusOnly && o.status === "VERIFIED") return <StatusPill tone="success">Ready</StatusPill>;
+        return <StatusPill tone={conf.tone}>{statusOnly && o.status !== "ORDERED" && o.status !== "CANCELLED" ? "In the lab" : conf.label}</StatusPill>;
       },
     },
     {
@@ -145,7 +149,7 @@ export function LabOrdersTable({
       header: "",
       cell: (o) => (
         <div className="flex items-center justify-end gap-2">
-          {nextAction(o, { collect: canCollect, enter: canEnter, verify: canVerify }) && (
+          {!statusOnly && nextAction(o, { collect: canCollect, enter: canEnter, verify: canVerify }) && (
             <Link
               href={nextAction(o, { collect: canCollect, enter: canEnter, verify: canVerify })!.href}
               className={buttonClass("primary", "sm")}
@@ -166,10 +170,11 @@ export function LabOrdersTable({
     },
   ];
 
+  const shown = statusOnly ? columns.filter((c) => c.key !== "doctor" && c.key !== "flags") : columns;
   return (
     <DataTable
       rows={orders}
-      columns={columns}
+      columns={shown}
       rowKey={(o) => o.id}
       caption={caption}
       emptyMessage={emptyMessage}

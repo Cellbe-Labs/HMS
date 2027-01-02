@@ -69,7 +69,7 @@ export function RegisterEmergencyPage() {
 
   return (
     <>
-      <PageHeader title="Register emergency patient" description="Only the reason and the triage level are needed. Complete the details later." />
+      <PageHeader title="Register emergency patient" description="Only the reason, the triage level and, for a new patient, a guessed age are needed. Sex can stay Not known. Complete the details later." />
       {patient ? (
         <div className="flex flex-col gap-2">
           <PatientHeader patientId={patient.id} />
@@ -99,7 +99,7 @@ export function RegisterEmergencyPage() {
             <Field label="Last name" htmlFor="er-last" error={errors.lastName?.message}>
               <Input id="er-last" invalid={!!errors.lastName} {...register("lastName")} />
             </Field>
-            <Field label="Sex" htmlFor="er-gender" required error={errors.gender?.message}>
+            <Field label="Sex" htmlFor="er-gender" hint="Not known is fine" error={errors.gender?.message}>
               <Select id="er-gender" invalid={!!errors.gender} {...register("gender")}>
                 <option value="UNKNOWN">Not known</option>
                 <option value="MALE">Male</option>

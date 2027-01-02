@@ -2635,6 +2635,7 @@ paths:
         - { name: mode, in: query, schema: { $ref: '#/components/schemas/PaymentMode' } }
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: mine, in: query, description: Only receipts taken by the signed-in user, schema: { type: string, enum: [ 'true', 'false' ] } }
       responses:
         '200':
           description: OK

@@ -260,6 +260,7 @@ export const NAVIGATION: NavGroup[] = [
       { href: "/insurance/claims", label: "Claims", icon: FileText, description: "Claims on final bills, their age and settlement", permission: "insurance.read" },
       { href: "/insurance/policies", label: "Patient policies", icon: ShieldPlus, description: "A patient's insurance policies", permission: "insurance.read" },
       { href: "/insurance", label: "Insurers and TPAs", icon: Building2, description: "Insurers, TPAs, corporate and scheme payers", permission: "insurance.read" },
+      { href: "/settings/services?view=prices", label: "Price list", icon: ReceiptText, description: "What the hospital charges for, and how much (read-only)", permission: "billing.read" },
       { href: "/billing/tariffs", label: "Tariffs", icon: Tags, description: "Rate lists for cash, corporate, insurance and scheme patients", permission: "billing.tariffs.manage" },
       { href: "/billing/corporates", label: "Corporate clients", icon: Briefcase, description: "Companies that pay for their staff, and their credit terms", permission: "billing.corporates.manage" },
       { href: "/billing/packages", label: "Packages", icon: PackageOpen, description: "Fixed-price surgeries and bundles, applied to draft bills", permission: "billing.packages.manage" },

@@ -8,6 +8,7 @@ import { useHospital } from "@/features/settings";
 import { Alert } from "@/shared/components/alert";
 import { Button } from "@/shared/components/button";
 import { Field, Input, Select } from "@/shared/components/field";
+import { PageHeader } from "@/shared/components/page-header";
 import { PrintLayout } from "@/shared/components/print-layout";
 import { ContentSkeleton, PageSkeleton } from "@/shared/components/skeleton";
 import { usePermission } from "@/shared/hooks/use-permission";
@@ -100,6 +101,9 @@ export function AdmissionEstimatePage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="print:hidden">
+        <PageHeader title="Cost estimate" description="Room and package only. Tests, doctor visits and medicines are not included and are billed as used." />
+      </div>
       <form onSubmit={submit} noValidate className="grid gap-4 rounded-md border border-border bg-surface p-4 sm:grid-cols-[1fr_8rem_1fr_auto] sm:items-end print:hidden">
         <Field label="Bed type" htmlFor="est-type" required error={errors.bedType?.message}>
           <Select id="est-type" {...register("bedType")}>
