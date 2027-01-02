@@ -11,7 +11,7 @@ import { Button } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
 import { DetailList, DetailRow } from "@/shared/components/detail-list";
 import { Dialog } from "@/shared/components/dialog";
-import { Field, Input, Select } from "@/shared/components/field";
+import { Field, Input } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { PageSkeleton } from "@/shared/components/skeleton";
 import { StatusPill } from "@/shared/components/status-pill";

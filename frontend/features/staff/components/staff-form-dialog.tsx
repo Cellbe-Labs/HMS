@@ -151,7 +151,7 @@ export function StaffFormDialog({ staff, open, onClose }: { staff: StaffProfile 
                 <Combobox
                   id="st-userId"
                   invalid={!!errors.userId}
-                  loading={users.isPending}
+                  loading={users.isPending} error={users.error?.message}
                   placeholder="Type a name or email"
                   emptyMessage="No active login matches."
                   onSearchChange={setUserSearch}

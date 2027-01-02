@@ -425,7 +425,6 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   });
 
   const onSubmit = handleSubmit((values) => {
@@ -896,8 +895,17 @@ export function HeldSalesPanel({ onResume, visitId = null }: { onResume: (held: 
   return (
     <section aria-label="Held sales" className="flex flex-col gap-1 rounded-md border border-border p-2">
       <h3 className="text-label font-medium text-ink">Held sales</h3>
+      {remove.error && (
+        <Alert tone="critical" title="Held sale not deleted">
+          {remove.error.message}
+        </Alert>
+      )}
       {held.isPending ? (
         <p className="text-caption text-ink-muted">Finding your held sales…</p>
+      ) : held.isError && !held.data ? (
+        <Alert tone="critical" title="Held sales could not load">
+          {held.error.message}
+        </Alert>
       ) : rows.length === 0 ? (
         <p className="text-caption text-ink-muted">Nothing is on hold. A held sale is kept for 24 hours.</p>
       ) : (

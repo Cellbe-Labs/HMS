@@ -197,6 +197,11 @@ function InteractionTable() {
       <Alert tone="info" title="A starter list, reviewed by a pharmacist before use">
         The first rows were added as a draft. Check each one, edit the wording or severity, and switch off any that do not fit your practice.
       </Alert>
+      {update.error && (
+        <Alert tone="critical" title="Status not changed">
+          {update.error.message}
+        </Alert>
+      )}
       <DataTable
         caption="Drug interactions"
         columns={columns}

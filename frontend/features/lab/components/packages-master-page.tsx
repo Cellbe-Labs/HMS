@@ -118,7 +118,7 @@ function PackageDialog({ pkg, open, onClose }: { pkg: LabPackage | null; open: b
                   onBlur={field.onBlur}
                   onSearchChange={setServiceSearch}
                   invalid={!!errors.serviceId}
-                  loading={services.isPending}
+                  loading={services.isPending} error={services.error?.message}
                   placeholder="Type a package name or code"
                   emptyMessage={services.isError ? "The services could not load. Close and try again." : "No service matches. Add the package under Services first."}
                   options={(services.data?.data ?? []).map((s) => ({ value: s.id, label: s.name, caption: `${s.code} · ${formatMoney(s.priceMinor)}` }))}

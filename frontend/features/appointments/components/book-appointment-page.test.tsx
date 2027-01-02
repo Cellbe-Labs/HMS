@@ -32,6 +32,7 @@ function setup(doctors = [doctorDay(), doctorDay({ id: "doc-2", fullName: "Dr Ar
 
 async function pickPatient(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByRole("searchbox", { name: "Find the patient" }), "Asha");
+  await vi.waitFor(() => expect(patientsApi.search).toHaveBeenCalledWith(expect.objectContaining({ search: "Asha" })));
   await user.click(await screen.findByRole("button", { name: /Asha Rao/ }));
 }
 

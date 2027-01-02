@@ -75,7 +75,7 @@ export function OrderPicker({
         >
           {rows.length === 0 && !services.isPending && (
             <li className="px-3 py-2 text-ink-muted text-label">
-              No matching lab tests or imaging found in the service master.
+              {services.isError ? `Tests could not load. ${services.error.message}` : "No matching lab tests or imaging found in the service master."}
             </li>
           )}
           {rows.map((s) => {

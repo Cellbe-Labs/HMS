@@ -41,6 +41,8 @@ interface ComboboxProps {
   // Shows placeholder rows in the list instead of options.
   loading?: boolean;
   placeholder?: string;
+  // Why the options could not be loaded; shown instead of "nothing matches".
+  error?: string;
   // Shown when nothing matches, or the list is empty.
   emptyMessage?: string;
   onSearchChange?: (search: string) => void;
@@ -74,6 +76,7 @@ export function Combobox({
   invalid = false,
   disabled = false,
   loading = false,
+  error,
   placeholder = "Type to search",
   emptyMessage = "Nothing matches. Try fewer letters.",
   onSearchChange,
@@ -282,8 +285,8 @@ export function Combobox({
           </div>
         )}
         {open && !loading && visible.length === 0 && (
-          <p role="status" className="p-3 text-label text-ink-muted">
-            {emptyMessage}
+          <p role="status" className={`p-3 text-label ${error ? "text-critical" : "text-ink-muted"}`}>
+            {error ? `Could not load the list: ${error}` : emptyMessage}
           </p>
         )}
       </div>

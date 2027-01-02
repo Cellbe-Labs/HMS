@@ -72,6 +72,11 @@ export function PatientLinkTab({ patientId }: { patientId: string }) {
           {create.error.message}
         </Alert>
       )}
+      {revoke.error && (
+        <Alert tone="critical" title="Link not switched off">
+          {revoke.error.message}
+        </Alert>
+      )}
       {url && (
         <Alert tone="info" title="Copy the link now">
           <span className="flex flex-col gap-2">

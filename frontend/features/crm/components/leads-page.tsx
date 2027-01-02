@@ -41,7 +41,7 @@ function CampaignPicker({ control }: { control: Control<LeadFormInput, unknown, 
       render={({ field }) => (
         <Combobox
           id="lead-campaign"
-          loading={campaigns.isPending}
+          loading={campaigns.isPending} error={campaigns.error?.message}
           placeholder="Type a campaign name"
           emptyMessage={campaigns.isError ? "Campaigns could not load." : "No campaign matches."}
           onSearchChange={setSearch}
@@ -64,7 +64,7 @@ function ReferralSourcePicker({ control }: { control: Control<LeadFormInput, unk
       render={({ field }) => (
         <Combobox
           id="lead-ref"
-          loading={sources.isPending}
+          loading={sources.isPending} error={sources.error?.message}
           placeholder="Type a name or clinic"
           emptyMessage={sources.isError ? "Referral sources could not load." : "No referral source matches."}
           onSearchChange={setSearch}

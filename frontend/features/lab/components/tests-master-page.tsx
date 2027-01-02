@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useServices } from "@/features/settings";
+import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { DataTable, type Column } from "@/shared/components/data-table";
 import { Combobox } from "@/shared/components/combobox";
@@ -249,6 +250,11 @@ export function TestsMasterPage() {
         }
       >
         <div className="space-y-4 py-2">
+          {createTestMutation.error && (
+            <Alert tone="critical" title="Lab test not created">
+              {createTestMutation.error.message}
+            </Alert>
+          )}
           <Field
             label="Service"
             htmlFor="service-select"
@@ -260,7 +266,7 @@ export function TestsMasterPage() {
               value={serviceId}
               onChange={setServiceId}
               onSearchChange={setServiceSearch}
-              loading={servicesQuery.isPending}
+              loading={servicesQuery.isPending} error={servicesQuery.error?.message}
               placeholder="Type a test name or code"
               emptyMessage={
                 servicesQuery.isError

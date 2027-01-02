@@ -92,7 +92,7 @@ function HandoverDialog({ admissionId, editing, onClose, onWritten }: { admissio
               <Combobox
                 id="handover-receiver"
                 invalid={!!errors.receivedById}
-                loading={receivers.isPending}
+                loading={receivers.isPending} error={receivers.error?.message}
                 options={(receivers.data ?? []).map((r) => ({ value: r.id, label: r.name }))}
                 selectedLabel={editing?.receivedBy.name}
                 emptyMessage={receivers.isError ? "The list of nurses could not load. Close and try again." : "No other nurse on this branch can take a handover."}

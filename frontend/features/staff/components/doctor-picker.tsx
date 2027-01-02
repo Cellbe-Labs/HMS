@@ -66,7 +66,7 @@ export function DoctorPicker({
       aria-label={ariaLabel}
       onBlur={onBlur}
       options={options}
-      loading={picker.opened && doctors.isPending}
+      loading={picker.opened && doctors.isPending} error={doctors.error?.message}
       placeholder={placeholder}
       selectedLabel={selectedLabel ?? labels[value]}
       emptyMessage={

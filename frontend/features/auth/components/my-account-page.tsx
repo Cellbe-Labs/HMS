@@ -94,6 +94,16 @@ export function MyAccountPage({ staffProfile }: { staffProfile?: ReactNode }) {
           }
         >
           {endedOthers && others === 0 && <Alert tone="success" title="Other devices logged out" />}
+          {endOthers.error && (
+            <Alert tone="critical" title="Other devices not logged out">
+              {endOthers.error.message}
+            </Alert>
+          )}
+          {endOne.error && (
+            <Alert tone="critical" title="Device not logged out">
+              {endOne.error.message}
+            </Alert>
+          )}
           <SessionsList
             sessions={sessions.data}
             loading={sessions.isPending}

@@ -215,6 +215,7 @@ export function VitalsTab({ patientId, next, recordOnOpen }: { patientId: string
         confirmLabel="Mark as entered in error"
         tone="danger"
         pending={markError.isPending}
+        error={markError.error?.message}
         onConfirm={() => voiding && markError.mutate(voiding.id, { onSuccess: () => { setVoiding(null); toast("Reading marked as entered in error"); } })}
       >
         <p>

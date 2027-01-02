@@ -62,7 +62,7 @@ export function MedicinePicker({
     <Combobox
       {...props}
       options={options}
-      loading={medicines.isPending}
+      loading={medicines.isPending} error={medicines.error?.message}
       onSearchChange={setSearch}
       placeholder={placeholder}
       selectedLabel={props.selectedLabel ?? labels[props.value]}
@@ -94,7 +94,7 @@ export function IndentMedicinePicker({
     <Combobox
       {...props}
       options={options}
-      loading={medicines.isPending}
+      loading={medicines.isPending} error={medicines.error?.message}
       onSearchChange={setSearch}
       placeholder="Type a medicine name or code"
       selectedLabel={props.selectedLabel ?? labels[props.value]}
@@ -120,7 +120,7 @@ export function SupplierPicker(props: PickerProps) {
     <Combobox
       {...props}
       options={options}
-      loading={suppliers.isPending}
+      loading={suppliers.isPending} error={suppliers.error?.message}
       onSearchChange={setSearch}
       placeholder="Type a supplier name"
       selectedLabel={props.selectedLabel ?? labels[props.value]}

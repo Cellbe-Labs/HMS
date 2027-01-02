@@ -111,7 +111,7 @@ function NewTariffDialog({ open, onClose }: { open: boolean; onClose: () => void
                 <Combobox
                   id="tariff-corporate"
                   invalid={!!errors.corporateId}
-                  loading={corporates.isPending}
+                  loading={corporates.isPending} error={corporates.error?.message}
                   placeholder="Type the company name or code"
                   emptyMessage={corporates.data?.data.length === 0 ? "No companies yet. Add the company under Corporate clients first." : "No company matches."}
                   options={(corporates.data?.data ?? []).map((c) => ({ value: c.id, label: c.name, caption: c.code }))}

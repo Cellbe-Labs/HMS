@@ -16,7 +16,7 @@ export function StaffPicker({ id, value, onChange, invalid, selectedLabel }: { i
       id={id}
       value={value}
       invalid={invalid}
-      loading={staff.isPending}
+      loading={staff.isPending} error={staff.error?.message}
       options={options}
       onSearchChange={setSearch}
       selectedLabel={selectedLabel}

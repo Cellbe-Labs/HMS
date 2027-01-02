@@ -14,7 +14,6 @@ import { DateTimePicker } from '@/shared/components/date-picker';
 import { Dialog } from '@/shared/components/dialog';
 import { PageHeader } from '@/shared/components/page-header';
 import { Field, Input, Select, Textarea } from '@/shared/components/field';
-import { Skeleton } from '@/shared/components/skeleton';
 import { applyApiErrors } from '@/shared/lib/forms';
 import { toast } from '@/shared/lib/toast';
 import { useAdmit } from '../hooks/use-ipd';

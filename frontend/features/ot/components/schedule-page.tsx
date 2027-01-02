@@ -56,7 +56,7 @@ function DoctorPicker({ id, value, onChange, onBlur, invalid }: { id: string; va
       onSearchChange={setSearch}
       selectedLabel={picked?.id === value ? picked.label : undefined}
       options={options}
-      loading={doctors.isPending}
+      loading={doctors.isPending} error={doctors.error?.message}
       invalid={invalid}
       placeholder="Search doctors"
       emptyMessage={empty}

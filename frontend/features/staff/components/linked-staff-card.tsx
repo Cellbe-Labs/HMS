@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Alert } from "@/shared/components/alert";
 import { Card } from "@/shared/components/card";
 import { PanelLoader } from "@/shared/components/skeleton";
 import { StatusPill } from "@/shared/components/status-pill";
@@ -21,6 +22,10 @@ export function LinkedStaffCard({ userId }: { userId: string }) {
     <Card title="Staff profile" description="The person who uses this login.">
       {showLoading || staff.isPending ? (
         <PanelLoader label="Loading staff profile" />
+      ) : staff.isError ? (
+        <Alert tone="critical" title="Staff profile could not load">
+          {staff.error.message}
+        </Alert>
       ) : s ? (
         <div className="flex flex-wrap items-center gap-3">
           <Link href={`/staff/${s.id}`} className="font-semibold text-primary hover:underline">

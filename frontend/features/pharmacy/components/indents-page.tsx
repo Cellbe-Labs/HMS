@@ -23,7 +23,9 @@ const isIndentStatus = (v: string): v is PharmacyIndentStatus => STATUSES.some((
 export function IndentsPage() {
   const { hospital } = useSessionInfo();
   const canRaise = usePermission("pharmacy.indents.create");
-  const canOpenIpd = usePermission("ipd.read") || usePermission("ipd.list.read");
+  const canReadIpd = usePermission("ipd.read");
+  const canListIpd = usePermission("ipd.list.read");
+  const canOpenIpd = canReadIpd || canListIpd;
   const list = useListState({ filters: { status: "REQUESTED" } });
   const indents = useIndents({ ...list.query, status: isIndentStatus(list.filters.status) ? list.filters.status : undefined });
 
