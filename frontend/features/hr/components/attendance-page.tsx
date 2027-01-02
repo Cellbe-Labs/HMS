@@ -23,6 +23,7 @@ import { AttendanceCalendar } from "./attendance-calendar";
 import { canRequestFor, CorrectionRequests, RequestCorrectionDialog } from "./corrections";
 import { SectionCard } from "./section-card";
 import { StaffPicker } from "./staff-picker";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 const thisMonth = (tz: string) => todayIn(tz).slice(0, 7);
 
@@ -95,7 +96,7 @@ function StateButtons({ state, pending, timeZone, onAct, inLabel, outLabel }: { 
 
 // HR's attendance: a staff member's month, and the on-duty / correction requests to decide.
 export function AttendancePage() {
-  const [tab, setTab] = useState<"month" | "requests">("month");
+  const [tab, setTab] = useTabParam<"month" | "requests">("month", ["month",  "requests"]);
   return (
     <>
       <PageHeader title="Attendance" description="Mark check-in and check-out, see a staff member's month, and decide on-duty and correction requests." />

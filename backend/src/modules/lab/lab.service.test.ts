@@ -10,7 +10,7 @@ vi.mock('../../audit/index.ts', async () => ({
 vi.mock('../auth/index.ts', () => ({
   usersService: { names: vi.fn(async () => new Map([['doc-1', 'Dr Doctor'], ['staff-1', 'Lab Tech']])) },
 }));
-vi.mock('../staff/index.ts', () => ({ staffService: { staffIdForUser: vi.fn(async () => null), names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
+vi.mock('../staff/index.ts', () => ({ staffService: { staffIdForUser: vi.fn(async () => null), isDoctorLogin: vi.fn(async () => false), names: vi.fn(async () => new Map([['doc-1', 'Dr Meera Iyer']])) } }));
 vi.mock('../../common/events.ts', () => ({ publish: vi.fn() }));
 vi.mock('../../common/file-storage.ts', async () => {
   const actual = await vi.importActual<typeof import('../../common/file-storage.ts')>('../../common/file-storage.ts');
@@ -57,6 +57,7 @@ vi.mock('../billing/index.ts', () => ({
 vi.mock('../ipd/index.ts', () => ({
   ipdService: {
     openAdmissionId: vi.fn(async () => 'adm-1'),
+    admittingDoctorStaffId: vi.fn(async () => null),
     runningBillFor: vi.fn(async () => ({ admissionId: 'adm-1', admissionNumber: 'IP-1', billId: 'run-1' })),
   },
 }));
@@ -266,6 +267,12 @@ describe('labService', () => {
       vi.mocked(ipdService.openAdmissionId).mockResolvedValueOnce(null as never);
       await expect(labService.createOrder(labStaff, order('IPD'))).rejects.toMatchObject({ code: 'NOT_ADMITTED' });
       expect(repo.createOrder).not.toHaveBeenCalled();
+    });
+
+    it("names the admitting doctor when someone else orders for an admitted patient", async () => {
+      vi.mocked(ipdService.admittingDoctorStaffId).mockResolvedValueOnce('doc-9' as never);
+      await labService.createOrder(labStaff, order('IPD'));
+      expect(vi.mocked(repo.createOrder).mock.calls[0]![0]).toMatchObject({ orderingDoctorId: 'doc-9' });
     });
 
     it('cancels the unpaid draft bill of a cancelled walk-in order', async () => {

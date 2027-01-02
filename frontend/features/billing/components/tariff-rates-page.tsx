@@ -196,6 +196,11 @@ export function TariffRatesPage({ id, services, servicesLoading }: { id: string;
           )
         }
       />
+      {update.error && (
+        <Alert tone="critical" title="Tariff not changed">
+          {update.error.message}
+        </Alert>
+      )}
       <div className="rounded-md border border-border bg-surface p-4">
         <DetailList>
           <DetailRow label="Code">

@@ -41,11 +41,22 @@ export function liveFlag(row: Pick<ResultInputState, "value" | "low" | "high" | 
   return { label: "Normal", tone: "success" };
 }
 
+// A value ten times outside the usual range is more likely a unit or typing slip than a patient:
+// 180000 typed where the unit is lakh.
+export function implausible(row: Pick<ResultInputState, "value" | "low" | "high">) {
+  const text = row.value.trim();
+  const n = Number(text);
+  if (text === "" || !Number.isFinite(n)) return false;
+  return (row.high != null && row.high > 0 && n > row.high * 10) || (row.low != null && row.low > 0 && n < row.low / 10);
+}
+
 type Props = {
   order: LabOrderDetail;
   onSubmit: (results: Array<{ orderItemId: string; parameterId: string; value: string; notes?: string | null }>) => void;
   isSubmitting?: boolean;
   onCancel: () => void;
+  // Why the last save failed; shown beside the Save button, where the user is looking.
+  error?: string;
 };
 
 // The usual range from the test master, shown as a guide while typing. The API works out the
@@ -57,11 +68,15 @@ function defaultRange(p: LabTestParameter) {
   return null;
 }
 
+// A result can be saved only for a test whose sample is in (and, sent outside, whose report is back).
+export const readyForResults = (item: LabOrderDetail["items"][number]) =>
+  (item.status === "COLLECTED" || item.status === "RESULT_ENTERED") && !(item.outsource && !item.outsource.receivedAt);
+
 // One row per parameter of each test on the order (from the test master), filled with any
 // result already entered. A result is always for a parameter, never for the test as a whole.
 export function rowsFor(order: LabOrderDetail, tests: LabTestDetail[]): ResultInputState[] {
   const byId = new Map(tests.map((t) => [t.id, t]));
-  return order.items.flatMap((item) => {
+  return order.items.filter(readyForResults).flatMap((item) => {
     const entered = new Map((item.results ?? []).map((r) => [r.parameterId, r]));
     const parameters = [...(byId.get(item.testId)?.parameters ?? [])].sort((a, b) => a.position - b.position);
     return parameters.map((p) => {
@@ -134,7 +149,7 @@ function ReportReader({ orderId, onRead }: { orderId: string; onRead: (found: { 
   );
 }
 
-function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRows, order }: Props & { initialRows: ResultInputState[] }) {
+function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, error, initialRows, order }: Props & { initialRows: ResultInputState[] }) {
   const [rows, setRows] = useState<ResultInputState[]>(initialRows);
   // Boxes filled from a report: marked until the technician changes them.
   const [fromReport, setFromReport] = useState<Set<string>>(new Set());
@@ -164,6 +179,7 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
   };
 
   const handleChange = (index: number, field: "value" | "notes", text: string) => {
+    setWarned(false);
     setRows((prev) => {
       const next = [...prev];
       next[index] = { ...next[index]!, [field]: text };
@@ -186,8 +202,17 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
     return r.value.trim() && (!was || was.value.trim() !== r.value.trim() || was.notes.trim() !== r.notes.trim());
   });
 
+  // The odd values the technician has already confirmed by pressing Save a second time.
+  const [confirmed, setConfirmed] = useState("");
+  const odd = rows.filter(implausible);
+  const oddKey = odd.map((r) => `${rowKey(r)}=${r.value.trim()}`).join("|");
+  const askAgain = oddKey !== "" && oddKey !== confirmed;
+  const [warned, setWarned] = useState(false);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (askAgain && !warned) return setWarned(true);
+    setConfirmed(oddKey);
     // Only what was filled in or changed is sent: results not yet known can be added later.
     const before = new Map(initialRows.map((r) => [rowKey(r), r]));
     const valid = rows.filter((r) => {
@@ -210,6 +235,11 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
   return (
     <form onSubmit={handleSubmit} className="space-y-4 pb-2">
       <ReportReader orderId={order.id} onRead={fillFromReport} />
+      {order.items.filter((i) => i.status !== "CANCELLED" && !readyForResults(i)).map((i) => (
+        <Alert key={i.id} tone="info" title={i.testName}>
+          {i.outsource && !i.outsource.receivedAt ? `With ${i.outsource.labName}. Record that the report was received first.` : "Collect its sample first, from the order."}
+        </Alert>
+      ))}
       {readNote && (
         <Alert tone={fromReport.size > 0 ? "info" : "warning"} title={fromReport.size > 0 ? "Report read" : "Nothing filled"}>
           {readNote}
@@ -295,13 +325,27 @@ function ResultsEntryRows({ onSubmit, isSubmitting = false, onCancel, initialRow
       })}
       </div>
 
-      <div className="sticky bottom-0 -mx-1 flex items-center justify-end gap-3 border-t border-border bg-surface px-1 py-3">
+      <div className="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-1 py-3">
+        {error && (
+          <div className="w-full">
+            <Alert tone="critical" title="Could not save the results">
+              {error}
+            </Alert>
+          </div>
+        )}
+        {warned && askAgain && (
+          <div className="w-full">
+            <Alert tone="warning" title="Check these values">
+              {odd.map((r) => `${r.parameterName}: ${r.value.trim()} ${r.unit ?? ""}`.trim()).join("; ")}. Far outside the usual range. Check the unit, then save again.
+            </Alert>
+          </div>
+        )}
         <span className="mr-auto text-label text-ink-muted">{filledCount} of {rows.length} results entered</span>
         <Button variant="ghost" type="button" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </Button>
         <Button variant="primary" type="submit" disabled={isSubmitting || !changed}>
-          {isSubmitting ? "Saving…" : "Save results"}
+          {isSubmitting ? "Saving…" : warned && askAgain ? "Save anyway" : "Save results"}
         </Button>
       </div>
     </form>

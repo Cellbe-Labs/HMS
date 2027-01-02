@@ -166,6 +166,7 @@ export function DocumentsTab({ patientId }: { patientId: string }) {
         confirmLabel="Remove document"
         tone="danger"
         pending={remove.isPending}
+        error={remove.error?.message}
         onConfirm={() => removing && remove.mutate(removing.id, { onSuccess: () => { setRemoving(null); toast("Document removed"); } })}
       >
         <p>Use this only for a document uploaded to the wrong patient or by mistake. The file is kept for the record and the removal is logged.</p>

@@ -95,7 +95,7 @@ export function LabWorklistPage() {
       />
 
       {/* Filters bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-lg border border-border bg-surface p-4">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-md border border-border bg-surface p-4">
         <div className="w-full sm:w-96 flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <input

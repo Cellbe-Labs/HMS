@@ -52,3 +52,6 @@ vi.mock("@/shared/hooks/use-minimum-loading", () => ({
   IN_PAGE_LOADER_MIN_MS: 500,
   useMinimumLoading: (loading: boolean | undefined) => Boolean(loading),
 }));
+
+// Tabs are kept in the address, which jsdom keeps between tests in a file.
+afterEach(() => window.history.replaceState(null, "", "/"));

@@ -146,7 +146,7 @@ export function AdmissionListPage() {
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-border bg-surface p-4">
         <div className="flex flex-wrap items-center gap-3">
           <SearchInput
             label="Search admissions"

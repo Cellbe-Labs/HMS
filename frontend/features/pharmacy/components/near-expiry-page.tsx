@@ -108,7 +108,7 @@ export function NearExpiryPage() {
           <Field label="Reason" htmlFor="wo-reason" required><Input id="wo-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
           {needsWitness && (
             <Field label="Witness" htmlFor="wo-witness" required hint="A scheduled drug is destroyed in front of a second staff member.">
-              <Combobox id="wo-witness" value={witnessId} onChange={setWitnessId} onSearchChange={setWitnessSearch} loading={witnesses.isPending} options={(witnesses.data ?? []).map((w) => ({ value: w.id, label: w.fullName }))} placeholder="Type a staff name" />
+              <Combobox id="wo-witness" value={witnessId} onChange={setWitnessId} onSearchChange={setWitnessSearch} loading={witnesses.isPending} error={witnesses.error?.message} options={(witnesses.data ?? []).map((w) => ({ value: w.id, label: w.fullName }))} placeholder="Type a staff name" />
             </Field>
           )}
         </div>

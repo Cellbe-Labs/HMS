@@ -191,6 +191,9 @@ export interface BillItem {
   includedInPackage?: boolean;
 }
 
+// The fee bill of a visit is found by its note, which holds an internal id; say what it is instead.
+export const billNoteText = (note: string) => note.replace(/^OPD appointment [0-9a-f-]{36}$/i, "OPD consultation");
+
 export interface BillSummary {
   id: string;
   billNumber: string | null;
@@ -205,6 +208,8 @@ export interface BillSummary {
   dueMinor: number;
   // What the patient still owes once the payer (company, insurer, scheme) pays its share.
   patientDueMinor: number;
+  // A running inpatient stay: its cost so far with room charges, and what is due after the deposit.
+  stayEstimate?: { totalMinor: number; dueMinor: number } | null;
   creditedMinor: number;
   payer: { kind: PayerKind; name: string | null; corporateId: string | null; shareMinor: number };
   tariff: { id: string; name: string } | null;

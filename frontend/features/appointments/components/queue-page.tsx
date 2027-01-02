@@ -121,7 +121,7 @@ export function QueuePage() {
                 className="max-w-64"
                 value={doctorId || ALL_DOCTORS}
                 onChange={(v) => queue.setFilter("doctorId", v)}
-                loading={doctors.isPending}
+                loading={doctors.isPending} error={doctors.error?.message}
                 placeholder="All doctors"
                 emptyMessage="No doctor matches."
                 options={[

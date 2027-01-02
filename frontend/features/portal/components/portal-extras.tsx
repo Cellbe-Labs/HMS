@@ -40,6 +40,7 @@ import {
   type FeedbackFormValues,
 } from "../schemas/portal-schemas";
 import { CATEGORY_LABELS, type FamilyLinkStatus } from "../types";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 type Tab = "book" | "lab" | "prescriptions" | "discharge" | "feedback" | "family";
 
@@ -468,7 +469,7 @@ function Family() {
 // Booking, records, feedback and family for the patient, inside their portal view. "Whose
 // records" switches to an approved family member.
 export function PortalExtras({ timezone, ownName }: { timezone: string; ownName: string }) {
-  const [tab, setTab] = useState<Tab>("book");
+  const [tab, setTab] = useTabParam<Tab>("book", ["book",  "lab",  "prescriptions",  "discharge",  "feedback",  "family"]);
   const [patientId, setPatientId] = useState("");
   const family = useFamily();
   const linked = family.data?.filter((f) => f.status === "APPROVED") ?? [];

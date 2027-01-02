@@ -44,6 +44,11 @@ describe('doses due', () => {
     ...over,
   });
 
+  it('has no dose due before it was prescribed', () => {
+    const ordered = order({ frequency: 'TDS', createdAt: '2026-11-11T08:00:00Z' });
+    expect(dosesDue([ordered], TZ, window, new Date('2026-11-11T08:05:00Z')).doses).toEqual([]);
+  });
+
   it('derives the shift slots and their state from what was charted', () => {
     const now = new Date('2026-11-11T06:45:00Z'); // 12:15
     const { doses } = dosesDue(

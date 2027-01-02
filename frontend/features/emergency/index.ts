@@ -5,4 +5,5 @@ export { EmergencyCasePage } from "./components/emergency-case-page";
 export { NurseTasksPage } from "./components/nurse-tasks-page";
 export { MlcRegisterPage } from "./components/mlc-register-page";
 export { MlcPrintPage } from "./components/mlc-print-page";
+export { useEmergencyCases } from "./hooks/use-emergency";
 export type { EmergencyCaseSummary, EmergencyCaseDetail } from "./types";

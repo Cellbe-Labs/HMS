@@ -15,7 +15,7 @@ export function AdmissionSearch({ onPick }: { onPick: (admissionId: string) => v
   const found = useAdmissions({ status: "ADMITTED", search: term || undefined, page: 1, pageSize: 8 });
 
   return (
-    <section aria-label="Whose medicines?" className="flex w-full max-w-3xl flex-col gap-4 rounded-md border border-border bg-surface p-5 sm:p-6">
+    <section aria-label="Whose medicines?" className="@container flex w-full flex-col gap-4 rounded-md border border-border bg-surface p-5 sm:p-6">
       <div className="flex flex-col gap-1">
         <h2 className="text-section-title">Whose medicines?</h2>
         <p className="text-label text-ink-muted">Choose the admitted patient. Their ward, bed and allergies come with the admission.</p>
@@ -44,7 +44,7 @@ export function AdmissionSearch({ onPick }: { onPick: (admissionId: string) => v
           <SearchX size={20} aria-hidden /> {term ? <>No admitted patient matches &ldquo;{term}&rdquo;.</> : "No patient is admitted right now."}
         </p>
       ) : (
-        <ul aria-label="Admitted patients" className="flex flex-col gap-2">
+        <ul aria-label="Admitted patients" className="grid gap-2 @3xl:grid-cols-2">
           {found.admissions.map((a) => (
             <li key={a.id}>
               <button
@@ -58,7 +58,7 @@ export function AdmissionSearch({ onPick }: { onPick: (admissionId: string) => v
                     {a.wardName}, bed <span className="font-mono">{a.bedCode}</span>
                   </span>
                 </span>
-                <span className="hidden shrink-0 flex-col items-end sm:flex">
+                <span className="hidden shrink-0 flex-col items-end @md:flex">
                   <span className="font-mono text-label">{a.uhid}</span>
                   <span className="font-mono text-label text-ink-muted">{a.admissionNumber}</span>
                 </span>

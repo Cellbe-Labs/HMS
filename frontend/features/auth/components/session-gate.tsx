@@ -62,7 +62,8 @@ export function SessionGate({ children, kiosk = false }: { children: ReactNode; 
   // The large loader with its rotating messages plays at least LOADER_MIN_MS when the app opens.
   const showLoader = useMinimumLoading(!session || mustChangePassword, LOADER_MIN_MS);
 
-  if (me.isError && !expired) {
+  // Only when there is nothing to show: a failed background check keeps the screens already loaded.
+  if (me.isError && !me.data && !expired) {
     return (
       <FullScreenMessage>
         <div className="flex max-w-md flex-col gap-4">

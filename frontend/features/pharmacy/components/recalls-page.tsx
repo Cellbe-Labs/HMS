@@ -33,7 +33,7 @@ function BatchPicker({ value, onChange }: { value: string; onChange: (id: string
     caption: `${b.quantity} in stock · expires ${formatDate(b.expiryDate, "UTC")}${b.status !== "ACTIVE" ? ` · ${b.status === "RECALLED" ? "recalled" : "on hold"}` : ""}`,
   }));
   return (
-    <Combobox id="rc-batch" value={value} onChange={onChange} options={options} loading={batches.isPending} onSearchChange={setSearch} placeholder="Type a medicine name or batch number" emptyMessage="No batch matches." />
+    <Combobox id="rc-batch" value={value} onChange={onChange} options={options} loading={batches.isPending} error={batches.error?.message} onSearchChange={setSearch} placeholder="Type a medicine name or batch number" emptyMessage="No batch matches." />
   );
 }
 

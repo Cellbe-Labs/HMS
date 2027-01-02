@@ -5174,7 +5174,7 @@ export interface paths {
         put?: never;
         /**
          * Finalise a draft bill and give it its bill number
-         * @description Permission: billing.bills.create or billing.discount.approve. A bill with a discount also needs billing.discount.approve (403 DISCOUNT_APPROVAL_REQUIRED); the approver is recorded. The bill can then take payments and no longer changes. 422 BILL_NOT_DRAFT, BILL_EMPTY, IPD_BILL (an inpatient running bill is finalised at discharge).
+         * @description Permission: billing.bills.create or billing.discount.approve. A bill with a discount also needs billing.discount.approve (403 DISCOUNT_APPROVAL_REQUIRED); the approver is recorded, and must not be the person who last saved the bill (403 SAME_PERSON_DISCOUNT). The bill can then take payments and no longer changes. 422 BILL_NOT_DRAFT, BILL_EMPTY, IPD_BILL (an inpatient running bill is finalised at discharge).
          */
         post: {
             parameters: {
@@ -12207,6 +12207,8 @@ export interface paths {
                             data: {
                                 admitted: boolean;
                                 admissionNumber?: string | null;
+                                /** Format: uuid */
+                                admissionId?: string | null;
                             };
                         };
                     };
@@ -36909,6 +36911,11 @@ export interface components {
             patientDueMinor?: number;
             /** @description Credit notes issued on this bill */
             creditedMinor?: number;
+            /** @description For the draft bill of a running inpatient stay, what the stay costs so far with room charges, and what is due after the deposit. Only on the bills list and a single bill. */
+            stayEstimate?: {
+                totalMinor: number;
+                dueMinor: number;
+            } | null;
             payer?: {
                 kind?: components["schemas"]["PayerKind"];
                 name?: string | null;
@@ -37449,6 +37456,12 @@ export interface components {
             guestPhone?: string | null;
             /** @description Place in the doctor's waiting line (1 is next); only while waiting */
             queueRank?: number | null;
+            /** @description On lists, for staff who make bills: the consultation bill of this visit, if one was made */
+            feeBill?: {
+                /** Format: uuid */
+                billId: string;
+                paid: boolean;
+            } | null;
             doctor?: {
                 /**
                  * Format: uuid
@@ -39649,6 +39662,12 @@ export interface components {
             version: number;
             /** @description Only once the doctor has signed it */
             dischargeSummary?: components["schemas"]["IpdDischargeSummaryDetail"];
+            /** @description Whether the summary is complete, with none of its content, so roles without ipd.clinical.read can clear a discharge */
+            summaryCheck?: {
+                signed: boolean;
+                hasMedicines: boolean;
+                hasFollowUp: boolean;
+            };
         };
         CreateIpdAdmissionInput: {
             /** Format: uuid */
@@ -39662,7 +39681,10 @@ export interface components {
             reason: string;
             /** @default DIRECT */
             source: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Required when source is EMERGENCY: the emergency case, which is closed as admitted
+             */
             sourceVisitId?: string | null;
             depositMinor?: number;
             /** @enum {string} */

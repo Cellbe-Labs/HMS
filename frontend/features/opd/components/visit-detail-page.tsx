@@ -677,6 +677,11 @@ export function VisitDetailPage({ visitId }: { visitId: string }) {
                       <Trash2 size={14} aria-hidden />
                     </Button>
                   )}
+                  {deleteTemplate.error && (
+                    <p role="alert" className="text-label text-critical">
+                      Template not deleted. {deleteTemplate.error.message}
+                    </p>
+                  )}
                 </div>
               )}
               {watchedMedicines.length > 0 && (

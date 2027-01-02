@@ -166,6 +166,10 @@ export const billingRepository = {
     return db.billingBill.findFirst({ where: { branchId, patientId, note, status: { not: 'CANCELLED' } }, select: { id: true, status: true }, orderBy: { createdAt: 'desc' } });
   },
 
+  async liveBillsByNotes(branchId: string, notes: string[]) {
+    return prisma.billingBill.findMany({ where: { branchId, note: { in: notes }, status: { not: 'CANCELLED' } }, select: { id: true, note: true, status: true, totalMinor: true, creditedMinor: true, paidMinor: true } });
+  },
+
   // Draft bills of a patient other than the stay's running bill: walk-in consultation, lab, pharmacy ...
   async draftBills(branchId: string, patientId: string, excludeBillId: string | null, db: Db = prisma) {
     return db.billingBill.findMany({

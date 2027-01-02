@@ -1,5 +1,6 @@
 "use client";
 
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowDown,
@@ -322,7 +323,7 @@ function AssignDoctorDialog({
               setDoctorId(v);
               setTime("");
             }}
-            loading={doctors.isPending}
+            loading={doctors.isPending} error={doctors.error?.message}
             placeholder="Doctor's name or department"
             emptyMessage="No doctor matches."
             options={(doctors.data ?? []).map((d) => ({
@@ -475,7 +476,7 @@ export function AppointmentActions({
           </Button>
         ) : null)}
 
-      {(a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION" || a.status === "COMPLETED") && canBill && a.patient.id && a.doctor.id && (
+      {(a.status === "BOOKED" || a.status === "CHECKED_IN" || a.status === "IN_CONSULTATION" || a.status === "COMPLETED") && canBill && a.patient.id && a.doctor.id && !a.feeBill?.paid && (
         <Button
           size="sm"
           variant="secondary"
@@ -491,6 +492,11 @@ export function AppointmentActions({
         </Button>
       )}
 
+      {a.feeBill?.paid && (
+        <Link href={`/billing/${a.feeBill.billId}`} className={buttonClass("ghost", "sm")}>
+          Fee paid, view bill
+        </Link>
+      )}
       {a.status === "COMPLETED" && canBill && a.patient.id && (
         <Link href={`/billing/new?patientId=${a.patient.id}`} className={buttonClass("primary", "sm")}>
           Bill

@@ -192,6 +192,10 @@ export const ipdRepository = {
     return db.ipdMedicationDose.findFirst({ where: { orderId, dueTime, isEnteredInError: false } });
   },
 
+  async findGivenSince(orderId: string, since: Date, db: Db = prisma) {
+    return db.ipdMedicationDose.findFirst({ where: { orderId, status: 'GIVEN', givenAt: { gte: since }, isEnteredInError: false }, orderBy: { givenAt: 'desc' } });
+  },
+
   // Doses are never edited: the only change is marking one entered in error, once.
   async markDoseInError(id: string, reason: string, updatedBy: string, db: Db = prisma) {
     const result = await db.ipdMedicationDose.updateMany({
@@ -263,7 +267,7 @@ export const ipdRepository = {
   async findByBill(branchId: string, billId: string) {
     return prisma.ipdAdmission.findFirst({
       where: { branchId, billId },
-      select: { admissionNumber: true, admittingDoctorId: true, departmentId: true, admittedAt: true, dischargedAt: true },
+      select: { id: true, patientId: true, admissionNumber: true, admittingDoctorId: true, departmentId: true, admittedAt: true, dischargedAt: true },
     });
   },
 

@@ -7,6 +7,7 @@ import { bedsService } from '../beds/index.ts';
 import { billingService } from '../billing/index.ts';
 import { patientsService } from '../patients/index.ts';
 import { settingsService } from '../settings/index.ts';
+import { staffService } from '../staff/index.ts';
 export interface IpdAdmissionsSummaryResponse {
   admitted: number;
   discharged: number;
@@ -51,6 +52,12 @@ export const admissionsService = {
         'ADMITTED_TOO_EARLY',
         'The admission time is more than 7 days ago. Check the date.',
       );
+    }
+    const fromEmergency = input.source === 'EMERGENCY';
+    if (fromEmergency && !input.sourceVisitId) {
+      throw businessRule('EMERGENCY_CASE_REQUIRED', 'Choose the emergency case the patient is admitted from.', [
+        { path: 'sourceVisitId', message: 'Choose the emergency case' },
+      ]);
     }
     return prisma.$transaction(async (tx) => {
       await repo.lockPatient(input.patientId, tx);
@@ -155,6 +162,8 @@ export const admissionsService = {
           bedId: input.bedId,
           // Only a login can be notified.
           admittingDoctorId: doctor.login ? doctor.id : null,
+          admissionNumber,
+          emergencyCaseId: fromEmergency ? input.sourceVisitId : null,
           branchId: ctx.user.branchId,
           hospitalId: ctx.user.hospitalId,
         },
@@ -223,6 +232,35 @@ export const admissionsService = {
     return (await repo.findOpenAdmissionForPatient(ctx.user.branchId, patientId, db))?.id ?? null;
   },
 
+  // The staff id of the doctor an admitted patient is under, for orders placed without naming
+  // one. Null when the patient is not admitted.
+  async admittingDoctorStaffId(ctx: AuthedContext, patientId: string, db: Db = prisma) {
+    const admission = await repo.findOpenAdmissionForPatient(ctx.user.branchId, patientId, db);
+    if (!admission) return null;
+    // Stored as the doctor's login, or as the staff id when they have none.
+    return (await staffService.staffIdForUser(ctx, admission.admittingDoctorId, db)) ?? admission.admittingDoctorId;
+  },
+
+  // For the bills list and bill page: what each running stay costs so far, room charges included
+  // and the deposit taken off, the same figures the discharge screen shows. Keyed by bill id.
+  async runningStayTotals(ctx: AuthedContext, billIds: string[]) {
+    const totals = new Map<string, { totalMinor: number; dueMinor: number }>();
+    const add = async (billId: string) => {
+      const admission = await repo.findByBill(ctx.user.branchId, billId);
+      if (!admission || admission.dischargedAt) return;
+      const [bill, rooms, deposit] = await Promise.all([
+        billingService.runningBill(ctx, billId),
+        bedsService.chargeableDays(ctx, admission.id, new Date()),
+        billingService.depositBalance(ctx, admission.patientId),
+      ]);
+      const totalMinor = bill.items.filter((i) => i.category !== 'ROOM').reduce((sum, i) => sum + i.totalMinor, 0) + rooms.totalMinor;
+      totals.set(billId, { totalMinor, dueMinor: Math.max(0, totalMinor - deposit) });
+    };
+    // A few at a time: each stay takes several round trips, and the pool is small.
+    for (let i = 0; i < billIds.length; i += 3) await Promise.all(billIds.slice(i, i + 3).map(add));
+    return totals;
+  },
+
   // For radiology, OT and blood bank: the running bill of the patient's open admission, to charge
   // inside the caller's transaction. Null when the patient is not admitted (or the stay has no bill).
   async runningBillFor(ctx: AuthedContext, patientId: string, db: Db = prisma) {
@@ -283,6 +321,12 @@ export const admissionsService = {
       notesCount: clinical ? (admission._count?.notes ?? 0) : 0,
       medicationsCount: clinical ? (admission._count?.medicationOrders ?? 0) : 0,
       version: admission.version,
+      // Billing and reception clear a discharge without reading it: only whether it is complete.
+      summaryCheck: {
+        signed: Boolean(admission.dischargeSummary),
+        hasMedicines: Boolean(admission.dischargeSummary?.medicinesAdvice?.trim()),
+        hasFollowUp: Boolean(admission.dischargeSummary?.followUpAdvice?.trim()),
+      },
       dischargeSummary: summary
         ? {
             id: summary.id,

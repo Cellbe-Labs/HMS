@@ -1,5 +1,7 @@
 'use client';
 
+import { usePatient } from '@/features/patients';
+import { formatAge } from '@/shared/lib/format';
 import type { ReactNode } from 'react';
 import { useHospital } from '@/features/settings';
 import { Alert } from '@/shared/components/alert';
@@ -21,11 +23,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const SEX_WORDS = { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other', UNKNOWN: 'Not known' } as const;
+
 // The printed discharge summary, as the doctor signed it. Nothing is printed before it is signed.
 export function DischargeSummaryPrintPage({ id }: { id: string }) {
   const { hospital: session } = useSessionInfo();
   const { admission, loading, error } = useAdmission(id);
   const hospital = useHospital();
+  const patient = usePatient(admission?.patientId ?? '');
 
   if (loading || hospital.isPending) return <PageSkeleton />;
   if (error || !admission) {
@@ -66,6 +71,14 @@ export function DischargeSummaryPrintPage({ id }: { id: string }) {
             <dt className="inline font-semibold">Patient: </dt>
             <dd className="inline">{admission.patientName}</dd>
           </div>
+          {patient.data && (
+            <div>
+              <dt className="inline font-semibold">Age and sex: </dt>
+              <dd className="inline">
+                {formatAge(patient.data.dateOfBirth)}, {SEX_WORDS[patient.data.gender]}
+              </dd>
+            </div>
+          )}
           <div>
             <dt className="inline font-semibold">MRN: </dt>
             <dd className="inline font-mono">{admission.uhid}</dd>

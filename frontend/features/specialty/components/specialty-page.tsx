@@ -53,6 +53,7 @@ import {
   type Pregnancy,
   type PregnancyStatus,
 } from "../types";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 type TabKey = "anc" | "dialysis" | "physio";
 
@@ -517,7 +518,7 @@ function PhysioTab() {
 }
 
 export function SpecialtyPage() {
-  const [tab, setTab] = useState<TabKey>("anc");
+  const [tab, setTab] = useTabParam<TabKey>("anc", ["anc",  "dialysis",  "physio"]);
   return (
     <>
       <PageHeader title="Specialty clinics" description="Antenatal care, dialysis sessions and physiotherapy plans. Open a row for the patient's record." />

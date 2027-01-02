@@ -143,7 +143,7 @@ export function QuickBookingPage() {
                 setDoctorId(v);
                 setTime("");
               }}
-              loading={doctors.isPending}
+              loading={doctors.isPending} error={doctors.error?.message}
               placeholder="Decide later, or type a name"
               emptyMessage="No doctor matches."
               options={(doctors.data ?? []).map((d) => ({

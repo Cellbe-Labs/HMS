@@ -24,7 +24,7 @@ import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
 import { useBill, useCancelBill, useFinaliseBill, useIssueCreditNote, usePatientAccount, useUpdateBill, useWriteOffBalance } from "../hooks/use-billing";
 import { cancelSchema, creditNoteSchema, writeOffSchema, type CreditNoteFormInput, type CreditNoteFormValues, type WriteOffFormValues } from "../schemas/billing-schemas";
-import { billSourceLabel, BILL_STATUS, PAYER_KIND_LABELS, type BillDetail, type BillItem } from "../types";
+import { billSourceLabel, BILL_STATUS, PAYER_KIND_LABELS, type BillDetail, type BillItem, billNoteText } from "../types";
 import { BillEditor, linesOf } from "./bill-editor";
 import { BillTotals } from "./bill-totals";
 import { BillHeadSummary, groupByHead } from "./bill-head-summary";
@@ -235,7 +235,7 @@ function FinaliseConfirm({ bill, open, onClose, onConfirm, pending }: { bill: Bi
   );
 }
 
-function DraftBill({ bill }: { bill: BillDetail }) {
+function DraftBill({ bill, onFinalised }: { bill: BillDetail; onFinalised: (bill: BillDetail) => void }) {
   const [confirming, setConfirming] = useState(false);
   const update = useUpdateBill(bill.id);
   const finalise = useFinaliseBill(bill.id);
@@ -255,7 +255,7 @@ function DraftBill({ bill }: { bill: BillDetail }) {
           This bill has a discount. Someone who approves discounts must finalise it.
         </Alert>
       )}
-      <FinaliseConfirm bill={bill} open={confirming} onClose={() => setConfirming(false)} pending={finalise.isPending} onConfirm={() => finalise.mutate(bill.version, { onSuccess: (b) => toast(`${b.billNumber} finalised`) })} />
+      <FinaliseConfirm bill={bill} open={confirming} onClose={() => setConfirming(false)} pending={finalise.isPending} onConfirm={() => void finalise.mutateAsync(bill.version).then((b) => { toast(`${b.billNumber} finalised`); onFinalised(b); }, () => {})} />
       <BillPackageControl bill={bill} />
       <BillEditor
         key={bill.version}
@@ -289,7 +289,7 @@ function DraftBill({ bill }: { bill: BillDetail }) {
 }
 
 // A discount approver without billing.bills.create can finalise a draft but not change it.
-function FinaliseDraft({ bill }: { bill: BillDetail }) {
+function FinaliseDraft({ bill, onFinalised }: { bill: BillDetail; onFinalised: (bill: BillDetail) => void }) {
   const finalise = useFinaliseBill(bill.id);
   const [confirming, setConfirming] = useState(false);
   return (
@@ -307,7 +307,7 @@ function FinaliseDraft({ bill }: { bill: BillDetail }) {
         >
           <BadgeCheck size={18} aria-hidden /> Finalise bill
         </Button>
-        <FinaliseConfirm bill={bill} open={confirming} onClose={() => setConfirming(false)} pending={finalise.isPending} onConfirm={() => finalise.mutate(bill.version, { onSuccess: (b) => toast(`${b.billNumber} finalised`) })} />
+        <FinaliseConfirm bill={bill} open={confirming} onClose={() => setConfirming(false)} pending={finalise.isPending} onConfirm={() => void finalise.mutateAsync(bill.version).then((b) => { toast(`${b.billNumber} finalised`); onFinalised(b); }, () => {})} />
       </div>
     </div>
   );
@@ -363,7 +363,7 @@ function BillLines({ bill }: { bill: BillDetail }) {
                 {bill.discountApprovedBy?.name ? `, approved by ${bill.discountApprovedBy.name}` : ""}
               </p>
             )}
-            {bill.note && <p>Note: {bill.note}</p>}
+            {bill.note && <p>Note: {billNoteText(bill.note)}</p>}
             {bill.tariff && (
               <p>
                 Tariff: {bill.tariff.name}
@@ -427,6 +427,11 @@ export function BillDetailPage({ billId }: { billId: string }) {
     bill: { id: b.id, billNumber: b.billNumber, dueMinor: b.dueMinor, paidMinor: b.paidMinor },
     depositBalanceMinor: account.data?.depositBalanceMinor ?? 0,
   });
+  // The desk collects right after finalising, without a second hunt for the button.
+  const takePayment = (done: BillDetail) => {
+    if (!canTake || done.dueMinor <= 0) return;
+    setPaying({ ...target("PAYMENT"), bill: { id: done.id, billNumber: done.billNumber, dueMinor: done.dueMinor, paidMinor: done.paidMinor } });
+  };
   // A running inpatient bill takes no payment of its own: what the family pays during the stay is held as
   // the patient's deposit and used on this bill at discharge.
   const running = b.source === "IPD" && b.status === "DRAFT";
@@ -502,8 +507,8 @@ export function BillDetailPage({ billId }: { billId: string }) {
           {b.cancelledAt ? ` on ${formatDateTime(b.cancelledAt, hospital.timezone)}` : ""}: {b.cancelReason}
         </Alert>
       )}
-      {b.status === "DRAFT" && canMake ? <DraftBill bill={b} /> : <BillLines bill={b} />}
-      {b.status === "DRAFT" && !canMake && canApproveDiscount && b.source !== "IPD" && <FinaliseDraft bill={b} />}
+      {b.status === "DRAFT" && canMake ? <DraftBill bill={b} onFinalised={takePayment} /> : <BillLines bill={b} />}
+      {b.status === "DRAFT" && !canMake && canApproveDiscount && b.source !== "IPD" && <FinaliseDraft bill={b} onFinalised={takePayment} />}
       {running && (
         <Card title="Receipts" description="Every deposit and payment taken for this patient, on any day. Each one has its own receipt to print.">
           <PatientReceipts patientId={b.patient.id} />

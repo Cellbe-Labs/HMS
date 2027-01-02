@@ -67,6 +67,11 @@ function CriticalAlert({ item, onOpen }: { item: Notification; onOpen: () => voi
           </Link>
         )}
       </div>
+      {acknowledge.error && (
+        <p role="alert" className="text-label font-medium text-critical">
+          Not acknowledged. {acknowledge.error.message}
+        </p>
+      )}
     </li>
   );
 }

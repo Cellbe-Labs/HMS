@@ -2754,7 +2754,7 @@ paths:
     post:
       tags: [ Billing ]
       summary: Finalise a draft bill and give it its bill number
-      description: 'Permission: billing.bills.create or billing.discount.approve. A bill with a discount also needs billing.discount.approve (403 DISCOUNT_APPROVAL_REQUIRED); the approver is recorded. The bill can then take payments and no longer changes. 422 BILL_NOT_DRAFT, BILL_EMPTY, IPD_BILL (an inpatient running bill is finalised at discharge).'
+      description: 'Permission: billing.bills.create or billing.discount.approve. A bill with a discount also needs billing.discount.approve (403 DISCOUNT_APPROVAL_REQUIRED); the approver is recorded, and must not be the person who last saved the bill (403 SAME_PERSON_DISCOUNT). The bill can then take payments and no longer changes. 422 BILL_NOT_DRAFT, BILL_EMPTY, IPD_BILL (an inpatient running bill is finalised at discharge).'
       parameters:
         - $ref: "#/components/parameters/idempotencyKey"
       requestBody:
@@ -6376,6 +6376,7 @@ paths:
                     properties:
                       admitted: { type: boolean }
                       admissionNumber: { type: string, nullable: true }
+                      admissionId: { type: string, format: uuid, nullable: true }
 
   /ipd/admissions:
     get:
@@ -19512,6 +19513,14 @@ components:
         dueMinor: { type: integer, description: 'Balance due on a final bill (total less credit notes and payments), from anyone; 0 for drafts and cancelled bills' }
         patientDueMinor: { type: integer, description: 'What the patient still owes: dueMinor less the payer share' }
         creditedMinor: { type: integer, description: Credit notes issued on this bill }
+        stayEstimate:
+          type: object
+          nullable: true
+          description: 'For the draft bill of a running inpatient stay, what the stay costs so far with room charges, and what is due after the deposit. Only on the bills list and a single bill.'
+          required: [ totalMinor, dueMinor ]
+          properties:
+            totalMinor: { type: integer }
+            dueMinor: { type: integer }
         payer:
           type: object
           properties:
@@ -20002,6 +20011,14 @@ components:
         isGuest: { type: boolean, description: 'A phone booking whose patient is not registered yet' }
         guestPhone: { type: string, nullable: true, description: 'The caller''s number, while isGuest' }
         queueRank: { type: integer, nullable: true, description: 'Place in the doctor''s waiting line (1 is next); only while waiting' }
+        feeBill:
+          type: object
+          nullable: true
+          description: 'On lists, for staff who make bills: the consultation bill of this visit, if one was made'
+          required: [ billId, paid ]
+          properties:
+            billId: { type: string, format: uuid }
+            paid: { type: boolean }
         doctor: { type: object, properties: { id: { type: string, format: uuid, nullable: true, description: 'Null on a phone booking until the desk chooses a doctor' }, name: { type: string, nullable: true } } }
         date: { type: string, format: date }
         time: { type: string, nullable: true, description: 'HH:MM for scheduled visits' }
@@ -22021,6 +22038,14 @@ components:
             medicationsCount: { type: integer }
             version: { type: integer, description: 'Send back on finalise and discharge (optimistic locking).' }
             dischargeSummary: { allOf: [ { $ref: '#/components/schemas/IpdDischargeSummaryDetail' } ], x-optional: true, description: Only once the doctor has signed it }
+            summaryCheck:
+              type: object
+              description: 'Whether the summary is complete, with none of its content, so roles without ipd.clinical.read can clear a discharge'
+              required: [ signed, hasMedicines, hasFollowUp ]
+              properties:
+                signed: { type: boolean }
+                hasMedicines: { type: boolean }
+                hasFollowUp: { type: boolean }
 
     CreateIpdAdmissionInput:
       type: object
@@ -22032,7 +22057,7 @@ components:
         bedId: { type: string, format: uuid }
         reason: { type: string, minLength: 1 }
         source: { type: string, default: 'DIRECT' }
-        sourceVisitId: { type: string, format: uuid, nullable: true }
+        sourceVisitId: { type: string, format: uuid, nullable: true, description: 'Required when source is EMERGENCY: the emergency case, which is closed as admitted' }
         depositMinor: { type: integer, minimum: 0 }
         depositMode: { type: string, enum: [ CASH, CARD, UPI, BANK_TRANSFER ] }
         admittedAt: { type: string, format: date-time, description: 'When the patient came in; left out, now. Not in the future, at most 7 days back.' }

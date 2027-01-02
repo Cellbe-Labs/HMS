@@ -261,6 +261,8 @@ describe('admission', () => {
       ctx,
       {
         name: 'IpdPatientAdmitted',
+        admissionNumber: 'IPD-000001',
+        emergencyCaseId: null,
         admissionId: 'adm-1',
         patientId: 'pat-1',
         wardId: 'ward-1',
@@ -506,6 +508,15 @@ describe('medication chart', () => {
     vi.mocked(repo.findLiveDose).mockResolvedValueOnce(doseRow());
     await expect(
       ipdService.recordMedicationDose(ctx, 'adm-1', 'ord-1', { dueTime, status: 'GIVEN' }),
+    ).rejects.toMatchObject({ code: 'DOSE_ALREADY_RECORDED' });
+    expect(repo.createMedicationDose).not.toHaveBeenCalled();
+  });
+
+  it('refuses a second given dose a moment later, although its time differs', async () => {
+    vi.mocked(repo.findMedicationOrderById).mockResolvedValueOnce(order);
+    vi.mocked(repo.findGivenSince).mockResolvedValueOnce({ ...doseRow(), givenAt: new Date() });
+    await expect(
+      ipdService.recordMedicationDose(ctx, 'adm-1', 'ord-1', { dueTime: new Date(), status: 'GIVEN' }),
     ).rejects.toMatchObject({ code: 'DOSE_ALREADY_RECORDED' });
     expect(repo.createMedicationDose).not.toHaveBeenCalled();
   });
@@ -956,3 +967,19 @@ describe('admissionsSummary', () => {
     expect(await ipdService.admissionsSummary(ctx)).toEqual({ data: { admitted: 7, discharged: 240 } });
   });
 });
+
+describe('running stay totals', () => {
+  it('counts room charges and takes the deposit off what is due', async () => {
+    vi.mocked(repo.findByBill).mockResolvedValue({ id: 'adm-1', patientId: 'pat-1', dischargedAt: null } as any);
+    vi.mocked(billingService.runningBill).mockResolvedValue(bill({ status: 'DRAFT', items: [{ category: 'LAB', totalMinor: 150_000 }, { category: 'ROOM', totalMinor: 1 }] }));
+    vi.mocked(billingService.depositBalance).mockResolvedValue(100_000);
+    const totals = await ipdService.runningStayTotals(ctx, ['bill-1']);
+    expect(totals.get('bill-1')).toEqual({ totalMinor: 550_000, dueMinor: 450_000 });
+  });
+
+  it('refuses an emergency admission without its case', async () => {
+    await expect(ipdService.admit(ctx, { ...admitInput, source: 'EMERGENCY' })).rejects.toMatchObject({ code: 'EMERGENCY_CASE_REQUIRED' });
+    expect(repo.createAdmission).not.toHaveBeenCalled();
+  });
+});
+

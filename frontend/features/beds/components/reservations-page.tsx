@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { PatientPicker, usePatient, type PickedPatient } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
@@ -191,17 +191,19 @@ function ReleaseDialog({ reservation, onClose }: { reservation: BedReservation; 
   );
 }
 
+const MINUTE_MS = 60_000;
+const currentMinute = () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS;
+function everyMinute(onChange: () => void) {
+  const timer = setInterval(onChange, 1000);
+  return () => clearInterval(timer);
+}
+
 // Beds held for planned admissions. A held bed shows Reserved on the board; the admission uses
 // the hold up, and an expired hold frees its bed on its own.
 export function ReservationsPage() {
   const { hospital } = useSessionInfo();
   // Ticks each minute so the countdowns stay right on a screen left open.
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useSyncExternalStore(everyMinute, currentMinute, () => 0);
   const canReserve = usePermission("beds.reserve");
   const list = useListState({ filters: { status: "HELD" as string }, sort: { key: "plannedDate", direction: "asc" } });
   const reservations = useReservations({ ...list.query, status: (list.filters.status || undefined) as BedReservationStatus | undefined });

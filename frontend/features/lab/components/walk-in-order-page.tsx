@@ -2,26 +2,37 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { usePatientAdmitted } from "@/features/ipd";
-import { usePatientSearch } from "@/features/patients";
+import { useState, useSyncExternalStore } from "react";
+import { X } from "lucide-react";
+import { useAdmission, usePatientAdmitted } from "@/features/ipd";
+import { PatientPicker, type PickedPatient } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { Field, Select } from "@/shared/components/field";
 import { PageHeader } from "@/shared/components/page-header";
 import { formatMoney } from "@/shared/lib/format";
+import { toast } from "@/shared/lib/toast";
 import { useCreateLabOrder, useLabPackages, useLabTests } from "../hooks/use-lab";
 import { LAB_SAMPLE_TYPE_LABELS, type LabPackage, type LabTestSummary } from "../types";
 import { PICKER_PAGE_SIZE } from "@/shared/hooks/use-async-picker";
 import { returnToFromLocation } from "@/shared/lib/return-to";
 import { useDebouncedValue } from "@/shared/hooks/use-debounced-value";
 
+const noSubscribe = () => () => {};
+// Opened from an inpatient stay (returnTo=/ipd/<id>...), the patient is already known.
+const admissionInLink = () => /^\/ipd\/([0-9a-f-]{36})/i.exec(returnToFromLocation(""))?.[1] ?? "";
+
+const testDetail = (t: LabTestSummary) => `${LAB_SAMPLE_TYPE_LABELS[t.sampleType]}${t.turnaroundHours ? `, ready in ${t.turnaroundHours} h` : ""}`;
+
 export function WalkInOrderPage() {
   const router = useRouter();
 
-  // Patient selection state
-  const [patientSearch, setPatientSearch] = useState("");
-  const [selectedPatient, setSelectedPatient] = useState<{ id: string; fullName: string; mrn: string } | null>(null);
+  const admissionId = useSyncExternalStore(noSubscribe, admissionInLink, () => "");
+  const { admission } = useAdmission(admissionId);
+  // undefined: nobody chosen yet, so the stay's patient if there is one; null: cleared by the user.
+  const [chosen, setChosen] = useState<PickedPatient | null>();
+  const selectedPatient: PickedPatient | null =
+    chosen !== undefined ? chosen : admission ? { id: admission.patientId, fullName: admission.patientName, mrn: admission.uhid } : null;
 
   // Tests selection state
   // The picked tests themselves, not just ids: the list below shows only what the search finds, and
@@ -30,13 +41,6 @@ export function WalkInOrderPage() {
   const selectedTestIds = pickedTests.map((t) => t.id);
   const [testSearch, setTestSearch] = useState("");
   const debouncedTestSearch = useDebouncedValue(testSearch.trim());
-
-  // Queries & Mutations
-  const patientsQuery = usePatientSearch({
-    page: 1,
-    pageSize: 8,
-    search: patientSearch.trim() || undefined,
-  });
 
   // Tests and packages are read only once a patient is chosen (not when the page opens), 20 at a time,
   // and narrowed by the filter box.
@@ -67,6 +71,8 @@ export function WalkInOrderPage() {
     selectedPackages.reduce((sum, p) => sum + p.priceMinor, 0) + selectedTests.reduce((sum, t) => sum + Math.round(t.basePrice * 100), 0);
   const nothingChosen = selectedTestIds.length === 0 && selectedPackages.length === 0;
 
+  const samples = [...new Set([...selectedPackages.flatMap((p) => p.tests.map((t) => t.sampleType)), ...selectedTests.map((t) => t.sampleType)])];
+
   const toggleTest = (test: LabTestSummary) => {
     setPickedTests((prev) => (prev.some((t) => t.id === test.id) ? prev.filter((t) => t.id !== test.id) : [...prev, test]));
   };
@@ -88,17 +94,26 @@ export function WalkInOrderPage() {
       },
       {
         onSuccess: (order) => {
+          toast(`Lab order placed: ${order.orderNumber}`);
           router.push(returnToFromLocation(`/lab/orders/${order.id}`));
         },
       },
     );
   };
 
+  const removeButton = (label: string, onClick: () => void) => (
+    <button type="button" aria-label={`Remove ${label}`} onClick={onClick} className="grid size-7 shrink-0 place-items-center rounded-sm text-ink-muted hover:bg-surface-sunken hover:text-ink">
+      <X size={16} aria-hidden />
+    </button>
+  );
+  const rowClass = (on: boolean) => `flex cursor-pointer items-center gap-3 px-4 py-2.5 transition-colors ${on ? "bg-primary-soft" : "hover:bg-surface-sunken"}`;
+  const groupClass = "border-b border-border bg-surface-sunken px-4 py-1.5 text-label font-semibold";
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-4">
       <PageHeader
-        title="Walk-in lab order"
-        description="Lab tests for a patient without a doctor's visit. A draft bill opens when you place the order."
+        title="New lab order"
+        description="Choose the patient, tick the tests, place the order."
         actions={
           <Link href="/lab" className={buttonClass("ghost", "md")}>
             Cancel
@@ -106,220 +121,153 @@ export function WalkInOrderPage() {
         }
       />
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Step 1: Patient Selection */}
-        <div className="rounded-lg border border-border bg-surface p-5 space-y-4">
-          <h3 className="text-section-title font-semibold text-ink">1. Select Patient</h3>
-
-          {selectedPatient ? (
-            <div className="flex items-center justify-between rounded-lg border border-primary/40 bg-primary-soft/10 p-4">
-              <div>
-                <div className="font-semibold text-body text-ink">{selectedPatient.fullName}</div>
-                <div className="text-label text-ink-muted">MRN: {selectedPatient.mrn}</div>
-              </div>
-              <Button size="sm" variant="ghost" onClick={() => setSelectedPatient(null)}>
-                Change Patient
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <input
-                type="search"
-                value={patientSearch}
-                onChange={(e) => setPatientSearch(e.target.value)}
-                placeholder="Search patient by name, mobile, or MRN…"
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-body text-ink focus:border-primary focus:outline-none"
-              />
-
-              {patientsQuery.data?.data && patientsQuery.data.data.length > 0 ? (
-                <div className="divide-y divide-border rounded-md border border-border max-h-56 overflow-y-auto">
-                  {patientsQuery.data.data.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPatient({ id: p.id, fullName: p.fullName, mrn: p.mrn });
-                        setPatientSearch("");
-                      }}
-                      className="flex w-full items-center justify-between p-3 text-left hover:bg-surface-sunken transition-colors"
-                    >
-                      <div>
-                        <div className="font-medium text-ink">{p.fullName}</div>
-                        <div className="text-caption text-ink-muted">MRN: {p.mrn} · {p.phone || "No phone"}</div>
-                      </div>
-                      <span className="text-label text-primary font-medium">Select</span>
-                    </button>
-                  ))}
-                </div>
-              ) : patientSearch.trim() ? (
-                <div className="text-caption text-ink-muted italic">No patients found matching &ldquo;{patientSearch}&rdquo;.</div>
-              ) : null}
-            </div>
-          )}
+      {selectedPatient ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface px-4 py-3">
+          <p className="flex flex-wrap items-baseline gap-x-3">
+            <span className="text-section-title">{selectedPatient.fullName}</span>
+            <span className="font-mono text-label text-ink-muted">{selectedPatient.mrn}</span>
+          </p>
+          <Button size="sm" variant="secondary" onClick={() => setChosen(null)}>
+            Change patient
+          </Button>
         </div>
+      ) : (
+        <PatientPicker title="Who are the tests for?" onPick={setChosen} />
+      )}
 
-        {/* Packages: several tests at one package price */}
-        {picking && activePackages.length > 0 && (
-          <div className="rounded-lg border border-border bg-surface p-5 space-y-4">
-            <h3 className="text-section-title font-semibold text-ink">2. Packages (optional)</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {activePackages.map((pkg) => {
-                const isSelected = selectedPackages.some((p) => p.id === pkg.id);
-                return (
-                  <label
-                    key={pkg.id}
-                    htmlFor={`pkg-${pkg.id}`}
-                    className={`flex items-start justify-between gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                      isSelected ? "border-primary bg-primary-soft/10" : "border-border bg-surface hover:bg-surface-sunken"
-                    }`}
-                  >
-                    <span className="flex items-start gap-2">
-                      <input
-                        id={`pkg-${pkg.id}`}
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => togglePackage(pkg)}
-                        className="mt-1 rounded border-border accent-primary"
-                      />
-                      <span className="space-y-0.5">
-                        <span className="block font-medium text-body text-ink">{pkg.name}</span>
-                        <span className="block text-caption text-ink-muted">{pkg.tests.map((t) => t.name).join(", ")}</span>
-                      </span>
-                    </span>
-                    <span className="font-mono font-medium text-label text-ink">{formatMoney(pkg.priceMinor)}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Step 2: Test Selection */}
-        {picking && (
-        <div className="rounded-lg border border-border bg-surface p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h3 className="text-section-title font-semibold text-ink">{activePackages.length > 0 ? "3. Single tests" : "2. Select Lab Tests"}</h3>
-            <div className="w-full sm:w-64">
+      {picking && (
+        <form onSubmit={handleSubmit} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <section aria-labelledby="tests-title" className="overflow-hidden rounded-md border border-border bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <h2 id="tests-title" className="text-section-title">
+                Tests
+              </h2>
               <input
                 type="search"
                 value={testSearch}
                 onChange={(e) => setTestSearch(e.target.value)}
                 placeholder="Filter tests and packages…"
                 aria-label="Filter tests and packages"
-                className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-label text-ink focus:border-primary focus:outline-none"
+                className="h-9 w-full rounded-sm border border-border-strong bg-surface px-3 text-label text-ink sm:w-72"
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto p-1">
-            {activeTests.map((test) => {
-              const isSelected = selectedTestIds.includes(test.id) || inPackage.has(test.id);
-              if (inPackage.has(test.id)) {
+            {activePackages.length > 0 && (
+              <>
+                <h3 className={groupClass}>Packages, one price for several tests</h3>
+                <ul aria-label="Lab packages" className="divide-y divide-border border-b border-border">
+                  {activePackages.map((pkg) => {
+                    const on = selectedPackages.some((p) => p.id === pkg.id);
+                    return (
+                      <li key={pkg.id}>
+                        <label className={rowClass(on)}>
+                          <input type="checkbox" checked={on} onChange={() => togglePackage(pkg)} className="size-4 shrink-0 accent-primary" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">{pkg.name}</span>
+                            <span className="block text-caption text-ink-muted">{pkg.tests.map((t) => t.name).join(", ")}</span>
+                          </span>
+                          <span className="font-mono text-label">{formatMoney(pkg.priceMinor)}</span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <h3 className={groupClass}>Single tests</h3>
+              </>
+            )}
+
+            <ul aria-label="Lab tests" className="max-h-[26rem] divide-y divide-border overflow-y-auto">
+              {activeTests.map((test) => {
+                const covered = inPackage.has(test.id);
+                const on = !covered && selectedTestIds.includes(test.id);
                 return (
-                  <div key={test.id} className="flex items-start justify-between p-3 rounded-lg border border-border bg-surface-sunken">
-                    <div className="font-medium text-body text-ink">{test.name}</div>
-                    <span className="text-caption text-ink-muted">In the package</span>
-                  </div>
+                  <li key={test.id}>
+                    <label className={covered ? "flex items-center gap-3 px-4 py-2.5 text-ink-muted" : rowClass(on)}>
+                      <input type="checkbox" checked={covered || on} disabled={covered} onChange={() => toggleTest(test)} className="size-4 shrink-0 accent-primary" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{test.name}</span>
+                        <span className="block text-caption text-ink-muted">{testDetail(test)}</span>
+                      </span>
+                      {covered ? <span className="text-caption">In the package</span> : <span className="font-mono text-label">{formatMoney(test.basePrice * 100)}</span>}
+                    </label>
+                  </li>
                 );
-              }
-              return (
-                <div
-                  key={test.id}
-                  onClick={() => toggleTest(test)}
-                  className={`flex items-start justify-between p-3 rounded-lg border cursor-pointer transition-colors ${
-                    isSelected
-                      ? "border-primary bg-primary-soft/10 text-primary"
-                      : "border-border bg-surface hover:bg-surface-sunken"
-                  }`}
-                >
-                  <div className="space-y-0.5">
-                    <div className="font-medium text-body text-ink flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => {}} // handled by parent onClick
-                        className="rounded border-border"
-                      />
-                      <span>{test.name}</span>
-                    </div>
-                    <div className="text-caption text-ink-muted pl-5">
-                      Specimen: {LAB_SAMPLE_TYPE_LABELS[test.sampleType]} {test.turnaroundHours ? `· TAT: ${test.turnaroundHours}h` : ""}
-                    </div>
-                  </div>
-                  <div className="font-mono font-medium text-label text-ink">
-                    {formatMoney(test.basePrice * 100)}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {testsQuery.isPending && <p className="text-caption text-ink-muted">Finding tests…</p>}
-          {testsQuery.isError && (
-            <Alert tone="critical" title="Tests could not load">
-              {testsQuery.error.message}
-            </Alert>
-          )}
-        </div>
-        )}
+              })}
+            </ul>
+            {testsQuery.isPending && <p className="px-4 py-3 text-label text-ink-muted">Finding tests…</p>}
+            {testsQuery.data && activeTests.length === 0 && <p className="px-4 py-3 text-label text-ink-muted">No test matches. Clear the filter to see all.</p>}
+            {testsQuery.isError && (
+              <div className="p-4">
+                <Alert tone="critical" title="Tests could not load">
+                  {testsQuery.error.message}
+                </Alert>
+              </div>
+            )}
+          </section>
 
-        {/* Step 3: Order Summary & Draft Bill Note */}
-        <div className="rounded-lg border border-border bg-surface p-5 space-y-4">
-          <h3 className="text-section-title font-semibold text-ink">Order summary and billing</h3>
+          {/* The request slip: what goes to the lab, what to draw, what it costs. */}
+          <aside aria-label="This order" className="flex flex-col gap-4 rounded-md border border-border-strong bg-surface p-4 lg:sticky lg:top-16">
+            <h2 className="text-section-title">This order</h2>
+            {nothingChosen ? (
+              <p className="text-label text-ink-muted">Tick a test or a package and it appears here.</p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-border border-y border-border">
+                {selectedPackages.map((p) => (
+                  <li key={p.id} className="flex items-center gap-2 py-2">
+                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                    <span className="font-mono text-label">{formatMoney(p.priceMinor)}</span>
+                    {removeButton(p.name, () => togglePackage(p))}
+                  </li>
+                ))}
+                {selectedTests.map((t) => (
+                  <li key={t.id} className="flex items-center gap-2 py-2">
+                    <span className="min-w-0 flex-1 truncate">{t.name}</span>
+                    <span className="font-mono text-label">{formatMoney(t.basePrice * 100)}</span>
+                    {removeButton(t.name, () => toggleTest(t))}
+                  </li>
+                ))}
+              </ul>
+            )}
 
-          {selectedPackages.length > 0 && (
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <span className="text-label text-ink-muted">Packages</span>
-              <span className="font-medium text-ink">{selectedPackages.length}</span>
+            {samples.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-label text-ink-muted">Samples to draw</span>
+                <ul className="flex flex-wrap gap-2">
+                  {samples.map((t) => (
+                    <li key={t} className="rounded-pill border border-primary bg-primary-soft px-3 py-0.5 text-label font-medium">
+                      {LAB_SAMPLE_TYPE_LABELS[t]}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex items-baseline justify-between">
+              <span className="font-medium">Total</span>
+              <span className="font-mono text-page-title" data-testid="walk-in-total">
+                {formatMoney(totalMinor)}
+              </span>
             </div>
-          )}
 
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <span className="text-label text-ink-muted">Single tests</span>
-            <span className="font-medium text-ink">{selectedTests.length}</span>
-          </div>
+            <Field label="Patient is" htmlFor="lab-source" hint={source === "IPD" ? "Goes on the running bill of the stay." : "A draft bill is made for the billing desk."}>
+              <Select id="lab-source" value={source} onChange={(e) => setSource(e.target.value as "WALK_IN" | "IPD")}>
+                <option value="WALK_IN">Walk-in</option>
+                <option value="IPD">Admitted</option>
+              </Select>
+            </Field>
 
-          <div className="flex items-center justify-between border-b border-border pb-3 text-body">
-            <span className="font-semibold text-ink">Total</span>
-            <span className="font-mono font-bold text-section-title text-ink" data-testid="walk-in-total">
-              {formatMoney(totalMinor)}
-            </span>
-          </div>
+            {createOrderMutation.isError && (
+              <Alert tone="critical" title="Could not create order">
+                {createOrderMutation.error.message}
+              </Alert>
+            )}
 
-          <Field label="Patient is" htmlFor="lab-source">
-            <Select id="lab-source" value={source} onChange={(e) => setSource(e.target.value as "WALK_IN" | "IPD")}>
-              <option value="WALK_IN">Walk-in</option>
-              <option value="IPD">Admitted</option>
-            </Select>
-          </Field>
-
-          {source === "IPD" ? (
-            <Alert tone="info" title="Running bill">
-              The tests go on the running bill of the patient&apos;s current admission.
-            </Alert>
-          ) : (
-            <Alert tone="info" title="Draft bill">
-              Placing this walk-in order will create the lab order and immediately generate a draft bill for this patient in the billing department.
-            </Alert>
-          )}
-
-          {createOrderMutation.isError && (
-            <Alert tone="critical" title="Could not create order">
-              {createOrderMutation.error.message}
-            </Alert>
-          )}
-
-          <div className="flex justify-end gap-3 pt-2">
-            <Button
-              variant="primary"
-              size="md"
-              type="submit"
-              disabled={!selectedPatient || nothingChosen || createOrderMutation.isPending}
-            >
-              {createOrderMutation.isPending ? "Placing order…" : source === "IPD" ? "Place order" : "Place order"}
+            <Button variant="primary" type="submit" disabled={nothingChosen || createOrderMutation.isPending}>
+              {createOrderMutation.isPending ? "Placing order…" : "Place order"}
             </Button>
-          </div>
-        </div>
-      </form>
+          </aside>
+        </form>
+      )}
     </div>
   );
 }

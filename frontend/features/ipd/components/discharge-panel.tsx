@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import Link from 'next/link';
 import { Alert } from '@/shared/components/alert';
+import { ConfirmDialog } from '@/shared/components/confirm-dialog';
 import { Button, buttonClass } from '@/shared/components/button';
 import { DetailList, DetailRow } from '@/shared/components/detail-list';
 import { Field, Input, Select } from '@/shared/components/field';
@@ -65,7 +66,7 @@ const textareaClass =
 
 type Summary = NonNullable<IpdAdmissionDetail['dischargeSummary']>;
 
-function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
+function SummaryForm({ admission, pendingTests }: { admission: IpdAdmissionDetail; pendingTests: number | null }) {
   const save = useSaveDischargeSummary(admission.id);
   const { medications } = useAdmissionMedications(admission.id);
   const running = medications.filter((m) => !m.isStopped);
@@ -79,7 +80,9 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
     setError,
     setValue,
     control,
-    formState: { errors },
+    reset,
+    getValues,
+    formState: { errors, isDirty },
   } = useForm<DischargeSummaryFormInput, unknown, DischargeSummaryFormValues>({
     resolver: zodResolver(dischargeSummaryFormSchema),
     defaultValues: {
@@ -103,7 +106,10 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
     save.mutate(values, {
-      onSuccess: () => toast('Discharge summary signed'),
+      onSuccess: () => {
+        reset(getValues());
+        toast('Discharge summary signed');
+      },
       onError: (error) =>
         setFormError(
           applyApiErrors(error, setError, [
@@ -123,13 +129,18 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
         admissionId={admission.id}
         hideWhenOff
         onAccept={(draft) => {
-          setValue('finalDiagnosis', draft.finalDiagnosis);
-          setValue('treatmentGiven', draft.treatmentGiven);
-          setValue('conditionAtDischarge', draft.conditionAtDischarge);
-          setValue('medicinesAdvice', draft.medicinesAdvice);
-          setValue('followUpAdvice', draft.followUpAdvice);
+          setValue('finalDiagnosis', draft.finalDiagnosis, { shouldDirty: true });
+          setValue('treatmentGiven', draft.treatmentGiven, { shouldDirty: true });
+          setValue('conditionAtDischarge', draft.conditionAtDischarge, { shouldDirty: true });
+          setValue('medicinesAdvice', draft.medicinesAdvice, { shouldDirty: true });
+          setValue('followUpAdvice', draft.followUpAdvice, { shouldDirty: true });
         }}
       />
+      {pendingTests ? (
+        <Alert tone="warning" title={`${pendingTests} test${pendingTests === 1 ? '' : 's'} not yet resulted`}>
+          Signing now leaves {pendingTests === 1 ? 'its result' : 'their results'} out of the summary. Check Results first.
+        </Alert>
+      ) : null}
       {formError && (
         <Alert tone="critical" title="The summary was not saved">
           {formError}
@@ -224,8 +235,8 @@ function SummaryForm({ admission }: { admission: IpdAdmissionDetail }) {
         {missing.length > 0 && (
           <p className="text-caption text-ink-muted">Fill in {missing.join(' and ')} to sign.</p>
         )}
-        <Button type="submit" disabled={save.isPending || !isDoctor || missing.length > 0}>
-          {save.isPending ? 'Signing…' : signed ? 'Sign the changed summary' : 'Sign summary'}
+        <Button type="submit" disabled={save.isPending || !isDoctor || missing.length > 0 || Boolean(signed && !isDirty)}>
+          {save.isPending ? 'Signing…' : !signed ? 'Sign summary' : isDirty ? 'Sign the changed summary' : 'Summary signed'}
         </Button>
       </div>
     </form>
@@ -291,7 +302,7 @@ function Clearance({
   // until the bill is read again, so a balance paid at billing stops showing as unpaid.
   const [serverDueFor, setServerDueFor] = useState<number | null>(null);
   const balanceDue = Math.max(bill.balanceDueMinor, serverDueFor === bill.balanceDueMinor ? (serverDue ?? 0) : 0);
-  const signed = Boolean(admission.dischargeSummary);
+  const signed = admission.summaryCheck?.signed ?? Boolean(admission.dischargeSummary);
   const billFinal = bill.billStatus === 'FINAL';
   const {
     register,
@@ -312,8 +323,8 @@ function Clearance({
   });
   const watchedDisposition = useWatch({ control, name: 'disposition' });
   const summary = admission.dischargeSummary;
-  const hasMedicines = Boolean(summary?.medicinesAdvice?.trim());
-  const hasFollowUp = Boolean(summary?.followUpAdvice?.trim());
+  const hasMedicines = admission.summaryCheck?.hasMedicines ?? Boolean(summary?.medicinesAdvice?.trim());
+  const hasFollowUp = admission.summaryCheck?.hasFollowUp ?? Boolean(summary?.followUpAdvice?.trim());
   const unpaidReason = useWatch({ control, name: 'unpaidReason' });
   const testsDone = pendingTests === null || pendingTests === 0;
   const draftCount = bill.draftBills.length;
@@ -343,7 +354,8 @@ function Clearance({
       key: 'tests',
       label: 'Lab and imaging results',
       done: testsDone,
-      status: testsDone ? 'All resulted' : `${pendingTests} pending`,
+      // Null: this role cannot see the orders (or they are still loading), so nothing is claimed.
+      status: pendingTests === null ? 'Not checked here' : testsDone ? 'All resulted' : `${pendingTests} pending`,
       action: onJump && <LinkButton onClick={() => onJump('investigations')}>Open results</LinkButton>,
     },
     {
@@ -389,7 +401,9 @@ function Clearance({
   ];
   const ready = checklistReady(items);
 
+  const [confirmingBill, setConfirmingBill] = useState(false);
   const makeFinalBill = () => {
+    setConfirmingBill(false);
     setFormError(null);
     finalise.mutate(admission.version, {
       onSuccess: ({ data }) => toast(`Final bill ${data.billNumber} made`),
@@ -530,12 +544,15 @@ function Clearance({
         {!billFinal && (
           <Button
             variant="secondary"
-            onClick={makeFinalBill}
+            onClick={() => setConfirmingBill(true)}
             disabled={!signed || finalise.isPending}
           >
             {finalise.isPending ? 'Making bill…' : 'Make final bill'}
           </Button>
         )}
+        <ConfirmDialog open={confirmingBill} onClose={() => setConfirmingBill(false)} title="Make the final bill?" confirmLabel="Make final bill" onConfirm={makeFinalBill}>
+          Room charges up to now are added, the deposit is used, and the bill can no longer be edited.
+        </ConfirmDialog>
         <Button type="submit" disabled={!ready || discharge.isPending}>
           {discharge.isPending ? 'Discharging…' : 'Discharge patient'}
         </Button>
@@ -650,7 +667,7 @@ export function DischargePanel({
           )}
         </div>
         {admitted && canSign ? (
-          <SummaryForm admission={admission} />
+          <SummaryForm admission={admission} pendingTests={pendingTests} />
         ) : admission.dischargeSummary ? (
           <SummaryView summary={admission.dischargeSummary} />
         ) : (

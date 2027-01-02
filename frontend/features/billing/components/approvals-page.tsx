@@ -14,7 +14,6 @@ import { usePermission } from "@/shared/hooks/use-permission";
 import { formatDateTime, formatMoney } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { toast } from "@/shared/lib/toast";
-import { billingApi } from "../api/billing-api";
 import { useApprovals, useFinaliseBill, useRefundDecision } from "../hooks/use-billing";
 import { PAYMENT_MODE_LABELS, REFUND_STATUS, type DiscountApproval, type RefundRequest } from "../types";
 

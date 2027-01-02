@@ -253,7 +253,7 @@ export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open
     formState: { errors },
   } = useForm<AdmitFormInput, unknown, AdmitValues>({
     resolver: zodResolver(admitSchema),
-    defaultValues: { admittingDoctorId: "", bedId: "", departmentId: "", reason: c.chiefComplaint },
+    defaultValues: { admittingDoctorId: c.assignedDoctorId ?? "", bedId: "", departmentId: "", reason: c.chiefComplaint },
   });
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
@@ -283,7 +283,7 @@ export function AdmitDialog({ c, open, onClose }: { c: EmergencyCaseDetail; open
           <Controller
             control={control}
             name="admittingDoctorId"
-            render={({ field }) => <DoctorPicker id="er-doctor" invalid={!!errors.admittingDoctorId} {...field} />}
+            render={({ field }) => <DoctorPicker id="er-doctor" invalid={!!errors.admittingDoctorId} selectedLabel={field.value === c.assignedDoctorId ? (c.assignedDoctorName ?? undefined) : undefined} {...field} />}
           />
         </Field>
         <div className="sm:col-span-2">

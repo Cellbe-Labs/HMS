@@ -56,7 +56,7 @@ describe("WalkInOrderPage with packages", () => {
 
     renderWithApp(<WalkInOrderPage />, { permissions: ["lab.orders.create", "patients.read"] });
 
-    await user.type(screen.getByPlaceholderText(/Search patient/), "Asha");
+    await user.type(screen.getByRole("searchbox", { name: "Find the patient" }), "Asha");
     await user.click(await screen.findByRole("button", { name: /Asha Rao/ }));
     await user.click(await screen.findByRole("checkbox", { name: /Full Body Checkup/ }));
 
@@ -80,11 +80,11 @@ describe("WalkInOrderPage with packages", () => {
     const user = userEvent.setup();
 
     renderWithApp(<WalkInOrderPage />, { permissions: ["lab.orders.create", "patients.read"] });
-    await user.type(screen.getByPlaceholderText(/Search patient/), "Asha");
+    await user.type(screen.getByRole("searchbox", { name: "Find the patient" }), "Asha");
     await user.click(await screen.findByRole("button", { name: /Asha Rao/ }));
     await user.click(await screen.findByText("CBC"));
     await user.type(screen.getByPlaceholderText(/Filter tests/), "LFT");
-    await vi.waitFor(() => expect(screen.queryByText("CBC")).not.toBeInTheDocument());
+    await vi.waitFor(() => expect(within(screen.getByRole("list", { name: "Lab tests" })).queryByText("CBC")).not.toBeInTheDocument());
     await user.click(screen.getByText("LFT"));
 
     expect(screen.getByTestId("walk-in-total")).toHaveTextContent("800");

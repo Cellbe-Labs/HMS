@@ -76,6 +76,11 @@ export function StaffLeaveCard({ staff, canEdit }: { staff: StaffProfile; canEdi
           </div>
         </div>
       )}
+      {cancelLeave.error && (
+        <Alert tone="critical" title="Leave not cancelled">
+          {cancelLeave.error.message}
+        </Alert>
+      )}
       {staff.upcomingLeave.length === 0 ? (
         <p className="text-ink-muted">No upcoming leave.</p>
       ) : (

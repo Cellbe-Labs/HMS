@@ -29,6 +29,7 @@ import {
 } from "../schemas/safety-schemas";
 import { SEVERITY_INFO, type InteractionSeverity, type PharmacyInteraction } from "../safety-types";
 import { MedicinePicker } from "./pickers";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 const SEVERITIES = Object.keys(SEVERITY_INFO) as InteractionSeverity[];
 
@@ -197,6 +198,11 @@ function InteractionTable() {
       <Alert tone="info" title="A starter list, reviewed by a pharmacist before use">
         The first rows were added as a draft. Check each one, edit the wording or severity, and switch off any that do not fit your practice.
       </Alert>
+      {update.error && (
+        <Alert tone="critical" title="Status not changed">
+          {update.error.message}
+        </Alert>
+      )}
       <DataTable
         caption="Drug interactions"
         columns={columns}
@@ -247,7 +253,7 @@ function InteractionTable() {
 
 export function InteractionsPage() {
   const canManage = usePermission("pharmacy.medicines.manage");
-  const [tab, setTab] = useState<"pairs" | "limits">("pairs");
+  const [tab, setTab] = useTabParam<"pairs" | "limits">("pairs", ["pairs",  "limits"]);
   return (
     <>
       <PageHeader title="Drug safety" description="Interactions and dose limits checked at every sale and dispense" />

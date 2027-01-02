@@ -50,6 +50,7 @@ vi.mock('./emergency.repository.ts', () => ({
 vi.mock('./mlc.repository.ts', () => ({ mlcRepository: { caseIdsWithMlc: vi.fn(async () => new Set<string>()) } }));
 
 const { emergencyService } = await import('./emergency.service.ts');
+const { closeCaseOnAdmission } = await import('./events/patient-admitted.ts');
 const { emergencyRepository: repo } = await import('./emergency.repository.ts');
 const { patientsService } = await import('../patients/index.ts');
 const { ipdService } = await import('../ipd/index.ts');
@@ -328,10 +329,23 @@ describe('death recorded elsewhere', () => {
 describe('admit', () => {
   const input = { admittingDoctorId: 'doc-1', bedId: 'bed-1', departmentId: null, reason: 'Observation', version: 2 };
 
-  it('admits through IPD and closes the case as admitted', async () => {
+  it('admits through IPD from the case', async () => {
     await emergencyService.admit(ctx, 'case-1', input);
     expect(ipdService.admit).toHaveBeenCalledWith(ctx, expect.objectContaining({ patientId: 'patient-1', bedId: 'bed-1', source: 'EMERGENCY', sourceVisitId: 'case-1' }));
+  });
+
+  const admitted = { name: 'IpdPatientAdmitted' as const, admissionId: 'adm-1', admissionNumber: 'IPD-000009', emergencyCaseId: 'case-1', patientId: 'patient-1', wardId: 'w', bedId: 'bed-1', branchId: 'b', hospitalId: 'h' };
+
+  it('closes the case when its admission is made, from any screen', async () => {
+    await closeCaseOnAdmission(ctx, admitted, tx as never);
     expect(repo.updateCase).toHaveBeenCalledWith('case-1', expect.objectContaining({ status: 'ADMITTED', admissionId: 'adm-1', disposition: 'Admitted as IPD-000009' }), 2, tx);
+  });
+
+  it('refuses a case of another patient or one already closed, so the admission is rolled back', async () => {
+    await expect(closeCaseOnAdmission(ctx, { ...admitted, patientId: 'someone-else' }, tx as never)).rejects.toMatchObject({ code: 'EMERGENCY_CASE_NOT_OPEN' });
+    vi.mocked(repo.findCaseById).mockResolvedValueOnce(emergencyCase({ status: 'DISCHARGED' }));
+    await expect(closeCaseOnAdmission(ctx, admitted, tx as never)).rejects.toMatchObject({ code: 'EMERGENCY_CASE_NOT_OPEN' });
+    expect(repo.updateCase).not.toHaveBeenCalled();
   });
 
   it('does not admit a closed case or from a stale copy', async () => {

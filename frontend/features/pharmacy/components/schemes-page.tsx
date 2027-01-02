@@ -131,6 +131,11 @@ export function SchemesPage() {
           )
         }
       />
+      {update.error && (
+        <Alert tone="critical" title="Scheme not changed">
+          {update.error.message}
+        </Alert>
+      )}
       <DataTable
         caption="Schemes"
         columns={columns}

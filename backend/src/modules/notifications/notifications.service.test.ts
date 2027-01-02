@@ -260,7 +260,7 @@ describe('BedsBedReleased', () => {
 });
 
 describe('IpdPatientAdmitted', () => {
-  const event = { name: 'IpdPatientAdmitted' as const, admissionId: 'adm-1', patientId: 'patient-1', wardId: 'w', bedId: 'b', ...ids };
+  const event = { name: 'IpdPatientAdmitted' as const, admissionId: 'adm-1', admissionNumber: 'IPD-1', patientId: 'patient-1', wardId: 'w', bedId: 'b', ...ids };
 
   it('tells the admitting doctor', async () => {
     holdersByPermission['ipd.read'] = [DOCTOR, 'nurse'];

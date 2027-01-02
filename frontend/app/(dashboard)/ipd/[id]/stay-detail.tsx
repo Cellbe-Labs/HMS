@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { AdmissionDetailPage, stayTabFrom } from "@/features/ipd";
 import { AdmissionDietPage } from "@/features/diet";
+import { MedicineSuggestions } from "@/features/pharmacy";
 import { PatientLabTab, useLabOrders, type LabOrderSummary } from "@/features/lab";
 import { AdmissionHandoverPage, IntakeOutputPage } from "@/features/nursing";
 import { VitalsTab } from "@/features/patients";
@@ -21,6 +22,7 @@ function usePendingTests(admission: { patientId: string; admittedAt: string }): 
   const since = Date.parse(admission.admittedAt);
   const lab = useLabOrders({ page: 1, pageSize: 100, patientId: admission.patientId }, { enabled: canLab });
   const imaging = useRadiologyOrders({ page: 1, pageSize: 100, patientId: admission.patientId, status: "OPEN" }, { enabled: canImaging });
+  if (!canLab && !canImaging) return null;
   if ((canLab && !lab.data) || (canImaging && !imaging.data)) return null;
   const labPending = canLab
     ? (lab.data?.data ?? []).filter((o) => Date.parse(o.createdAt) >= since && !LAB_DONE.includes(o.status)).length
@@ -40,6 +42,7 @@ export function StayDetail({ id, tab, next }: { id: string; tab?: string; next?:
   return (<AdmissionDetailPage
       id={id}
       usePendingTests={usePendingTests}
+      medicineSuggestions={(listId, search) => <MedicineSuggestions id={listId} search={search} />}
       initialTab={stayTabFrom(tab)}
       handover={canNursing ? (a) => <AdmissionHandoverPage admissionId={a.id} embedded /> : undefined}
       intake={canNursing ? (a) => <IntakeOutputPage admissionId={a.id} embedded /> : undefined}

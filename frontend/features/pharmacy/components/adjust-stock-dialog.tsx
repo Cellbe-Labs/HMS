@@ -172,7 +172,7 @@ export function AdjustStockDialog({
               value={witnessId}
               onChange={setWitnessId}
               onSearchChange={setWitnessSearch}
-              loading={witnesses.isPending}
+              loading={witnesses.isPending} error={witnesses.error?.message}
               placeholder="Search staff name"
               emptyMessage="No matching staff found."
               options={(witnesses.data ?? []).map((w) => ({

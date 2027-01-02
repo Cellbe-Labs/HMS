@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
+    // This app is its own root; the lockfile one folder up belongs to the dev launcher.
+    root: __dirname,
     rules: {
       // Tailwind runs on app/globals.css only. A bare "*.css" rule also caught the CSS that
       // Turbopack makes from a .module.scss, turning it into global CSS with no class names, so

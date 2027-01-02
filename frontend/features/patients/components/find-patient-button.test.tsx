@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/shared/test/render";
@@ -19,8 +19,8 @@ describe("FindPatientButton", () => {
     expect(screen.queryByRole("link", { name: /Find patient/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Find patient" }));
     await user.type(screen.getByRole("searchbox", { name: "Find the patient" }), "Asha");
+    await waitFor(() => expect(search).toHaveBeenCalledWith(expect.objectContaining({ search: "Asha" })));
     await user.click(await screen.findByRole("button", { name: /Asha Rao/ }));
-    expect(search).toHaveBeenCalledWith(expect.objectContaining({ search: "Asha" }));
     expect(push).toHaveBeenCalledWith("/patients/p1");
   });
 });

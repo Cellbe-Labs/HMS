@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowLeft, BedDouble, Clock, DoorOpen, MapPin, Search, SearchX, Stethoscope, Ticket, UserRound } from "lucide-react";
+import { ArrowLeft, BedDouble, Clock, DoorOpen, MapPin, Stethoscope, Ticket, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { DoctorPresencePill } from "@/features/appointments";
-import { usePatientSearch } from "@/features/patients";
+import { PatientPicker } from "@/features/patients";
 import { Alert } from "@/shared/components/alert";
 import { Button, buttonClass } from "@/shared/components/button";
 import { Card } from "@/shared/components/card";
@@ -13,9 +13,8 @@ import { PageHeader } from "@/shared/components/page-header";
 import { Skeleton, SkeletonList } from "@/shared/components/skeleton";
 import { StatCard } from "@/shared/components/stat-card";
 import { StatusPill } from "@/shared/components/status-pill";
-import { useDebouncedValue } from "@/shared/hooks/use-debounced-value";
 import { usePermission } from "@/shared/hooks/use-permission";
-import { formatDateTime, formatPhone } from "@/shared/lib/format";
+import { formatDateTime } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { useBedAvailability, useDoctorsToday, useFrontdeskSummary, usePatientLocation } from "../hooks/use-frontdesk";
 import { APPOINTMENT_STATUS_WORDS, MAX_ACTIVE_VISITORS, type BedAvailability, type DoctorDay, type PatientLocation } from "../types";
@@ -160,13 +159,7 @@ function PickedPatient({ picked, onBack }: { picked: Picked; onBack: () => void 
 }
 
 function PatientFinder() {
-  const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<Picked | null>(null);
-  const term = useDebouncedValue(search.trim());
-  const patients = usePatientSearch({ page: 1, pageSize: 8, search: term || undefined });
-  const rows = term ? (patients.data?.data ?? []) : [];
-  const total = patients.data?.meta?.total ?? rows.length;
-  const searching = term !== "" && (patients.isPending || (patients.isFetching && patients.isPlaceholderData));
 
   return (
     <section aria-labelledby="where-title" className="flex flex-col gap-4 rounded-md border border-border bg-surface p-4 sm:p-6">
@@ -174,72 +167,12 @@ function PatientFinder() {
         <h2 id="where-title" className="flex items-center gap-2 text-section-title">
           <MapPin size={20} aria-hidden className="text-primary" /> Where is this patient?
         </h2>
-        <p className="text-label text-ink-muted">Search by name, MRN or mobile number. Every lookup is recorded.</p>
+        <p className="text-label text-ink-muted">Every lookup is recorded.</p>
       </div>
-
       {picked ? (
         <PickedPatient picked={picked} onBack={() => setPicked(null)} />
       ) : (
-        <>
-          <div className="relative">
-            <Search size={20} aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-muted" />
-            <input
-              type="search"
-              autoComplete="off"
-              aria-label="Find the patient"
-              placeholder="Name, MRN or phone"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-14 w-full rounded-md border border-border-strong bg-surface-sunken pr-4 pl-12 text-[17px] text-ink placeholder:text-ink-muted focus:bg-surface"
-            />
-          </div>
-
-          {term === "" ? (
-            <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-label text-ink-muted">
-              Type at least a few letters of the name, or four digits of the phone number.
-            </p>
-          ) : searching ? (
-            <SkeletonList rows={3} label="Searching patients" />
-          ) : patients.isError ? (
-            <Alert tone="critical" title="Search did not work">
-              {patients.error.message}
-            </Alert>
-          ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-md border border-border bg-surface-sunken px-4 py-8 text-center">
-              <SearchX size={20} aria-hidden className="text-ink-muted" />
-              <p>
-                <span className="font-medium">No patient matches</span> <span className="text-ink-muted">&ldquo;{term}&rdquo;.</span>
-              </p>
-              <p className="text-label text-ink-muted">Check the spelling, or try the mobile number.</p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <p className="text-caption text-ink-muted" aria-live="polite">
-                {total > rows.length ? `Showing ${rows.length} of ${total}. Type more to narrow it down.` : `${total} ${total === 1 ? "patient" : "patients"} found`}
-              </p>
-              <ul aria-label="Patients found" className="flex flex-col divide-y divide-border rounded-md border border-border">
-                {rows.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => setPicked({ id: p.id, mrn: p.mrn, fullName: p.fullName })}
-                      className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-primary-soft"
-                    >
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate font-semibold">{p.fullName}</span>
-                        <span className="text-label text-ink-muted">{p.city ?? "City not recorded"}</span>
-                      </span>
-                      <span className="flex flex-col sm:items-end">
-                        <span className="font-mono text-label">{p.mrn}</span>
-                        <span className="font-mono text-label text-ink-muted">{formatPhone(p.phone)}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </>
+        <PatientPicker embedded title="Find a patient" onPick={(p) => setPicked({ id: p.id, mrn: p.mrn, fullName: p.fullName })} />
       )}
     </section>
   );
@@ -276,13 +209,14 @@ function DoctorsOnDuty() {
   const doctors = useDoctorsToday();
   const [name, setName] = useState("");
   const [department, setDepartment] = useState("");
+  const [inOnly, setInOnly] = useState(false);
   const list = useMemo(() => doctors.data?.doctors ?? [], [doctors.data]);
   const departments = useMemo(() => [...new Set(list.map((d) => d.department?.name ?? NO_DEPARTMENT))].sort(), [list]);
 
   const groups = useMemo(() => {
     const q = name.trim().toLowerCase();
     const shown = list.filter(
-      (d) => (!department || (d.department?.name ?? NO_DEPARTMENT) === department) && (!q || d.fullName.toLowerCase().includes(q) || (d.specialty ?? "").toLowerCase().includes(q)),
+      (d) => (!inOnly || (!d.onLeave && d.presence === "PRESENT")) && (!department || (d.department?.name ?? NO_DEPARTMENT) === department) && (!q || d.fullName.toLowerCase().includes(q) || (d.specialty ?? "").toLowerCase().includes(q)),
     );
     const byDept = new Map<string, DoctorDay[]>();
     for (const d of shown) {
@@ -292,7 +226,7 @@ function DoctorsOnDuty() {
     return [...byDept.entries()]
       .sort(([a], [b]) => (a === NO_DEPARTMENT ? 1 : b === NO_DEPARTMENT ? -1 : a.localeCompare(b)))
       .map(([dept, ds]) => ({ dept, doctors: ds.sort((a, b) => rank(a) - rank(b) || a.fullName.localeCompare(b.fullName)) }));
-  }, [list, name, department]);
+  }, [list, name, department, inOnly]);
 
   const inNow = list.filter((d) => !d.onLeave && d.presence === "PRESENT").length;
 
@@ -322,6 +256,11 @@ function DoctorsOnDuty() {
                 ))}
               </Select>
             </Field>
+          </div>
+          <div>
+            <Button variant={inOnly ? "primary" : "secondary"} size="sm" aria-pressed={inOnly} onClick={() => setInOnly((v) => !v)}>
+              <UserRound size={16} aria-hidden /> In now only ({inNow})
+            </Button>
           </div>
           {groups.length === 0 ? (
             <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-label text-ink-muted">No doctor matches. Clear the filter to see everyone.</p>
@@ -367,24 +306,26 @@ function WardTiles({ beds }: { beds: BedAvailability }) {
     return <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-label text-ink-muted">No wards set up yet.</p>;
   }
   return (
-    <ul aria-label="Beds by ward" className="grid gap-3 sm:grid-cols-2">
+    <ul aria-label="Beds by ward" className="flex flex-col divide-y divide-border rounded-md border border-border">
       {beds.wards.map((w) => {
         const pct = (n: number) => (w.total === 0 ? 0 : (n / w.total) * 100);
         const other = [w.cleaning > 0 && `${w.cleaning} being cleaned`, w.reserved > 0 && `${w.reserved} reserved`].filter(Boolean).join(", ");
         return (
-          <li key={w.wardId} className="flex flex-col gap-2 rounded-md border border-border p-4">
-            <div className="flex items-start justify-between gap-2">
-              <span className="font-medium">{w.wardName}</span>
+          <li key={w.wardId} className="flex flex-col gap-1.5 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate font-medium">{w.wardName}</span>
               {w.total === 0 ? <StatusPill tone="neutral">No beds</StatusPill> : w.free === 0 ? <StatusPill tone="warning">Full</StatusPill> : <StatusPill tone="success">Beds free</StatusPill>}
             </div>
-            <p className="flex items-baseline gap-2">
-              <span className="font-mono text-page-title">{w.free}</span>
-              <span className="text-label text-ink-muted">free of {w.total}</span>
-            </p>
-            <div className="flex h-2 overflow-hidden rounded-pill border border-border bg-surface-sunken" aria-hidden>
-              <span className="bg-primary" style={{ width: `${pct(w.free)}%` }} />
-              <span className="bg-info" style={{ width: `${pct(w.cleaning)}%` }} />
-              <span className="bg-warning" style={{ width: `${pct(w.reserved)}%` }} />
+            <div className="flex items-center gap-3">
+              <div className="flex h-2 flex-1 overflow-hidden rounded-pill border border-border bg-surface-sunken" aria-hidden>
+                <span className="bg-primary" style={{ width: `${pct(w.free)}%` }} />
+                <span className="bg-info" style={{ width: `${pct(w.cleaning)}%` }} />
+                <span className="bg-warning" style={{ width: `${pct(w.reserved)}%` }} />
+              </div>
+              <p className="flex shrink-0 items-baseline gap-1.5">
+                <span className="font-mono text-section-title">{w.free}</span>
+                <span className="text-label text-ink-muted">free of {w.total}</span>
+              </p>
             </div>
             <span className="text-caption text-ink-muted">{other || `${w.occupied} occupied`}</span>
           </li>
@@ -426,9 +367,11 @@ export function EnquiryPage() {
         <StatCard label="Doctors in now" icon={Stethoscope} loading={summary.isPending} value={summary.data?.doctorsIn ?? 0} meta={summary.data ? `of ${summary.data.doctorsToday} with OPD today` : undefined} />
         <StatCard label="Visitors inside" icon={DoorOpen} loading={summary.isPending} value={summary.data?.visitorsInside ?? 0} meta="Checked in on a pass" href={canPass ? "/frontdesk/visitors" : undefined} />
       </div>
-      <PatientFinder />
-      <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr]">
-        <DoctorsOnDuty />
+      <div className="grid items-start gap-4 lg:grid-cols-[2fr_1fr]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <PatientFinder />
+          <DoctorsOnDuty />
+        </div>
         <FreeBeds />
       </div>
     </>

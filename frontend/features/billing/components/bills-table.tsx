@@ -63,7 +63,8 @@ export function BillsTable({
       sortKey: "totalMinor",
       cell: (b) => (
         <span className="flex flex-col items-end">
-          <span className="font-mono">{formatMoney(b.totalMinor, hospital.currency)}</span>
+          <span className="font-mono">{formatMoney(b.stayEstimate?.totalMinor ?? b.totalMinor, hospital.currency)}</span>
+          {b.stayEstimate && <span className="text-caption text-ink-muted">So far, with room charges</span>}
           {b.payer.kind !== "SELF" && b.payer.shareMinor > 0 && (
             <span className="text-caption text-ink-muted">
               {b.payer.name ?? PAYER_KIND_LABELS[b.payer.kind]} {formatMoney(b.payer.shareMinor, hospital.currency)}
@@ -78,7 +79,7 @@ export function BillsTable({
       header: "Due",
       numeric: true,
       cell: (b) =>
-        b.status === "CANCELLED" ? <span className="text-ink-muted">-</span> : <span className="font-mono">{formatMoney(b.dueMinor, hospital.currency)}</span>,
+        b.status === "CANCELLED" ? <span className="text-ink-muted">-</span> : <span className="font-mono">{formatMoney(b.stayEstimate?.dueMinor ?? b.dueMinor, hospital.currency)}</span>,
     },
     {
       key: "status",

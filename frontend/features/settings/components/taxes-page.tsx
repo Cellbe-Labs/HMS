@@ -124,6 +124,11 @@ export function TaxesPage() {
         }
       />
       {taxes.isError && <Alert tone="critical" title="Taxes could not load">{taxes.error.message}</Alert>}
+      {save.error && (
+        <Alert tone="critical" title="Status not changed">
+          {save.error.message}
+        </Alert>
+      )}
       <DataTable caption="Taxes" columns={columns} rows={taxes.data} rowKey={(t) => t.id} loading={taxes.isPending} emptyMessage="No taxes yet. Add the rates your hospital charges." />
       <TaxDialog tax={editing ?? null} open={editing !== undefined} onClose={() => setEditing(undefined)} />
     </>

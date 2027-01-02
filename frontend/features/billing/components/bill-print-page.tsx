@@ -8,8 +8,8 @@ import { ApiError } from "@/shared/lib/api-client";
 import { formatAge, formatDate, formatMoney, formatPhone, formatRate } from "@/shared/lib/format";
 import { useSessionInfo } from "@/shared/lib/session-context";
 import { amountInWords, taxableValueOf, taxSummary } from "../gst";
-import { useBill } from "../hooks/use-billing";
-import { PAYMENT_KIND_LABELS, PAYMENT_MODE_LABELS, type BillDetail, type BillItem } from "../types";
+import { useBill, usePayments } from "../hooks/use-billing";
+import { PAYMENT_KIND_LABELS, PAYMENT_MODE_LABELS, type BillDetail, type BillItem, billNoteText } from "../types";
 import { groupByHead } from "./bill-head-summary";
 
 const cell = "border border-border-strong px-1.5 py-1";
@@ -271,6 +271,20 @@ function Totals({ bill, money }: { bill: BillDetail; money: (minor: number) => s
   );
 }
 
+// "From deposit" says nothing about what the family handed over: list those receipts too.
+function DepositsPaid({ bill, tz, money }: { bill: BillDetail; tz: string; money: (minor: number) => string }) {
+  const payments = usePayments({ page: 1, pageSize: 50, patientId: bill.patient.id });
+  const until = bill.finalisedAt ? Date.parse(bill.finalisedAt) : Number.POSITIVE_INFINITY;
+  const deposits = (payments.data?.data ?? []).filter((p) => p.kind === "DEPOSIT" && Date.parse(p.receivedAt) >= Date.parse(bill.createdAt) - 60_000 && Date.parse(p.receivedAt) <= until);
+  if (deposits.length === 0) return null;
+  return (
+    <p className="text-[9pt]">
+      <span className="font-bold">Deposits paid: </span>
+      {deposits.map((p) => `${p.receiptNumber} on ${formatDate(p.receivedAt, tz)}, ${money(p.amountMinor)}`).join("; ")}
+    </p>
+  );
+}
+
 // The printed bill: hospital header, patient and bill details, the lines with taxable value and
 // GST rate, the GST summary (CGST and SGST), totals, the amount in words and the receipts.
 export function BillPrintPage({ billId }: { billId: string }) {
@@ -409,7 +423,9 @@ export function BillPrintPage({ billId }: { billId: string }) {
         </p>
         {b.tariff && <p className="text-[9pt]">Tariff: {b.tariff.name}</p>}
         {b.discountReason && <p className="text-[9pt]">Discount: {b.discountReason}</p>}
-        {b.note && <p className="text-[9pt]">Note: {b.note}</p>}
+        {b.note && <p className="text-[9pt]">Note: {billNoteText(b.note)}</p>}
+
+        {b.payments.some((p) => p.mode === "ADVANCE") && <DepositsPaid bill={b} tz={tz} money={money} />}
 
         {b.payments.length > 0 && (
           <table className="w-full border-collapse text-[9pt]" aria-label="Receipts">

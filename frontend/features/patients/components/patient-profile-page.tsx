@@ -22,6 +22,7 @@ import { DocumentsTab } from "./documents-tab";
 import { OverviewTab } from "./overview-tab";
 import { TimelineTab, type TimelineSource } from "./timeline-tab";
 import { VitalsTab } from "./vitals-tab";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 type TabKey = string;
 
@@ -58,7 +59,7 @@ export function PatientProfilePage({
   const { permissions } = useSessionInfo();
   const allowedTabs = extraTabs.filter((t) => !t.permission || permissions.has(t.permission));
   const showLoading = useMinimumLoading(patient.isPending);
-  const [tab, setTab] = useState<TabKey>("overview");
+  const [tab, setTab] = useTabParam<TabKey>("overview", ["overview", "vitals", "documents", "consents", "timeline", ...extraTabs.map((t) => t.key)]);
   const registered = useSyncExternalStore(noSubscribe, justRegistered, () => false);
   const canEdit = usePermission("patients.update");
   // Cards and wristbands are printed by the front desk, who register patients.

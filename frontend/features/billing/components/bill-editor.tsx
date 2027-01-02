@@ -36,7 +36,7 @@ export function ServicePicker({ onPick, rates }: { onPick: (line: BillLineInput)
         id="bill-service"
         value={chosen}
         options={options}
-        loading={(services.isFetching || stale) && rows.length === 0}
+        loading={(services.isFetching || stale) && rows.length === 0} error={services.error?.message}
         placeholder="Choose a service"
         emptyMessage="No service matches. Services are set up in Hospital setup."
         {...picker.comboProps}

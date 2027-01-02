@@ -34,6 +34,7 @@ import { DischargePanel, type PendingTestsHook } from './discharge-panel';
 import { ReasonDialog } from './reason-dialog';
 import { StayBillPanel } from './stay-bill-panel';
 import { DatePicker } from "@/shared/components/date-picker";
+import { useTabParam } from "@/shared/hooks/use-tab-param";
 
 export type StayTab = 'summary' | 'notes' | 'vitals' | 'orders' | 'results' | 'medications' | 'handover' | 'intake' | 'diet' | 'bill' | 'discharge';
 type Tab = StayTab;
@@ -254,10 +255,13 @@ function NotesTab({ admission }: { admission: IpdAdmissionDetail }) {
   );
 }
 
-function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
+type Suggest = (listId: string, search: string) => ReactNode;
+
+function MedicationsTab({ admission, suggest }: { admission: IpdAdmissionDetail; suggest?: Suggest }) {
   const { hospital } = useSessionInfo();
   const canOrder = usePermission('ipd.medications.order');
   const canGive = usePermission('ipd.medications.give');
+  const canRequest = usePermission('pharmacy.indents.create');
   const { medications } = useAdmissionMedications(admission.id);
   const order = useOrderMedication(admission.id);
   const stop = useStopMedication(admission.id);
@@ -388,6 +392,11 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
                   <Button size="sm" disabled={recordDose.isPending} onClick={() => chart(m.id, 'GIVEN')}>
                     Record given
                   </Button>
+                  {canRequest && (
+                    <Link href={`/pharmacy/indents/new?admissionId=${admission.id}&medicine=${encodeURIComponent(m.medicine)}`} className={buttonClass('secondary', 'sm')}>
+                      Send to pharmacy
+                    </Link>
+                  )}
                   <Button size="sm" variant="secondary" onClick={() => setSkipping({ id: m.id, medicine: m.medicine, status: 'HELD' })}>
                     Record held
                   </Button>
@@ -481,7 +490,8 @@ function MedicationsTab({ admission }: { admission: IpdAdmissionDetail }) {
             </div>
           )}
           <Field label="Medicine" htmlFor="order-medicine" required className="sm:col-span-2">
-            <Input id="order-medicine" required {...field('medicine')} />
+            <Input id="order-medicine" required list="order-medicine-list" autoComplete="off" {...field('medicine')} />
+            {suggest?.('order-medicine-list', form.medicine)}
           </Field>
           <Field label="Dose" htmlFor="order-dose" required>
             <Input id="order-dose" required placeholder="500 mg" {...field('dose')} />
@@ -573,8 +583,8 @@ function TransferDialog({ admission, onClose }: { admission: IpdAdmissionDetail;
 type EmbeddedSlot = (admission: { id: string; patientId: string; status: string }) => ReactNode;
 
 // One stay: the patient name and Back always on top, then one row of tabs.
-export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders, usePendingTests, handover, intake, diet }: { id: string; handover?: EmbeddedSlot; intake?: EmbeddedSlot; diet?: EmbeddedSlot; usePendingTests?: PendingTestsHook; initialTab?: StayTab; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+export function AdmissionDetailPage({ id, initialTab = 'summary', investigations, vitals, orders, usePendingTests, handover, intake, diet, medicineSuggestions }: { id: string; handover?: EmbeddedSlot; intake?: EmbeddedSlot; diet?: EmbeddedSlot; usePendingTests?: PendingTestsHook; initialTab?: StayTab; medicineSuggestions?: Suggest; orders?: (admission: { patientId: string; status: string }) => ReactNode; investigations?: (admission: { patientId: string; status: string }) => ReactNode; vitals?: (admission: { patientId: string; status: string }) => ReactNode }) {
+  const [tab, setTab] = useTabParam<Tab>(initialTab, STAY_TABS);
   const [transferOpen, setTransferOpen] = useState(false);
   const canTransfer = usePermission('ipd.transfer');
   const canIndent = usePermission('pharmacy.indents.create');
@@ -671,7 +681,7 @@ export function AdmissionDetailPage({ id, initialTab = 'summary', investigations
             ),
           }] : []),
           ...(canClinical && investigations ? [{ key: 'results' as const, label: 'Results', content: investigations(admission) }] : []),
-          ...(canClinical ? [{ key: 'medications' as const, label: 'Medicines', content: <MedicationsTab admission={admission} /> }] : []),
+          ...(canClinical ? [{ key: 'medications' as const, label: 'Medicines', content: <MedicationsTab admission={admission} suggest={medicineSuggestions} /> }] : []),
           ...(handover ? [{ key: 'handover' as const, label: 'Handover', content: handover(admission) }] : []),
           ...(intake ? [{ key: 'intake' as const, label: 'Intake/output', content: intake(admission) }] : []),
           ...(diet ? [{ key: 'diet' as const, label: 'Diet', content: diet(admission) }] : []),

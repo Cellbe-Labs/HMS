@@ -100,6 +100,7 @@ type Order = {
   stopDate: string | null;
   isStopped: boolean;
   stoppedAt: string | null;
+  createdAt?: string;
   doses: { dueTime: string; status: string; notes: string | null; isEnteredInError: boolean }[];
 };
 
@@ -125,10 +126,12 @@ export function dosesDue(orders: Order[], timezone: string, window: { start: Dat
       });
       continue;
     }
+    // No dose is due before it was prescribed: an 08:00 slot is not "overdue" on a 13:30 order.
+    const orderedAt = o.createdAt ? new Date(o.createdAt) : null;
     const charted = o.doses.filter(isCharted).map((d) => ({ at: new Date(d.dueTime), status: d.status }));
     for (const slot of slotsIn(schedule, timezone, window.start, window.end)) {
       const day = localParts(timezone, slot).day;
-      if (day < o.startDate || (o.stopDate && day > o.stopDate) || (stoppedAt && slot >= stoppedAt)) continue;
+      if ((orderedAt && slot < orderedAt) || day < o.startDate || (o.stopDate && day > o.stopDate) || (stoppedAt && slot >= stoppedAt)) continue;
       const match = charted.find((d) => Math.abs(d.at.getTime() - slot.getTime()) <= MATCH_MINUTES * 60_000);
       doses.push({
         orderId: o.id,

@@ -149,7 +149,7 @@ export function PurchasePrintPage({ purchaseId }: { purchaseId: string }) {
     <PrintLayout hospital={hospital.data} title="Goods received note" subtitle={p.purchaseNumber} backHref={`/pharmacy/purchases/${p.id}`} backLabel="Back to GRN">
       <div className="mb-3 grid grid-cols-2 gap-4 text-[9pt]">
         <div>
-          <p className="font-bold">Supplier: {p.supplierName}</p>
+          <p className="font-semibold">Supplier: {p.supplierName}</p>
           {p.supplierDrugLicenceNumber && <p>Drug licence: <span className="font-mono">{p.supplierDrugLicenceNumber}</span></p>}
           {p.supplierInvoiceNumber && <p>Invoice: <span className="font-mono">{p.supplierInvoiceNumber}</span>{p.invoiceDate ? `, ${formatDate(p.invoiceDate, "UTC")}` : ""}</p>}
         </div>
@@ -193,7 +193,7 @@ export function PurchasePrintPage({ purchaseId }: { purchaseId: string }) {
       <div className="mt-3 ml-auto w-64 text-[9pt]">
         <p className="flex justify-between"><span>GST included</span><span className="font-mono">{money(p.taxMinor)}</span></p>
         <p className="flex justify-between"><span>Freight</span><span className="font-mono">{money(p.freightMinor)}</span></p>
-        <p className="flex justify-between font-bold"><span>Total</span><span className="font-mono">{money(p.totalMinor)}</span></p>
+        <p className="flex justify-between font-semibold"><span>Total</span><span className="font-mono">{money(p.totalMinor)}</span></p>
         {p.invoiceTotalMinor != null && <p className="flex justify-between"><span>Invoice total</span><span className="font-mono">{money(p.invoiceTotalMinor)}</span></p>}
       </div>
       <p className="mt-10 text-[9pt]">Received by: ______________________ Pharmacist signature and date: ______________________</p>

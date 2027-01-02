@@ -64,7 +64,7 @@ function ActionError({ error, fallbackTitle }: { error: Error | null; fallbackTi
 }
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
-  const { hospital } = useSessionInfo();
+  const { hospital, userId } = useSessionInfo();
   const router = useRouter();
   const orderQuery = useLabOrder(orderId);
 
@@ -110,6 +110,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   if (!orderQuery.data) return null;
 
   const order = orderQuery.data;
+  // A second person verifies; the API refuses the one who entered.
+  const ownResults = order.items.some((i) => i.results.some((r) => r.enteredBy?.id === userId));
   const statusInfo = LAB_ORDER_STATUS_INFO[order.status];
   const sample = order.samples[0];
 
@@ -121,11 +123,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         body: { sampleType },
       },
       {
-        onSuccess: () => {
+        onSuccess: (updated) => {
           setBarcodeOpen(false);
           toast("Sample collected");
-          // Next step is the results; go straight there.
-          if (canEnter) router.push(`/lab/orders/${order.id}/results`);
+          // Next step is the results, unless another sample is still to be taken.
+          if (canEnter && !updated?.pendingSampleTypes?.length) router.push(`/lab/orders/${order.id}/results`);
         },
       },
     );
@@ -244,7 +246,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               <Button
                 variant="primary"
                 onClick={() => setVerifyOpen(true)}
-                disabled={verifyMutation.isPending}
+                disabled={verifyMutation.isPending || ownResults}
               >
                 Verify results
               </Button>
@@ -270,6 +272,17 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
 
       <ActionError error={collectMutation.error} fallbackTitle="Could not record the sample" />
 
+      {order.status !== "CANCELLED" && (order.pendingSampleTypes ?? []).length > 0 && (
+        <Alert tone="warning" title="Samples still to collect">
+          {(order.pendingSampleTypes ?? []).map((t) => LAB_SAMPLE_TYPE_LABELS[t as LabSampleType] ?? t).join(", ")}
+        </Alert>
+      )}
+      {ownResults && order.status === "RESULT_ENTERED" && canVerify && (
+        <Alert tone="info" title="Someone else must verify these results">
+          You entered results on this order.
+        </Alert>
+      )}
+
       {order.hasCritical && (
         <Alert tone="critical" title="Critical result">
           At least one result is in the critical range. Tell the doctor now.
@@ -289,7 +302,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       )}
 
       {/* The order and its sample; the patient is in the banner above. */}
-      <div className="grid grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 rounded-md border border-border bg-surface p-5 md:grid-cols-2">
         <div>
           <div className="text-caption font-semibold uppercase text-ink-muted">Ordered by</div>
           <div className="mt-1 text-body text-ink">
@@ -328,7 +341,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <h3 className="text-section-title font-semibold text-ink">Tests and results</h3>
 
         {order.items.map((item) => (
-          <div key={item.id} className="rounded-lg border border-border bg-surface overflow-hidden">
+          <div key={item.id} className="rounded-md border border-border bg-surface overflow-hidden">
             <div className="flex items-center justify-between border-b border-border bg-surface-sunken px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="font-semibold text-body text-ink">{item.testName}</span>
@@ -396,7 +409,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             )}
 
             {item.results.length === 0 ? (
-              <div className="p-6 text-center text-label text-ink-muted italic">
+              <div className="p-6 text-center text-label text-ink-muted">
                 {order.status === "ORDERED"
                   ? "Results can be entered once the sample is collected."
                   : order.status === "RESULT_ENTERED"
@@ -429,7 +442,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                           <td className="px-4 py-3">
                             <span className="font-medium text-ink">{res.parameterName}</span>
                             {res.isCorrected && (
-                              <div className="text-caption text-warning italic">
+                              <div className="text-caption text-warning">
                                 Corrected{res.previousValue ? ` from ${res.previousValue}` : ""}{" "}
                                 (Reason: {res.correctionReason})
                               </div>

@@ -15,7 +15,7 @@ export function MedicineSuggestions({ id, search }: { id: string; search: string
     <datalist id={id}>
       {(medicines.data?.data ?? []).map((m) => (
         <option key={m.id} value={m.name}>
-          {m.genericName && m.genericName !== m.name ? m.genericName : undefined}
+          {[m.genericName !== m.name ? m.genericName : null, m.quantityOnHand > 0 ? null : "out of stock"].filter(Boolean).join(", ") || undefined}
         </option>
       ))}
     </datalist>

@@ -57,6 +57,7 @@ describe("ReservationsPage", () => {
 
     await user.click(await screen.findByRole("button", { name: "Reserve bed" }));
     await user.type(screen.getByLabelText("Find the patient"), "Asha");
+    await vi.waitFor(() => expect(patientsApi.search).toHaveBeenCalledWith(expect.objectContaining({ search: "Asha" })));
     await user.click(await screen.findByRole("button", { name: /Asha Patel/ }));
     await user.selectOptions(await screen.findByLabelText(/^Bed$/), mockBedSummaryFree.id);
     await user.type(screen.getByLabelText(/Planned admission date/), "2099-01-10");

@@ -102,7 +102,7 @@ export function NewSalePage() {
         finding ? (
           <div className="flex flex-col gap-2">
             <PatientPicker title="Who is the sale for?" onPick={(p) => { setPatient(p); setFinding(false); }} />
-            <div className="mx-auto w-full max-w-3xl">
+            <div>
               <Button variant="ghost" size="sm" type="button" onClick={() => setFinding(false)}>
                 Keep it a walk-in sale
               </Button>
@@ -425,7 +425,6 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   });
 
   const onSubmit = handleSubmit((values) => {
@@ -518,9 +517,12 @@ function SaleForm({ patientId, allergies, resume, onResume }: { patientId: strin
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="flex flex-col gap-3 rounded-md border border-border bg-surface p-3 sm:p-4">
       {formError && (
-        <Alert tone="critical" title={formError.title}>
-          {formError.message}
-        </Alert>
+        // The button that failed is far below: bring the reason into view.
+        <div ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>
+          <Alert tone="critical" title={formError.title}>
+            {formError.message}
+          </Alert>
+        </div>
       )}
 
       <div className="flex flex-wrap items-end gap-2 rounded-md border border-border bg-surface-sunken/50 p-2">
@@ -896,8 +898,17 @@ export function HeldSalesPanel({ onResume, visitId = null }: { onResume: (held: 
   return (
     <section aria-label="Held sales" className="flex flex-col gap-1 rounded-md border border-border p-2">
       <h3 className="text-label font-medium text-ink">Held sales</h3>
+      {remove.error && (
+        <Alert tone="critical" title="Held sale not deleted">
+          {remove.error.message}
+        </Alert>
+      )}
       {held.isPending ? (
         <p className="text-caption text-ink-muted">Finding your held sales…</p>
+      ) : held.isError && !held.data ? (
+        <Alert tone="critical" title="Held sales could not load">
+          {held.error.message}
+        </Alert>
       ) : rows.length === 0 ? (
         <p className="text-caption text-ink-muted">Nothing is on hold. A held sale is kept for 24 hours.</p>
       ) : (

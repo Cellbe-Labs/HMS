@@ -39,7 +39,7 @@ export function ItemPicker({ selectedLabel, onChange, placeholder = "Type an ite
   const items = useItemChoices({ search: p.picker.term || undefined, enabled: p.picker.opened });
   const options = (items.data?.data ?? []).map((i) => ({ value: i.id, label: i.name, caption: `${i.code} · ${i.unit}` }));
   return (
-    <Combobox {...rest} options={options} placeholder={placeholder} loading={p.picker.opened && items.isPending} selectedLabel={p.selectedLabel} emptyMessage="No item matches. Try fewer letters." {...p.picker.comboProps} onChange={p.choose(options)} />
+    <Combobox {...rest} options={options} placeholder={placeholder} loading={p.picker.opened && items.isPending} error={items.error?.message} selectedLabel={p.selectedLabel} emptyMessage="No item matches. Try fewer letters." {...p.picker.comboProps} onChange={p.choose(options)} />
   );
 }
 
@@ -48,7 +48,7 @@ export function SupplierPicker({ selectedLabel, onChange, placeholder = "Type a 
   const suppliers = useSupplierChoices({ search: p.picker.term || undefined, enabled: p.picker.opened });
   const options = (suppliers.data?.data ?? []).map((s) => ({ value: s.id, label: s.name }));
   return (
-    <Combobox {...rest} options={options} placeholder={placeholder} loading={p.picker.opened && suppliers.isPending} selectedLabel={p.selectedLabel} emptyMessage="No supplier matches. Try fewer letters." {...p.picker.comboProps} onChange={p.choose(options)} />
+    <Combobox {...rest} options={options} placeholder={placeholder} loading={p.picker.opened && suppliers.isPending} error={suppliers.error?.message} selectedLabel={p.selectedLabel} emptyMessage="No supplier matches. Try fewer letters." {...p.picker.comboProps} onChange={p.choose(options)} />
   );
 }
 
@@ -57,7 +57,7 @@ export function LocationPicker({ selectedLabel, onChange, placeholder = "Type a 
   const locations = useLocationChoices({ search: p.picker.term || undefined, enabled: p.picker.opened });
   const options = (locations.data?.data ?? []).map((l) => ({ value: l.id, label: l.name, caption: l.code }));
   return (
-    <Combobox {...rest} options={options} placeholder={placeholder} loading={p.picker.opened && locations.isPending} selectedLabel={p.selectedLabel} emptyMessage="No place matches. Try fewer letters." {...p.picker.comboProps} onChange={p.choose(options)} />
+    <Combobox {...rest} options={options} placeholder={placeholder} loading={p.picker.opened && locations.isPending} error={locations.error?.message} selectedLabel={p.selectedLabel} emptyMessage="No place matches. Try fewer letters." {...p.picker.comboProps} onChange={p.choose(options)} />
   );
 }
 

@@ -200,6 +200,11 @@ export function ServicesPage() {
           )
         }
       />
+      {save.error && (
+        <Alert tone="critical" title="Status not changed">
+          {save.error.message}
+        </Alert>
+      )}
       <DataTable
         caption="Services"
         columns={columns}

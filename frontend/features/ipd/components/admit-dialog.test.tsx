@@ -45,6 +45,7 @@ describe("AdmitDialog", () => {
     await user.click(await screen.findByRole("button", { name: /Room 2/ }));
     expect(screen.getByRole("radio", { name: /M-01/ })).toBeEnabled();
     await user.type(screen.getByLabelText("Find the patient"), "Asha");
+    await vi.waitFor(() => expect(patientsApi.search).toHaveBeenCalledWith(expect.objectContaining({ search: "Asha" })));
     await user.click(await screen.findByRole("button", { name: /Asha Patel/ }));
     await vi.waitFor(() => expect(screen.getByRole("radio", { name: /M-01.*Other gender ward/ })).toBeDisabled());
   });
@@ -59,6 +60,7 @@ describe("AdmitDialog", () => {
     const steps = screen.getByRole("list", { name: "Admission steps" });
     expect(steps.querySelector("[aria-current=step]")).toHaveTextContent("Patient");
     await user.type(screen.getByLabelText("Find the patient"), "Asha");
+    await vi.waitFor(() => expect(patientsApi.search).toHaveBeenCalledWith(expect.objectContaining({ search: "Asha" })));
     await user.click(await screen.findByRole("button", { name: /Asha Patel/ }));
     expect(steps.querySelector("[aria-current=step]")).toHaveTextContent("Floor");
     await user.click(screen.getByRole("button", { name: /1st Floor.*free/ }));
@@ -94,6 +96,7 @@ describe("AdmitDialog", () => {
     const admit = vi.spyOn(ipdApi, "admit").mockResolvedValue({ data: admission() });
 
     await user.type(screen.getByLabelText("Find the patient"), "Asha");
+    await vi.waitFor(() => expect(patientsApi.search).toHaveBeenCalledWith(expect.objectContaining({ search: "Asha" })));
     await user.click(await screen.findByRole("button", { name: /Asha Patel/ }));
     await user.selectOptions(screen.getByLabelText(/Admitting doctor/), DOCTOR_USER);
     await user.click(screen.getByRole("button", { name: /Room 1/ }));

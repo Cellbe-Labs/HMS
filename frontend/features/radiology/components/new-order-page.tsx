@@ -78,7 +78,7 @@ function OrderForm({ patient, onChangePatient }: { patient: PickedPatient; onCha
             <Combobox
               id="rad-service"
               invalid={!!errors.serviceId}
-              loading={services.isPending}
+              loading={services.isPending} error={services.error?.message}
               onSearchChange={setServiceSearch}
               emptyMessage="No imaging service matches. Ask an admin to add it under Services."
               options={(services.data?.data ?? []).map((s) => ({ value: s.id, label: s.name, caption: `${s.code} · ${formatMoney(s.priceMinor)}` }))}

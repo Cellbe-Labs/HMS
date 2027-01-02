@@ -186,6 +186,12 @@ export function useSaveDischargeSummary(id: string) {
   return useAdmissionMutation(id, (body: CreateIpdDischargeSummaryInput, key) => ipdApi.saveDischargeSummary(id, body, key));
 }
 
+// The patient's open stay, if any.
+export function useOpenStay(patientId: string | undefined) {
+  const query = useQuery({ queryKey: ['ipd', 'open-for-patient', patientId], queryFn: () => ipdApi.isAdmitted(patientId!), enabled: Boolean(patientId) });
+  return query.data?.data.admitted ? query.data.data : null;
+}
+
 // Whether the patient has an open stay: order forms (lab, imaging) default to Admitted for them.
 export function usePatientAdmitted(patientId: string | undefined) {
   const query = useQuery({ queryKey: ['ipd', 'open-for-patient', patientId], queryFn: () => ipdApi.isAdmitted(patientId!), enabled: Boolean(patientId) });

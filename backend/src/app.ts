@@ -13,6 +13,7 @@ import { limiter } from './common/rate-limit.ts';
 import { logger, requestErrorObject, requestLogSerializers } from './common/logger.ts';
 import { registerPatientsMergedHandlers } from './common/patients-merged-handlers.ts';
 import { registerPatientDeceasedHandlers } from './common/patient-deceased-handlers.ts';
+import { registerEmergencyPatientAdmitted } from './modules/emergency/events/patient-admitted.ts';
 import { requestContext } from './common/request-context.ts';
 import { env } from './config/env.ts';
 import { prisma } from './database/client.ts';
@@ -196,6 +197,7 @@ export function createApp(): Express {
   registerPatientsMergedHandlers();
   // A recorded death closes the open IPD stay (bed freed) and switches off portal links.
   registerPatientDeceasedHandlers();
+  registerEmergencyPatientAdmitted();
   registerCrmFeedbackSource(async (ctx, query) => {
     const result = await portalService.listFeedback(ctx, query);
     return {
